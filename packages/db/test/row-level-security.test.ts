@@ -107,9 +107,6 @@ async function everything(tx: Tx, name: string) {
   });
   const event = started(refs);
   await tx.insert(workSessionEvents).values(event);
-  await tx
-    .insert(approvals)
-    .values({ companyId: refs.companyId, eventId: event.id!, reasons: ["offline"] });
   const materialId = uuidv7();
   await tx.insert(materials).values({
     id: materialId,
@@ -176,6 +173,12 @@ async function everything(tx: Tx, name: string) {
     materialCorrectionId: correctionId,
     reasons: ["corrected"],
   });
+  // Approvals after the closeout tables: TRUNCATE day_closeouts CASCADE reaches approvals
+  // (through material_corrections), so a fixture holding approvals first could deadlock with
+  // day-closeouts.test.ts.
+  await tx
+    .insert(approvals)
+    .values({ companyId: refs.companyId, eventId: event.id!, reasons: ["offline"] });
   const { invoiceId } = await draftInvoice(tx, refs);
   await issue(tx, refs, invoiceId);
   await tx.insert(creditMemos).values(memo(refs, invoiceId));

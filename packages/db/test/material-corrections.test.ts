@@ -249,14 +249,18 @@ describe("material_corrections", () => {
     });
   });
 
-  it("refuses TRUNCATE as the owner (23000)", async () => {
+  it("refuses TRUNCATE, which bypasses row triggers, as the owner (23000)", async () => {
+    // No fixture: the guard is statement-level, so it fires on an empty table, and a table
+    // with pending deferred trigger events would refuse TRUNCATE with 55006 first. CASCADE
+    // reaches approvals, as work_session_events' own test does.
     await rolledBack(db, async (tx) => {
-      // Before any correction: a table with pending deferred trigger events refuses TRUNCATE
-      // with 55006 first.
-      await covered(tx);
-      expect(
-        await failing(tx, (sp) => sp.execute(sql`truncate material_corrections cascade`)),
-      ).toBe("23000");
+      const error = await pgError(
+        tx.transaction((sp) => sp.execute(sql`truncate material_corrections cascade`)),
+      );
+      expect(error.code).toBe("23000");
+      expect(error.message).toBe(
+        "material_corrections is append-only: TRUNCATE rejected",
+      );
     });
   });
 
