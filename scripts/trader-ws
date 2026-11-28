@@ -198,13 +198,14 @@ pnpm e2e:local" || rc=$?
     echo "started the phone flows on tree $SYNCED; trader-ws wait android" ;;
   sweep)
     # The workstation's half of the whole sweep, into ~/trader-sweep/<the tree sent>: with
-    # nothing named, Chromium's web cells and then the five emulator profiles in lanes;
-    # `web` the web cells alone; profiles named, those alone. This Mac's half is
+    # nothing named, Chromium's web cells and then the four emulator profiles in lanes;
+    # `web` the web cells alone; profiles named, those alone. trader-oldest (API 24) is out
+    # of the whole sweep and runs only when named. This Mac's half is
     # scripts/sweep/mac.sh, and scripts/sweep/verdict.mjs judges both once `sweep-fetch` has
     # brought them here.
     web=0
     if [ $# -eq 0 ]; then
-      web=1; set -- trader trader-small trader-medium trader-oldest trader-compact
+      web=1; set -- trader trader-small trader-medium trader-compact
     elif [ "$1" = web ] && [ $# -eq 1 ]; then
       web=1; shift
     fi
