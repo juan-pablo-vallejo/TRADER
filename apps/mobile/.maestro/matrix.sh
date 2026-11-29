@@ -76,16 +76,17 @@ done
 # number alone, who has no email.
 prepare() {
   api_down
-  (cd "$root" && pnpm demo --db "$DB" --reset >/dev/null)
-  sql "update companies set phone = '(401) 555-0142', schedule_enforced = true;
-       update jobs set notes = 'Gate code 4411. Park on the street.';
-       insert into users (company_id, name, role, sign_in_phone)
-       select company_id, 'Number Sign-in', 'worker', '+14015550109' from users
-       where email = '$OFFICE';" >/dev/null
+  tpl_build "${TRADER_SWEEP_KEY:-}" "
+    update companies set phone = '(401) 555-0142', schedule_enforced = true;
+    update jobs set notes = 'Gate code 4411. Park on the street.';
+    insert into users (company_id, name, role, sign_in_phone)
+    select company_id, 'Number Sign-in', 'worker', '+14015550109' from users
+    where email = '$OFFICE';
+    delete from shifts a using users u, companies c
+    where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
+      and a.work_date = (now() at time zone c.timezone)::date;"
+  db_reset
   shift_now $LUIS >/dev/null
-  sql "delete from shifts a using users u, companies c
-       where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
-         and a.work_date = (now() at time zone c.timezone)::date;" >/dev/null
   api_up
 }
 

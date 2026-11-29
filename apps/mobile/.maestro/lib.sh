@@ -14,11 +14,45 @@ api_dir=${TRADER_API_DIR:-$root/apps/web}
 # loopback and not through `docker compose exec`: the account that runs this on the
 # workstation has no Docker. `.env` names the role, in the three lines compose reads.
 pg() { sed -n "s/^$1=//p" "$root/.env" | tail -n 1; }
-sql() {
-  PGPASSWORD=$(pg POSTGRES_PASSWORD) psql -h 127.0.0.1 -U "$(pg POSTGRES_USER)" -d "$DB" \
+sql() { sql_on "$DB" "$1"; }
+# The same on a database named: the template, or the server's own `postgres`.
+sql_on() {
+  PGPASSWORD=$(pg POSTGRES_PASSWORD) psql -h 127.0.0.1 -U "$(pg POSTGRES_USER)" -d "$1" \
     -At -v ON_ERROR_STOP=1 -f - <<SQL
-$1
+$2
 SQL
+}
+
+# The sweep's demo is built once into a template and copied for each flow: `pnpm demo`
+# takes ten seconds, a copy under one. The template's comment is its key (the day, as the
+# demo's dates are today's, and whatever the caller adds, as the app's fingerprint); a
+# template of another key is built again. <shared> is SQL every copy starts with.
+tpl=${TRADER_SWEEP_TPL:-trader_demo_tpl}
+tpl_build() { # <key> <shared>
+  key="$(date +%F) $1"
+  # Lanes side by side share the template: one builds it while the others wait. A build
+  # takes seconds: a lock two minutes old was left by a run that was stopped.
+  lock=${TMPDIR:-/tmp}/trader-$tpl.lock
+  until mkdir "$lock" 2>/dev/null; do
+    find "$lock" -maxdepth 0 -mmin +2 -exec rmdir {} \; 2>/dev/null || true
+    sleep 1
+  done
+  have=$(sql_on postgres "select shobj_description(oid, 'pg_database') from pg_database
+                          where datname = '$tpl';")
+  if [ "$have" != "$key" ]; then
+    (cd "$root" && pnpm demo --db "$tpl" --reset >/dev/null 2>&1) &&
+      sql_on "$tpl" "$2" >/dev/null &&
+      sql_on postgres "comment on database $tpl is '$key';" >/dev/null ||
+      { rmdir "$lock"; echo "tpl_build: the template was not built" >&2; return 1; }
+  fi
+  rmdir "$lock"
+}
+# $DB replaced by a copy of the template. A running API keeps going: its pool drops the
+# clients the drop ended and connects again (packages/db/src/client.ts).
+db_reset() {
+  sql_on postgres "set client_min_messages = warning;
+                   drop database if exists $DB with (force);
+                   create database $DB template $tpl;" >/dev/null
 }
 
 # More `NAME=value` words, when given, are the API's environment too (matrix.sh's
