@@ -19,8 +19,9 @@
 # `fresh` starts the app with nothing kept and signs in (the flow runs parts/sign-in.yaml);
 # `resume` leaves the app as the flow before left it. `allow` or `deny` is the location
 # permission of a fresh start; `never` starts unasked and fails the flow if the app asks.
-# FLOW_ENV, when set, is more `-e NAME=value` words for Maestro, and TEST_FLAGS more of
-# `maestro test`'s own (the sweep's, scripts/sweep/cli.mjs).
+# FLOW_ENV, when set, is more `-e NAME=value` words for Maestro, TEST_FLAGS more of
+# `maestro test`'s own and MAESTRO_FLAGS more of maestro's, before the command (the
+# sweep's, scripts/sweep/cli.mjs).
 set -eu
 platform=$1
 device=$2
@@ -61,7 +62,7 @@ case "$platform" in
       *) ios_location=never ;;
     esac
     # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words.
-    exec maestro --device "$device" test ${TEST_FLAGS:-} -e LAUNCH=maestro -e LOCATION="$location" \
+    exec maestro --device "$device" ${MAESTRO_FLAGS:-} test ${TEST_FLAGS:-} -e LAUNCH=maestro -e LOCATION="$location" \
       -e IOS_LOCATION="$ios_location" -e LANDS_ON="$lands" -e METRO="$metro" \
       -e EMAIL="$email" ${FLOW_ENV:-} "$file"
     ;;
@@ -100,7 +101,7 @@ case "$platform" in
       "$adb" -s "$device" shell am start -a android.intent.action.VIEW -d "'$link'" >/dev/null
     fi
     # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words.
-    maestro --device "$device" test ${TEST_FLAGS:-} -e LAUNCH=adb -e LOCATION="$location" \
+    maestro --device "$device" ${MAESTRO_FLAGS:-} test ${TEST_FLAGS:-} -e LAUNCH=adb -e LOCATION="$location" \
       -e LANDS_ON="$lands" -e METRO="$metro" -e EMAIL="$email" ${FLOW_ENV:-} "$file"
     ;;
   *)

@@ -319,8 +319,11 @@ const timed = async (what, fn) => {
 // The phone's state, as the runner knows it: what the flows' variables say.
 const phone = { started: false, answered: new Set(), signedIn: false, sheet: "none" };
 // The app cleared and started on sign-in, twice at most: Maestro's driver can drop as it
-// starts beside another simulator's.
+// starts beside another simulator's. A Spanish cell's start signs Omar in, so a database and
+// the API come first.
 async function start() {
+  lib("db_reset");
+  await apiAs("normal");
   let r;
   for (let tries = 0; tries < 2 && !r?.ok; tries++) {
     r = await timed("00-start", () =>

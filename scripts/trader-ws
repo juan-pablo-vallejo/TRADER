@@ -13,9 +13,10 @@
 #   trader-ws verified                  exit 0 only if HEAD's tree has a green check
 #   trader-ws e2e                       sync, then the browser suite on the demo data
 #   trader-ws android                   sync, then the phone flows on the emulator, detached
-#   trader-ws sweep [web | profile...]  sync, then the workstation's half of the layout sweep,
-#                                       detached: Chromium's web cells and the five emulator
-#                                       profiles in lanes, or the part named
+#   trader-ws sweep [--fresh] [ws | mac | web | profile...]
+#                                       the whole layout sweep, in a run named by the app's
+#                                       fingerprint: the workstation's half detached, then
+#                                       this Mac's here; again, it goes on where it stopped
 #   trader-ws sweep-fetch               the sweep's pictures and view trees -> this Mac
 #   trader-ws wait <name> [secs]        wait for a detached job; its log's tail; its exit code
 #   trader-ws logs <name> [lines]       a log's tail: check, e2e, sync, run, or a job's name
@@ -62,6 +63,19 @@ reach() {
 tree_id() {
   t=$(mktemp -u "${TMPDIR:-/tmp}/trader-ws-index.XXXXXX")
   id=$(cd "$REPO" && GIT_INDEX_FILE=$t git add -A && GIT_INDEX_FILE=$t git write-tree)
+  rm -f "$t"
+  echo "$id"
+}
+
+# The app's fingerprint: the tree less what only drives or reads the sweep (its harness,
+# this driver, the flows, the web harness) and Markdown. The sweep's run is named by it, so a
+# harness edit keeps a run's finished cells and an edit to the app starts a new run.
+fingerprint() {
+  t=$(mktemp -u "${TMPDIR:-/tmp}/trader-ws-index.XXXXXX")
+  id=$(cd "$REPO" && GIT_INDEX_FILE=$t git add -A &&
+    GIT_INDEX_FILE=$t git rm -r -q --cached --ignore-unmatch -- scripts/sweep 'scripts/trader-ws*' \
+      apps/mobile/.maestro apps/web/e2e ':(glob)**/*.md' >/dev/null &&
+    GIT_INDEX_FILE=$t git write-tree)
   rm -f "$t"
   echo "$id"
 }
@@ -197,27 +211,48 @@ pnpm e2e:local" || rc=$?
     ssh "$HOST" "tmux new-session -d -s tw-android \"flock -n -o -E 75 $RHOME/$RDIR/.lock bash -l $RHOME/trader-jobs/android.sh > $RHOME/trader-jobs/android.log 2>&1; echo \\\$? > $RHOME/trader-jobs/android.exit\""
     echo "started the phone flows on tree $SYNCED; trader-ws wait android" ;;
   sweep)
-    # The workstation's half of the whole sweep, into ~/trader-sweep/<the tree sent>: with
-    # nothing named, Chromium's web cells and then the four emulator profiles in lanes;
-    # `web` the web cells alone; profiles named, those alone. trader-oldest (API 24) is out
-    # of the whole sweep and runs only when named. This Mac's half is
-    # scripts/sweep/mac.sh, and scripts/sweep/verdict.mjs judges both once `sweep-fetch` has
-    # brought them here.
-    web=0
-    if [ $# -eq 0 ]; then
-      web=1; set -- trader trader-small trader-medium trader-compact
-    elif [ "$1" = web ] && [ $# -eq 1 ]; then
-      web=1; shift
-    fi
+    # The whole sweep, in one run's folder named by the app's fingerprint on both machines,
+    # each cell's record naming the whole tree: the workstation's half detached (Chromium's
+    # web cells beside the Android lanes, trader-android), then this Mac's in the foreground
+    # (the iPhone lanes, WebKit's and sign-in's cells beside them, scripts/sweep/mac.sh).
+    # The same command again goes on where a stopped run left off; --fresh starts over.
+    # `ws` or `mac` runs one half; profiles named, those emulator profiles alone (trader-oldest,
+    # API 24, is out of the whole sweep and runs only when named); `web` Chromium's cells
+    # alone. scripts/sweep/verdict.mjs judges the run once `sweep-fetch` has brought the
+    # workstation's half here.
+    fresh=0
+    [ "${1:-}" != --fresh ] || { fresh=1; shift; }
+    ws=1; mac=1; web=1; phones=1
+    case "${1:-}" in
+      ws) mac=0; shift ;;
+      mac) ws=0; shift ;;
+      web) mac=0; phones=0; shift; [ $# -eq 0 ] || die "web takes nothing after it" ;;
+      '') ;;
+      *) mac=0; web=0 ;;
+    esac
+    [ $phones -eq 0 ] || [ $# -gt 0 ] || set -- trader trader-small trader-medium trader-compact
     for p in "$@"; do
       case "$p" in trader|trader-small|trader-medium|trader-oldest|trader-compact) ;; *) die "no profile $p" ;; esac
     done
-    do_sync
-    ssh "$HOST" "mkdir -p ~/trader-jobs && rm -f ~/trader-jobs/sweep.exit ~/trader-jobs/sweep.tree"
-    printf '%s\n%s\n%s\n' "$remote_prelude" "$pg_gate" "SWEEP_WEB=$web TRADER_SWEEP_TREE=$SYNCED exec ~/bin/trader-android ~/trader sweep $*" | ssh "$HOST" "cat > ~/trader-jobs/sweep.sh"
-    ssh "$HOST" "tmux new-session -d -s tw-sweep \"flock -n -o -E 75 $RHOME/$RDIR/.lock bash -l $RHOME/trader-jobs/sweep.sh > $RHOME/trader-jobs/sweep.log 2>&1; echo \\\$? > $RHOME/trader-jobs/sweep.exit\""
-    [ $web -eq 0 ] || set -- web "$@"
-    echo "started the sweep of tree $SYNCED: $*; trader-ws wait sweep, then trader-ws sweep-fetch" ;;
+    tree=$(tree_id)
+    fp=$(fingerprint)
+    echo "the app's fingerprint $fp; the tree $tree"
+    if [ $ws -eq 1 ]; then
+      do_sync
+      [ "$SYNCED" = "$tree" ] || die "the tree changed while it was sent; run it again"
+      ssh "$HOST" "mkdir -p ~/trader-jobs && rm -f ~/trader-jobs/sweep.exit ~/trader-jobs/sweep.tree"
+      [ $fresh -eq 0 ] || ssh "$HOST" "rm -rf ~/trader-sweep/$fp"
+      printf '%s\n%s\n%s\n' "$remote_prelude" "$pg_gate" "SWEEP_WEB=$web TRADER_SWEEP_TREE=$fp SWEEP_TREE=$tree SWEEP_FINGERPRINT=$fp exec ~/bin/trader-android ~/trader sweep $*" | ssh "$HOST" "cat > ~/trader-jobs/sweep.sh"
+      ssh "$HOST" "tmux new-session -d -s tw-sweep \"flock -n -o -E 75 $RHOME/$RDIR/.lock bash -l $RHOME/trader-jobs/sweep.sh > $RHOME/trader-jobs/sweep.log 2>&1; echo \\\$? > $RHOME/trader-jobs/sweep.exit\""
+      echo "started the workstation's half: $([ $web -eq 1 ] && echo "web ")$*; trader-ws wait sweep"
+    fi
+    if [ $mac -eq 1 ]; then
+      out=$HOME/Library/Caches/TRADER/sweep/$fp
+      [ $fresh -eq 0 ] || rm -rf "$out"
+      mkdir -p "$out"
+      echo "this Mac's half, into $out"
+      SWEEP_TREE=$tree SWEEP_FINGERPRINT=$fp sh "$REPO/scripts/sweep/mac.sh" "$out"
+    fi ;;
   sweep-fetch)
     reach
     mkdir -p "$HOME/Library/Caches/TRADER/sweep"
@@ -272,6 +307,7 @@ $*" ;;
     ssh "$HOST" 'mkdir -p ~/bin ~/.config/systemd/user'
     scp -q "$HERE/trader-ws.d/trader-android" "$HOST:bin/trader-android"
     scp -q "$HERE/trader-ws.d/trader-avds" "$HOST:bin/trader-avds"
+    scp -q "$HERE/trader-ws.d/trader-emulator" "$HOST:bin/trader-emulator"
     scp -q "$HERE"/trader-ws.d/*.service "$HOST:.config/systemd/user/"
     ls "$HERE"/trader-ws.d/*.timer >/dev/null 2>&1 && scp -q "$HERE"/trader-ws.d/*.timer "$HOST:.config/systemd/user/"
     ssh "$HOST" 'rm -f ~/.config/systemd/user/trader-emulator.service; chmod +x ~/bin/trader-*; ~/bin/trader-avds || true; systemctl --user daemon-reload; for t in ~/.config/systemd/user/*.timer; do [ -f "$t" ] && systemctl --user enable --now "$(basename "$t")"; done; ls ~/bin ~/.config/systemd/user; systemctl --user list-timers --no-pager 2>/dev/null | head -4' ;;
@@ -289,5 +325,5 @@ $*" ;;
   time)
     exec sh "$HERE/trader-ws.d/time" "$@" ;;
   *)
-    sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

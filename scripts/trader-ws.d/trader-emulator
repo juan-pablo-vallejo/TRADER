@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# ~/bin/trader-emulator on the workstation's job account: one Android emulator by instance,
+# `<profile>` or `<profile>.<n>` (trader, trader-small, trader-medium, trader-oldest,
+# trader-compact; made by trader-avds), for trader-emulator@.service, which runs it. Each
+# instance has its own console port: the profile's (trader 5554, trader-small 5556,
+# trader-medium 5558, trader-oldest 5560, trader-compact 5562), and 20 more for its second,
+# so the sweep runs two of a profile side by side. Its serial is emulator-<port>. A second
+# instance runs the profile's twin AVD, <profile>-2 (trader-avds copies it from the first):
+# two of one AVD run at once only read-only, and a read-only one forgets at each boot what
+# was answered on it (Google's Location Accuracy offer, which then covers the app).
+# Headless, software GPU, a full boot every time (-no-snapshot); the flags are emulator
+# 37.3.10's (`emulator -help`, read 2026-11-22).
+#   trader-emulator port <instance>     its console port
+#   trader-emulator <instance>          the emulator, in the foreground
+set -euo pipefail
+port() {
+  local profile=${1%%.*} n=1 base
+  [[ $1 == *.* ]] && n=${1##*.}
+  case $profile in
+    trader) base=5554 ;;
+    trader-small) base=5556 ;;
+    trader-medium) base=5558 ;;
+    trader-oldest) base=5560 ;;
+    trader-compact) base=5562 ;;
+    *)
+      echo "no profile $profile" >&2
+      return 64
+      ;;
+  esac
+  case $n in 1 | 2) ;; *) echo "instance $n: 1 or 2" >&2; return 64 ;; esac
+  echo $((base + (n - 1) * 20))
+}
+if [[ ${1:-} == port ]]; then
+  port "${2:?usage: trader-emulator port <instance>}"
+  exit
+fi
+instance=${1:?usage: trader-emulator <instance>}
+p=$(port "$instance")
+avd=${instance%%.*}
+[[ $instance != *.2 ]] || avd=$avd-2
+export ANDROID_HOME=/opt/android-sdk ANDROID_AVD_HOME=$HOME/.android/avd
+exec /opt/android-sdk/emulator/emulator -avd "$avd" -port "$p" \
+  -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect

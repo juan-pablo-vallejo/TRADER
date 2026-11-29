@@ -23,3 +23,23 @@ make trader-small "system-images;android-36;google_apis;x86_64" 720 1600 320
 make trader-medium "system-images;android-36;google_apis;x86_64" 720 1612 280
 make trader-oldest "system-images;android-24;google_apis;x86_64" 1080 1920 420
 make trader-compact "system-images;android-36;google_apis;x86_64" 640 1386 320
+
+# Each sweep profile's second, <name>-2, for a second lane beside the first: a copy of the
+# first, made while neither runs, so it keeps what was set and answered on it (the keyboard's
+# settings, Google's Location Accuracy offer, run.sh). Two of one AVD can run at once only
+# read-only, which forgets those at every boot. Made once; `trader-avds again` copies anew.
+twin() {
+  local name=$1 to=$1-2
+  [[ -d $ANDROID_AVD_HOME/$name.avd ]] || { echo "no $name to copy"; return 1; }
+  if [[ -d $ANDROID_AVD_HOME/$to.avd && ${again:-} != 1 ]]; then echo "have $to"; return; fi
+  rm -rf "${ANDROID_AVD_HOME:?}/$to.avd"
+  cp -a "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_AVD_HOME/$to.avd"
+  rm -f "$ANDROID_AVD_HOME/$to.avd"/*.lock
+  rm -rf "$ANDROID_AVD_HOME/$to.avd/snapshots"
+  sed -i "s/^AvdId=.*/AvdId=$to/; s/^avd.ini.displayname=.*/avd.ini.displayname=$to/" \
+    "$ANDROID_AVD_HOME/$to.avd/config.ini"
+  sed "s|$name\.avd|$to.avd|g" "$ANDROID_AVD_HOME/$name.ini" >"$ANDROID_AVD_HOME/$to.ini"
+  echo "made $to"
+}
+[[ ${1:-} != again ]] || again=1
+for p in trader trader-small trader-medium trader-compact; do twin "$p"; done

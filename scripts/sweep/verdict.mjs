@@ -16,7 +16,6 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -25,6 +24,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { check, fromMaestro } from "./check.mjs";
+import { unionSeconds, whole } from "./record.mjs";
 
 const console = new Console(process.stdout, process.stderr);
 
@@ -54,10 +54,22 @@ try {
   base = null;
 }
 
+// The run's folder is named by the app's fingerprint (trader-ws sweep); a cell recorded under
+// another is refused. A phone cell's screens are the steps of flows.json.
+const fingerprint = basename(run);
+const plan = JSON.parse(
+  readFileSync(join(here, "../../apps/mobile/.maestro/sweep/flows.json"), "utf8"),
+);
+const flowNames = plan.flows.map((f) => f.name);
+const steps = plan.flows.flatMap((f) => f.steps.map((s) => s.step));
+
 const found = [];
 let screensTotal = 0;
 // The cells' own minutes, added up: the work a run did, whatever ran side by side.
 let secondsTotal = 0;
+// Every span a cell ran in, for the run's wall time.
+const spans = [];
+let notWhole = 0;
 for (const cell of cells) {
   const dir = join(run, cell);
   if (!existsSync(dir)) {
@@ -70,9 +82,39 @@ for (const cell of cells) {
   const meta = existsSync(join(dir, "cell.json"))
     ? JSON.parse(readFileSync(join(dir, "cell.json"), "utf8"))
     : {};
-  const trees = readdirSync(dir).filter(
+  if (meta.fingerprint !== undefined && meta.fingerprint !== fingerprint) {
+    found.push(`${cell}: refused, recorded for the app ${meta.fingerprint}`);
+    console.log(`${cell}: refused, recorded for the app ${meta.fingerprint}`);
+    continue;
+  }
+  const files = readdirSync(dir);
+  const trees = files.filter(
     (f) => f.endsWith(".json") && !f.endsWith(".faults.json") && f !== "cell.json",
   );
+  // Whole: every flow done on one tree and every screen of its manifest with a tree; a web
+  // cell, every entry it set out to picture, in each of its passes.
+  const isPhone = cell.startsWith("ios-") || cell.startsWith("android-");
+  const w = isPhone
+    ? whole(meta, flowNames, steps, files)
+    : whole(
+        meta,
+        Object.keys(meta.passes ?? {}),
+        Object.values(meta.passes ?? {}).flatMap((p) => p.expected ?? []),
+        files,
+      );
+  const why = [
+    ...(Object.keys(meta).length === 0 ? ["no record"] : []),
+    ...w.notDone.map((n) => `${n} not done`),
+    ...w.missing.map((s) => `no tree for ${s}`),
+  ];
+  // Sign-in's cells name Clerk's refusal where they stopped at its limit.
+  if (meta.limit) why.push(`stopped at Clerk's limit: "${meta.limit}"`);
+  if (why.length > 0) {
+    notWhole += 1;
+    found.push(`${cell}: not whole (${why.join("; ")})`);
+  }
+  for (const f of Object.values(meta.flows ?? {})) spans.push(...(f.spans ?? []));
+  for (const p of Object.values(meta.passes ?? {})) spans.push(...(p.spans ?? []));
   let faults = 0;
   // A phone step that failed leaves its picture and no tree: matrix.sh counts it.
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".failed.png"))) {
@@ -97,7 +139,7 @@ for (const cell of cells) {
   const seconds = Number(meta.seconds ?? 0);
   secondsTotal += seconds;
   console.log(
-    `${cell}: ${trees.length} screens, ${faults} faults${seconds ? `, ${Math.round(seconds / 60)} min` : ""}`,
+    `${cell}: ${trees.length} screens, ${faults} faults${seconds ? `, ${Math.round(seconds / 60)} min` : ""}${why.length ? `, not whole: ${why.join("; ")}` : ", whole"}${meta.tree ? `, tree ${String(meta.tree).slice(0, 12)}` : ""}`,
   );
 }
 
@@ -126,21 +168,14 @@ if (writeKnown) {
 }
 const clean =
   !partial && fresh.length === 0 && gone.length === 0 && unlisted.length === 0;
-// The run's wall time, from its own files: its first picture to its last cell's record,
-// against the whole sweep's budget of 90 minutes. One line a verdict in timings.tsv beside
-// the runs: when, run, whole or partial, wall minutes, cell-minutes, screens, faults.
-const times = readdirSync(run, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .flatMap((d) =>
-    readdirSync(join(run, d.name))
-      // What the run wrote, not what a verdict writes after it.
-      .filter((f) => f.endsWith(".png") || f === "cell.json")
-      .map((f) => statSync(join(run, d.name, f)).mtimeMs),
-  );
-const wall = times.length
-  ? Math.round((Math.max(...times) - Math.min(...times)) / 60000)
-  : 0;
-console.log(`time: ${wall} min wall, of a 90-minute budget for a whole run`);
+// The run's wall time, the spans its cells recorded joined where they overlap, so a pause
+// between a stop and its resume is not counted, against the whole sweep's budget of 90
+// minutes. One line a verdict in timings.tsv beside the runs: when, run, whole or partial,
+// wall minutes, cell-minutes, screens, faults.
+const wall = Math.round(unionSeconds(spans) / 60);
+console.log(
+  `time: ${wall} min wall, of a 90-minute budget for a whole run; ${notWhole} cells not whole`,
+);
 appendFileSync(
   join(dirname(run), "timings.tsv"),
   `${[new Date().toISOString(), basename(run), partial ? "partial" : "whole", wall, Math.round(secondsTotal / 60), screensTotal, found.length, clean ? "clean" : "not clean"].join("\t")}\n`,

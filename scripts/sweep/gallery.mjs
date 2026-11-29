@@ -1,10 +1,13 @@
 // The sweep's gallery: one page, <run folder>/index.html, every picture by screen and then
 // by cell, each fault check.mjs found drawn as a box on its picture and named under it.
-// Reads the *.faults.json verdict.mjs leaves beside each tree; writes nothing else.
+// Reads the *.faults.json verdict.mjs leaves beside each tree, and each phone cell's record
+// for its picture's flow (flows.json), named with its state when it is not done; writes
+// nothing else.
 //
 //   node scripts/sweep/gallery.mjs <run folder>
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Console } from "node:console";
 import process from "node:process";
 
@@ -22,6 +25,25 @@ const esc = (s) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
 
+// Each phone step's flow.
+const plan = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../apps/mobile/.maestro/sweep/flows.json",
+    ),
+    "utf8",
+  ),
+);
+const flowOf = new Map(plan.flows.flatMap((f) => f.steps.map((st) => [st.step, f.name])));
+const record = (cell) => {
+  try {
+    return JSON.parse(readFileSync(join(run, cell, "cell.json"), "utf8"));
+  } catch {
+    return {};
+  }
+};
+
 const cells = readdirSync(run, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .map((d) => d.name)
@@ -30,6 +52,7 @@ const cells = readdirSync(run, { withFileTypes: true })
 const screens = new Map();
 let faultCount = 0;
 for (const cell of cells) {
+  const meta = record(cell);
   for (const png of readdirSync(join(run, cell))
     .filter((f) => f.endsWith(".png"))
     .sort()) {
@@ -46,7 +69,14 @@ for (const cell of cells) {
         };
     faultCount += v.faults.length;
     const list = screens.get(name) ?? [];
-    list.push({ cell, png: `${cell}/${png}`, ...v });
+    const flow = flowOf.get(name.replace(/-\d+$/, ""));
+    const state = flow ? meta.flows?.[flow]?.state : undefined;
+    list.push({
+      cell,
+      png: `${cell}/${png}`,
+      flow: flow && state !== "done" ? `${flow} ${state ?? "not run"}` : null,
+      ...v,
+    });
     screens.set(name, list);
   }
 }
@@ -63,7 +93,7 @@ const figure = (s) => {
   const list = s.faults.length
     ? `<ol>${s.faults.map((f) => `<li>${esc(f.what)}</li>`).join("")}</ol>`
     : "";
-  return `<figure class="${s.faults.length ? "bad" : ""}"><figcaption>${esc(s.cell)}${s.faults.length ? ` · ${s.faults.length}` : ""}</figcaption><div class="pic"><a href="${esc(s.png)}"><img loading="lazy" src="${esc(s.png)}" alt="${esc(s.cell)}"></a>${boxes}</div>${list}</figure>`;
+  return `<figure class="${s.faults.length ? "bad" : ""}"><figcaption>${esc(s.cell)}${s.faults.length ? ` · ${s.faults.length}` : ""}${s.flow ? ` · ${esc(s.flow)}` : ""}</figcaption><div class="pic"><a href="${esc(s.png)}"><img loading="lazy" src="${esc(s.png)}" alt="${esc(s.cell)}"></a>${boxes}</div>${list}</figure>`;
 };
 
 const sections = [...screens.entries()]

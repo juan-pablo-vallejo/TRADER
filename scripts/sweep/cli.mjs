@@ -47,6 +47,12 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
   // just-booted emulator the driver is not yet running, and a first call that does not
   // install it finds no device server ("Device server died during 'deviceInfo'").
   let installed = false;
+  // A lane's own port for the iPhone's XCTest runner (SWEEP_DRIVER_PORT): the simulators
+  // share this Mac's loopback, and `maestro hierarchy` and `maestro mcp` take 22087 when
+  // given none, so two lanes would drive one phone. `--driver-host-port` is maestro's own
+  // global option, hidden from its help (maestro-cli App.kt, tag cli-2.12.1, read
+  // 2026-11-28). Kept, the port also lets the next call find the runner the last one left.
+  const port = env.SWEEP_DRIVER_PORT ? ["--driver-host-port", env.SWEEP_DRIVER_PORT] : [];
   const flow = async (file, vars, start = "resume") => {
     const r = await run(
       join(maestro, "run.sh"),
@@ -56,6 +62,7 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
           ...env,
           FLOW_ENV: flowEnv(vars),
           TEST_FLAGS: installed ? "--no-reinstall-driver" : "",
+          MAESTRO_FLAGS: port.join(" "),
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true",
         },
       },
@@ -94,7 +101,7 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
     }
   };
   const tree = (path) =>
-    run("maestro", ["--device", device, "hierarchy", "--no-reinstall-driver"], {
+    run("maestro", ["--device", device, ...port, "hierarchy", "--no-reinstall-driver"], {
       env: { ...env, MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true" },
       out: path,
     });
@@ -131,7 +138,7 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
     // scroll.yaml's drags, the same on both.
     async scroll(sheet) {
       if (platform === "android")
-        swipes([sheet === "none" ? [55, 15, 800] : [88, 40, 800]]);
+        swipes([sheet === "none" ? [58, 8, 800] : [90, 30, 800]]);
       else await flow(join(sweep, "scroll.yaml"), { SHEET: sheet });
     },
     async top(sheet) {

@@ -6,36 +6,29 @@
 # build their own demo databases in the local Postgres.
 #   trader-android <checkout>
 #   trader-android <checkout> sweep <profile>...
-# The sweep's run folder is $TRADER_SWEEP_TREE (trader-ws sweep names it by the tree it
-# sent), else the time; with SWEEP_WEB=1, Chromium's web cells (apps/web/e2e/sweep.config.ts)
-# run first, into the same folder.
-# The sweep runs its profiles side by side, $SWEEP_LANES (4) at a time. Each lane has its
-# own emulator (trader-emulator@.service gives each profile its port), its own API on
-# 3001, 3002…, from its own copy of apps/web (`next dev` locks the folder it runs in), and
-# its own demo database; all share one Metro. The app asks the device's localhost:3000,
-# which run.sh reverses to its lane's port.
+#   trader-android <checkout> ready <instance>
+# The sweep's run folder is $TRADER_SWEEP_TREE (trader-ws sweep names it by the app's
+# fingerprint), else the time; with SWEEP_WEB=1, Chromium's web cells
+# (apps/web/e2e/sweep.config.ts) run beside the phone's, into the same folder.
+# The sweep boots $SWEEP_PER_PROFILE (1) emulators of each profile named (trader-emulator
+# gives each instance its port) and installs the app on each before any lane starts; each is
+# a lane of scripts/sweep/lanes.mjs, which shares the profile's cells among them. One a
+# profile, measured: four lanes kept swap at nothing and a cell within 16% of alone; eight
+# grew swap by 7.5G and lost an emulator to its 8G cap. A lane has
+# its own API (behind phone.mjs's proxy on 3001, 3002…) from its own copy of apps/web
+# (`next dev` locks the folder it runs in), and its own demo database; all share one Metro.
+# The app asks the device's localhost:3000, which run.sh reverses to its lane's port. Before
+# each cell, `ready` checks its lane's emulator, and reconnects it or restarts it once.
 set -euo pipefail
-dir=${1:?usage: trader-android <checkout> [sweep <profile>...]}
+dir=${1:?usage: trader-android <checkout> [sweep <profile>... | ready <instance>]}
 what=${2:-suite}
 profiles=("${@:3}")
-lanes=${SWEEP_LANES:-4}
 cd "$dir"
+here=$(cd "$(dirname "$0")" && pwd)
 export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true SENTRY_DISABLE_AUTO_UPLOAD=true
 
-# A profile's console port, as its service starts it, and so its serial.
-port() {
-  case $1 in
-    trader) echo 5554 ;;
-    trader-small) echo 5556 ;;
-    trader-medium) echo 5558 ;;
-    trader-oldest) echo 5560 ;;
-    trader-compact) echo 5562 ;;
-    *)
-      echo "no profile $1" >&2
-      return 64
-      ;;
-  esac
-}
+# An instance's console port, as trader-emulator starts it, and so its serial.
+port() { "$here/trader-emulator" port "$1"; }
 
 # The native project is disposable: make it again when what it is made from changed, and
 # build the development app from it. JavaScript reaches the app through Metro and needs
@@ -49,22 +42,7 @@ if [[ ! -f $apk || $(cat .prebuild-inputs 2>/dev/null) != "$inputs" ]]; then
   echo "$inputs" >.prebuild-inputs
 fi
 
-metro=
-finish() {
-  [[ -z $metro ]] || kill "$metro" 2>/dev/null || true
-  # Metro leaves children holding its port, and a lane's API its whole process group (lib.sh's
-  # api_down). The job account's lsof sees no listener of its own: `ss` does.
-  ss -ltnpH "sport = :8081" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | xargs -r kill 2>/dev/null || true
-  for n in $(seq 1 "${#profiles[@]}"); do
-    (root=$dir TRADER_API_PORT=$((4000 + n)) && . apps/mobile/.maestro/lib.sh && api_down) || true
-  done
-  systemctl --user stop "trader-emulator@*" 2>/dev/null || true
-  adb kill-server 2>/dev/null || true
-  rm -rf "$dir/.lanes"
-}
-trap finish EXIT
-
-# One profile's emulator, booted, with the development app on it.
+# One instance's emulator, booted, with the development app on it.
 boot() {
   local emu
   emu=emulator-$(port "$1")
@@ -72,6 +50,9 @@ boot() {
   systemctl --user start "trader-emulator@$1"
   timeout 300 adb -s "$emu" wait-for-device
   timeout 300 bash -c "until [[ \$(adb -s $emu shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do sleep 2; done"
+  # Assisted GPS on, as an emulator that answered Google's Location Accuracy offer has it:
+  # one that never did puts the offer over the app at some moment of its first minute.
+  adb -s "$emu" shell settings put global assisted_gps_enabled 1 || true
   # Ten minutes at most: Android 7's emulator once hung here for an hour beside three
   # others, and a lane that hangs holds the whole sweep.
   timeout 600 adb -s "$emu" install -r "$apk" >/dev/null || {
@@ -79,6 +60,39 @@ boot() {
     return 1
   }
 }
+
+# Before each of a lane's cells: its emulator answers and has booted, or it is reconnected,
+# or, that failing, restarted once with the app installed again. A device that dropped
+# ended the lane before (7dbf97d's run lost three cells so).
+if [[ $what == ready ]]; then
+  instance=${3:?usage: trader-android <checkout> ready <instance>}
+  emu=emulator-$(port "$instance")
+  up() { [[ $(timeout 20 adb -s "$emu" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; }
+  up && exit 0
+  echo "== $emu does not answer: reconnected"
+  adb reconnect offline >/dev/null 2>&1 || true
+  sleep 5
+  up && exit 0
+  echo "== $emu restarted"
+  systemctl --user stop "trader-emulator@$instance" || true
+  boot "$instance"
+  exit
+fi
+
+metro=
+finish() {
+  [[ -z $metro ]] || kill "$metro" 2>/dev/null || true
+  # Metro leaves children holding its port, and a lane's API its whole process group (lib.sh's
+  # api_down). The job account's lsof sees no listener of its own: `ss` does.
+  ss -ltnpH "sport = :8081" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | xargs -r kill 2>/dev/null || true
+  for n in $(seq 1 20); do
+    (root=$dir TRADER_API_PORT=$((4000 + n)) && . apps/mobile/.maestro/lib.sh && api_down) || true
+  done
+  systemctl --user stop "trader-emulator@*" 2>/dev/null || true
+  adb kill-server 2>/dev/null || true
+  rm -rf "$dir/.lanes"
+}
+trap finish EXIT
 
 # Metro, on loopback, with the environment its bundle is built from.
 metro() {
@@ -104,56 +118,62 @@ fi
 # The sweep. Every lane's cells land in one run's folder, named once here.
 for p in "${profiles[@]}"; do port "$p" >/dev/null; done
 export TRADER_SWEEP_OUT=$HOME/trader-sweep TRADER_SWEEP_TREE=${TRADER_SWEEP_TREE:-run-$(date +%Y%m%d-%H%M)}
+web=
 if [[ ${SWEEP_WEB:-} == 1 ]]; then
-  echo "== Chromium's web cells"
-  pnpm demo --db trader_demo_websweep --reset >/dev/null
-  (cd apps/web &&
+  echo "== Chromium's web cells, beside the lanes"
+  (pnpm demo --db trader_demo_websweep --reset >/dev/null &&
+    cd apps/web &&
     SWEEP_OUT=$TRADER_SWEEP_OUT/$TRADER_SWEEP_TREE SWEEP_BROWSERS=chromium \
       pnpm exec playwright test -c e2e/sweep.config.ts &&
     SWEEP_OUT=$TRADER_SWEEP_OUT/$TRADER_SWEEP_TREE SWEEP_BROWSERS=chromium SWEEP_PASS=frame \
-      pnpm exec playwright test -c e2e/sweep.config.ts) || rc_web=1
+      pnpm exec playwright test -c e2e/sweep.config.ts) >"$HOME/trader-jobs/sweep-web.log" 2>&1 &
+  web=$!
 fi
 metro EXPO_PUBLIC_API_URL=http://localhost:3000
 systemctl --user stop "trader-emulator@*" 2>/dev/null || true
 # One adb server for every lane, up before any of them asks: lanes that each start their
 # own race for its port, and the losers fail.
 adb start-server
-mkdir -p .lanes
-lane() {
-  local n=$1 profile=$2 emu
-  emu=emulator-$(port "$profile")
-  boot "$profile"
-  # A copy of apps/web at the same depth, so its workspace links resolve as the original's.
-  rsync -a --exclude .next apps/web/ ".lanes/web$n/"
-  # `trader` also at the text size between the two (cells.json).
-  local text="default largest"
-  [[ $profile != trader ]] || text="default mid largest"
-  TRADER_API_PORT=$((3000 + n)) TRADER_DEVICE_API_PORT=3000 TRADER_API_DIR="$dir/.lanes/web$n" \
-    TRADER_SWEEP_DB=trader_demo_sweep$n MATRIX_TEXT=${MATRIX_TEXT:-$text} apps/mobile/.maestro/matrix.sh android "$emu"
-}
-# The lanes' own pids: Metro is a background job too, and is never waited for.
+# Every instance booted and installed before a lane starts: an install beside a booting
+# emulator is what dropped every device from the adb server in 7dbf97d's run.
+instances=()
+for p in "${profiles[@]}"; do
+  for i in $(seq 1 "${SWEEP_PER_PROFILE:-1}"); do instances+=("$p.$i"); done
+done
 logs=$TRADER_SWEEP_OUT/$TRADER_SWEEP_TREE
-mkdir -p "$logs"
-rc=0
+mkdir -p "$logs" .lanes
+booting=()
+for inst in "${instances[@]}"; do
+  boot "$inst" >"$logs/boot-$inst.log" 2>&1 &
+  booting+=($!)
+done
+# The boots alone: Metro is a background job too, and never ends.
+for pid in "${booting[@]}"; do wait "$pid" || true; done
+# A lane each instance that answers: its API's port, database and copy of apps/web, at the
+# same depth as apps/web so its workspace links resolve as the original's.
+lanes=
 n=0
-running=()
-reap() {
-  wait -n "${running[@]}" || rc=1
-  local still=()
-  for pid in "${running[@]}"; do ! kill -0 "$pid" 2>/dev/null || still+=("$pid"); done
-  running=("${still[@]}")
-}
-for profile in "${profiles[@]}"; do
+for inst in "${instances[@]}"; do
+  bash "$0" "$dir" ready "$inst" >>"$logs/boot-$inst.log" 2>&1 || {
+    echo "== $inst did not come up: no lane"
+    continue
+  }
   n=$((n + 1))
-  while ((${#running[@]} >= lanes)); do reap; done
-  echo "== lane $n: the sweep on $profile"
-  lane "$n" "$profile" >"$logs/lane$n.log" 2>&1 &
-  running+=($!)
+  rsync -a --exclude .next apps/web/ ".lanes/web$n/"
+  lanes="$lanes${lanes:+,}{\"device\":\"emulator-$(port "$inst")\",\"profile\":\"${inst%%.*}\",\"phonePort\":$((3000 + n)),\"devicePort\":3000,\"metroPort\":8081,\"apiDir\":\"$dir/.lanes/web$n\",\"db\":\"trader_demo_sweep$n\",\"ready\":\"bash $0 $dir ready $inst\"}"
 done
-while ((${#running[@]} > 0)); do reap; done
-for log in "$logs"/lane*.log; do
-  echo "== $log"
-  tail -n 20 "$log"
-done
-[[ -z ${rc_web:-} ]] || rc=1
+cells=$(node -e '
+  const all = require(process.argv[1]).cells;
+  const only = (process.env.SWEEP_CELLS ?? "").split(/\s+/).filter(Boolean);
+  const profiles = process.argv.slice(2);
+  console.log(JSON.stringify(all.filter((c) => {
+    const m = /^android-(.+)-(default|mid|largest)-(en|es)$/.exec(c);
+    return m && profiles.includes(m[1]) && (only.length === 0 || only.includes(c));
+  })));' "$dir/scripts/sweep/cells.json" "${profiles[@]}")
+printf '{"platform":"android","cells":%s,"lanes":[%s]}\n' "$cells" "$lanes" >"$logs/.android-lanes.json"
+rc=0
+echo "== $n lanes"
+node scripts/sweep/lanes.mjs "$logs" "$logs/.android-lanes.json" >"$logs/lanes.log" 2>&1 || rc=1
+tail -n 30 "$logs/lanes.log"
+if [[ -n ${web:-} ]]; then wait "$web" || rc=1; fi
 exit $rc

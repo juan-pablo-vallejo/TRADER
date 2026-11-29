@@ -3,7 +3,7 @@
 // SWEEP_OUT/signin-<cell>-<language>/, as sweep.shots.ts saves the web cells'. The suite's
 // admin number is in Clerk's fictional range, so no text is sent and every code is 424242
 // (Clerk's documentation, Test emails and phones, read 2026-11-27); it is typed, never printed.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -63,12 +63,61 @@ const STATES: Record<string, (page: Page, lang: Lang) => Promise<void>> = {
   },
 };
 
+// A cell's record, as sweep.shots.ts keeps it: one pass, its states, those done, its spans,
+// and where Clerk refused to send a code because too many were asked for (a 429 on
+// prepare_first_factor, docs/TASKS.md), that refusal quoted, for the verdict to name. A state
+// so stopped is not done, and runs again when the sweep is started again.
+type Pass = { expected: string[]; done: string[]; spans: [number, number][] };
+type CellRecord = {
+  platform: "web";
+  tree: string;
+  fingerprint: string;
+  passes: Record<string, Pass>;
+  limit?: string;
+  screens: number;
+  seconds: number;
+};
+const runTree = process.env.SWEEP_TREE ?? "unknown";
+const fingerprint = process.env.SWEEP_FINGERPRINT ?? "unknown";
+
 test("sign-in's states with Clerk, pictured and read", async ({ browser }, info) => {
   expect(out, "SWEEP_OUT is set").not.toBe("");
   for (const lang of ["en", "es"] as const) {
     const dir = join(out, `signin-${info.project.name}-${lang}`);
     mkdirSync(dir, { recursive: true });
+    let record: CellRecord | null;
+    try {
+      record = JSON.parse(readFileSync(join(dir, "cell.json"), "utf8")) as CellRecord;
+    } catch {
+      record = null;
+    }
+    const names = Object.keys(STATES);
+    const was = record?.passes.clerk;
+    if (
+      record === null ||
+      (record.tree !== runTree && !names.every((n) => was?.done.includes(n)))
+    )
+      record = {
+        platform: "web",
+        tree: runTree,
+        fingerprint,
+        passes: {},
+        screens: 0,
+        seconds: 0,
+      };
+    const mine: Pass = (record.passes.clerk ??= { expected: names, done: [], spans: [] });
+    mine.expected = names;
+    delete record.limit;
+    const span: [number, number] = [Date.now(), Date.now()];
+    mine.spans.push(span);
+    const save = (r: CellRecord) => {
+      r.screens = mine.done.length;
+      r.seconds = Math.round(mine.spans.reduce((s, [a, b]) => s + (b - a), 0) / 1000);
+      writeFileSync(join(dir, "cell.json.tmp"), JSON.stringify(r));
+      renameSync(join(dir, "cell.json.tmp"), join(dir, "cell.json"));
+    };
     for (const [name, reach] of Object.entries(STATES)) {
+      if (mine.done.includes(name) && existsSync(join(dir, `${name}.json`))) continue;
       const context = await browser.newContext({
         ...info.project.use,
         reducedMotion: "reduce",
@@ -77,6 +126,16 @@ test("sign-in's states with Clerk, pictured and read", async ({ browser }, info)
         { name: "trader_lang", value: lang, url: info.project.use.baseURL ?? "" },
       ]);
       const page = await context.newPage();
+      let limited: string | null = null;
+      page.on("response", (r) => {
+        if (r.status() === 429 && r.url().includes("prepare_first_factor"))
+          void r
+            .text()
+            .catch(() => "")
+            .then((body) => {
+              limited = `429 ${new URL(r.url()).pathname}: ${body.slice(0, 200)}`;
+            });
+      });
       let tree: Tree;
       try {
         await open(page);
@@ -100,8 +159,18 @@ test("sign-in's states with Clerk, pictured and read", async ({ browser }, info)
           faults: [`not reached: ${(error as Error).message.split("\n")[0]}`],
         };
       }
-      writeFileSync(join(dir, `${name}.json`), JSON.stringify(tree));
       await context.close();
+      span[1] = Date.now();
+      // Stopped at Clerk's limit: no tree, the refusal kept, and the state left to a run after.
+      if (limited !== null) {
+        record.limit = limited;
+        save(record);
+        continue;
+      }
+      writeFileSync(join(dir, `${name}.json`), JSON.stringify(tree));
+      if (!mine.done.includes(name)) mine.done.push(name);
+      save(record);
     }
+    save(record);
   }
 });

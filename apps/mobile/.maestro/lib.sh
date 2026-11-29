@@ -84,7 +84,7 @@ port_pids() {
   fi
 }
 api_down() {
-  if [ -n "$api_pid" ]; then
+  if [ -n "${api_pid:-}" ]; then
     kill "$api_pid" 2>/dev/null || true
     wait "$api_pid" 2>/dev/null || true
     api_pid=

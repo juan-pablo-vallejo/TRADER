@@ -237,7 +237,7 @@ export function mcpDriver({ device, lang, people, env }) {
     },
     // scroll.yaml's and scroll-top.yaml's drags, inline.
     async scroll(sheet) {
-      const [y0, y1] = sheet === "none" ? [55, 15] : [88, 40];
+      const [y0, y1] = sheet === "none" ? [58, 8] : [90, 30];
       await inline(
         `appId: app.jpteq.trader\n---\n- swipe:\n    start: 50%, ${y0}%\n    end: 50%, ${y1}%\n    duration: 800\n`,
       );

@@ -1,73 +1,67 @@
 #!/bin/sh
-# This Mac's half of the sweep (`scripts/trader-ws sweep` runs it): the iPhone cells on the
-# three simulators, WebKit's web cells, and sign-in's cells against Clerk's development
-# instance, one after another, as each serves on port 3000. Out: <out>/<cell>/.
+# This Mac's half of the sweep (`scripts/trader-ws sweep` runs it): the iPhone cells in
+# lanes (ios-lanes.mjs), and beside them WebKit's web cells, then sign-in's cells against
+# Clerk's development instance, both on port 3000, clear of the lanes' ports. Out:
+# <out>/<cell>/. Started again on the same folder, each part goes on where it stopped.
 #
 #   scripts/sweep/mac.sh <out> [ios|web|signin]...
 #
-# With no part named, all three. The iPhone cells need the development build on each
-# simulator (`pnpm ios`); Metro is started here and stopped after.
+# With no part named, all three. SWEEP_TREE and SWEEP_FINGERPRINT (trader-ws sweep) are the
+# run's ids, which every cell's record names. The iPhone cells need the development build on
+# a simulator (`pnpm ios`); ios-lanes.mjs copies it to the others.
 set -eu
 out=${1:?usage: mac.sh <out> [ios|web|signin]...}
 shift
 [ $# -gt 0 ] || set -- ios web signin
 root=$(cd "$(dirname "$0")/../.." && pwd)
 rc=0
-metro=
+mkdir -p "$out"
 
-finish() {
-  [ -z "$metro" ] || kill "$metro" 2>/dev/null || true
-  lsof -ti tcp:"${TRADER_METRO_PORT:-8081}" -sTCP:LISTEN | xargs kill 2>/dev/null || true
-}
-trap finish EXIT
-
-# A simulator's id by its name, booted.
-simulator() {
-  udid=$(xcrun simctl list devices available -j | node -e '
-    const d = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;
-    const all = Object.values(d).flat().filter((s) => s.name === process.argv[1]);
-    process.stdout.write((all.find((s) => s.state === "Booted") ?? all[0] ?? {}).udid ?? "");
-  ' "$1")
-  [ -n "$udid" ] || { echo "mac.sh: no simulator named $1" >&2; return 1; }
-  xcrun simctl boot "$udid" 2>/dev/null || true
-  echo "$udid"
-}
-
+ios=0
+browser=
 for part in "$@"; do
   case $part in
-    ios)
-      echo "== the iPhones"
-      (cd "$root/apps/mobile" && EXPO_PUBLIC_DEV_IDENTITY=enabled exec pnpm exec expo start --dev-client --localhost --port "${TRADER_METRO_PORT:-8081}") \
-        >"$out/.metro.log" 2>&1 &
-      metro=$!
-      until curl -fs -o /dev/null "http://127.0.0.1:${TRADER_METRO_PORT:-8081}/status"; do sleep 2; done
-      for sim in "iPhone SE (3rd generation)" "iPhone 17" "iPhone 17 Pro Max"; do
-        text="default largest"
-        [ "$sim" != "iPhone 17" ] || text="default mid largest"
-        udid=$(simulator "$sim") || { rc=1; continue; }
-        TRADER_SWEEP_OUT=$(dirname "$out") TRADER_SWEEP_TREE=$(basename "$out") MATRIX_TEXT=$text \
-          "$root/apps/mobile/.maestro/matrix.sh" ios "$udid" || rc=1
-      done
-      finish
-      metro=
-      ;;
-    web)
-      echo "== WebKit's web cells"
-      (cd "$root" && pnpm demo --db trader_demo_websweep --reset >/dev/null)
-      cd "$root/apps/web"
-      SWEEP_OUT=$out SWEEP_BROWSERS=webkit pnpm exec playwright test -c e2e/sweep.config.ts || rc=1
-      SWEEP_OUT=$out SWEEP_BROWSERS=webkit SWEEP_PASS=frame \
-        pnpm exec playwright test -c e2e/sweep.config.ts || rc=1
-      cd "$root"
-      ;;
-    signin)
-      echo "== sign-in, with Clerk"
-      "$root/scripts/staging.sh" sweep-signin "$out" || rc=1
-      ;;
+    ios) ios=1 ;;
+    web | signin) browser="$browser $part" ;;
     *)
       echo "mac.sh: no part $part" >&2
       exit 64
       ;;
   esac
 done
+
+# The web's parts, one after the other, beside the lanes.
+web_pid=
+if [ -n "$browser" ]; then
+  (
+    rc=0
+    for part in $browser; do
+      case $part in
+        web)
+          echo "== WebKit's web cells"
+          (cd "$root" && pnpm demo --db trader_demo_websweep --reset >/dev/null)
+          cd "$root/apps/web"
+          SWEEP_OUT=$out SWEEP_BROWSERS=webkit pnpm exec playwright test -c e2e/sweep.config.ts || rc=1
+          SWEEP_OUT=$out SWEEP_BROWSERS=webkit SWEEP_PASS=frame \
+            pnpm exec playwright test -c e2e/sweep.config.ts || rc=1
+          ;;
+        signin)
+          echo "== sign-in, with Clerk"
+          "$root/scripts/staging.sh" sweep-signin "$out" || rc=1
+          ;;
+      esac
+    done
+    exit $rc
+  ) >"$out/.web.log" 2>&1 &
+  web_pid=$!
+fi
+
+if [ $ios -eq 1 ]; then
+  echo "== the iPhones, in lanes"
+  node "$root/scripts/sweep/ios-lanes.mjs" "$out" || rc=1
+fi
+if [ -n "$web_pid" ]; then
+  wait "$web_pid" || rc=1
+  tail -n 20 "$out/.web.log"
+fi
 exit $rc

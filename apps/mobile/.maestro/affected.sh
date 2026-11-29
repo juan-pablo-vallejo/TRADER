@@ -5,11 +5,13 @@
 #
 #   apps/mobile/.maestro/affected.sh [file...]
 #
-# Prints four lines:
+# Prints five lines:
 #   flows: <flow>...      the flows to run, on the iPhone (suite.sh's SUITE_FLOWS); "all"
 #                         for the whole suite, none when nothing of the phone changed
 #   steps: <step>...      the sweep's steps (matrix.sh's MATRIX_STEPS) when what a screen
 #                         draws changed; "all", or none
+#   sweep: <flow>...      the sweep's flows that hold those steps (sweep/flows.json), each
+#                         of which runs whole
 #   android: yes|no       yes when the change touches Android's own code, and the same
 #                         flows then run on the emulator too (`trader-ws android`)
 #   unmapped: <file>...   phone files no line of the map matches; each runs smoke, and
@@ -107,5 +109,12 @@ list() {
 }
 echo "flows: $(list "$flows")"
 echo "steps: $(list "$steps")"
+# shellcheck disable=SC2046 # one word a step
+echo "sweep: $(node -e '
+  const plan = require(process.argv[1]);
+  const asked = process.argv.slice(2);
+  const all = asked.includes("all");
+  console.log(plan.flows.filter((f) => all || f.steps.some((s) => asked.includes(s.step)))
+    .map((f) => f.name).join(" "));' "$here/sweep/flows.json" $(list "$steps"))"
 echo "android: $android"
 echo "unmapped:$unmapped"
