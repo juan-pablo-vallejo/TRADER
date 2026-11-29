@@ -3,12 +3,9 @@
 # which does not scroll.
 appId: app.jpteq.trader
 ---
-- launchApp:
-    stopApp: false
 - runFlow:
     when:
-      visible:
-        id: ".*-sheet"
+      true: ${SHEET != "none"}
     commands:
       - repeat:
           times: 10
@@ -19,8 +16,7 @@ appId: app.jpteq.trader
                 duration: 300
 - runFlow:
     when:
-      notVisible:
-        id: ".*-sheet"
+      true: ${SHEET == "none"}
     commands:
       - repeat:
           times: 6

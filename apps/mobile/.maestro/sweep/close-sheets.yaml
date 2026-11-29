@@ -1,132 +1,35 @@
-# Any sheet a step before left open is closed, so each step starts on its screen: a job's,
-# the sync chip's, switching job, clocking out, a person's, adding a shift, moving someone,
-# a jobsite's on Crew, setting its location. Its close button can be below the screen at
-# the largest text.
+# The sheet the step before left open (${SHEET}, "none" when none; flows.json's `leaves`),
+# closed by its own close button (${CLOSE}), so each step starts on its screen. Its close
+# button can be below the screen at the largest text. KEPT says whether the sheet is still
+# there: "yes" where one Maestro session drives the app (maestro mcp) and the CLI on
+# Android; "maybe" for the iPhone on the CLI, whose runs can put the app in the
+# background, which closes a sheet: looked for first, which costs seconds when it is gone.
 appId: app.jpteq.trader
 ---
 - runFlow:
     when:
-      visible:
-        id: "job-sheet"
+      true: ${SHEET != "none" && KEPT == "yes"}
     commands:
       - scrollUntilVisible:
           element:
-            id: "job-close"
+            id: ${CLOSE}
           timeout: 60000
           speed: 70
-          optional: true
       - tapOn:
-          id: "job-close"
-          optional: true
+          id: ${CLOSE}
 - runFlow:
     when:
-      visible:
-        id: "sync-sheet"
+      true: ${SHEET != "none" && KEPT == "maybe"}
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "sync-close"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "sync-close"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "person-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "person-close"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "person-close"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "add-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "form-cancel"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "form-cancel"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "switch-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "switch-cancel"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "switch-cancel"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "clock-out-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "clock-out-cancel"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "clock-out-cancel"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "move-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "form-cancel"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "form-cancel"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "crew-job-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "crew-job-close"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "crew-job-close"
-          optional: true
-- runFlow:
-    when:
-      visible:
-        id: "locate-sheet"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "locate-cancel"
-          timeout: 60000
-          speed: 70
-          optional: true
-      - tapOn:
-          id: "locate-cancel"
-          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: ${SHEET}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: ${CLOSE}
+                timeout: 60000
+                speed: 70
+            - tapOn:
+                id: ${CLOSE}

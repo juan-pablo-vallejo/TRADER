@@ -1,0 +1,19 @@
+# A flow's start (scripts/sweep/phone.mjs): from wherever the flow before left the app, back
+# on the sign-in screen, then ${ADDRESS} signed in when the flow names someone. What is open
+# the runner says, in SHEET and SIGNED_IN, so nothing here waits on what is not there.
+appId: app.jpteq.trader
+---
+# The database was replaced under the phone since the flow before, and what it pulls can
+# close the sheet that flow left: looked for first.
+- runFlow:
+    file: close-sheets.yaml
+    env:
+      KEPT: maybe
+- runFlow:
+    when:
+      true: ${SIGNED_IN == "yes"}
+    file: sign-out.yaml
+- runFlow:
+    when:
+      true: ${ADDRESS != "none"}
+    file: in.yaml

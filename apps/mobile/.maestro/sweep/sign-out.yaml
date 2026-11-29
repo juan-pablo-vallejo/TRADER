@@ -1,0 +1,37 @@
+# From any tab: Me, then Sign out, back on the sign-in screen (parts/sign-out.yaml's way,
+# with `retry` in place of `repeat: while` for the tab). A tab tap made while a screen
+# settles can land on its neighbour. Me's page runs under the tab bar, where Sign out counts
+# as in view though a tap there lands on a tab: the page is dragged to its foot. The drag is
+# the stops' own (phone.mjs): at the largest text on a large iPhone, scrollUntilVisible's
+# quicker flick does not move Me at all.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-me"
+      - extendedWaitUntil:
+          visible:
+            id: "me"
+          timeout: 5000
+      - repeat:
+          times: 12
+          while:
+            notVisible:
+              id: "sign-out"
+          commands:
+            - swipe:
+                start: 50%, 55%
+                end: 50%, 15%
+                duration: 800
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 15%
+          duration: 800
+      - tapOn:
+          id: "sign-out"
+      - extendedWaitUntil:
+          visible:
+            id: "sign-in"
+          timeout: 10000

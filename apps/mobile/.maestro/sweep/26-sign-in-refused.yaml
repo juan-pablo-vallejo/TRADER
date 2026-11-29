@@ -1,15 +1,10 @@
 # The refusal under the sign-in field, before any code is sent: an address no company has
-# added (sign-in-refused.yaml).
+# added (sign-in-refused.yaml). Signed out from Me, where 27 left the person signed in by
+# number: the sign-in screen opens with its field empty.
 appId: app.jpteq.trader
 ---
-# Each step is its own Maestro run, whose driver puts the app in the background: back to
-# the front, as it was.
-- launchApp:
-    stopApp: false
 - runFlow:
-    file: close-sheets.yaml
-- runFlow:
-    file: ../parts/sign-out.yaml
+    file: sign-out.yaml
 - scrollUntilVisible:
     element:
       id: "sign-in-address"

@@ -1,18 +1,14 @@
-# The admin's Today with no connection (matrix.sh has stopped the API): what it says in
+# The admin's Today with no connection (the runner has cut the API off): what it says in
 # place of the office at a glance.
 appId: app.jpteq.trader
 ---
-# Each step is its own Maestro run, whose driver puts the app in the background: back to
-# the front, as it was.
-- launchApp:
-    stopApp: false
+# Crew reloads as the connection goes, which can close the sheet 23 left: looked for first.
 - runFlow:
     file: close-sheets.yaml
-- repeat:
-    while:
-      notVisible:
-        id: "admin-today"
-    times: 3
+    env:
+      KEPT: maybe
+- retry:
+    maxRetries: 2
     commands:
       - tapOn:
           id: "tab-today"
@@ -20,7 +16,6 @@ appId: app.jpteq.trader
           visible:
             id: "admin-today"
           timeout: 10000
-          optional: true
 # Its id gains "-broken" where a development build finds a word split (ui/text.tsx).
 - extendedWaitUntil:
     visible:

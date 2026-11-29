@@ -1,8 +1,8 @@
-# The sweep: every screen and state of the phone app, one flow each, run in order by
-# matrix.sh, which saves the screen and its view tree after each. This one starts the app
-# with nothing kept and, for a Spanish run, chooses Spanish in Me and signs out again, as
-# the language outlives a sign-out. Omar chooses it: his "Not now" to Face ID or
-# fingerprint is kept for him, and the offer is then still the worker's (04-key-offer).
+# The sweep's start on a cleared app (scripts/sweep/phone.mjs runs it first in a cell, and
+# again after a flow fails): nothing kept, on sign-in. For a Spanish cell, Omar signs in,
+# chooses Spanish in Me and signs out again, as the language outlives a sign-out; his "Not
+# now" to Face ID or fingerprint is kept for him, and the offer is then still the worker's
+# (04-key-offer).
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -16,9 +16,10 @@ appId: app.jpteq.trader
           env:
             ADDRESS: ${OMAR}
             LANDS_ON: today
+            OFFER: "yes"
       - tapOn:
           id: "tab-me"
       - tapOn:
           id: "language-es"
       - runFlow:
-          file: ../parts/sign-out.yaml
+          file: sign-out.yaml

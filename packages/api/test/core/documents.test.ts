@@ -63,6 +63,7 @@ describe("the four documents", () => {
   // platform sets, and a script's per-run inputs, which its header names.
   it("list in .env.example every variable read, and only those", () => {
     const PLATFORM = [
+      "ANDROID_HOME",
       "CI",
       "GITHUB_ENV",
       "NEXT_RUNTIME",
@@ -82,16 +83,25 @@ describe("the four documents", () => {
       "LOOK_LANGS",
       "LOOK_PASS",
       "LOOK_SCREENS",
+      "MATRIX_STEPS",
       "PREPARE_DB",
       "SAMPLE_FILE",
       "SHA",
       "SWEEP_BROWSERS",
+      "SWEEP_COMPARE",
+      "SWEEP_DRIVER",
+      "SWEEP_FINGERPRINT",
       "SWEEP_OUT",
       "SWEEP_PASS",
       "SWEEP_SCREENS",
+      "SWEEP_TREE",
       "SWEEP_WORKERS",
       "TARGET",
+      "TRADER_API_DIR",
+      "TRADER_API_PORT",
+      "TRADER_METRO_PORT",
       "TRADER_MIGRATE_PURPOSE",
+      "TRADER_SWEEP_DB",
     ];
     const sources = ["apps", "packages", "scripts", ".github"]
       .flatMap((d) => files(d))

@@ -1,30 +1,17 @@
 # Setting a jobsite's location, from its sheet: the question, which names the jobsite. Not
-# answered: the sweep only looks.
+# answered: the sweep only looks. The sheet closes if the app goes to the background
+# between two runs (close-sheets.yaml, KEPT): opened again then.
 appId: app.jpteq.trader
 ---
-# Each step is its own Maestro run, whose driver puts the app in the background: back to
-# the front, as it was.
-- launchApp:
-    stopApp: false
-# The sheet closes if the app went to the background between steps: opened again.
 - runFlow:
     when:
-      notVisible:
-        id: "crew-job-sheet"
+      true: ${KEPT == "maybe"}
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "crew-job-0"
-          visibilityPercentage: 10
-          timeout: 60000
-          speed: 70
-          centerElement: true
-      - tapOn:
-          id: "crew-job-0"
-      - extendedWaitUntil:
-          visible:
-            id: "crew-job-sheet"
-          timeout: 10000
+      - runFlow:
+          when:
+            notVisible:
+              id: "crew-job-sheet"
+          file: 21-crew-job.yaml
 - scrollUntilVisible:
     element:
       id: "job-set-location"

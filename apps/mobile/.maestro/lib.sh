@@ -74,14 +74,30 @@ api_up() {
   curl -s -o /dev/null --max-time 120 \
     "http://localhost:$api_port/api/trpc/status.get?input=%7B%22json%22%3A%7B%22protocolVersion%22%3A1%2C%22platform%22%3A%22ios%22%2C%22build%22%3A1%7D%7D"
 }
+# The processes listening on a port: `ss` where there is one (the workstation's lsof sees
+# no listener of the job account's), else lsof (this Mac).
+port_pids() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnpH "sport = :$1" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u
+  else
+    lsof -ti "tcp:$1" -sTCP:LISTEN 2>/dev/null || true
+  fi
+}
 api_down() {
   if [ -n "$api_pid" ]; then
     kill "$api_pid" 2>/dev/null || true
     wait "$api_pid" 2>/dev/null || true
     api_pid=
   fi
-  # `next dev` leaves a child holding the port.
-  lsof -ti "tcp:$api_port" -sTCP:LISTEN | xargs kill 2>/dev/null || true
+  # `next dev` leaves a child holding the port, and its parent starts another when only the
+  # child is killed: the holder's whole process group goes, when it is not this shell's
+  # (scripts/sweep/phone.mjs starts the API in a group of its own).
+  own=$(ps -o pgid= -p $$ | tr -d ' ')
+  for p in $(port_pids "$api_port"); do
+    g=$(ps -o pgid= -p "$p" | tr -d ' ')
+    if [ -n "$g" ] && [ "$g" != "$own" ]; then kill -- "-$g" 2>/dev/null || true; fi
+    kill "$p" 2>/dev/null || true
+  done
 }
 
 # The phone's text size: `default`, `mid` or `largest`. `mid` is the first size the app

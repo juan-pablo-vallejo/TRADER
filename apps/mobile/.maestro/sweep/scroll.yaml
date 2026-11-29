@@ -1,15 +1,12 @@
-# One drag toward the screen's foot, for matrix.sh's stops above the default text: inside
-# the open sheet when one is up (its own scroll view, sheet.tsx), from near its foot, as
-# a drag that starts on the dimmed screen behind it is a tap that closes it; else the
-# page, from its middle, above where a keyboard would be.
+# One drag toward the screen's foot, for the stops above the default text (phone.mjs):
+# inside the open sheet (${SHEET}, the step's `leaves`) from near its foot, as a drag that
+# starts on the dimmed screen behind it is a tap that closes it; else the page, from its
+# middle, above where a keyboard would be.
 appId: app.jpteq.trader
 ---
-- launchApp:
-    stopApp: false
 - runFlow:
     when:
-      visible:
-        id: ".*-sheet"
+      true: ${SHEET != "none"}
     commands:
       - swipe:
           start: 50%, 88%
@@ -17,8 +14,7 @@ appId: app.jpteq.trader
           duration: 800
 - runFlow:
     when:
-      notVisible:
-        id: ".*-sheet"
+      true: ${SHEET == "none"}
     commands:
       - swipe:
           start: 50%, 55%

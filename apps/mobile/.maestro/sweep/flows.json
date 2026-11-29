@@ -1,0 +1,190 @@
+{
+  "about": "The sweep's steps in six flows (scripts/sweep/phone.mjs runs them). Each flow starts from a copy of the demo's template plus its own fixture (phone.mjs, FIXTURES), from the sign-in screen, and rests on no other flow's writes; its steps run in order, a picture and a view tree after each. A flow's `opening` signs a person in before its first step; `look` comes first, as 04-key-offer is the worker's first sign-in on a cleared app; `number` comes last, as it leaves its refused address in the sign-in field, which a flow after it would type into. A step's `leaves` is the sheet it leaves open (the next step's SHEET, and where a scroll drags); `signsIn` the person it signs in, who is offered Face ID once (OFFER); `before` what the runner changes behind the phone first: the API cut off or back (a proxy in front of it, so the API stays warm), the API started paused, or a statement.",
+  "sheets": {
+    "job-sheet": "job-close",
+    "sync-sheet": "sync-close",
+    "person-sheet": "person-close",
+    "add-sheet": "form-cancel",
+    "switch-sheet": "switch-cancel",
+    "clock-out-sheet": "clock-out-cancel",
+    "move-sheet": "form-cancel",
+    "crew-job-sheet": "crew-job-close",
+    "locate-sheet": "locate-cancel"
+  },
+  "flows": [
+    {
+      "name": "look",
+      "fixture": ["luis-shift"],
+      "steps": [
+        {
+          "step": "01-sign-in"
+        },
+        {
+          "step": "02-sign-in-demo"
+        },
+        {
+          "step": "03-sign-in-code"
+        },
+        {
+          "step": "04-key-offer",
+          "signsIn": "LUIS"
+        },
+        {
+          "step": "05-today"
+        },
+        {
+          "step": "06-job-sheet",
+          "leaves": "job-sheet"
+        },
+        {
+          "step": "10-week"
+        },
+        {
+          "step": "11-me"
+        }
+      ]
+    },
+    {
+      "name": "clock",
+      "fixture": ["luis-shift"],
+      "opening": {
+        "address": "LUIS",
+        "lands": "today"
+      },
+      "steps": [
+        {
+          "step": "07-today-working"
+        },
+        {
+          "step": "08-sync-sheet",
+          "leaves": "sync-sheet"
+        },
+        {
+          "step": "09-today-break"
+        },
+        {
+          "step": "29-switch-job",
+          "before": "schedule-off",
+          "signsIn": "LUIS",
+          "leaves": "switch-sheet"
+        },
+        {
+          "step": "30-clock-out",
+          "leaves": "clock-out-sheet"
+        }
+      ]
+    },
+    {
+      "name": "no-shift",
+      "fixture": [],
+      "opening": {
+        "address": "SAM",
+        "lands": "today"
+      },
+      "steps": [
+        {
+          "step": "12-today-no-shift"
+        },
+        {
+          "step": "28-week-empty"
+        }
+      ]
+    },
+    {
+      "name": "admin",
+      "fixture": ["luis-shift", "luis-on-break"],
+      "opening": {
+        "address": "OFFICE",
+        "lands": "tab-crew"
+      },
+      "steps": [
+        {
+          "step": "14-admin-today"
+        },
+        {
+          "step": "15-crew"
+        },
+        {
+          "step": "16-crew-person",
+          "leaves": "person-sheet"
+        },
+        {
+          "step": "17-crew-add",
+          "leaves": "add-sheet"
+        },
+        {
+          "step": "18-me-admin"
+        },
+        {
+          "step": "19-not-found"
+        },
+        {
+          "step": "20-crew-by-job"
+        },
+        {
+          "step": "21-crew-job",
+          "leaves": "crew-job-sheet"
+        },
+        {
+          "step": "22-crew-locate",
+          "leaves": "locate-sheet"
+        },
+        {
+          "step": "23-crew-move",
+          "leaves": "move-sheet"
+        },
+        {
+          "step": "24-admin-today-offline",
+          "before": "api-cut"
+        },
+        {
+          "step": "25-crew-offline"
+        }
+      ]
+    },
+    {
+      "name": "refused",
+      "fixture": ["tom-shift"],
+      "opening": {
+        "address": "TOM",
+        "lands": "today"
+      },
+      "steps": [
+        {
+          "step": "31-today-offer"
+        },
+        {
+          "step": "32-sync-waiting",
+          "before": "api-cut tom-shift-gone",
+          "leaves": "sync-sheet"
+        },
+        {
+          "step": "33-sync-refused",
+          "before": "api-back",
+          "leaves": "sync-sheet"
+        },
+        {
+          "step": "34-sync-paused",
+          "before": "api-paused",
+          "leaves": "sync-sheet"
+        }
+      ]
+    },
+    {
+      "name": "number",
+      "fixture": [],
+      "steps": [
+        {
+          "step": "13-add-email",
+          "signsIn": "NUMBER"
+        },
+        {
+          "step": "27-add-email-refused"
+        },
+        {
+          "step": "26-sign-in-refused"
+        }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,6 @@
 # The demo code's form.
 appId: app.jpteq.trader
 ---
-# Each step is its own Maestro run, whose driver puts the app in the background: back to
-# the front, as it was.
-- launchApp:
-    stopApp: false
 - scrollUntilVisible:
     element:
       id: "sign-in-demo"

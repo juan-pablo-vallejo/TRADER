@@ -18,14 +18,31 @@ appId: app.jpteq.trader
             location: ${IOS_LOCATION}
             notifications: allow
       - openLink: "exp+trader://?__expo_url=http%3A%2F%2Flocalhost%3A${METRO}&__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1"
+      # Some simulators ask, at every link, whether to open it in the app.
+      - runFlow:
+          when:
+            visible: "Open"
+          commands:
+            - tapOn: "Open"
 - runFlow:
     file: location.yaml
 # The sign-in screen or the tabs: the screen itself, since at the largest text its field is
-# below the fold until a flow scrolls to it.
-- extendedWaitUntil:
-    visible:
-      id: "sign-in|sign-in-address|tab-me"
-    timeout: 120000
+# below the fold until a flow scrolls to it. A simulator the app was installed on by copy
+# asks to open the link once more as the bundle comes, over the screen: answered, and
+# looked for again.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            platform: iOS
+            visible: "Open"
+          commands:
+            - tapOn: "Open"
+      - extendedWaitUntil:
+          visible:
+            id: "sign-in|sign-in-address|tab-me"
+          timeout: 60000
 # A session that outlived the reset is signed out first: every run starts from sign-in.
 - runFlow:
     when:

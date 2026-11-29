@@ -52,11 +52,11 @@ fi
 metro=
 finish() {
   [[ -z $metro ]] || kill "$metro" 2>/dev/null || true
-  # Metro leaves children holding its port.
-  lsof -ti tcp:8081 -sTCP:LISTEN | xargs -r kill 2>/dev/null || true
-  # A lane's API leaves a child holding its port too.
+  # Metro leaves children holding its port, and a lane's API its whole process group (lib.sh's
+  # api_down). The job account's lsof sees no listener of its own: `ss` does.
+  ss -ltnpH "sport = :8081" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | xargs -r kill 2>/dev/null || true
   for n in $(seq 1 "${#profiles[@]}"); do
-    lsof -ti "tcp:$((3000 + n))" -sTCP:LISTEN | xargs -r kill 2>/dev/null || true
+    (root=$dir TRADER_API_PORT=$((4000 + n)) && . apps/mobile/.maestro/lib.sh && api_down) || true
   done
   systemctl --user stop "trader-emulator@*" 2>/dev/null || true
   adb kill-server 2>/dev/null || true
@@ -129,7 +129,7 @@ lane() {
   local text="default largest"
   [[ $profile != trader ]] || text="default mid largest"
   TRADER_API_PORT=$((3000 + n)) TRADER_DEVICE_API_PORT=3000 TRADER_API_DIR="$dir/.lanes/web$n" \
-    TRADER_SWEEP_DB=trader_demo_sweep$n MATRIX_TEXT=$text apps/mobile/.maestro/matrix.sh android "$emu"
+    TRADER_SWEEP_DB=trader_demo_sweep$n MATRIX_TEXT=${MATRIX_TEXT:-$text} apps/mobile/.maestro/matrix.sh android "$emu"
 }
 # The lanes' own pids: Metro is a background job too, and is never waited for.
 logs=$TRADER_SWEEP_OUT/$TRADER_SWEEP_TREE

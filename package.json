@@ -16,7 +16,7 @@
     "format:check": "prettier --check --cache --cache-strategy content --cache-location node_modules/.cache/prettier/cache .",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "check:fast": "sh scripts/check-fast.sh",
-    "test": "node .claude/hooks/guard.test.mjs && pnpm -r test",
+    "test": "node .claude/hooks/guard.test.mjs && node --test scripts/sweep/*.test.mjs && pnpm -r test",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @trader/db generate",

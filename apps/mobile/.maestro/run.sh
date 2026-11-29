@@ -19,7 +19,8 @@
 # `fresh` starts the app with nothing kept and signs in (the flow runs parts/sign-in.yaml);
 # `resume` leaves the app as the flow before left it. `allow` or `deny` is the location
 # permission of a fresh start; `never` starts unasked and fails the flow if the app asks.
-# FLOW_ENV, when set, is more `-e NAME=value` words for Maestro (matrix.sh's sweep).
+# FLOW_ENV, when set, is more `-e NAME=value` words for Maestro, and TEST_FLAGS more of
+# `maestro test`'s own (the sweep's, scripts/sweep/cli.mjs).
 set -eu
 platform=$1
 device=$2
@@ -31,6 +32,11 @@ email=${6:-luis.herrera@demo.invalid}
 # on it (earlier-day.yaml).
 lands=${7:-clock-off}
 here=$(dirname "$0")
+# A flow named from .maestro, or a whole path (phone.mjs's generated flows).
+case $flow in
+  /*) file=$flow ;;
+  *) file=$here/$flow.yaml ;;
+esac
 metro=${TRADER_METRO_PORT:-8081}
 api=${TRADER_API_PORT:-3000}
 link="exp+trader://?__expo_url=http%3A%2F%2Flocalhost%3A$metro&__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1"
@@ -55,9 +61,9 @@ case "$platform" in
       *) ios_location=never ;;
     esac
     # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words.
-    exec maestro --device "$device" test -e LAUNCH=maestro -e LOCATION="$location" \
+    exec maestro --device "$device" test ${TEST_FLAGS:-} -e LAUNCH=maestro -e LOCATION="$location" \
       -e IOS_LOCATION="$ios_location" -e LANDS_ON="$lands" -e METRO="$metro" \
-      -e EMAIL="$email" ${FLOW_ENV:-} "$here/$flow.yaml"
+      -e EMAIL="$email" ${FLOW_ENV:-} "$file"
     ;;
   android)
     adb=${ANDROID_HOME:?set ANDROID_HOME}/platform-tools/adb
@@ -94,8 +100,8 @@ case "$platform" in
       "$adb" -s "$device" shell am start -a android.intent.action.VIEW -d "'$link'" >/dev/null
     fi
     # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words.
-    maestro --device "$device" test -e LAUNCH=adb -e LOCATION="$location" \
-      -e LANDS_ON="$lands" -e METRO="$metro" -e EMAIL="$email" ${FLOW_ENV:-} "$here/$flow.yaml"
+    maestro --device "$device" test ${TEST_FLAGS:-} -e LAUNCH=adb -e LOCATION="$location" \
+      -e LANDS_ON="$lands" -e METRO="$metro" -e EMAIL="$email" ${FLOW_ENV:-} "$file"
     ;;
   *)
     echo "usage: run.sh ios <udid> <flow> | run.sh android <serial> <flow>" >&2
