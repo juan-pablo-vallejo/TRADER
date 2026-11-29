@@ -1,23 +1,9 @@
-# One drag toward the screen's foot, for the stops above the default text (phone.mjs):
-# inside the open sheet (${SHEET}, the step's `leaves`) from near its foot, as a drag that
-# starts on the dimmed screen behind it is a tap that closes it; else the page, from its
-# middle, above where a keyboard would be. Half the screen a drag (60% in a sheet): a stop
-# repeats a third of the one before, where it repeated three fifths at 40%.
+# One drag toward the screen's foot, for the stops above the default text, on the iPhone
+# driven by the command line (scripts/sweep/cli.mjs): from ${FROM} to ${TO} of the screen's
+# height, at its middle, as record.mjs's drag() says for the page or the open sheet.
 appId: app.jpteq.trader
 ---
-- runFlow:
-    when:
-      true: ${SHEET != "none"}
-    commands:
-      - swipe:
-          start: 50%, 90%
-          end: 50%, 30%
-          duration: 800
-- runFlow:
-    when:
-      true: ${SHEET == "none"}
-    commands:
-      - swipe:
-          start: 50%, 58%
-          end: 50%, 8%
-          duration: 800
+- swipe:
+    start: 50%, ${FROM}
+    end: 50%, ${TO}
+    duration: 800

@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 
+import { drag, toTop } from "./record.mjs";
+
 const LIMIT_MS = 600_000;
 
 // inspect_screen's tree as `maestro hierarchy`'s: its short keys (`b`, `txt`, `rid`,
@@ -236,17 +238,18 @@ export function mcpDriver({ device, lang, people, env }) {
       }
     },
     // scroll.yaml's and scroll-top.yaml's drags, inline.
-    async scroll(sheet) {
-      const [y0, y1] = sheet === "none" ? [58, 8] : [90, 30];
+    async scroll(sheet, again = false) {
+      const [y0, y1] = drag(sheet, again);
       await inline(
         `appId: app.jpteq.trader\n---\n- swipe:\n    start: 50%, ${y0}%\n    end: 50%, ${y1}%\n    duration: 800\n`,
       );
     },
     async top(sheet) {
-      const [y0, y1, times] = sheet === "none" ? [40, 90, 6] : [80, 97, 10];
-      await inline(
-        `appId: app.jpteq.trader\n---\n- repeat:\n    times: ${times}\n    commands:\n      - swipe:\n          start: 50%, ${y0}%\n          end: 50%, ${y1}%\n          duration: 300\n`,
+      const swipes = toTop(sheet).map(
+        ([a, b]) =>
+          `- swipe:\n    start: 50%, ${a}%\n    end: 50%, ${b}%\n    duration: 300\n`,
       );
+      await inline(`appId: app.jpteq.trader\n---\n${swipes.join("")}`);
     },
     density: () => 1,
     close: end,

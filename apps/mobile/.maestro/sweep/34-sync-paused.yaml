@@ -21,10 +21,27 @@ appId: app.jpteq.trader
                 visible:
                   id: "sync-sheet"
                 timeout: 10000
-      - tapOn:
-          id: "sync-now"
-          optional: true
-      - extendedWaitUntil:
-          visible:
-            id: "sync-held.*"
-          timeout: 20000
+      - runFlow:
+          when:
+            notVisible:
+              id: "sync-held.*"
+          file: send-now.yaml
+      # The note comes at the sheet's top, above where Check now left it: back up, a moment
+      # each time for the API's answer.
+      - repeat:
+          times: 8
+          while:
+            notVisible:
+              id: "sync-held.*"
+          commands:
+            - swipe:
+                start: 50%, 45%
+                end: 50%, 95%
+                duration: 300
+            - extendedWaitUntil:
+                visible:
+                  id: "sync-held.*"
+                timeout: 3000
+                optional: true
+      - assertVisible:
+          id: "sync-held.*"

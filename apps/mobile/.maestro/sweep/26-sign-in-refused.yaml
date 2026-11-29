@@ -3,6 +3,14 @@
 # number: the sign-in screen opens with its field empty.
 appId: app.jpteq.trader
 ---
+# 27 leaves the keyboard up over Me, which moves the page as it goes and made Sign out seem
+# in view and then not: put away first. On Android, where hideKeyboard is sure (Maestro's own
+# warning is for iOS); the iPhone's closes as Enter sends.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - runFlow:
     file: sign-out.yaml
 - scrollUntilVisible:

@@ -10,11 +10,12 @@
 # The sweep's run folder is $TRADER_SWEEP_TREE (trader-ws sweep names it by the app's
 # fingerprint), else the time; with SWEEP_WEB=1, Chromium's web cells
 # (apps/web/e2e/sweep.config.ts) run beside the phone's, into the same folder.
-# The sweep boots $SWEEP_PER_PROFILE (1) emulators of each profile named (trader-emulator
-# gives each instance its port) and installs the app on each before any lane starts; each is
-# a lane of scripts/sweep/lanes.mjs, which shares the profile's cells among them. One a
-# profile, measured: four lanes kept swap at nothing and a cell within 16% of alone; eight
-# grew swap by 7.5G and lost an emulator to its 8G cap. A lane has
+# The sweep boots one emulator of each profile named, and a second of those in $SWEEP_TWINS
+# ("trader": its six cells, the mid text's two among them, are the longest lane), each on its
+# own port (trader-emulator), and installs the app on each before any lane starts; each is a
+# lane of scripts/sweep/lanes.mjs, which shares the profile's cells among them. Measured: one
+# a profile, four lanes kept swap at nothing and a cell within 16% of alone; two a profile,
+# eight grew swap by 7.5G and lost an emulator to its 8G cap. A lane has
 # its own API (behind phone.mjs's proxy on 3001, 3002…) from its own copy of apps/web
 # (`next dev` locks the folder it runs in), and its own demo database; all share one Metro.
 # The app asks the device's localhost:3000, which run.sh reverses to its lane's port. Before
@@ -138,7 +139,8 @@ adb start-server
 # emulator is what dropped every device from the adb server in 7dbf97d's run.
 instances=()
 for p in "${profiles[@]}"; do
-  for i in $(seq 1 "${SWEEP_PER_PROFILE:-1}"); do instances+=("$p.$i"); done
+  instances+=("$p.1")
+  case " ${SWEEP_TWINS-trader} " in *" $p "*) instances+=("$p.2") ;; esac
 done
 logs=$TRADER_SWEEP_OUT/$TRADER_SWEEP_TREE
 mkdir -p "$logs" .lanes

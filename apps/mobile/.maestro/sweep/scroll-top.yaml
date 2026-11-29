@@ -1,6 +1,6 @@
 # Back to the top of what scroll.yaml scrolled, so the next step starts where it expects:
 # the sheet from near its foot (scroll.yaml says why), else the page from below the band,
-# which does not scroll.
+# which does not scroll, from two heights (record.mjs's toTop says why).
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -19,9 +19,13 @@ appId: app.jpteq.trader
       true: ${SHEET == "none"}
     commands:
       - repeat:
-          times: 6
+          times: 3
           commands:
             - swipe:
                 start: 50%, 40%
                 end: 50%, 90%
+                duration: 300
+            - swipe:
+                start: 50%, 25%
+                end: 50%, 85%
                 duration: 300

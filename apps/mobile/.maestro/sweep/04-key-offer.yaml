@@ -3,6 +3,12 @@
 # (src/biometrics.ts).
 appId: app.jpteq.trader
 ---
+# At the largest text on a small phone the field is below the fold once 03's stops have
+# taken the page back to its top.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-code"
+    centerElement: true
 - tapOn:
     id: "sign-in-code"
 - inputText: "123456"

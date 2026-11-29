@@ -17,7 +17,7 @@
 #                                       the whole layout sweep, in a run named by the app's
 #                                       fingerprint: the workstation's half detached, then
 #                                       this Mac's here; again, it goes on where it stopped
-#   trader-ws sweep-fetch               the sweep's pictures and view trees -> this Mac
+#   trader-ws sweep-fetch [run]         a run's workstation cells -> this Mac (the app's run)
 #   trader-ws wait <name> [secs]        wait for a detached job; its log's tail; its exit code
 #   trader-ws logs <name> [lines]       a log's tail: check, e2e, sync, run, or a job's name
 #   trader-ws db-reset                  drop, create and migrate the local database there
@@ -255,8 +255,15 @@ pnpm e2e:local" || rc=$?
     fi ;;
   sweep-fetch)
     reach
-    mkdir -p "$HOME/Library/Caches/TRADER/sweep"
-    rsync -a "$HOST:trader-sweep/" "$HOME/Library/Caches/TRADER/sweep/"
+    # One run, the app's fingerprint's (or the run named): its workstation cells as they are
+    # there, what a cell started over deleted included; this Mac's cells and what the verdict
+    # and the gallery write here are left alone.
+    fp=${1:-$(fingerprint)}
+    mkdir -p "$HOME/Library/Caches/TRADER/sweep/$fp"
+    rsync -a --delete --filter='P ios-*' --filter='P web-webkit-*' --filter='P signin-*' \
+      --filter='P *.faults.json' --filter='P index.html' \
+      --filter='P .ios-lanes.json' --filter='P .web.log' \
+      "$HOST:trader-sweep/$fp/" "$HOME/Library/Caches/TRADER/sweep/$fp/"
     echo "in ~/Library/Caches/TRADER/sweep" ;;
   db-reset)
     reach

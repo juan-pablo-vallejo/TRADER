@@ -93,7 +93,7 @@ describe("the four documents", () => {
       "SWEEP_DRIVER",
       "SWEEP_DRIVER_PORT",
       "SWEEP_LANES",
-      "SWEEP_PER_PROFILE",
+      "SWEEP_TWINS",
       "SWEEP_FINGERPRINT",
       "SWEEP_OUT",
       "SWEEP_PASS",

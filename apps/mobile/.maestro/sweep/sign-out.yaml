@@ -2,8 +2,9 @@
 # with `retry` in place of `repeat: while` for the tab). A tab tap made while a screen
 # settles can land on its neighbour. Me's page runs under the tab bar, where Sign out counts
 # as in view though a tap there lands on a tab: the page is dragged to its foot. The drag is
-# the stops' own (phone.mjs): at the largest text on a large iPhone, scrollUntilVisible's
-# quicker flick does not move Me at all.
+# the stops' own (phone.mjs), from two heights: at the largest text a drag that starts on
+# one of Me's read-only fields does not move the page (measured on the iPhone 17), and
+# scrollUntilVisible's flick moved it on neither large iPhone.
 appId: app.jpteq.trader
 ---
 - retry:
@@ -25,9 +26,17 @@ appId: app.jpteq.trader
                 start: 50%, 55%
                 end: 50%, 15%
                 duration: 800
+            - swipe:
+                start: 50%, 40%
+                end: 50%, 10%
+                duration: 800
       - swipe:
           start: 50%, 55%
           end: 50%, 15%
+          duration: 800
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 10%
           duration: 800
       - tapOn:
           id: "sign-out"

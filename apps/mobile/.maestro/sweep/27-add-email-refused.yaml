@@ -1,7 +1,6 @@
 # The refusal under Me's email field: the person invited by number (13-add-email, still on
 # Me) gives an email someone in the company already has. The field is dragged to as the stops
-# drag (sign-out.yaml says why); the refusal comes under the field, and is scrolled to only
-# when the keyboard or the page's end leaves it out of view.
+# drag (sign-out.yaml says why), and so is the refusal.
 appId: app.jpteq.trader
 ---
 - repeat:
@@ -14,29 +13,75 @@ appId: app.jpteq.trader
           start: 50%, 55%
           end: 50%, 15%
           duration: 800
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 10%
+          duration: 800
 # It comes into view at the foot, where it can be under the tab bar, which Maestro counts as
-# in view though a tap there lands on a tab (Week, on the iPhone SE): a fifth of the screen
-# more.
+# in view though a tap there lands on a tab (Week, on the iPhone SE): a tenth of the screen
+# more, and the tap near its top. A longer lift put it under the band on the largest
+# iPhone.
 - swipe:
     start: 50%, 55%
-    end: 50%, 35%
+    end: 50%, 45%
     duration: 800
-- tapOn:
-    id: "add-email-address"
-- inputText: ${LUIS}
+# A tap made as the page settles can leave the field without focus, and the address typed
+# goes nowhere (the iPhone 17 Pro Max at the largest text): typed again until it is there.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "add-email-address"
+          point: "50%,25%"
+      - eraseText: 60
+      - inputText: ${LUIS}
+      # On the iPhone; Android's keyboard comes up over the field, and the address typed
+      # into it is out of view.
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - assertVisible:
+                text: ".*luis\\.herrera@demo.*"
 - pressKey: Enter
+# As the refusal comes Me draws again from its top, the refusal below the fold under the
+# field: dragged to, a quarter of the screen a time and slowly, so it is not passed between
+# two looks, from two heights in turn, as a drag that starts on a read-only field moves
+# nothing.
 - extendedWaitUntil:
     visible:
       id: "add-email-refused.*"
-    timeout: 15000
+    timeout: 5000
     optional: true
-- runFlow:
-    when:
+- repeat:
+    times: 12
+    while:
       notVisible:
         id: "add-email-refused.*"
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "add-email-refused.*"
-          centerElement: true
-          timeout: 30000
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 30%
+          duration: 1500
+      - runFlow:
+          when:
+            notVisible:
+              id: "add-email-refused.*"
+          commands:
+            - swipe:
+                start: 50%, 40%
+                end: 50%, 15%
+                duration: 1500
+# A drag that throws the page can carry the refusal past as it is looked at: back, slowly.
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "add-email-refused.*"
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 55%
+          duration: 1500
+- assertVisible:
+    id: "add-email-refused.*"

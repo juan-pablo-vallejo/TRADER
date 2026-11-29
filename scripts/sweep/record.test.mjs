@@ -52,3 +52,19 @@ test("a cell is whole when every flow is done and every screen has a tree", () =
   const notDone = whole(rec("t1", { look: "done" }), names, [], []);
   assert.deepEqual(notDone.notDone, ["clock", "admin"]);
 });
+
+test("a tree's shape leaves out another app's window and the words", async () => {
+  const { shape } = await import("./record.mjs");
+  const node = (id, bounds, text = "", children = []) => ({
+    attributes: { "resource-id": id, bounds, text },
+    children,
+  });
+  const page = (y, bar) =>
+    node("", "[0,0][720,1612]", "", [
+      ...(bar ? [node("com.android.systemui:id/clock", "[0,0][100,40]", "8:57")] : []),
+      node("crew", `[0,${y}][720,1500]`),
+      node("", `[10,${y + 10}][200,${y + 40}]`, bar ? "8:57" : "8:58"),
+    ]);
+  assert.equal(shape(page(100, true)), shape(page(100, false)));
+  assert.notEqual(shape(page(100, false)), shape(page(60, false)));
+});

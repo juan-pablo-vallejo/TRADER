@@ -17,8 +17,16 @@ appId: app.jpteq.trader
             ADDRESS: ${OMAR}
             LANDS_ON: today
             OFFER: "yes"
-      - tapOn:
-          id: "tab-me"
+      # A tab tap made as Today settles after the sign-in can be lost: until Me is there.
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "tab-me"
+            - extendedWaitUntil:
+                visible:
+                  id: "me"
+                timeout: 5000
       - tapOn:
           id: "language-es"
       - runFlow:

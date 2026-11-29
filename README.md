@@ -96,7 +96,7 @@ or under 48 points, text cut short, broken inside a word or past its side). The 
 is one command; it runs the workstation's half detached and this Mac's here, into one run
 named by the app's fingerprint, and started again it goes on where it stopped (`--fresh`
 starts over). The second line brings the workstation's half here, the third judges the run
-(every cell whole, its faults against `known-faults.json`, its wall time against 90
+(every cell whole, its faults against `known-faults.json`, its wall time against 165
 minutes), the fourth draws the gallery:
 
 ```sh

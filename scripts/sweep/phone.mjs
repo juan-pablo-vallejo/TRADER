@@ -356,6 +356,12 @@ async function stops(base) {
     const at = join(cellDir, `${base}-${n}`);
     await timed(`${base}-${n}-look`, () => driver.look(at));
     const prev = join(cellDir, n === 2 ? base : `${base}-${n - 1}`);
+    // A drag that starts on a read-only field moves nothing (Me at the largest text): one
+    // more from another height before the page is taken to have ended.
+    if (sameShape(`${at}.json`, `${prev}.json`)) {
+      await timed(`${base}-scroll`, () => driver.scroll(phone.sheet, true));
+      await timed(`${base}-${n}-look`, () => driver.look(at));
+    }
     if (sameShape(`${at}.json`, `${prev}.json`)) {
       rmSync(`${at}.png`, { force: true });
       rmSync(`${at}.json`, { force: true });

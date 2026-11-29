@@ -3,10 +3,12 @@
 // (--no-reinstall-driver); a picture is the system's own. On Android a scroll stop is a
 // drag through adb, with no Maestro call; on the iPhone it is scroll.yaml.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, openSync, closeSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
+
+import { drag, toTop } from "./record.mjs";
 
 // Ten minutes a call at most: a driver that hangs is one failed flow, not a run that never
 // ends.
@@ -53,20 +55,25 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
   // global option, hidden from its help (maestro-cli App.kt, tag cli-2.12.1, read
   // 2026-11-28). Kept, the port also lets the next call find the runner the last one left.
   const port = env.SWEEP_DRIVER_PORT ? ["--driver-host-port", env.SWEEP_DRIVER_PORT] : [];
-  const flow = async (file, vars, start = "resume") => {
-    const r = await run(
-      join(maestro, "run.sh"),
-      [platform, device, file, start, "allow", people.LUIS],
-      {
-        env: {
-          ...env,
-          FLOW_ENV: flowEnv(vars),
-          TEST_FLAGS: installed ? "--no-reinstall-driver" : "",
-          MAESTRO_FLAGS: port.join(" "),
-          MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true",
-        },
+  const once = (file, vars, start) =>
+    run(join(maestro, "run.sh"), [platform, device, file, start, "allow", people.LUIS], {
+      env: {
+        ...env,
+        FLOW_ENV: flowEnv(vars),
+        TEST_FLAGS: installed ? "--no-reinstall-driver" : "",
+        MAESTRO_FLAGS: port.join(" "),
+        MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true",
       },
-    );
+    });
+  // A driver that died mid-run ("Device server died", in Maestro's own log) fails every call
+  // after it that does not install it again: a run that failed before its first command is
+  // run once more, the driver installed.
+  const flow = async (file, vars, start = "resume") => {
+    let r = await once(file, vars, start);
+    if (!r.ok && installed && !/COMPLETED|FAILED|WARNED|SKIPPED/.test(r.log)) {
+      installed = false;
+      r = await once(file, vars, start);
+    }
     installed ||= r.ok;
     return r;
   };
@@ -100,11 +107,30 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
       closeSync(fd);
     }
   };
-  const tree = (path) =>
-    run("maestro", ["--device", device, ...port, "hierarchy", "--no-reinstall-driver"], {
-      env: { ...env, MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true" },
-      out: path,
-    });
+  // A tree; one that comes back empty is asked for again, the driver installed.
+  const tree = async (path) => {
+    const ask = (reuse) =>
+      run(
+        "maestro",
+        [
+          "--device",
+          device,
+          ...port,
+          "hierarchy",
+          ...(reuse ? ["--no-reinstall-driver"] : []),
+        ],
+        {
+          env: { ...env, MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true" },
+          out: path,
+        },
+      );
+    await ask(true);
+    try {
+      JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      await ask(false);
+    }
+  };
   let size = null;
   const swipes = (list) => {
     if (!size) {
@@ -136,16 +162,13 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
       await tree(`${at}.json`);
     },
     // scroll.yaml's drags, the same on both.
-    async scroll(sheet) {
-      if (platform === "android")
-        swipes([sheet === "none" ? [58, 8, 800] : [90, 30, 800]]);
-      else await flow(join(sweep, "scroll.yaml"), { SHEET: sheet });
+    async scroll(sheet, again = false) {
+      const [from, to] = drag(sheet, again);
+      if (platform === "android") swipes([[from, to, 800]]);
+      else await flow(join(sweep, "scroll.yaml"), { FROM: `${from}%`, TO: `${to}%` });
     },
     async top(sheet) {
-      if (platform === "android")
-        swipes(
-          sheet === "none" ? Array(6).fill([40, 90, 300]) : Array(10).fill([80, 97, 300]),
-        );
+      if (platform === "android") swipes(toTop(sheet).map(([a, b]) => [a, b, 300]));
       else await flow(join(sweep, "scroll-top.yaml"), { SHEET: sheet });
     },
     density() {

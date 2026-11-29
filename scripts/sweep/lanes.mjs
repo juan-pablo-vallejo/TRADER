@@ -90,7 +90,9 @@ const runCell = (lane, c) =>
 
 let whole = 0;
 // Lanes with no device of their own (this Mac's) share spec.devices: a lane takes the longest
-// cell left whose profile has a device free, and drives that device while the cell runs.
+// cell left whose profile has a device free, and drives that device while the cell runs. A
+// command-line lane takes the shortest instead: it runs at about half an mcp lane's speed
+// (a default cell 774 s against 450), so the two meet in the middle of the queue.
 const pool = (spec.devices ?? []).map((d) => ({ ...d, busy: false }));
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const take = async (lane) => {
@@ -100,14 +102,16 @@ const take = async (lane) => {
       return i < 0 ? null : { c: queue.splice(i, 1)[0], at: lane };
     }
     if (!queue.some((c) => pool.some((d) => d.profile === c.profile))) return null;
-    const i = queue.findIndex((c) =>
-      pool.some((d) => d.profile === c.profile && !d.busy),
-    );
+    const runnable = (c) => pool.some((d) => d.profile === c.profile && !d.busy);
+    const i =
+      lane.driver === "cli" ? queue.findLastIndex(runnable) : queue.findIndex(runnable);
     if (i >= 0) {
       const [c] = queue.splice(i, 1);
       const d = pool.find((d) => d.profile === c.profile && !d.busy);
       d.busy = true;
-      return { c, at: { ...lane, device: d.device }, free: () => (d.busy = false) };
+      const at = { ...lane, device: d.device };
+      if (lane.driver === "cli" && d.driverPort) at.driverPort = d.driverPort;
+      return { c, at, free: () => (d.busy = false) };
     }
     await pause(2000);
   }
@@ -137,6 +141,10 @@ const worker = async (lane) => {
     console.log(
       `lane ${lane.driver ?? lane.device}: ${c.cell} on ${at.device} ${ok ? "whole" : "not whole"}, ${Math.round((Date.now() - t0) / 1000)} s`,
     );
+    // Once more at the end of the queue: started again, a cell goes on from its flows not
+    // done, and what stopped it (Maestro's Android driver dying, measured twice in a run) is
+    // gone by then.
+    if (!ok && !c.again) queue.push({ ...c, again: true });
   }
 };
 await Promise.all(spec.lanes.map(worker));

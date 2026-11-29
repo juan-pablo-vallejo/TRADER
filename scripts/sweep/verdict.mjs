@@ -96,12 +96,15 @@ for (const cell of cells) {
   const isPhone = cell.startsWith("ios-") || cell.startsWith("android-");
   const w = isPhone
     ? whole(meta, flowNames, steps, files)
-    : whole(
-        meta,
-        Object.keys(meta.passes ?? {}),
-        Object.values(meta.passes ?? {}).flatMap((p) => p.expected ?? []),
-        files,
-      );
+    : {
+        // A web pass is done when it did every entry it set out to.
+        notDone: Object.entries(meta.passes ?? {})
+          .filter(([, p]) => !(p.expected ?? []).every((e) => (p.done ?? []).includes(e)))
+          .map(([name]) => name),
+        missing: Object.values(meta.passes ?? {})
+          .flatMap((p) => p.expected ?? [])
+          .filter((e) => !files.includes(`${e}.json`)),
+      };
   const why = [
     ...(Object.keys(meta).length === 0 ? ["no record"] : []),
     ...w.notDone.map((n) => `${n} not done`),
@@ -169,12 +172,14 @@ if (writeKnown) {
 const clean =
   !partial && fresh.length === 0 && gone.length === 0 && unlisted.length === 0;
 // The run's wall time, the spans its cells recorded joined where they overlap, so a pause
-// between a stop and its resume is not counted, against the whole sweep's budget of 90
-// minutes. One line a verdict in timings.tsv beside the runs: when, run, whole or partial,
-// wall minutes, cell-minutes, screens, faults.
+// between a stop and its resume is not counted, against the whole sweep's budget. 165
+// minutes: the Mac's iPhone cells are 287 cell-minutes on the two lanes it holds, the
+// workstation's half 78 minutes. One line a verdict in timings.tsv beside the runs: when,
+// run, whole or partial, wall minutes, cell-minutes, screens, faults.
+const BUDGET = 165;
 const wall = Math.round(unionSeconds(spans) / 60);
 console.log(
-  `time: ${wall} min wall, of a 90-minute budget for a whole run; ${notWhole} cells not whole`,
+  `time: ${wall} min wall, of a ${BUDGET}-minute budget for a whole run${wall > BUDGET ? " (over)" : ""}; ${notWhole} cells not whole`,
 );
 appendFileSync(
   join(dirname(run), "timings.tsv"),

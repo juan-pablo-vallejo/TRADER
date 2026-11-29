@@ -13,14 +13,25 @@ export function nextFlows(record, names, tree) {
   return { restart: false, flows: names.filter((n) => !done(n)) };
 }
 
-// A Maestro tree's shape, its words aside: a clock's second ticking is no change.
+// A Maestro tree's shape: where the app's own nodes are (its ids, and the boxes of its
+// words, not the words, as a clock's second ticking is no change). Another app's window is
+// left out (Android's status bar and keyboard, under a package's own ids): Android puts the
+// status bar in one tree and not the next, and a page that never moved then looked moved, so
+// its scroll stops ran to their cap.
 export function shape(raw) {
-  const walk = (n) => [
-    n.attributes?.["resource-id"] ?? "",
-    n.attributes?.bounds ?? "",
-    (n.children ?? []).map(walk),
-  ];
-  return JSON.stringify(walk(raw));
+  const out = [];
+  const walk = (n, foreign) => {
+    const id = n.attributes?.["resource-id"] ?? "";
+    const pkg = /^([\w.]+):id\//.exec(id)?.[1];
+    const away =
+      foreign || (pkg !== undefined && pkg !== "app.jpteq.trader" && pkg !== "android");
+    const words = (n.attributes?.text ?? "") !== "";
+    if (!away && (id !== "" || words))
+      out.push(`${words ? "" : id}@${n.attributes?.bounds ?? ""}`);
+    for (const c of n.children ?? []) walk(c, away);
+  };
+  walk(raw, false);
+  return out.join("|");
 }
 export function sameShape(a, b) {
   try {
@@ -56,4 +67,18 @@ export function whole(record, flowNames, steps, files) {
   const missing = steps.filter((s) => !files.includes(`${s}.json`));
   const notDone = flowNames.filter((n) => record?.flows?.[n]?.state !== "done");
   return { whole: missing.length === 0 && notDone.length === 0, missing, notDone };
+}
+
+// The scroll stops' drags, as [from, to] in percent of the screen's height, at its middle:
+// half the screen a drag (60% in a sheet, from near its foot, as a drag that starts on the
+// dimmed screen behind is a tap that closes it); the second height for a drag that started
+// on a read-only field and moved nothing; back to the top from two heights for the same.
+export function drag(sheet, again = false) {
+  if (sheet === "none") return again ? [40, 8] : [58, 8];
+  return again ? [75, 25] : [90, 30];
+}
+export function toTop(sheet) {
+  return sheet === "none"
+    ? [...Array(3).fill([40, 90]), ...Array(3).fill([25, 85])]
+    : Array(10).fill([80, 97]);
 }

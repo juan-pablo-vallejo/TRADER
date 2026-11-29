@@ -1,0 +1,19 @@
+# Check now in the open sync sheet, for 33 and 34: at the largest text it is below the
+# sheet's fold, and a tap that finds nothing sends nothing. The sheet is dragged from near its
+# foot (scroll.yaml says why) until the button is in view; where it is not there at all (the
+# kill switch held, which has none), the drags end at the sheet's foot and nothing is tapped.
+appId: app.jpteq.trader
+---
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: "sync-now"
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 40%
+          duration: 800
+- tapOn:
+    id: "sync-now"
+    optional: true

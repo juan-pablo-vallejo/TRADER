@@ -46,13 +46,16 @@ const devices = () =>
   JSON.parse(simctl("list", "devices", "-j").stdout).devices[RUNTIME] ?? [];
 const find = (name) => devices().find((d) => d.name === name && d.isAvailable);
 
-const pool = SIMULATORS.map((s) => {
+// Each simulator its own runner port for the command line (cli.mjs): a lane that moves to
+// another simulator and kept its port reached the runner it left on the last one, and drove
+// that phone.
+const pool = SIMULATORS.map((s, i) => {
   const sim = find(s.name);
   if (!sim) {
     console.error(`ios-lanes: no simulator named ${s.name} on iOS 26.2`);
     process.exit(69);
   }
-  return { name: s.name, device: sim.udid, profile: s.profile };
+  return { name: s.name, device: sim.udid, profile: s.profile, driverPort: 22101 + i };
 });
 const lanes = Array.from({ length: count }, (_, i) => {
   const n = i + 1;
@@ -63,8 +66,8 @@ const lanes = Array.from({ length: count }, (_, i) => {
     apiDir: join(homedir(), "Library/Caches/TRADER/sweep-lanes", String(n), "apps/web"),
     db: `trader_demo_lane${n}`,
     // The first lane on maestro mcp, whose runner takes port 22087 and cannot be given
-    // another; the others on the command line, each on its own (cli.mjs says why).
-    ...(n === 1 ? { driver: "mcp" } : { driver: "cli", driverPort: 22100 + n }),
+    // another; the others on the command line, on the port of the simulator they drive.
+    driver: n === 1 ? "mcp" : "cli",
   };
 });
 const listening = (port) =>
