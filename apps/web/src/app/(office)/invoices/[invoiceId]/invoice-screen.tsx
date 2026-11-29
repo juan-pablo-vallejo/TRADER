@@ -1096,6 +1096,11 @@ export function InvoiceScreen({
             ? s.draftOf(invoice.job.name)
             : s.invoiceNo(invoice.number)
         }
+        fact={
+          invoice.number === null
+            ? undefined
+            : { label: s.owed, value: f.money(invoice.owedCents, invoice.currency) }
+        }
       />
       <p className={`body ${styles.meta}`}>
         {invoice.customer.name} ·{" "}

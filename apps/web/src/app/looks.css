@@ -1,0 +1,16 @@
+/* office-looks: three directions for the office, shown under the development identity
+   alone (layout.tsx, the trader_look cookie). Never pushed. */
+[data-look] {
+  /* Every direction: navy for chosen, link, current item and focus; red for the one
+     main action (controls.module.css). */
+  --accent: var(--brand-navy);
+  --accent-tint: #e3e0ec;
+  --look-red: var(--brand);
+  --look-red-pressed: #9a0a0a;
+  --look-lift: 0 4px 12px rgb(20 0 100 / 8%);
+  --look-display: "Bodoni Moda", Georgia, serif;
+}
+[data-look="band"],
+[data-look="bold"] {
+  --canvas: var(--brand-navy-tint);
+}

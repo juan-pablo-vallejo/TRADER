@@ -258,3 +258,105 @@
 .loadingRow span:last-child {
   flex-basis: 18%;
 }
+
+/* office-looks */
+:global([data-look]) .primary:not(:disabled, [aria-disabled="true"]) {
+  background: var(--look-red);
+  color: var(--surface);
+}
+:global([data-look]) .primary:active:not(:disabled, [aria-disabled="true"]),
+:global([data-look]) .primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--look-red-pressed);
+}
+.band {
+  display: contents;
+}
+.fact {
+  display: none;
+}
+.headerActions {
+  display: contents;
+}
+:global([data-look="band"]) .pageHeader,
+:global([data-look="bold"]) .pageHeader {
+  display: block;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4);
+}
+:global([data-look="band"]) .band,
+:global([data-look="bold"]) .band {
+  display: block;
+  background: var(--brand-navy);
+  color: var(--surface);
+  padding: var(--space-4) var(--space-4) var(--space-6);
+}
+:global([data-look="band"]) .band h1,
+:global([data-look="bold"]) .band h1 {
+  font-family: var(--look-display);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 600;
+}
+:global([data-look="band"]) .fact,
+:global([data-look="bold"]) .fact {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-3);
+}
+.factLabel {
+  color: var(--on-brand-navy-soft);
+  font-size: var(--text-small);
+  line-height: var(--text-small-line);
+}
+.factValue {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:global([data-look="bold"]) .factValue {
+  font-size: 40px;
+  line-height: 44px;
+}
+:global([data-look="band"]) .headerActions,
+:global([data-look="bold"]) .headerActions {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) 0;
+}
+:global([data-look="band"]) .headerActions:empty,
+:global([data-look="bold"]) .headerActions:empty {
+  display: none;
+}
+@media (min-width: 768px) {
+  :global([data-look="band"]) .pageHeader,
+  :global([data-look="bold"]) .pageHeader {
+    margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-6);
+  }
+  :global([data-look="band"]) .band,
+  :global([data-look="bold"]) .band {
+    padding: var(--space-6);
+  }
+  :global([data-look="band"]) .headerActions,
+  :global([data-look="bold"]) .headerActions {
+    padding: var(--space-3) var(--space-6) 0;
+  }
+}
+:global([data-look="band"]) .card,
+:global([data-look="bold"]) .card {
+  border-color: transparent;
+  box-shadow: var(--look-lift);
+}
+:global([data-look="bold"]) .empty {
+  align-items: center;
+  text-align: center;
+  padding: var(--space-6) var(--space-4) 40px;
+  background: var(--surface);
+  border-radius: var(--radius-primary);
+  box-shadow: var(--look-lift);
+}
+:global([data-look="bold"]) .empty p:first-child {
+  font-family: var(--look-display);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+}

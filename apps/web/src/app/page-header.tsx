@@ -10,14 +10,26 @@ export const CREATE_FORM_ID = "create-form";
 export function PageHeader({
   title,
   action,
+  fact,
 }: {
   title: string;
   action?: { label: string; open: boolean; onToggle: () => void };
+  // office-looks: the screen's main fact, on the band.
+  fact?: { label: string; value: string };
 }) {
   const { t } = useStrings();
   return (
     <div className={controls.pageHeader}>
-      <h1 className="title">{title}</h1>
+      <div className={controls.band}>
+        <h1 className="title">{title}</h1>
+        {fact !== undefined && (
+          <p className={controls.fact}>
+            <span className={controls.factLabel}>{fact.label}</span>
+            <span className={controls.factValue}>{fact.value}</span>
+          </p>
+        )}
+      </div>
+      <div className={controls.headerActions}>
       {action !== undefined && (
         <button
           type="button"
@@ -40,6 +52,7 @@ export function PageHeader({
           {action.open ? t.close : action.label}
         </button>
       )}
+      </div>
     </div>
   );
 }

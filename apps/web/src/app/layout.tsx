@@ -5,6 +5,10 @@ import type { ReactNode } from "react";
 import { LanguageProvider } from "./i18n";
 import { requestLanguage } from "./i18n/server";
 import "./theme.css";
+import "./looks.css";
+import "./brand-fonts.css";
+import { cookies } from "next/headers";
+import { devIdentityEnabled } from "@trader/api";
 
 // Inter, from the repository itself (fonts/, with its license): the content security policy
 // admits no font host, so nothing is fetched from one. One variable file, every weight.
@@ -38,8 +42,13 @@ export const metadata: Metadata = {
 // (i18n/language.ts): the first paint is already in it, and `lang` says which it is.
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const language = await requestLanguage();
+  // office-looks only: the direction shown, under the development identity alone.
+  const asked = devIdentityEnabled(process.env)
+    ? (await cookies()).get("trader_look")?.value
+    : undefined;
+  const look = ["trim", "band", "bold"].includes(asked ?? "") ? asked : undefined;
   return (
-    <html lang={language} className={inter.variable}>
+    <html lang={language} className={inter.variable} data-look={look}>
       <body>
         <LanguageProvider language={language}>{children}</LanguageProvider>
       </body>

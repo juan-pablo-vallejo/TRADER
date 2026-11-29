@@ -359,9 +359,11 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
 
   const header = (
     <div className={controls.pageHeader}>
-      <h1 className="title">{s.title}</h1>
+      <div className={controls.band}>
+        <h1 className="title">{s.title}</h1>
+      </div>
       {ready && (
-        <div className={styles.headerActions}>
+        <div className={`${styles.headerActions} ${controls.headerActions}`}>
           <button
             type="button"
             className={controls.secondary}

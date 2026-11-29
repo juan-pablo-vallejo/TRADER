@@ -19,3 +19,27 @@
   white-space: nowrap;
   color: var(--ink);
 }
+
+/* office-looks */
+:global([data-look="band"]) .header,
+:global([data-look="bold"]) .header {
+  background: var(--brand-navy);
+  border-bottom-color: var(--brand-navy);
+}
+:global([data-look="band"]) .wordmark,
+:global([data-look="bold"]) .wordmark,
+:global([data-look="band"]) .header :global(summary),
+:global([data-look="bold"]) .header :global(summary) {
+  color: var(--surface);
+}
+/* Red never sits on navy: the mark keeps its own white tile. */
+.mark {
+  display: contents;
+}
+:global([data-look="band"]) .mark,
+:global([data-look="bold"]) .mark {
+  display: inline-flex;
+  padding: var(--space-1);
+  background: var(--surface);
+  border-radius: var(--radius-card);
+}

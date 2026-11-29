@@ -350,3 +350,23 @@
     width: 100%;
   }
 }
+
+/* office-looks */
+:global([data-look="band"]) .table,
+:global([data-look="bold"]) .table {
+  border-color: transparent;
+  box-shadow: var(--look-lift);
+}
+@container (max-width: 719px) {
+  :global([data-look="band"]) .table,
+  :global([data-look="bold"]) .table {
+    box-shadow: none;
+  }
+  :global([data-look="bold"]) .table tbody tr {
+    border-color: transparent;
+    box-shadow: var(--look-lift);
+    border-radius: var(--radius-primary);
+    margin-bottom: var(--space-3);
+    padding: var(--space-4);
+  }
+}

@@ -71,6 +71,19 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   const flagged = filters.flagged === "1";
   // The dates in the form: the range on screen until someone types others.
   const shown = range ?? weekOf(today());
+  // office-looks: the range's total, for the band. The same read the table makes, so one
+  // request answers both.
+  const lookTrpc = useTRPC();
+  const total = useQuery(
+    lookTrpc.labor.hours.queryOptions(
+      {
+        ...shown,
+        ...(filters.flagged === "true" && { flagged: true }),
+        ...(filters.person !== "" && { workerId: filters.person }),
+      },
+      { placeholderData: keepPreviousData },
+    ),
+  );
   const [draft, setDraft] = useState<Range | null>(null);
   const typed = draft ?? shown;
   // The two fields keep their own values, as sign-in's does: React empties a field it holds
@@ -137,7 +150,14 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
 
   return (
     <>
-      <PageHeader title={t.hoursTitle} />
+      <PageHeader
+        title={t.hoursTitle}
+        fact={
+          total.data === undefined
+            ? undefined
+            : { label: said(shown), value: t.hoursValue(hours(total.data.totals.hundredths)) }
+        }
+      />
       <p className={`secondary ${styles.explain}`}>{t.reconExplain}</p>
       <div className={styles.presets} role="group" aria-label={t.hoursTitle}>
         <button
