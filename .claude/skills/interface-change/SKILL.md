@@ -48,8 +48,8 @@ Three layouts (`apps/web/src/app`, one route group each):
 9. **The phone.** A phone screen is seen in both languages on the simulator, with the
    on-screen keyboard showing, and on the emulator when `affected.sh` says Android; its
    flows and sweep steps are the ones of what changed (the `verify` skill). A change to
-   `theme.ts`, `layout.ts`, `src/ui/` or the catalogs sweeps the steps it names on the
-   iPhone SE at the largest text; the whole sweep is the release's.
+   `theme.ts`, `layout.ts`, `src/ui/` or the catalogs sweeps the flows that hold the steps
+   it names on the iPhone SE at the largest text; the whole sweep is the release's.
 10. **Review.** None per batch. The `release` skill hands every screen a release changes to
     `visual-qa` on Fable, once, before its merge. The report names the screens this batch
     changed, for that review.

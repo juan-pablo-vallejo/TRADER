@@ -17,9 +17,10 @@ The owner merges a release; this only prepares it. Nothing here merges, pushes t
 3. **Full suites and the whole sweep, once.** On main's tree: the office in a browser
    (`trader-ws e2e`), `trader-ws android` then `trader-ws wait android`, and the iPhone
    flows here (`apps/mobile/.maestro/suite.sh ios <udid>`), all green; then the layout
-   sweep on every device of the matrix (`trader-ws sweep` and `scripts/sweep/mac.sh`),
-   clean by `scripts/sweep/verdict.mjs`. A flow or cell that was not run is named in the
-   pull request, never left out.
+   sweep on every cell of the matrix (`trader-ws sweep`, both machines; started again it
+   goes on where it stopped), fetched (`trader-ws sweep-fetch`) and clean by
+   `scripts/sweep/verdict.mjs`, which reads every cell whole and the run's wall time. A flow
+   or cell that was not run is named in the pull request, never left out.
 4. **The server, simplified and reviewed once.** The `backend-change` skill's steps 5 to 8
    over `origin/production..origin/main`'s server diff, the sync path aside (its batches
    had theirs), pushed and green on staging before the pull request.

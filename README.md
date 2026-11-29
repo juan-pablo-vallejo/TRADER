@@ -88,23 +88,29 @@ still up, sign in as a demo worker, `luis.herrera@demo.invalid`. The second line
 phone flows: stop the office first, because the suite starts its own on port 3000 and builds
 its own database.
 
-The layout sweep visits every phone screen and state on each device given, at the default
-and the largest text (`MATRIX_TEXT`, of `default`, `mid` and `largest`), in English then
-Spanish, scrolls each screen to its foot above the default, and checks what it saw with
-`scripts/sweep/check.mjs` (a control with no name or under 48 points, text cut short,
-broken inside a word or past its side). Each run ends on a line
-"<cell>: <n> screens, <n> faults", a cell being `<platform>-<device>-<text>-<language>`;
-the pictures and view trees land in `~/Library/Caches/TRADER/sweep/`. It too needs the
-bundler and the API's port free; the ports, database and folders it reads from the
-environment are in the header of `matrix.sh`:
+The layout sweep visits every phone screen and state, in six flows
+(`apps/mobile/.maestro/sweep/flows.json`), on every cell of `scripts/sweep/cells.json` (a
+device or browser, a text size, a language), scrolls each screen to its foot above the
+default text, and checks what it saw with `scripts/sweep/check.mjs` (a control with no name
+or under 48 points, text cut short, broken inside a word or past its side). The whole sweep
+is one command; it runs the workstation's half detached and this Mac's here, into one run
+named by the app's fingerprint, and started again it goes on where it stopped (`--fresh`
+starts over). The second line brings the workstation's half here, the third judges the run
+(every cell whole, its faults against `known-faults.json`, its wall time against 90
+minutes), the fourth draws the gallery:
 
 ```sh
-apps/mobile/.maestro/matrix.sh ios <iPhone SE udid> <iPhone 17 udid> <17 Pro Max udid>
-scripts/trader-ws sweep && scripts/trader-ws wait sweep && scripts/trader-ws sweep-fetch
+scripts/trader-ws sweep
+scripts/trader-ws wait sweep 7200 && scripts/trader-ws sweep-fetch
+node scripts/sweep/verdict.mjs ~/Library/Caches/TRADER/sweep/<fingerprint>
+node scripts/sweep/gallery.mjs ~/Library/Caches/TRADER/sweep/<fingerprint>
 ```
 
-The second line runs it on the workstation's four Android emulators: a 360-point phone, the
-Moto g04s's shape, a 1080×2400 phone, and Android 7, the app's oldest.
+The iPhone cells need the development build on one simulator (`pnpm ios`), which the sweep
+copies to the others. The workstation's job files change with `scripts/trader-ws install`.
+A few cells, for a batch: `MATRIX_STEPS="<steps>" MATRIX_TEXT=largest
+apps/mobile/.maestro/matrix.sh ios <iPhone SE udid>` with Metro and the ports of
+`matrix.sh`'s header.
 
 ## Everyday commands
 

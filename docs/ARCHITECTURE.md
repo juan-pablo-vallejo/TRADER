@@ -152,14 +152,21 @@ also uses.
   and the Android phone flows.
 - Android's builds and phone flows run on the workstation alone; when it does not answer,
   the Mac does the work and Android waits.
-- The phone's device matrix, for the layout sweep (`apps/mobile/.maestro/matrix.sh`): the
-  iPhone SE, 17 and 17 Pro Max simulators on the Mac; on the workstation four emulators
-  (`trader-ws sweep`): 360 points wide, the Moto g04s's 720×1612 at 280 dpi, 1080×2400, and
-  Android 7 (API 24, the app's floor); each at the default and the largest text, in both
-  languages, and one iPhone and one emulator at the text size between (`mid`). The four
-  emulators run side by side, a lane each with its own API and demo database; the
-  simulators one after another, as they share the Mac's port 3000. The whole matrix runs
-  once a release; a batch sweeps the steps its change can break, on the iPhone SE at the
+- The phone's device matrix, for the layout sweep (`scripts/sweep/cells.json`): the iPhone
+  SE, 17 and 17 Pro Max simulators on the Mac; on the workstation four emulators: 360 points
+  wide, the Moto g04s's 720×1612 at 280 dpi, 1080×2400, and 320 points wide; each at the
+  default and the largest text, in both languages, and one iPhone and one emulator at the
+  text size between (`mid`). Android 7 (API 24, the app's floor) runs only when named. The
+  sweep's 34 steps run in six flows (`apps/mobile/.maestro/sweep/flows.json`), each from a
+  copy of one demo template plus its own fixture, so a flow fails and is retried alone. A
+  run is named by the app's fingerprint (the tree less the sweep's harness and Markdown):
+  each cell's record names its tree and its flows' states, and a stopped run started again
+  goes on where it stopped. Cells run in lanes, each with its own API, database and folder:
+  on the workstation one emulator a profile; on the Mac two lanes sharing the simulators,
+  one on `maestro mcp` and one on Maestro's command line with a port of its own, as one Mac
+  holds one `maestro mcp` session's runner. WebKit's and sign-in's cells run beside the Mac's
+  lanes, Chromium's beside the workstation's. The whole matrix runs once a release; a batch
+  sweeps the flows that hold the steps its change can break, on the iPhone SE at the
   largest text (`apps/mobile/.maestro/affected.sh`). The owner's own Moto g04s and iPhone
   are the walk's.
 - The workstation holds no credential: no GitHub sign-in, no signing key, no staging key,

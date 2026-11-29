@@ -27,9 +27,10 @@ three lanes.
    the phone, `apps/mobile/.maestro/affected.sh` names the flows, the sweep steps and
    whether Android is touched. The flows run on the iPhone simulator
    (`SUITE_FLOWS="<flows>" apps/mobile/.maestro/suite.sh ios <udid>`), and on the emulator
-   (`trader-ws android`) only when it says `android: yes`. Sweep steps it names run on the
-   iPhone SE at the largest text, in both languages
-   (`MATRIX_STEPS="<steps>" MATRIX_TEXT=largest apps/mobile/.maestro/matrix.sh ios <udid>`).
+   (`trader-ws android`) only when it says `android: yes`. Sweep steps it names run, in
+   the flows that hold them (its `sweep:` line), on the iPhone SE at the largest text, in
+   both languages (`MATRIX_STEPS="<steps>" MATRIX_TEXT=largest apps/mobile/.maestro/matrix.sh
+ios <udid>`, with Metro and the ports of `matrix.sh`'s header).
    The office's sign-in (`apps/web/src/app/(auth)/`, `clerk-*.tsx`, `server/clerk-*.ts`,
    `server/directory.ts`, `e2e/clerk*`): also `scripts/staging.sh local`, real Clerk on this
    Mac only, which records the `clerk` line the pre-push hook asks for.
