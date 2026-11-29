@@ -402,6 +402,8 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
 
 - When: after the walk passes, the draft band is gone from `main` and green, and D'Sierra's
   OK is in. In one go, by `README.md`, "Make production exist"; nothing of it earlier.
+- First: the production blocks return to `.claude/settings.json` before the `production`
+  branch is created. Claude prepares them from the list in 2394dc1; you apply them.
 - Money that starts: Clerk's paid plan and each texted code; Neon's second project; Vercel's
   second project and its firewall rule. Each vendor shows its price at the step.
 - Apple's export question: the app declares exempt encryption only. Check on Apple's page

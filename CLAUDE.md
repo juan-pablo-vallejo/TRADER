@@ -45,19 +45,21 @@ Everything else, decide, and say why in the commit message.
 - merge into `production`, push to it, or use an admin bypass (`--admin`)
 - push to `main` while a pull request into `production` is open
 - touch a production key, dashboard, resource or store account
-- route around a block in `.claude/settings.json`: if a blocked tool is the only way to do
-  the task, stop and ask
+- route around a block in `.claude/settings.json` or `.claude/hooks/guard.mjs`: if a
+  blocked tool is the only way to do the task, stop and ask
 - read the owner's mail, drive or calendar
 - put a credential on the workstation (no sign-in, token, key or `.env` of this Mac's),
-  or run there through SSH what `.claude/settings.json` blocks here
+  or run there through SSH what either of them blocks here
 - commit a secret: this repository is public
 
 ## The owner's sign-ins
 
-The vendor CLIs and plugins on this Mac (Vercel, Neon, Clerk, Expo, Sentry) are signed in as
-the owner and reach the whole account, production included once it exists. Read and inspect
-through them. Change staging only with staging's own keys (Staging is yours). Sentry is
-read-only for you.
+The vendor CLIs, plugins and connectors on this Mac (Vercel, Neon, Clerk, Expo, Sentry) are
+signed in as the owner and reach the whole account, production included once it exists.
+Read and inspect through them. Change staging only with staging's own keys (Staging is
+yours). Sentry is read-only for you. `.claude/settings.json` blocks none of them: its blocks
+guard only the Keychain, GitHub's secrets, tokens and settings, the store credentials and
+rewritten history. The production blocks return before the `production` branch is created.
 
 ## Rules
 

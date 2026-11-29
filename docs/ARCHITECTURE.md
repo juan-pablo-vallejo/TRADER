@@ -238,10 +238,13 @@ merge deploys by itself. The steps, and how to undo one, are in `README.md`.
 
 - GitHub refuses it every ordinary road: push, force-push, deletion, a normal merge.
 - The one door is the admin bypass, and it is the owner's. Claude signs in to GitHub as the
-  owner, so that flag is also blocked in `.claude/settings.json`.
+  owner, so `.claude/hooks/guard.mjs` also refuses that flag.
 - Claude holds no production key in a file. The vendor sign-ins it works through are the
   owner's and reach production once it exists: what keeps Claude out there is the rules in
-  `CLAUDE.md` and the blocks in `.claude/settings.json`, not the vendor.
+  `CLAUDE.md`, not the vendor. Until production exists, `.claude/settings.json` blocks only
+  what exists today whatever the environment: the Keychain, GitHub's secrets, tokens and
+  repository settings, the store credentials, and rewriting history. Its production blocks
+  return before the `production` branch is created.
 - Two programs read a command before those rules have to. `.githooks/pre-push` refuses a
   push to `production`, a push to `main` of a tree with no recorded green check or while a
   release is open, and a push that holds a secret. `.claude/hooks/guard.mjs` refuses what
