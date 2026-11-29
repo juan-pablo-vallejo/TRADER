@@ -1,4 +1,4 @@
-// The four documents against the repository: what one states in two places is held equal
+// The five documents against the repository: what one states in two places is held equal
 // here, so a change to one copy cannot leave the other behind.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -50,7 +50,7 @@ function files(dir: string, out: { path: string; text: string }[] = []) {
 // A paragraph's words on one line, whatever its wrapping.
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
-describe("the four documents", () => {
+describe("the five documents", () => {
   it("open README with the MVP's one sentence", () => {
     const mvp = /\*\*One sentence\.\*\* ([^]*?)\n\n/.exec(read("docs/TASKS.md"));
     const readme = /^# TRADER\n\n([^]*?)\n\n/.exec(read("README.md"));
@@ -147,6 +147,7 @@ describe("the four documents", () => {
       "CLAUDE.md",
       "docs/ARCHITECTURE.md",
       "docs/TASKS.md",
+      "docs/LOG.md",
     ].map((path) => ({ path, text: read(path) }));
     expect(grep(/(?<!read )\b20\d{2}-\d{2}-\d{2}\b/, documents)).toEqual([]);
     // This file names the patterns it refuses, so it is left out of its own search.
@@ -159,5 +160,14 @@ describe("the four documents", () => {
         code,
       ),
     ).toEqual([]);
+  });
+
+  // LOG.md's finished items are moved, one line each: the commit that finished the item,
+  // its bold title as TASKS.md had it, then the batch's "Seen" lines.
+  it("keep LOG.md's finished items one line each, commit and title first", () => {
+    const finished = /## Finished items\n([^]*?)(?=\n## |$)/.exec(read("docs/LOG.md"));
+    expect(finished).toBeTruthy();
+    const lines = finished![1]!.split("\n").filter((l) => l.startsWith("- "));
+    expect(lines.filter((l) => !/^- `[0-9a-f]{7,40}` \*\*[^*]+\*\*/.test(l))).toEqual([]);
   });
 });

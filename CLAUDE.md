@@ -22,9 +22,11 @@ disagrees with them, the code is wrong: fix it, or stop and ask.
 6. See it working: on staging in a browser for the office; for the phone, the flows of what
    changed (`apps/mobile/.maestro/affected.sh`) on the simulator, and on the emulator when
    it says Android. Collect everything wrong; one follow-up push at most.
-7. Finish the batch with one commit of Markdown alone, pushed alone. It deletes the batch's
-   items from `docs/TASKS.md`; its message says what was seen, where and at which commit,
-   each on a line that begins "Seen", and the reviewers' running total. Next batch.
+7. Finish the batch with one commit of Markdown alone, pushed alone. It moves the batch's
+   items from `docs/TASKS.md` to the top of `docs/LOG.md`'s "Finished items", one line
+   each: the commit that finished it, its bold title, and the batch's "Seen" lines, moved
+   and not reworded. Its message says what was seen, where and at which commit, each on a
+   line that begins "Seen", and the reviewers' running total. Next batch.
 
 Done means `check` green on `main`, deployed to staging where the batch deploys, seen working.
 
@@ -94,12 +96,13 @@ rewritten history. The production blocks return before the `production` branch i
 7. Commits are as large as the work needs; the message says what changed and why. Signed, no
    trailers. A decision's date and reason, whose word it was and what it replaced live in
    the message alone; documents and comments say what is, and why where it explains a rule.
-8. In `docs/TASKS.md`: the commit that finishes an item deletes it. A finding becomes an
-   item at the end of Claude's part, a comment beside its code, or nothing, in the same
-   push. An item is known by its bold title; nothing cites a number. Never reorder, never
+8. In `docs/TASKS.md`: a finished item leaves for `docs/LOG.md` in the batch's closing
+   commit (the loop's step 7). A finding becomes an item at the end of Claude's part, a
+   comment beside its code, or nothing, in the same push. An item is known by its bold title; nothing cites a number. Never reorder, never
    add scope.
-9. Four documents and no more: `README.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`,
-   `docs/TASKS.md`. A gotcha that will bite again is a comment beside the code it concerns.
+9. Five documents and no more: `README.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`,
+   `docs/TASKS.md`, and `docs/LOG.md`, which only records: nothing loads it and nothing in
+   it decides. A gotcha that will bite again is a comment beside the code it concerns.
    One test in `pnpm check` holds that `.env.example` lists exactly the variables the code
    reads, that README's opening sentence is the MVP's, that no date sits outside rule 6's
    form, and that code cites no plan or item number.
