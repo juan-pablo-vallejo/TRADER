@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "autoVerify": false,
+  "configurations": [
+    {
+      "name": "office-demo",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@trader/web", "dev"],
+      "env": {
+        "POSTGRES_DB": "trader_demo",
+        "DATABASE_URL": "",
+        "TRADER_DEV_IDENTITY": "enabled"
+      },
+      "port": 3000
+    }
+  ]
+}
