@@ -162,6 +162,22 @@ describe("the five documents", () => {
     ).toEqual([]);
   });
 
+  // Each document's cap, in lines. The caps are the owner's: a document that outgrows one
+  // is cut. LOG.md only grows, and has none.
+  it("stay within their caps", () => {
+    const CAPS: Record<string, number> = {
+      "CLAUDE.md": 100,
+      "README.md": 400,
+      "docs/ARCHITECTURE.md": 260,
+      "docs/TASKS.md": 550,
+    };
+    const over = Object.entries(CAPS).flatMap(([path, cap]) => {
+      const lines = read(path).split("\n").length - 1;
+      return lines > cap ? [`${path}: ${lines} lines, cap ${cap}`] : [];
+    });
+    expect(over).toEqual([]);
+  });
+
   // LOG.md's finished items are moved, one line each: the commit that finished the item,
   // its bold title as TASKS.md had it, then the batch's "Seen" lines.
   it("keep LOG.md's finished items one line each, commit and title first", () => {

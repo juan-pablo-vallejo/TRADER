@@ -1,8 +1,7 @@
 # TRADER
 
-A painter sees their week and clocks in and out on their phone, with or without signal; the
-office schedules the crew, exports payroll hours and invoices the customer from the same
-record.
+A painter sees their week and clocks in and out on their phone, with or without signal; the office
+schedules the crew, exports payroll hours and invoices the customer from the same record.
 
 Not in production yet: `main` runs on staging. What it is and what is left to build:
 [docs/TASKS.md](docs/TASKS.md). How it is built and released:
@@ -16,25 +15,22 @@ database. The screens are the MVP's, in `docs/TASKS.md`.
 
 - `apps/mobile`: the phone app (Expo, React Native), over a local SQLite store and its
   outbox. `.maestro/` holds the phone flows.
-- `apps/web`: the office (Next.js). It also serves the API at `/api/trpc` and the readiness
-  check at `/api/ready`. `e2e/` holds the browser suites, one config each: the demo
-  data's, the staging smoke test, and those `scripts/staging.sh` runs against Clerk's
-  development instance.
+- `apps/web`: the office (Next.js). It also serves the API at `/api/trpc` and the readiness check at
+  `/api/ready`. `e2e/` holds the browser suites, one config each: the demo data's, the staging smoke
+  test, and those `scripts/staging.sh` runs against Clerk's development instance.
 - `packages/api`: the tRPC API, one folder per domain. `src/demo/` builds the demo company.
 - `packages/db`: the schema, its migrations, the seed and the onboarding script.
-- `.github/workflows`: `ci.yml` runs `static`, `build` and `test` side by side, `check`
-  when all three are green, then `deploy`. `audit.yml` reads the lockfile
-  for advisories and every commit for a leaked secret. `preview-phone.yml` builds a preview
-  of the phone app for a commit, when started by hand. `release-phone.yml` builds and
-  submits the phone app on a release.
-- `scripts/`: `check-ci.sh` is CI's three jobs for a machine that is not CI, as three
-  lanes; `check-fast.sh` checks what changed since `origin/main`; `ci-scope.sh` tells CI
-  when a push changed Markdown alone; `staging.sh`
-  uses staging's keys for one command; `release-facts.sh` lists what a release would ship;
-  `trader-ws` runs the check and the Android flows on a second machine, named by
-  `TRADER_WS_HOST` (an ssh name, with `TRADER_WS_ADMIN` for `trader-ws audit`) and never in
-  this repository. The skills and hooks call it as `trader-ws`, a shim on the owner's PATH
-  that runs this copy.
+- `.github/workflows`: `ci.yml` runs `static`, `build` and `test` side by side, `check` when all
+  three are green, then `deploy`. `audit.yml` reads the lockfile for advisories and every commit for
+  a leaked secret. `preview-phone.yml` builds a preview of the phone app for a commit, when started
+  by hand. `release-phone.yml` builds and submits the phone app on a release.
+- `scripts/`: `check-ci.sh` is CI's three jobs for a machine that is not CI, as three lanes;
+  `check-fast.sh` checks what changed since `origin/main`; `ci-scope.sh` tells CI when a push
+  changed Markdown alone; `staging.sh` uses staging's keys for one command; `release-facts.sh` lists
+  what a release would ship; `trader-ws` runs the check and the Android flows on a second machine,
+  named by `TRADER_WS_HOST` (an ssh name, with `TRADER_WS_ADMIN` for `trader-ws audit`) and never in
+  this repository. The skills and hooks call it as `trader-ws`, a shim on the owner's PATH that runs
+  this copy.
 - `.githooks/pre-push`, and under `.claude/` the hooks, skills and agents Claude Code works
   with here.
 - `.env.example`: the environment variables and what reads them.

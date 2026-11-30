@@ -43,3 +43,6 @@ ios <udid>`, with Metro and the ports of `matrix.sh`'s header).
 8. **Markdown alone.** A push whose tip differs from a checked tree only in `.md` files, the
    commit that finishes a batch for one, needs no check: the hook runs the format check on
    those files itself.
+9. **Comments alone.** A batch that changes comments alone needs neither the `backend-change`
+   review nor the `interface-change` look: a check that no code token changed, the files
+   compared with their comments stripped, is pasted in its commit message.
