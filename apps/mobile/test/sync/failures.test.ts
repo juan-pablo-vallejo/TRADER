@@ -1,5 +1,5 @@
 // Which failed sync calls are reported, and that one is reported once, not every minute.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createFailureLog, failureKind, type Stage } from "../../src/sync/failures";
 import { runCycle } from "../../src/sync/engine";
@@ -66,5 +66,40 @@ describe("a failure that repeats", () => {
     );
     expect(result).toEqual({ outcome: "unreachable" });
     expect(told).toEqual([["status", down]]);
+  });
+
+  // The failure: the phone suspends the app during a call, the deadline's timer fires as
+  // the app wakes, and "no answer" went to the error report though the server answers the
+  // next call at once. A phone cannot tell a call it slept through, or one lost to a weak
+  // signal, from a server that hung: no answer is no connection, at any stage.
+  it("is nothing to report when the call was given up at the deadline", async () => {
+    const told: [Stage, unknown][] = [];
+    const said: string[] = [];
+    const log = createFailureLog((stage, kind) => said.push(`${stage} ${kind}`));
+    vi.useFakeTimers();
+    try {
+      const cycle = runCycle(
+        memoryStore(),
+        {
+          status: () => new Promise<never>(() => undefined),
+          push: () => new Promise<never>(() => undefined),
+          pull: () => new Promise<never>(() => undefined),
+        },
+        () => 0,
+        (stage, error) => {
+          told.push([stage, error]);
+          log.note(stage, error);
+        },
+        25_000,
+      );
+      // The clock stood still while the phone slept, then jumps past the deadline.
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(await cycle).toEqual({ outcome: "unreachable" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(told.map(([stage]) => stage)).toEqual(["status"]);
+    expect(failureKind(told[0]![1])).toBeNull();
+    expect(said).toEqual([]);
   });
 });

@@ -27,8 +27,15 @@ export function failureKind(error: unknown): string | null {
     return status === 401 ? null : `http_${status}`;
   }
   // tRPC's client wraps a fetch that never got an answer in its own error, with no
-  // response beside it: the network, an aborted call, a host that was not there.
-  if (e.name === "TRPCClientError" || e.name === "TypeError" || e.name === "AbortError") {
+  // response beside it: the network, an aborted call, a host that was not there. A call
+  // the cycle gave up at its deadline (the engine's NoAnswer) is the same: the phone cannot
+  // tell a weak signal, or a call it slept through, from a server that hung.
+  if (
+    e.name === "TRPCClientError" ||
+    e.name === "TypeError" ||
+    e.name === "AbortError" ||
+    e.name === "NoAnswer"
+  ) {
     return null;
   }
   // Anything else was thrown by the app's own code on the way: a bug, and worth a report.

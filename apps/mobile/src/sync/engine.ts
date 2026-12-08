@@ -19,9 +19,16 @@ import type { PushAnswer, Snapshot, Store, Transport } from "./types";
 // failed is: one that never answered held this cycle, and every cycle queued behind it.
 export { CALL_DEADLINE_MS };
 
+// The deadline's own error has a name of its own, NoAnswer, which the error report reads
+// as no connection (sync/failures.ts): the timer also fires as a suspended app wakes,
+// whatever the server did.
 const within = <T>(call: () => Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms`)), ms);
+    const timer = setTimeout(
+      () =>
+        reject(Object.assign(new Error(`no answer in ${ms} ms`), { name: "NoAnswer" })),
+      ms,
+    );
     call().then(
       (value) => {
         clearTimeout(timer);
