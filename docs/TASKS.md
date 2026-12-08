@@ -133,54 +133,46 @@ office changes the moment a release merges.
 ## The list
 
 Claude's items first, in the order they are built; then what waits on the owner, on D'Sierra
-and on vendors, in the order it blocks. "Both languages" means the `interface-change`
-skill: the screens seen at 390, 768 and 1280 in English and Spanish. "backend-change" means
-that skill. Where an item asks for both suites whole (the Maestro suite on the iPhone
-simulator and `trader-ws android`) or for a review of the rendered screens, that is the one
-run before a release's merge (`CLAUDE.md`, rule 3); a commit and a push run the tests and
-flows of what changed. An item stays here until the Markdown commit that finishes its batch,
-after it is seen working: one already built says so in the commits since `origin/main`.
+and on vendors, in the order it blocks. An item's skill is named beside its title; what a
+batch runs and what waits for the release's one run is `CLAUDE.md`'s rule 3. An item stays
+here until the Markdown commit that finishes its batch, after it is seen working.
 
 ### Claude's
 
-**Validate the widened address check** (backend-change)
+**Sign-in calls Clerk's limit a lost connection**
 
-- In the release after the one that ships `0001_email_claim.sql`: a migration that runs
-  `VALIDATE CONSTRAINT address_changes_not_own`, added NOT VALID there
-  (`docs/ARCHITECTURE.md`, Migrating a live database).
-- Done when: `convalidated` is true for it on staging and in production.
+- When Clerk refuses to send a code because too many were asked for (a 429 on
+  `prepare_first_factor`, seen against the development instance after repeated sends),
+  the office's sign-in says "That did not go through. Check your connection and try
+  again.", which sends a person to check what is not wrong. The sweep's sign-in cells stop
+  there after their first sends.
+- Done when: a refused send for too many codes says to wait a few minutes, in both
+  languages, and a test holds it.
 
-**The whole-app sweep** (interface-change)
+**The iPhone asks for location before anyone signs in**
 
-- `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,
-  office, public and sign-in screen and state, the phones at three text sizes, the office
-  at six widths and two engines, both languages. The pre-push hook refuses a tree with no
-  clean sweep; `scripts/sweep/known-faults.json` is written by the first whole run and only
-  shrinks.
-- Done when: the sweep is clean on `main` with an empty `known-faults.json`.
+- On the iPhone 17 simulator (iOS 26.2), a fresh launch shows the location prompt over the
+  sign-in screen with no session and nothing kept, so the suite's `stamps-off` fails at its
+  start. A fresh development build and the commit before this work do the same; Android
+  passes the same flow.
+- Done when: `stamps-off` is green on the iPhone, and a fresh launch asks nothing until a
+  pull says the person's taps are stamped.
 
-**Office look, run 1** (interface-change)
+**A sync the phone slept through is reported as a failure** (backend-change)
 
-- The band on the shell, Today, Schedule and Hours: the header on their navy with the mark
-  on its white tile; each screen under a navy band, its title in Bodoni Moda and its main
-  fact on the navy (Today's count on the clock, Hours' total for the dates shown); the page
-  on their navy's palest tint, its cards lifted.
-- Hours and Schedule: less above the table, the explaining sentence one line and the
-  range or week buttons beside the title from 768 up. Every side panel keeps its title and
-  Close in view. Below 768 the header keeps the mark and the person, without the
-  company's name. One pressed look for every filter group, Schedule's day tabs among them. Hours'
-  Export opens in the side panel. Schedule's header is the shared one, with two actions.
-- States: Hours' Export shows placeholder rows while it counts; Schedule's empty week is
-  the shared empty state, with Add shift and Copy last week.
-- Done when: these screens are clean in the whole sweep, none is in `UNMOVED`, and
-  visual-qa reports no Critical or High.
+- When the phone suspends the app during a sync call, the call's deadline fires as the app
+  wakes and Sentry is sent "no answer", though the server answers the next call at once
+  (`trader-phone`, stage `status`, on staging).
+- Done when: a deadline that fires long after its time is read as no connection, reported
+  to nobody, and a test with a stopped clock holds it.
 
-**Office look, run 2** (interface-change)
+**The office suite's invoice test fails at the weekend**
 
-- Built and reviewed: Jobs, a job's page, Customers, Invoices, an invoice, People,
-  Settings, Sign in, Home, Get the app, Privacy and Terms, with sign-in's new-code state.
-  The new-code state is pictured once Clerk's development instance sends codes again.
-- Done when: these screens are clean in the whole sweep.
+- `office.local.ts`, "a job's second Create invoice…", looks for a job whose next step is
+  its invoice. A job counts as scheduled only with a shift today or later, and the demo
+  plans shifts Monday to Friday, so on a Saturday or Sunday no open job offers Create
+  invoice and the test finds none.
+- Done when: the test passes on any day of the week.
 
 **Office look, run 1: what its review left** (interface-change)
 
@@ -198,24 +190,7 @@ after it is seen working: one already built says so in the commits since `origin
   columns wide enough for a Spanish flag on one line.
 - The shell: the command menu has a Close and a shorter hint below 768; Menu turns its
   arrow as the account does; the 404 under the band, on the page's left edge, in Inter.
-- Done when: these are seen fixed at 390, 768 and 1280 in both languages.
-
-**The iPhone asks for location before anyone signs in**
-
-- On the iPhone 17 simulator (iOS 26.2), a fresh launch shows the location prompt over the
-  sign-in screen with no session and nothing kept, so the suite's `stamps-off` fails at its
-  start. A fresh development build and the commit before this work do the same; Android
-  passes the same flow.
-- Done when: `stamps-off` is green on the iPhone, and a fresh launch asks nothing until a
-  pull says the person's taps are stamped.
-
-**The office suite's invoice test fails at the weekend**
-
-- `office.local.ts`, "a job's second Create invoice…", looks for a job whose next step is
-  its invoice. A job counts as scheduled only with a shift today or later, and the demo
-  plans shifts Monday to Friday, so on a Saturday or Sunday no open job offers Create
-  invoice and the test finds none.
-- Done when: the test passes on any day of the week.
+- Done when: these are seen fixed at 390 and 1280 in both languages.
 
 **Office look, run 2: what its review left** (interface-change)
 
@@ -241,36 +216,58 @@ after it is seen working: one already built says so in the commits since `origin
   links) and its number named WhatsApp; the empty Invoices line says what makes the first.
 - The homepage: one main action in the hero, its four figures' captions on one line.
   Spanish says "Personal" or "Personas" for the same people, one of them.
-- Done when: these are seen fixed at 390, 768 and 1280 in both languages.
+- Done when: these are seen fixed at 390 and 1280 in both languages.
 
-**Sign-in calls Clerk's limit a lost connection**
+**The whole-app sweep** (interface-change)
 
-- When Clerk refuses to send a code because too many were asked for (a 429 on
-  `prepare_first_factor`, seen against the development instance after repeated sends),
-  the office's sign-in says "That did not go through. Check your connection and try
-  again.", which sends a person to check what is not wrong. The sweep's sign-in cells stop
-  there after their first sends.
-- Done when: a refused send for too many codes says to wait a few minutes, in both
-  languages, and a test holds it.
+- `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,
+  office, public and sign-in screen and state, the phones at three text sizes, the office
+  at six widths and two engines, both languages. It gates a release, not a push: a release
+  is opened only on a tree whose fingerprint has a clean whole run recorded, and the
+  fingerprint leaves out `.claude/` and the tests. A suite or sweep run that ends whole
+  deletes Maestro's own output. `scripts/sweep/known-faults.json`, should a whole run write
+  one, only shrinks.
+- Done when: a whole run is clean on `main` with no fault listed as known, and the release
+  refuses a tree without one.
+
+**Office look, run 1** (interface-change)
+
+- Built and reviewed: the band on the shell, Today, Schedule and Hours, with their panels,
+  filter groups, Export and empty week.
+- Done when: these screens are clean in the whole sweep, and visual-qa reports no Critical
+  or High.
+
+**Office look, run 2** (interface-change)
+
+- Built and reviewed: Jobs, a job's page, Customers, Invoices, an invoice, People,
+  Settings, Sign in, Home, Get the app, Privacy and Terms, with sign-in's new-code state.
+  The new-code state is pictured once Clerk's development instance sends codes again.
+- Done when: these screens are clean in the whole sweep.
+
+**Validate the widened address check** (backend-change)
+
+- In the release after the one that ships `0001_email_claim.sql`: a migration that runs
+  `VALIDATE CONSTRAINT address_changes_not_own`, added NOT VALID there
+  (`docs/ARCHITECTURE.md`, Migrating a live database).
+- Done when: `convalidated` is true for it on staging and in production.
 
 ### The owner's
 
 `<angle brackets>` mark a value only the owner holds.
 
-**Staging, vendor and repository leftovers**
+**Staging and vendor leftovers**
 
 - When: any time before the walk.
 
-| Part                                     | Done already when                                                                                                                                                | If not                                                                                   |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| a. The migrator string in `.env.staging` | The check below prints `0`                                                                                                                                       | The repair below, then the check again                                                   |
-| b. `E2E_COMPANY_ID`                      | `gh variable list --env staging` does not list it                                                                                                                | `gh variable delete E2E_COMPANY_ID --env staging`                                        |
-| c. Clerk's delete switch                 | Clerk, Trader, Development, Configure, User & authentication, User model, User permissions: "Allow users to delete their account" is off and offers nothing more | Press "Apply to existing users" on that row. It removes nobody                           |
-| d. The Vercel project `trader`           | Vercel lists `trader-staging` alone                                                                                                                              | Project `trader` (every deployment reads Canceled): Settings, General, Delete Project    |
-| e. Two stale variables at Vercel         | `trader-staging`, Settings, Environment Variables: one row `CLERK_AUTHORIZED_PARTIES`                                                                            | Remove the two rows scoped to Preview, branches `release-0.1` and `staging-preview`      |
-| f. Two stray Neon branches               | Neon, `Trader-staging`, Branches: `staging` alone                                                                                                                | Delete `restore-drill-20261114` and `release-0.1-migration-rehearsal`                    |
-| g. Old git branches                      | `git branch -a` lists `main`, the two unmerged branches and `origin/main`                                                                                        | The commands below                                                                       |
-| h. Optional, blocks nothing              |                                                                                                                                                                  | GitHub, Settings, Code security: push protection, CodeQL, Dependabot alerts, as you wish |
+| Part                                     | Done already when                                                                                                                                                | If not                                                                                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| a. The migrator string in `.env.staging` | The check below prints `0`                                                                                                                                       | The repair below, then the check again                                                                                     |
+| b. `E2E_COMPANY_ID`                      | `gh variable list --env staging` does not list it                                                                                                                | `gh variable delete E2E_COMPANY_ID --env staging`                                                                          |
+| c. Clerk's delete switch                 | Clerk, Trader, Development, Configure, User & authentication, User model, User permissions: "Allow users to delete their account" is off and offers nothing more | Press "Apply to existing users" on that row. It removes nobody                                                             |
+| d. The Vercel project `trader`           | Vercel lists `trader-staging` alone                                                                                                                              | Project `trader` (every deployment reads Canceled): Settings, General, Delete Project                                      |
+| e. Three stale variables at Vercel       | `trader-staging`, Settings, Environment Variables: one row `CLERK_AUTHORIZED_PARTIES`, none named `INVOICE_EMAIL_ALLOWLIST`                                      | Remove the two rows scoped to Preview, branches `release-0.1` and `staging-preview`, and the row `INVOICE_EMAIL_ALLOWLIST` |
+| f. Two stray Neon branches               | Neon, `Trader-staging`, Branches: `staging` alone                                                                                                                | Delete `restore-drill-20261114` and `release-0.1-migration-rehearsal`                                                      |
+| g. Optional, blocks nothing              |                                                                                                                                                                  | GitHub, Settings, Code security: push protection, CodeQL, Dependabot alerts, as you wish                                   |
 
 Part a. The check prints `1` while the string is cut off:
 
@@ -288,19 +285,6 @@ URL="$URL" perl -i -pe 's/^STAGING_MIGRATOR_URL=.*/STAGING_MIGRATOR_URL=\x27$ENV
 unset URL; pbcopy </dev/null
 ```
 
-Part g. The two unmerged branches stay, and so do the archive tags:
-
-```sh
-cd ~/Documents/TRADER && git fetch --prune origin
-git log --oneline main..o9-step-red
-git log --oneline main..stage-3-material-corrections
-git branch --merged main | grep -v '^\*' | wc -l
-git branch --merged main | grep -v '^\*' | xargs git branch -d
-git push origin --delete release-0.1
-git branch -a
-```
-
-- See: one commit, then five; `46`; 46 lines "Deleted branch"; `[deleted] release-0.1`.
 - Tell Claude: "The leftovers are done."
 
 **One sentence in LICENSE**
@@ -345,7 +329,8 @@ belongs to its owners>`."
 
 **The preview builds and the walk**
 
-- When: when Claude asks for the builds. Production waits on it.
+- When: when Claude asks for the builds, once its items above the two review lists are on
+  staging; those lists go on beside the walk. Production waits on it.
 - Builds: delete TRADER from both phones first, then:
 
 ```sh
@@ -518,19 +503,12 @@ In the order it would come back. The owner reorders at will.
   office form).
 - Phone, pressed and disabled: every control shows a press; a disabled secondary button looks
   disabled (Sign in, Today, Crew, Me).
-- One main button a screen: Settings, an issued invoice, Me, the sync sheet when only a
-  refusal is listed.
-- Office layout: less above the table (Hours, Schedule); a full-screen panel keeps Close in
-  view; a long company or person's name in the header at 390; Passkeys in a card (Settings);
-  the switches that are not destructive drawn apart from Void and Deactivate.
+- One main button a screen, on the phone: Me, the sync sheet when only a refusal is listed.
 - Office steps: a forgotten clock-out closed in one action (Hours); New invoice's job list
   marks archived jobs and tells like names apart.
-- Office tables and panels: an issued invoice's lines named on a phone; the email shown once
-  in a person's panel (People).
-- Sign in, both apps: say that a new code went out; the refusal sits beside the code field.
+- Sign in on the phone: say that a new code went out; the refusal sits beside the code field.
 - Phone polish: Saved and Sent look different (Today); choices are spoken as choices (Me,
   Today); a time range never breaks mid-line (Crew); On the clock has its icon (Week).
-- Public pages and speed: reading sizes on Privacy and Terms; the small font on Get the app,
-  Privacy and Terms; Schedule's first paint on two reads; the theme test compares sizes as
-  well as colours; the homepage's headline holds its box while its font arrives; Get the
+- Public pages and speed: Schedule's first paint on two reads; the theme test compares sizes
+  as well as colours; the homepage's headline holds its box while its font arrives; Get the
   app's "Back to the homepage" at the target height it has on Privacy and Terms.

@@ -158,23 +158,21 @@ also uses.
   default and the largest text, in both languages, and one iPhone and one emulator at the
   text size between (`mid`). Android 7 (API 24, the app's floor) runs only when named. The
   sweep's 34 steps run in six flows (`apps/mobile/.maestro/sweep/flows.json`), each from a
-  copy of one demo template plus its own fixture, so a flow fails and is retried alone. A
-  run is named by the app's fingerprint (the tree less the sweep's harness and Markdown):
-  each cell's record names its tree and its flows' states, and a stopped run started again
-  goes on where it stopped. Cells run in lanes, each with its own API, database and folder:
-  on the workstation one emulator a profile; on the Mac two lanes sharing the simulators,
-  one on `maestro mcp` and one on Maestro's command line with a port of its own, as one Mac
-  holds one `maestro mcp` session's runner. WebKit's and sign-in's cells run beside the Mac's
-  lanes, Chromium's beside the workstation's. The whole matrix runs once a release; a batch
-  sweeps the flows that hold the steps its change can break, on the iPhone SE at the
-  largest text (`apps/mobile/.maestro/affected.sh`). The owner's own Moto g04s and iPhone
-  are the walk's.
-- The workstation holds no credential: no GitHub sign-in, no signing key, no staging key,
-  no vendor sign-in, no Expo token, and no keystore but Android's debug one. Everything it
-  serves listens on its own loopback, and the Mac reaches it through SSH.
-- What the Mac sends runs there as an account with neither sudo nor Docker, and reaches
-  that Postgres over loopback.
-- Claude Code runs on the Mac alone and sends the workstation commands.
+  copy of one demo template, so a flow fails and is retried alone. Cells run in lanes, each
+  with its own API, database and folder; a run is named by the app's fingerprint (the tree
+  less the sweep's harness, the tests, `.claude/` and Markdown) and goes on where it
+  stopped. The whole matrix runs once a release, and a release is opened only on a tree
+  with a clean whole run recorded; a batch sweeps the flows that hold the steps its change
+  can break, on the iPhone SE at the largest text (`apps/mobile/.maestro/affected.sh`).
+  The owner's own Moto g04s and iPhone are the walk's.
+- The workstation holds no credential of TRADER's or of this Mac's: no GitHub sign-in, no
+  signing key, no staging key, no vendor sign-in, no Expo token, and no keystore but
+  Android's debug one. Its admin account holds one sign-in, Claude's, for the owner's other
+  projects. Everything it serves listens on its own loopback, and the Mac reaches it
+  through SSH.
+- What the Mac sends runs there as an account with neither sudo nor Docker and no sign-in
+  at all, and reaches that Postgres over loopback.
+- For TRADER, Claude Code runs on the Mac alone and sends the workstation commands.
 
 **Staging: proving a change before release**
 
@@ -204,8 +202,8 @@ also uses.
   Mac.
 - The vendor sign-ins on the Mac are the owner's and reach the whole account (`CLAUDE.md`,
   The owner's sign-ins).
-- The workstation: none. Its `.env` holds the password of its own local Postgres, made
-  there, and nothing else.
+- The workstation: none of these. Its `.env` holds the password of its own local Postgres,
+  made there, and nothing else.
 
 ## Branches and release
 
@@ -236,20 +234,16 @@ merge deploys by itself. The steps, and how to undo one, are in `README.md`.
 
 **Claude and `production`**
 
-- GitHub refuses it every ordinary road: push, force-push, deletion, a normal merge.
-- The one door is the admin bypass, and it is the owner's. Claude signs in to GitHub as the
-  owner, so `.claude/hooks/guard.mjs` also refuses that flag.
-- Claude holds no production key in a file. The vendor sign-ins it works through are the
-  owner's and reach production once it exists: what keeps Claude out there is the rules in
-  `CLAUDE.md`, not the vendor. Until production exists, `.claude/settings.json` blocks only
-  what exists today whatever the environment: the Keychain, GitHub's secrets, tokens and
-  repository settings, the store credentials, and rewriting history. Its production blocks
-  return before the `production` branch is created.
+- GitHub refuses it every ordinary road: push, force-push, deletion, a normal merge. The one
+  door is the admin bypass, and it is the owner's. Claude signs in to GitHub as the owner,
+  so `.claude/hooks/guard.mjs` also refuses that flag.
+- Claude holds no production key in a file. What keeps it out of the vendors' production
+  is `CLAUDE.md` ("The owner's sign-ins"), not the vendor; `.claude/settings.json`'s
+  production blocks return before the `production` branch is created.
 - Two programs read a command before those rules have to. `.githooks/pre-push` refuses a
-  push to `production`, a push to `main` of a tree with no recorded green check or while a
-  release is open, and a push that holds a secret. `.claude/hooks/guard.mjs` refuses what
-  `CLAUDE.md` says never to run, however the command is wrapped, and puts a change to a
-  guard file to the owner: the files its own list names (the scripts that check and record
-  a green, the hooks, the agents, the skills, the workflows and the configs the check
-  reads, among them). Both read text and are tripwires; the lock is
-  GitHub's ruleset and the owner's bypass.
+  push to `production`; a push to `main` of a tree with no recorded green check, of a
+  change to the office's sign-in with no green Clerk suite, or while a release is open;
+  and a push that holds a secret. `.claude/hooks/guard.mjs` refuses what `CLAUDE.md` says
+  never to run and the vendor commands that hand out a credential, however the command is
+  wrapped, and puts a change to a guard file to the owner: the files its own list names.
+  Both read text and are tripwires; the lock is GitHub's ruleset and the owner's bypass.

@@ -16,8 +16,9 @@ database. The screens are the MVP's, in `docs/TASKS.md`.
 - `apps/mobile`: the phone app (Expo, React Native), over a local SQLite store and its
   outbox. `.maestro/` holds the phone flows.
 - `apps/web`: the office (Next.js). It also serves the API at `/api/trpc` and the readiness check at
-  `/api/ready`. `e2e/` holds the browser suites, one config each: the demo data's, the staging smoke
-  test, and those `scripts/staging.sh` runs against Clerk's development instance.
+  `/api/ready`. `e2e/` holds the browser suites, a config each: the demo data's, the pictures', the
+  sweep's, the staging smoke test, and those `scripts/staging.sh` runs against Clerk's development
+  instance.
 - `packages/api`: the tRPC API, one folder per domain. `src/demo/` builds the demo company.
 - `packages/db`: the schema, its migrations, the seed and the onboarding script.
 - `.github/workflows`: `ci.yml` runs `static`, `build` and `test` side by side, `check` when all
@@ -53,7 +54,8 @@ git config core.hooksPath .githooks   # the pre-push hook
 ```
 
 The pre-push hook needs gitleaks, a signed-in `gh` (it refuses when GitHub does not answer),
-and, for a push to `main`, a green recorded by `scripts/trader-ws check` for that tree.
+and, for a push to `main`, a green recorded by `scripts/trader-ws check` for that tree, with
+one by `scripts/staging.sh local` when the push changes the office's sign-in.
 
 It checks on Linux x86_64 as on a Mac: Node 24, pnpm through corepack, Docker Engine for
 the database or any Postgres 18 on loopback with the three `POSTGRES_*` names in `.env`.
@@ -84,16 +86,14 @@ still up, sign in as a demo worker, `luis.herrera@demo.invalid`. The second line
 phone flows: stop the office first, because the suite starts its own on port 3000 and builds
 its own database.
 
-The layout sweep visits every phone screen and state, in six flows
-(`apps/mobile/.maestro/sweep/flows.json`), on every cell of `scripts/sweep/cells.json` (a
-device or browser, a text size, a language), scrolls each screen to its foot above the
-default text, and checks what it saw with `scripts/sweep/check.mjs` (a control with no name
-or under 48 points, text cut short, broken inside a word or past its side). The whole sweep
-is one command; it runs the workstation's half detached and this Mac's here, into one run
-named by the app's fingerprint, and started again it goes on where it stopped (`--fresh`
-starts over). The second line brings the workstation's half here, the third judges the run
-(every cell whole, its faults against `known-faults.json`, its wall time against 165
-minutes), the fourth draws the gallery:
+The layout sweep visits every screen and state on every cell of `scripts/sweep/cells.json`
+(a device or browser, a text size, a language) and checks what it saw with
+`scripts/sweep/check.mjs` (a control with no name or under 48 points, text cut short, broken
+inside a word or past its side). The whole sweep is one command, once a release; its two
+halves, its run's name and how it goes on where it stopped are in `scripts/trader-ws`,
+beside `sweep`. The second line brings the workstation's half here, the third judges the run
+(every cell whole and no fault that is not listed as known) and prints its wall time
+beside the budget of 165 minutes, the fourth draws the gallery:
 
 ```sh
 scripts/trader-ws sweep
@@ -104,23 +104,17 @@ node scripts/sweep/gallery.mjs ~/Library/Caches/TRADER/sweep/<fingerprint>
 
 The iPhone cells need the development build on one simulator (`pnpm ios`), which the sweep
 copies to the others. The workstation's job files change with `scripts/trader-ws install`.
-A few cells, for a batch: `MATRIX_STEPS="<steps>" MATRIX_TEXT=largest
-apps/mobile/.maestro/matrix.sh ios <iPhone SE udid>` with Metro and the ports of
-`matrix.sh`'s header.
+A batch sweeps a few cells, as the `verify` skill's step 4 says.
 
 ## Everyday commands
 
-- `pnpm check:fast`: what changed since `origin/main`: the typecheck of the packages it
-  reaches, lint and format of the changed files, the tests related to them, and the tests
-  that read the documents. A change outside `apps/` and `packages/`, to a manifest or to a
-  config runs `pnpm check` instead. Before every commit. Never piped: a pipe's exit status
-  hides a red run.
+- `pnpm check:fast`: what changed since `origin/main` (`scripts/check-fast.sh`); a change
+  outside `apps/` and `packages/`, to a manifest or to a config runs `pnpm check` instead.
+  Before every commit, never piped: a pipe's exit status hides a red run.
 - `pnpm check`: typecheck, lint, format check and every test.
 - `scripts/trader-ws check`: CI's three jobs, the build and the migration included
   (`scripts/check-ci.sh`), on the workstation; `--local` runs it on this Mac. Before every
-  push. It records a green for the exact tree, and the pre-push hook lets a tree onto
-  `main` only when one was recorded for it, or when it differs from such a tree in Markdown
-  alone.
+  push: it records the green the pre-push hook asks for, for that exact tree.
 - `apps/mobile/.maestro/affected.sh`: the phone flows and sweep steps a change can break,
   and whether it touches Android's code (`affected.map`).
 - `scripts/trader-ws time ci`: the whole check's wall time, three runs on the workstation
@@ -156,7 +150,7 @@ runs the browser smoke test. A push of only `apps/mobile/` and Markdown deploys 
 gh run list --branch main --limit 3
 gh run watch <run-id> --exit-status
 scripts/staging.sh ready             # what staging serves, beside main's commit
-scripts/staging.sh look /schedule    # that screen as the suite's admin, as screenshots
+scripts/staging.sh look schedule     # that screen as the suite's admin, as screenshots
 ```
 
 `scripts/staging.sh` loads the git-ignored `.env.staging` for the one command asked of it
