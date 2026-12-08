@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   SIGN_IN_FAILURES,
   signInCode,
+  signInErrorCode,
   signInFailure,
   signInIdentifier,
   signInPhone,
@@ -119,5 +120,41 @@ describe("a refusal, as the form says it", () => {
       expect([code, signInFailure(code)]).toEqual([code, "failed"]);
     }
     expect(new Set(SIGN_IN_FAILURES).size).toBe(SIGN_IN_FAILURES.length);
+  });
+
+  it("reads the provider's error by its first code, or its one", () => {
+    expect(
+      signInErrorCode({ errors: [{ code: "form_code_incorrect" }, { code: "x" }] }),
+    ).toBe("form_code_incorrect");
+    expect(signInErrorCode({ code: "user_locked" })).toBe("user_locked");
+  });
+
+  // Clerk answers 429 when too many codes were asked for (its system limits, read
+  // 2026-12-08): the request arrived, so it is never the connection's fault, whatever code
+  // the answer carries, and when it carries none.
+  it("reads a 429 as the provider's limit, whatever code it carries", () => {
+    for (const error of [
+      { status: 429, errors: [{ code: "too_many_requests" }] },
+      { status: 429, errors: [{ code: "something_new" }] },
+      { status: 429, errors: [] },
+      { status: 429 },
+      Object.assign(new Error("Too many requests"), { status: 429 }),
+    ]) {
+      expect([error, signInFailure(signInErrorCode(error))]).toEqual([error, "too_many"]);
+    }
+  });
+
+  it("has no code for what never arrived", () => {
+    for (const error of [
+      null,
+      undefined,
+      "offline",
+      new TypeError("Failed to fetch"),
+      { errors: "none" },
+      { errors: [{}] },
+      { status: 500 },
+    ]) {
+      expect([error, signInErrorCode(error)]).toEqual([error, undefined]);
+    }
   });
 });

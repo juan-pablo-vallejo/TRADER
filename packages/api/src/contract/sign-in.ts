@@ -81,6 +81,19 @@ export const signInFailure = (code: string | null | undefined): SignInFailure =>
   (code != null && Object.hasOwn(FAILURE_OF, code) ? FAILURE_OF[code] : undefined) ??
   "failed";
 
+// The provider's own name for why a call was refused, from the error it answered or threw:
+// its errors carry a list of codes, or one. A 429 is its limit whatever code comes with it,
+// and when none does: the request arrived, so the connection is not what to check.
+export function signInErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const e = error as { status?: unknown; code?: unknown; errors?: unknown };
+  if (e.status === 429) return "too_many_requests";
+  const first = Array.isArray(e.errors)
+    ? (e.errors[0] as { code?: unknown } | undefined)?.code
+    : e.code;
+  return typeof first === "string" ? first : undefined;
+}
+
 // A sign-in number as the row holds it, +1 and ten digits, shown as it is said aloud:
 // "(401) 555-0100". Anything else is shown as it is. Both apps show it this way.
 export function shownSignInPhone(e164: string): string {

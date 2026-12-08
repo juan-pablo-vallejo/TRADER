@@ -17,6 +17,7 @@ import {
   SIGN_IN_CODE_LENGTH,
   SIGN_IN_RESEND_SECONDS,
   signInCode,
+  signInErrorCode,
   signInFailure,
   signInIdentifier,
   type SignInFailure,
@@ -71,13 +72,6 @@ const LEAVING = Symbol("leaving");
 
 // What only the browser knows, and that does not change under a page.
 const unchanging = () => () => undefined;
-
-// Clerk's own name for why a call was refused. Its errors carry a list of them, or one.
-function codeOf(error: unknown): string | undefined {
-  const e = error as { code?: unknown; errors?: { code?: unknown }[] } | null;
-  const first = Array.isArray(e?.errors) ? e.errors[0]?.code : e?.code;
-  return typeof first === "string" ? first : undefined;
-}
 
 export function SignInForm({
   returnTo,
@@ -146,7 +140,8 @@ export function SignInForm({
     })[which];
 
   // One step of the sign-in: busy while it runs, and whatever it threw is a failure said
-  // in the form, never an unhandled one.
+  // in the form, never an unhandled one: read as an answered refusal is, so the provider's
+  // limit is not called a lost connection.
   const attempt = async (step: () => Promise<Note | null | typeof LEAVING>) => {
     setBusy(true);
     setNote(null);
@@ -156,8 +151,8 @@ export function SignInForm({
       if (answer === LEAVING) return;
       setNote(answer);
       setBusy(false);
-    } catch {
-      setNote("failed");
+    } catch (error) {
+      setNote(signInFailure(signInErrorCode(error)));
       setBusy(false);
     }
   };
@@ -179,7 +174,7 @@ export function SignInForm({
     }
     void attempt(async () => {
       const { error } = await sendCode(to);
-      if (error !== null) return signInFailure(codeOf(error));
+      if (error !== null) return signInFailure(signInErrorCode(error));
       setCode("");
       setSentTo(to);
       setWait(SIGN_IN_RESEND_SECONDS);
@@ -204,7 +199,7 @@ export function SignInForm({
         redirectUrl: returnTo,
         redirectCallbackUrl: ssoCallbackFrom(returnTo),
       });
-      return error === null ? null : signInFailure(codeOf(error));
+      return error === null ? null : signInFailure(signInErrorCode(error));
     });
   };
 
@@ -223,7 +218,7 @@ export function SignInForm({
         window.location.assign(decorateUrl(returnTo));
       },
     });
-    return refused === null ? LEAVING : signInFailure(codeOf(refused));
+    return refused === null ? LEAVING : signInFailure(signInErrorCode(refused));
   };
 
   const verify = (entered: string) => {
@@ -235,7 +230,7 @@ export function SignInForm({
           : await signIn.emailCode.verifyCode({ code: entered });
       if (error !== null) {
         setCode("");
-        return signInFailure(codeOf(error));
+        return signInFailure(signInErrorCode(error));
       }
       return finish();
     });
@@ -290,7 +285,7 @@ export function SignInForm({
     if (sentTo === null) return;
     void attempt(async () => {
       const { error } = await sendCode(sentTo);
-      if (error !== null) return signInFailure(codeOf(error));
+      if (error !== null) return signInFailure(signInErrorCode(error));
       setCode("");
       setWait(SIGN_IN_RESEND_SECONDS);
       setResent(true);

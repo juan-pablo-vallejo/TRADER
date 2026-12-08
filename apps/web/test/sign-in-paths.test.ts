@@ -209,10 +209,22 @@ describe("the sign-in form", () => {
   });
 
   it("reads what was typed, and a refusal, by the functions the phone shares", () => {
-    for (const shared of ["signInIdentifier", "signInFailure", "signInCode"]) {
+    for (const shared of [
+      "signInIdentifier",
+      "signInFailure",
+      "signInErrorCode",
+      "signInCode",
+    ]) {
       expect([shared, form.includes(shared)]).toEqual([shared, true]);
     }
     expect(form).toContain('from "@trader/api/contract"');
+  });
+
+  it("reads an error a step threw as it reads one a step answered", () => {
+    // Clerk's refusal for too many codes may be thrown; said as a lost connection, it
+    // sends a person to check what is not wrong.
+    expect(form).toContain("setNote(signInFailure(signInErrorCode(error)))");
+    expect(form).not.toMatch(/catch\s*\{\s*setNote\("failed"\)/);
   });
 
   it("leaves the address field's value to the browser, so one typed before the script arrived stays", () => {
