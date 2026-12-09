@@ -384,6 +384,21 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
 
+  // A job waits for its invoice only while it has a shift today or later, and the demo
+  // plans Monday to Friday: at a weekend no job did, and this test found none. The week's
+  // last day, which is never behind today and has nobody planned, is given one first.
+  await page.goto("/schedule");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Person").selectOption({ index: 1 });
+  await add.getByLabel("Job", { exact: true }).selectOption({
+    label: "Whitmore exterior repaint",
+  });
+  await add.getByRole("checkbox").last().check();
+  await add.getByRole("button", { name: "Add 1 shift" }).click();
+  await expect(page.getByText("1 shift added.")).toBeVisible();
+
   // A job whose next step is its invoice.
   await page.goto("/jobs?status=all");
   const links = page.getByRole("main").locator('a[href^="/jobs/"]');
