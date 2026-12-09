@@ -48,6 +48,12 @@ echo "## Dependencies added or moved"
 git diff "$range" -- package.json 'apps/*/package.json' 'packages/*/package.json' | grep -E '^[+-]\s+"[^"]+": "[~^]?[0-9]' | sed 's/^/   /' || echo "   none"
 
 echo
+echo "## The whole sweep"
+# A fact, as trader-ws reads it from the record of greens, for the working tree's
+# fingerprint: the release skill stops when no clean run is recorded.
+"$(dirname "$0")/trader-ws" swept 2>&1 || true
+
+echo
 echo "## Seen working"
 seen=0
 for c in $(git rev-list --reverse "$range"); do

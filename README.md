@@ -92,13 +92,14 @@ The layout sweep visits every screen and state on every cell of `scripts/sweep/c
 inside a word or past its side). The whole sweep is one command, once a release; its two
 halves, its run's name and how it goes on where it stopped are in `scripts/trader-ws`,
 beside `sweep`. The second line brings the workstation's half here, the third judges the run
-(every cell whole and no fault that is not listed as known) and prints its wall time
-beside the budget of 165 minutes, the fourth draws the gallery:
+(every cell whole and no fault that is not listed as known), prints its wall time beside
+the budget of 165 minutes and records a clean one, which a release asks for
+(`scripts/trader-ws swept`); the fourth draws the gallery:
 
 ```sh
 scripts/trader-ws sweep
 scripts/trader-ws wait sweep 7200 && scripts/trader-ws sweep-fetch
-node scripts/sweep/verdict.mjs ~/Library/Caches/TRADER/sweep/<fingerprint>
+scripts/trader-ws sweep-verdict
 node scripts/sweep/gallery.mjs ~/Library/Caches/TRADER/sweep/<fingerprint>
 ```
 

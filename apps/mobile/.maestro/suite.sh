@@ -280,4 +280,5 @@ expect "the email is the person's, recorded as their own change" \
 
 fi
 
+maestro_prune
 echo "${SUITE_FLOWS:-all} flows green on $platform"

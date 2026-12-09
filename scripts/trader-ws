@@ -18,6 +18,8 @@
 #                                       fingerprint: the workstation's half detached, then
 #                                       this Mac's here; again, it goes on where it stopped
 #   trader-ws sweep-fetch [run]         a run's workstation cells -> this Mac (the app's run)
+#   trader-ws sweep-verdict             the app's run judged (scripts/sweep/verdict.mjs); clean records it
+#   trader-ws swept                     exit 0 only if the app's fingerprint has a clean sweep
 #   trader-ws wait <name> [secs]        wait for a detached job; its log's tail; its exit code
 #   trader-ws logs <name> [lines]       a log's tail: check, e2e, sync, run, or a job's name
 #   trader-ws db-reset                  drop, create and migrate the local database there
@@ -68,13 +70,14 @@ tree_id() {
 }
 
 # The app's fingerprint: the tree less what only drives or reads the sweep (its harness,
-# this driver, the flows, the web harness) and Markdown. The sweep's run is named by it, so a
-# harness edit keeps a run's finished cells and an edit to the app starts a new run.
+# this driver, the flows, the web harness) and what no screen is drawn from (the tests,
+# Claude Code's own files, Markdown). The sweep's run is named by it, so an edit to any of
+# those keeps a run's finished cells and an edit to the app starts a new run.
 fingerprint() {
   t=$(mktemp -u "${TMPDIR:-/tmp}/trader-ws-index.XXXXXX")
   id=$(cd "$REPO" && GIT_INDEX_FILE=$t git add -A &&
     GIT_INDEX_FILE=$t git rm -r -q --cached --ignore-unmatch -- scripts/sweep 'scripts/trader-ws*' \
-      apps/mobile/.maestro apps/web/e2e ':(glob)**/*.md' >/dev/null &&
+      apps/mobile/.maestro apps/web/e2e .claude ':(glob)**/test/**' ':(glob)**/*.md' >/dev/null &&
     GIT_INDEX_FILE=$t git write-tree)
   rm -f "$t"
   echo "$id"
@@ -265,6 +268,19 @@ pnpm e2e:local" || rc=$?
       --filter='P .ios-lanes.json' --filter='P .web.log' \
       "$HOST:trader-sweep/$fp/" "$HOME/Library/Caches/TRADER/sweep/$fp/"
     echo "in ~/Library/Caches/TRADER/sweep" ;;
+  sweep-verdict)
+    # The app's run, both halves here, judged: every cell whole and no fault that is not
+    # listed as known. Clean is recorded for the fingerprint, as a green check is for a
+    # tree; the release asks for that line (`swept`), a push never does.
+    fp=$(fingerprint)
+    rc=0
+    node "$REPO/scripts/sweep/verdict.mjs" "$HOME/Library/Caches/TRADER/sweep/$fp" || rc=$?
+    [ $rc -ne 0 ] || record "$fp" sweep both
+    exit $rc ;;
+  swept)
+    fp=$(fingerprint)
+    if grep -qs "^$fp sweep " "$(ledger)"; then echo "swept: the app's fingerprint $fp has a clean whole sweep"; exit 0; fi
+    die "the app's fingerprint $fp has no clean whole sweep: trader-ws sweep, sweep-fetch, sweep-verdict" ;;
   db-reset)
     reach
     remote_shown db-reset 'set -euo pipefail
@@ -332,5 +348,5 @@ $*" ;;
   time)
     exec sh "$HERE/trader-ws.d/time" "$@" ;;
   *)
-    sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

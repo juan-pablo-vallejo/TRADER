@@ -178,4 +178,6 @@ echo "== $n lanes"
 node scripts/sweep/lanes.mjs "$logs" "$logs/.android-lanes.json" >"$logs/lanes.log" 2>&1 || rc=1
 tail -n 30 "$logs/lanes.log"
 if [[ -n ${web:-} ]]; then wait "$web" || rc=1; fi
+# The lanes whole: Maestro's own output goes (lib.sh, maestro_prune).
+[[ $rc -ne 0 ]] || (root=$dir && . apps/mobile/.maestro/lib.sh && maestro_prune)
 exit $rc

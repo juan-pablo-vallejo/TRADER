@@ -64,4 +64,9 @@ if [ -n "$web_pid" ]; then
   wait "$web_pid" || rc=1
   tail -n 20 "$out/.web.log"
 fi
+# The iPhone lanes whole: Maestro's own output goes (lib.sh, maestro_prune).
+if [ $ios -eq 1 ] && [ $rc -eq 0 ]; then
+  . "$root/apps/mobile/.maestro/lib.sh"
+  maestro_prune
+fi
 exit $rc

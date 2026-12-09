@@ -47,6 +47,15 @@ tpl_build() { # <key> <shared>
   fi
   rmdir "$lock"
 }
+# Maestro keeps every run's log and pictures (~/.maestro/tests) and, on a Mac, each
+# xcodebuild's output under $TMPDIR; nothing here reads them back. Ten days of runs wrote
+# 156 GB. A suite or a sweep's half that ends whole deletes them all; a run that failed
+# leaves its own for whoever reads them, until the next whole run.
+maestro_prune() {
+  rm -rf "$HOME/.maestro/tests"
+  find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'maestro_xctestrunner_xcodebuild_output*' \
+    -exec rm -rf {} + 2>/dev/null || true
+}
 # $DB replaced by a copy of the template. A running API keeps going: its pool drops the
 # clients the drop ended and connects again (packages/db/src/client.ts).
 db_reset() {
