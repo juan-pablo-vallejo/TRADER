@@ -92,7 +92,8 @@ describe("a failure that repeats", () => {
         },
         25_000,
       );
-      // The clock stood still while the phone slept, then jumps past the deadline.
+      // No call answers and the deadline passes. The rule reads the error's name and no
+      // clock, so on time or as a slept phone wakes it is the same error.
       await vi.advanceTimersByTimeAsync(10 * 60_000);
       expect(await cycle).toEqual({ outcome: "unreachable" });
     } finally {
