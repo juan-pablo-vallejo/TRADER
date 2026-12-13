@@ -70,6 +70,9 @@ export function useClerkStalled(): boolean {
 // What a step answers when the browser is on its way to the office.
 const LEAVING = Symbol("leaving");
 
+// The code's three buttons, each of which says on itself that its step is under way.
+type Act = "send" | "verify" | "resend";
+
 // What only the browser knows, and that does not change under a page.
 const unchanging = () => () => undefined;
 
@@ -91,6 +94,7 @@ export function SignInForm({
   const [sentTo, setSentTo] = useState<SignInIdentifier | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [doing, setDoing] = useState<Act | null>(null);
   const [note, setNote] = useState<Note | null>(googleBack);
   const stalled = useClerkStalled();
   // "Use a different number or email" sends the focus back to the field on any width.
@@ -142,8 +146,14 @@ export function SignInForm({
   // One step of the sign-in: busy while it runs, and whatever it threw is a failure said
   // in the form, never an unhandled one: read as an answered refusal is, so the provider's
   // limit is not called a lost connection.
-  const attempt = async (step: () => Promise<Note | null | typeof LEAVING>) => {
+  // `act` names the control that started it, which alone says it is under way ("Sending…",
+  // "Checking…"): a Google or passkey try never shows on the code's buttons.
+  const attempt = async (
+    step: () => Promise<Note | null | typeof LEAVING>,
+    act: Act | null = null,
+  ) => {
     setBusy(true);
+    setDoing(act);
     setNote(null);
     try {
       const answer = await step();
@@ -179,7 +189,7 @@ export function SignInForm({
       setSentTo(to);
       setWait(SIGN_IN_RESEND_SECONDS);
       return null;
-    });
+    }, "send");
   };
 
   // Google: the browser leaves for Google and comes back signed in, to where the person
@@ -233,7 +243,7 @@ export function SignInForm({
         return signInFailure(signInErrorCode(error));
       }
       return finish();
-    });
+    }, "verify");
   };
 
   // A passkey: the device's own lock signs the person in, with no code. Asked for by the
@@ -290,7 +300,7 @@ export function SignInForm({
       setWait(SIGN_IN_RESEND_SECONDS);
       setResent(true);
       return null;
-    });
+    }, "resend");
   };
 
   const startOver = () => {
@@ -311,7 +321,7 @@ export function SignInForm({
   );
   // While Clerk is on its way the buttons wait, and say so: never disabled with no word.
   const getting = !clerk.loaded && shown === null && (
-    <p className="secondary" role="status">
+    <p className={styles.waiting} role="status">
       {s.gettingReady}
     </p>
   );
@@ -367,7 +377,7 @@ export function SignInForm({
         {problem}
         {getting}
         <button type="submit" className={styles.send} disabled={idle}>
-          {busy ? s.sending : s.send}
+          {doing === "send" ? s.sending : s.send}
         </button>
         {passkeys && (
           <button
@@ -436,7 +446,7 @@ export function SignInForm({
         className={styles.send}
         disabled={idle || code.length < SIGN_IN_CODE_LENGTH}
       >
-        {busy ? s.checking : t.signIn}
+        {doing === "verify" ? s.checking : t.signIn}
       </button>
       <button
         type="button"
@@ -444,7 +454,7 @@ export function SignInForm({
         disabled={idle || wait > 0}
         onClick={again}
       >
-        {wait > 0 ? s.resendIn(wait) : s.resend}
+        {doing === "resend" ? s.sending : wait > 0 ? s.resendIn(wait) : s.resend}
       </button>
       <button
         type="button"

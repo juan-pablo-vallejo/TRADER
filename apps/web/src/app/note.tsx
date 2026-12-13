@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
+import { ToneIcon } from "./status-badge";
 import { en } from "./i18n/en";
 import { es } from "./i18n/es";
 
@@ -40,6 +41,10 @@ export function Note({ text, tone }: { text: string | null; tone?: Tone }) {
           className={`secondary ${controls.note} ${shown === "info" ? "" : controls[shown]}`}
           role={shown === "error" ? "alert" : undefined}
         >
+          {/* A saved note leads with the done mark, a refusal or a failure with the
+              problem's, as a badge does: never the colour alone. */}
+          {shown === "saved" && <ToneIcon tone="done" />}
+          {shown === "error" && <ToneIcon tone="problem" />}
           {said}
         </p>
       )}

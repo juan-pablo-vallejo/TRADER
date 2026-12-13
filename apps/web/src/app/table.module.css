@@ -11,19 +11,25 @@
   /* Lifted off the page as a card is (controls.module.css). */
   box-shadow: var(--lift);
 }
+/* A cell that wraps keeps a one-line row's room above and below its words: the padding
+   and a line make the row's 40, and what fills a cell (a link, a button) reaches back into
+   the padding, so a one-line row stays 40. */
 .table th,
 .table td {
   text-align: left;
-  padding: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
   height: var(--row);
+  box-sizing: border-box;
   border-bottom: var(--hairline) solid var(--border);
   vertical-align: middle;
 }
+/* A column's name stays on one line: the cells under it wrap instead. */
 .table thead th {
   position: sticky;
   top: 0;
   background: var(--surface);
   color: var(--ink-secondary);
+  white-space: nowrap;
 }
 .number {
   text-align: right;
@@ -48,6 +54,11 @@
   width: fit-content;
   align-items: center;
   min-height: var(--row);
+  margin: calc(-1 * var(--space-2)) 0;
+}
+/* Words a column keeps on one line (Jobs' names and customers). */
+.oneLine {
+  white-space: nowrap;
 }
 
 /* A heading over a group of rows, the closing row of totals, and a cell that opens
@@ -71,7 +82,7 @@
   gap: var(--space-1) var(--space-2);
   min-height: var(--row);
   width: 100%;
-  margin: 0;
+  margin: calc(-1 * var(--space-2)) 0;
   padding: var(--space-1) 0;
   border: 0;
   background: none;
@@ -89,6 +100,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
+  margin: calc(-1 * var(--space-1)) 0;
 }
 /* What opens something is drawn so at every width, as a narrow row draws it: underlined,
    and a row's name in the link's color. Plain text that opens a panel on a click is
@@ -108,6 +120,12 @@
 .lines th,
 .lines td {
   padding: 0 var(--space-2);
+}
+/* Its cells have no padding above and below to reach back into. */
+.lines .cellOpen,
+.lines .rowLink,
+.lines tr td:not(:first-child) a {
+  margin: 0;
 }
 .lines td span {
   white-space: normal;
@@ -249,7 +267,8 @@
     margin: calc(-1 * var(--space-3)) 0;
   }
   /* A figure's label in a narrow row: "Jobs 1". */
-  .table tr td.number::before {
+  .table tr td.number::before,
+  .table tr td.labeled::before {
     content: attr(data-label) " ";
   }
 
@@ -280,12 +299,16 @@
     border-radius: var(--radius-card);
     padding: var(--space-3) var(--space-4);
   }
+  /* Its words carry the one underline (above): the button itself draws none. */
   .cellOpen {
     display: inline;
     width: auto;
     min-height: 0;
+    margin: 0;
     padding: var(--space-3) 0;
-    text-decoration: underline;
+  }
+  .table tr td:not(:first-child) a {
+    margin: 0;
   }
   /* A row's name that opens its record is set as Jobs' name link is: the link's color, and
      a target the width of its line, reaching into the row's padding as .rowLink does. */

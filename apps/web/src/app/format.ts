@@ -13,6 +13,14 @@ import { localeOf, type Language } from "./i18n/language";
 // A sign-in number as it is said aloud: the contract's rule, which the phone shows too.
 export const signInPhone = shownSignInPhone;
 
+// A number as typed (a customer's), written as a sign-in number is when it is a US one of
+// ten digits, or eleven starting with 1: "401-555-0120" reads "(401) 555-0120". Anything
+// else is shown as it was typed.
+export function shownPhone(typed: string): string {
+  if (!looksLikeSignInPhone(typed) || /[^\d\s().+-]/.test(typed)) return typed;
+  return shownSignInPhone(`+1${typed.replace(/\D/g, "").slice(-10)}`);
+}
+
 // A time zone as people say it, "Eastern Time", with its id for anyone who needs the exact
 // one: "Eastern Time (America/New_York)". The id alone where the browser has no name for it.
 export function zoneName(zone: string, language: Language): string {

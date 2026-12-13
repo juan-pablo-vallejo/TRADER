@@ -27,7 +27,7 @@ import { useStrings } from "../../../i18n";
 import { en } from "../../../i18n/en";
 import { DataTable } from "../../../data-table";
 import { SidePanel } from "../../../side-panel";
-import { StatusBadge } from "../../../status-badge";
+import { StatusBadge, ToneIcon } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
 import { STATUS_TONES } from "../invoices-screen";
 import styles from "../invoices.module.css";
@@ -121,6 +121,8 @@ function Totals({
 const onInvoice = formatters("en", en);
 const laborLine = (day: string) => `Labor, ${day}`;
 const ADD_LINE_ID = "invoice-add-line";
+// A no-break space: holds a "·" to the words before it on the band.
+const HELD = String.fromCharCode(0xa0);
 const Said = createContext<(text: string) => void>(() => {});
 
 function DraftEditor({
@@ -384,6 +386,7 @@ function DraftEditor({
                   className={`secondary ${controls.error}`}
                   role="alert"
                 >
+                  <ToneIcon tone="problem" />
                   {s.badLine(n)}
                 </p>
               )}
@@ -726,6 +729,7 @@ function Payments({ invoice }: { invoice: Invoice }) {
                     className={`secondary ${controls.error}`}
                     role="alert"
                   >
+                    <ToneIcon tone="problem" />
                     {amountRefused}
                   </p>
                 )}
@@ -1090,19 +1094,32 @@ export function InvoiceScreen({
             ? s.draftOf(invoice.job.name)
             : s.invoiceNo(invoice.number)
         }
+        // On the band, as a job's page has them: its status after its title, and whose
+        // it is, which job and when it is due under it.
+        badge={
+          <StatusBadge
+            tone={STATUS_TONES[invoice.status]}
+            label={s.status[invoice.status]}
+          />
+        }
+        lead={
+          <>
+            {/* Each "·" held to what it follows, so no line starts with one. */}
+            {`${invoice.customer.name}${HELD}·`}{" "}
+            <Link className={controls.linkTarget} href={`/jobs/${invoice.job.id}`}>
+              {invoice.job.name}
+            </Link>
+            {invoice.dueOn !== null && (
+              <>
+                {`${HELD}· `}
+                {/* "Due" kept with its date. */}
+                <span className={styles.whole}>{s.dueOn(f.day(invoice.dueOn))}</span>
+              </>
+            )}
+          </>
+        }
       />
       <RefreshFailed reads={[read]} />
-      <p className={`body ${styles.meta}`}>
-        {invoice.customer.name} ·{" "}
-        <Link className={controls.linkTarget} href={`/jobs/${invoice.job.id}`}>
-          {invoice.job.name}
-        </Link>{" "}
-        <StatusBadge
-          tone={STATUS_TONES[invoice.status]}
-          label={s.status[invoice.status]}
-        />
-        {invoice.dueOn !== null && ` ${s.dueOn(f.day(invoice.dueOn))}`}
-      </p>
       {invoice.issuedAt !== null && invoice.issuedBy !== null && (
         <p className={`secondary ${styles.meta}`}>
           {s.issuedBy(invoice.issuedBy, f.stamp(invoice.issuedAt, zone))}
@@ -1116,18 +1133,21 @@ export function InvoiceScreen({
       <div ref={saidAt} tabIndex={-1} className={styles.said}>
         <Note text={said} tone="saved" />
       </div>
-      {invoice.state === "draft" ? (
-        // What is typed stays the editor's own until it is saved: a refetch after a save
-        // must not start it afresh and drop the note that said so.
-        <DraftEditor
-          key={invoice.id}
-          invoice={invoice}
-          deleting={deleting}
-          stopReads={setDeleting}
-        />
-      ) : (
-        <Issued invoice={invoice} />
-      )}
+      {/* Every block of the invoice at one width. */}
+      <div className={styles.body}>
+        {invoice.state === "draft" ? (
+          // What is typed stays the editor's own until it is saved: a refetch after a save
+          // must not start it afresh and drop the note that said so.
+          <DraftEditor
+            key={invoice.id}
+            invoice={invoice}
+            deleting={deleting}
+            stopReads={setDeleting}
+          />
+        ) : (
+          <Issued invoice={invoice} />
+        )}
+      </div>
     </Said.Provider>
   );
 }

@@ -39,9 +39,18 @@
   gap: var(--space-3);
   font-variant-numeric: tabular-nums;
 }
+/* Words kept on one line: "Due Dec 13, 2026". */
+.whole {
+  white-space: nowrap;
+}
+/* An invoice's blocks, its lines, totals, payments and send, at one width. */
+.body {
+  max-width: var(--form-width);
+}
+/* The totals under the Amount column: at the blocks' right edge, where it stands. */
 .totals {
   max-width: var(--totals);
-  margin: var(--space-4) 0;
+  margin: var(--space-4) 0 var(--space-4) auto;
   font-variant-numeric: tabular-nums;
 }
 .totals div {

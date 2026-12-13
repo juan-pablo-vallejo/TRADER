@@ -60,9 +60,16 @@
   --text-line: var(--reading-text-line);
   --text-small: var(--reading-small);
   --text-small-line: var(--reading-small-line);
+  /* A heading a step above the text. */
+  --text-heading: var(--reading-heading);
+  --text-heading-line: var(--reading-heading-line);
   /* Named here: the band's `data-brand` takes the document's own font away
-     (theme.css), and the homepage's root names its own over this. */
+     (theme.css), and the homepage's root names its own over this. Its size too: what
+     has no type class of its own (a link, the band's language, the Draft notice) is read
+     at the reading size, not at the body's laptop one. */
   font-family: var(--font);
+  font-size: var(--text);
+  line-height: var(--text-line);
   min-height: 100vh;
   background: var(--surface);
 }
@@ -70,22 +77,20 @@
   padding: var(--space-6) max(var(--space-4), calc((100% - var(--column)) / 2));
   box-sizing: border-box;
 }
-/* `/get`: the logo, then what to do, centered in the column. */
+/* `/get`: what to do, from the title's left edge down the column. */
 .home {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-6);
-  padding-top: var(--space-6);
 }
 .home h1,
 .home p {
   margin: 0;
 }
-/* A sentence or two, held to a readable measure and centered under the logo. */
+/* Every line of it at the one reading measure, as the policy's. */
 .about {
-  max-width: var(--about);
-  text-align: center;
+  max-width: var(--reading-measure);
 }
 /* The ways in: buttons of one width, one under the other. */
 .ways {
@@ -100,9 +105,6 @@
   justify-content: center;
   box-sizing: border-box;
   text-decoration: none;
-  text-align: center;
-}
-.ways p {
   text-align: center;
 }
 
@@ -121,7 +123,11 @@
 .legal p {
   margin: 0 0 var(--space-3);
 }
+/* The Draft notice: attention's tint, its mark before its words. */
 .draft {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-card);
   background: var(--attention-tint);

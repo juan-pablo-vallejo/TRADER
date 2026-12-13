@@ -30,6 +30,11 @@ export type Column<Row> = {
   open?: (row: Row) => { label: string; onOpen: () => void } | null;
   // A row's act (its Edit): on a line of its own, a full target tall, in a narrow row.
   action?: boolean;
+  // Named by its column in a narrow row, as a figure is: "WhatsApp (401) 555-0104".
+  labeled?: boolean;
+  // A header read by a screen reader only, over cells that name themselves (Jobs' Edit,
+  // "Edit, <job>"): its column is as narrow as its cells.
+  hiddenHeader?: boolean;
   // In a table of figures by column: this column holds flags, and keeps a flag's width.
   flags?: boolean;
   // The closing row's cell for this column.
@@ -44,9 +49,11 @@ export function DataTable<Row>({
   loading = false,
   failed,
   empty,
+  emptyAction,
   groupOf,
   totalLabel,
   lines = false,
+  className,
 }: {
   // Names the table; read by a screen reader, not drawn.
   caption: string;
@@ -56,18 +63,21 @@ export function DataTable<Row>({
   loading?: boolean;
   // What to draw when the read failed (failure.tsx's banner).
   failed?: ReactNode;
-  // The sentence for no rows.
+  // The sentence for no rows, and the way on from there.
   empty: string;
+  emptyAction?: ReactNode;
   // Rows that share a group's key stand under its heading, in the order the rows came.
   groupOf?: (row: Row) => { key: string; heading: ReactNode };
   // The closing row's name, when any column has a total.
   totalLabel?: string;
   // A table of figures by column: a narrow row gives each cell its own line.
   lines?: boolean;
+  // A screen's own class on the table: its stacked rows' lines (job-screen.tsx).
+  className?: string;
 }) {
   if (failed !== undefined) return <>{failed}</>;
   if (loading) return <LoadingRows />;
-  if (rows.length === 0) return <EmptyState text={empty} />;
+  if (rows.length === 0) return <EmptyState text={empty} action={emptyAction} />;
 
   const groups: { key: string; heading: ReactNode | null; rows: Row[] }[] = [];
   for (const row of rows) {
@@ -85,7 +95,12 @@ export function DataTable<Row>({
 
   const drawn = (
     // `data-keys`: the arrow keys and J and K move through these rows (keyboard-rows.tsx).
-    <table className={lines ? `${table.table} ${table.lines}` : table.table} data-keys>
+    <table
+      className={[table.table, lines ? table.lines : "", className ?? ""]
+        .join(" ")
+        .trim()}
+      data-keys
+    >
       <caption className="visually-hidden">{caption}</caption>
       <thead>
         <tr>
@@ -96,7 +111,11 @@ export function DataTable<Row>({
               className={c.number ? table.number : undefined}
               data-flags={c.flags ? "" : undefined}
             >
-              {c.header}
+              {c.hiddenHeader ? (
+                <span className="visually-hidden">{c.header}</span>
+              ) : (
+                c.header
+              )}
             </th>
           ))}
         </tr>
@@ -122,10 +141,12 @@ export function DataTable<Row>({
                     // reading; a cell kept as td, so the stacked layout's rules hold.
                     role={index === 0 ? "rowheader" : undefined}
                     data-label={c.label ?? c.header}
+                    data-key={c.key}
                     data-empty={c.empty?.(row) ? "" : undefined}
                     className={[
                       c.number ? table.number : "",
                       c.action ? table.action : "",
+                      c.labeled ? table.labeled : "",
                       index === 0 ? "body-strong" : "",
                     ]
                       .join(" ")

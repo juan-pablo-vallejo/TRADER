@@ -7,7 +7,11 @@
 .locationGrid {
   display: grid;
   gap: 0 var(--space-3);
-  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(min-content, 1fr);
+}
+/* "Radius (m)" on one line: its column is never narrower than its label. */
+.radius label {
+  white-space: nowrap;
 }
 
 @media (min-width: 768px) {

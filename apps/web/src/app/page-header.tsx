@@ -20,6 +20,7 @@ export function PageHeader({
   title,
   above,
   lead,
+  badge,
   beside,
   fact,
   factPending,
@@ -29,8 +30,11 @@ export function PageHeader({
 }: {
   title: string;
   above?: ReactNode;
-  // The sentence that says what the screen holds, on the band under its title.
-  lead?: string;
+  // The sentence that says what the screen holds, on the band under its title: words, or
+  // words with a link in them (an invoice's customer and job).
+  lead?: ReactNode;
+  // The record's status, right after its title on the title's line (a job's, an invoice's).
+  badge?: ReactNode;
   // Beside the title from 768 up, under it below: the range or week the screen shows
   // (Hours' weeks, Schedule's steps). Secondary buttons only: red never sits on navy.
   beside?: ReactNode;
@@ -39,7 +43,9 @@ export function PageHeader({
   factPending?: boolean;
   // The page changed under the person (a wrong address): the focus starts at its title.
   focusTitle?: boolean;
-  action?: { label: string; open: boolean; onToggle: () => void };
+  // `held`: the screen's first read is on its way. The button's room is kept, unseen and
+  // out of reach, so nothing under it moves when it comes.
+  action?: { label: string; open: boolean; onToggle: () => void; held?: boolean };
   actions?: ReactNode;
 }) {
   const { t } = useStrings();
@@ -51,13 +57,16 @@ export function PageHeader({
     <div className={controls.pageHeader}>
       <div className={controls.band}>
         {above !== undefined && <div className={controls.whole}>{above}</div>}
-        <h1
-          ref={heading}
-          tabIndex={focusTitle === true ? -1 : undefined}
-          className={controls.bandTitle}
-        >
-          {title}
-        </h1>
+        <div className={controls.titleRow}>
+          <h1
+            ref={heading}
+            tabIndex={focusTitle === true ? -1 : undefined}
+            className={controls.bandTitle}
+          >
+            {title}
+          </h1>
+          {badge}
+        </div>
         {beside !== undefined && <div className={controls.beside}>{beside}</div>}
         {lead !== undefined && <p className={controls.lead}>{lead}</p>}
         {fact !== undefined && (
@@ -81,7 +90,11 @@ export function PageHeader({
           {action !== undefined && (
             <button
               type="button"
-              className={action.open ? controls.secondary : controls.primary}
+              className={`${action.open ? controls.secondary : controls.primary} ${
+                action.held === true ? controls.held : ""
+              }`}
+              aria-hidden={action.held === true || undefined}
+              inert={action.held === true}
               aria-expanded={action.open}
               aria-controls={CREATE_FORM_ID}
               onClick={() => {

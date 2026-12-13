@@ -219,11 +219,21 @@
 .heroActions {
   display: none;
 }
+/* Email under WhatsApp in the hero: a link, the address never broken inside. */
+.heroEmail {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--home-target);
+  font-weight: 600;
+}
 
-/* The four facts, as paint chips: a block of one navy, its name below on white. */
+/* The four facts, as paint chips: a block of one navy, its name below on white. On a phone
+   one to a row, so every caption stands on one line ("Proyectos completados" is wider
+   than half a phone); from 768 four across. */
 .facts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   box-sizing: border-box;
   max-width: var(--home-measure);

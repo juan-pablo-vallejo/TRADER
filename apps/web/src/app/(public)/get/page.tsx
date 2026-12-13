@@ -29,21 +29,28 @@ export default async function GetTheApp() {
       <main className={styles.column}>
         <div className={styles.home}>
           <p className={`body ${styles.about}`}>{t.get.explain}</p>
-          <div className={styles.ways}>
-            {shown.map((kind) => {
-              const href = links[kind];
-              const label = kind === "ios" ? t.get.iphone : t.get.android;
-              return href === null ? (
-                <p key={kind} className="body" data-missing={kind}>
-                  <strong>{label}.</strong> {t.get.askOffice}
-                </p>
-              ) : (
-                <a key={kind} className={controls.primary} href={href} rel="noreferrer">
-                  {label}
-                </a>
-              );
-            })}
-          </div>
+          {/* A store's button where its link is set; where it is not, a line at the
+              page's measure saying to ask the office. */}
+          {shown.some((kind) => links[kind] !== null) && (
+            <div className={styles.ways}>
+              {shown.map((kind) => {
+                const href = links[kind];
+                return href === null ? null : (
+                  <a key={kind} className={controls.primary} href={href} rel="noreferrer">
+                    {kind === "ios" ? t.get.iphone : t.get.android}
+                  </a>
+                );
+              })}
+            </div>
+          )}
+          {shown.map((kind) =>
+            links[kind] === null ? (
+              <p key={kind} className={`body ${styles.about}`} data-missing={kind}>
+                <strong>{kind === "ios" ? t.get.iphone : t.get.android}.</strong>{" "}
+                {t.get.askOffice}
+              </p>
+            ) : null,
+          )}
           {shown.includes("android") && (
             <p className={`secondary ${styles.about}`}>{t.get.androidNote}</p>
           )}

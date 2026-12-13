@@ -7,6 +7,7 @@ import {
   formatters,
   hours,
   looksLikeSignInPhone,
+  shownPhone,
   signInPhone,
 } from "../src/app/format";
 import { en } from "../src/app/i18n/en";
@@ -39,6 +40,20 @@ describe("a sign-in number", () => {
       "",
     ]) {
       expect(looksLikeSignInPhone(typed), typed).toBe(false);
+    }
+  });
+
+  it("is how a customer's number is written when it is one, and theirs as typed if not", () => {
+    for (const typed of [
+      "401-555-0120",
+      "4015550120",
+      "+1 401 555 0120",
+      "(401) 555-0120",
+    ]) {
+      expect(shownPhone(typed), typed).toBe("(401) 555-0120");
+    }
+    for (const typed of ["555-0120", "+40 1234 5678", "401-555-0120 ext 4", ""]) {
+      expect(shownPhone(typed), typed).toBe(typed);
     }
   });
 });

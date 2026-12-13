@@ -86,18 +86,15 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={t.people}
-        action={
-          list.isSuccess
-            ? {
-                label: t.addPerson,
-                open: adding,
-                onToggle: () => {
-                  setAdding(!adding);
-                  clearAsked();
-                },
-              }
-            : undefined
-        }
+        action={{
+          label: t.addPerson,
+          open: adding,
+          held: !list.isSuccess,
+          onToggle: () => {
+            setAdding(!adding);
+            clearAsked();
+          },
+        }}
       />
       <RefreshFailed reads={[list]} />
       {list.isPending ? (

@@ -136,6 +136,8 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
     {
       key: "whatsapp",
       header: t.todayScreen.whatsApp,
+      // Stacked, the number is named for where it leads: "WhatsApp (401) 555-0104".
+      labeled: true,
       empty: (p) => whatsAppLink(p.person.phone) === null,
       cell: (p) =>
         whatsAppLink(p.person.phone) === null ? (
@@ -219,7 +221,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         above={back}
         title={job.name}
         lead={job.customer.name}
-        beside={
+        badge={
           <StatusBadge tone={JOB_TONES[job.status]} label={t.jobStatus[job.status]} />
         }
         actions={action}
@@ -262,6 +264,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         </p>
         <DataTable
           caption={s.people}
+          className={styles.people}
           columns={people}
           rows={page.people}
           rowKey={(p) => p.person.id}

@@ -136,6 +136,10 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   const [note, setNote] = useState<string | null>(null);
   const failed = blocking([list, customers]);
   const ready = list.data !== undefined && customers.data !== undefined;
+  const toggleAdding = () => {
+    setNote(null);
+    setAdding((a) => !a);
+  };
   const shown: Status | "all" =
     filters.status === "all" || (STATUSES as readonly string[]).includes(filters.status)
       ? (filters.status as Status | "all")
@@ -151,20 +155,38 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       <PageHeader
         above={<JobsTabs />}
         title={t.jobs}
-        action={
-          ready
-            ? {
-                label: t.addJob,
-                open: adding,
-                onToggle: () => {
-                  setNote(null);
-                  setAdding((a) => !a);
-                },
-              }
-            : undefined
-        }
+        action={{
+          label: t.addJob,
+          open: adding,
+          held: !ready,
+          onToggle: toggleAdding,
+        }}
       />
       <RefreshFailed reads={[list, customers]} />
+      {adding && customers.data !== undefined && list.data !== undefined && (
+        <CreateForm
+          customers={customers.data}
+          onDone={(name) => {
+            setAdding(false);
+            setNote(t.jobForm.added(name));
+          }}
+        />
+      )}
+      <Note text={note} tone="saved" />
+      {/* The filters stand from the first load on: the table comes in under them. */}
+      <div className={controls.presets} role="group" aria-label={t.show}>
+        {[...STATUSES, "all" as const].map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={controls.secondary}
+            aria-pressed={shown === s}
+            onClick={() => setFilters({ status: s })}
+          >
+            {s === "all" ? t.allJobs : t.jobStatus[s]}
+          </button>
+        ))}
+      </div>
       {list.isPending || customers.isPending ? (
         <LoadingRows />
       ) : failed !== undefined ? (
@@ -175,30 +197,34 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
         />
       ) : (
         <>
-          {adding && (
-            <CreateForm
-              customers={customers.data!}
-              onDone={(name) => {
-                setAdding(false);
-                setNote(t.jobForm.added(name));
-              }}
-            />
-          )}
-          <Note text={note} tone="saved" />
-          <div className={controls.presets} role="group" aria-label={t.show}>
-            {[...STATUSES, "all" as const].map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={controls.secondary}
-                aria-pressed={shown === s}
-                onClick={() => setFilters({ status: s })}
-              >
-                {s === "all" ? t.allJobs : t.jobStatus[s]}
-              </button>
-            ))}
-          </div>
-          <JobsTable rows={rows} onOpen={(id) => setFilters({ job: id })} />
+          <JobsTable
+            rows={rows}
+            onOpen={(id) => setFilters({ job: id })}
+            // Nothing at all yet: the way on is the first job. A filter that leaves
+            // nothing: the way out is every job.
+            empty={(list.data ?? []).length === 0 ? t.noJobsYet : t.emptyJobs}
+            emptyAction={
+              (list.data ?? []).length === 0 ? (
+                adding ? undefined : (
+                  <button
+                    type="button"
+                    className={controls.secondary}
+                    onClick={toggleAdding}
+                  >
+                    {t.firstJob}
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  className={controls.secondary}
+                  onClick={() => setFilters({ status: "all" })}
+                >
+                  {t.showAll}
+                </button>
+              )
+            }
+          />
           {opened !== undefined && (
             <SidePanel
               title={opened.name}
@@ -218,7 +244,17 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   );
 }
 
-function JobsTable({ rows, onOpen }: { rows: Rows; onOpen: (jobId: string) => void }) {
+function JobsTable({
+  rows,
+  onOpen,
+  empty,
+  emptyAction,
+}: {
+  rows: Rows;
+  onOpen: (jobId: string) => void;
+  empty: string;
+  emptyAction: React.ReactNode;
+}) {
   const { t } = useStrings();
   const columns: Column<Row>[] = [
     {
@@ -227,7 +263,7 @@ function JobsTable({ rows, onOpen }: { rows: Rows; onOpen: (jobId: string) => vo
       // A job's name, anywhere in the office, goes to its own page.
       cell: (row) => (
         <Link
-          className={table.rowLink}
+          className={`${table.rowLink} ${table.oneLine}`}
           href={`/jobs/${row.id}`}
           aria-label={t.jobPage.openJob(row.name)}
         >
@@ -235,7 +271,11 @@ function JobsTable({ rows, onOpen }: { rows: Rows; onOpen: (jobId: string) => vo
         </Link>
       ),
     },
-    { key: "customer", header: t.customer, cell: (row) => row.customer.name },
+    {
+      key: "customer",
+      header: t.customer,
+      cell: (row) => <span className={table.oneLine}>{row.customer.name}</span>,
+    },
     {
       key: "status",
       header: t.status,
@@ -264,6 +304,7 @@ function JobsTable({ rows, onOpen }: { rows: Rows; onOpen: (jobId: string) => vo
     {
       key: "edit",
       header: t.jobPage.edit,
+      hiddenHeader: true,
       cell: () => t.jobForm.editShort,
       // Named "Edit, <job>": the word it shows, then whose.
       open: (row) => ({ label: row.name, onOpen: () => onOpen(row.id) }),
@@ -276,7 +317,8 @@ function JobsTable({ rows, onOpen }: { rows: Rows; onOpen: (jobId: string) => vo
       columns={columns}
       rows={rows}
       rowKey={(row) => row.id}
-      empty={t.emptyJobs}
+      empty={empty}
+      emptyAction={emptyAction}
     />
   );
 }
@@ -394,7 +436,7 @@ function FactsFields({
               onChange={set("location")}
             />
           </Field>
-          <Field id={`${id}-radiusM`} label={t.radiusM}>
+          <Field id={`${id}-radiusM`} label={t.radiusM} className={styles.radius}>
             <input
               id={`${id}-radiusM`}
               className={controls.input}
@@ -568,7 +610,8 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
         onChange={setFacts}
         mayAddCustomer={false}
       />
-      <WriteButton type="submit" className={controls.secondary} pending={save.isPending}>
+      {/* The panel's one main button, as the add form's is. */}
+      <WriteButton type="submit" className={controls.primary} pending={save.isPending}>
         {t.saveDetails}
       </WriteButton>
       <Note text={note} />

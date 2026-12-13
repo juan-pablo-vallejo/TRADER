@@ -87,6 +87,7 @@ export function RefreshFailed({ reads }: { reads: Read[] }) {
     <div role="status" data-refresh-status>
       {failed !== undefined && (
         <p className={`secondary ${controls.note} ${controls.error}`} data-refresh-failed>
+          <ToneIcon tone="problem" />
           {t.refreshFailed(f.clock(new Date(failed.dataUpdatedAt), zone))}{" "}
           <button
             type="button"

@@ -1,6 +1,7 @@
 import { formatters } from "../format";
 import { requestStrings } from "../i18n/server";
 import styles from "../shell.module.css";
+import { ToneIcon } from "../status-badge";
 import { PublicBand } from "./public-band";
 import {
   APPROVED,
@@ -37,6 +38,7 @@ export async function LegalPage({
           <p className="secondary">{t.legal.lastChanged(f.day(LAST_CHANGED))}</p>
           {!APPROVED && (
             <p className={styles.draft} role="note">
+              <ToneIcon tone="attention" size={16} />
               {t.legal.draft}
             </p>
           )}

@@ -161,8 +161,12 @@ export default async function Home() {
                     <WhatsAppMark label={t.whatsAppChat} height={24} />
                   </a>
                 )}
+                {/* The hero's one main action is WhatsApp; Email is a link under it. */}
                 {mail !== null && HOME.email !== null && (
-                  <a className={styles.email} href={mail}>
+                  <a
+                    className={chat === null ? styles.email : styles.heroEmail}
+                    href={mail}
+                  >
                     {t.emailUs(HOME.email)}
                   </a>
                 )}

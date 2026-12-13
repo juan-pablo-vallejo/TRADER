@@ -154,6 +154,13 @@
   font-size: var(--home-small);
   line-height: var(--home-small-line);
 }
+/* "Getting sign-in ready…": the form's small size, as its problem line. */
+.waiting {
+  margin-top: var(--space-2);
+  color: var(--ink-secondary);
+  font-size: var(--home-small);
+  line-height: var(--home-small-line);
+}
 /* "or", between Google's way and the code's: a word on a rule. */
 .or {
   display: flex;

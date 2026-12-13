@@ -14,6 +14,7 @@ import { useState, type ReactNode, type SyntheticEvent } from "react";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import { refusalOf } from "./refusal";
+import { ToneIcon } from "./status-badge";
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -70,6 +71,7 @@ export function Field({
       {children}
       {refusal !== null && (
         <p id={refusalId} className={`secondary ${controls.error}`} role="alert">
+          <ToneIcon tone="problem" />
           {refusal}
         </p>
       )}

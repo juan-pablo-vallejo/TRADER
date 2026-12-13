@@ -78,7 +78,7 @@ function NewDraft({
           value={jobId}
           onChange={(e) => setJobId(e.target.value)}
         >
-          <option value="" />
+          <option value="">{s.chooseJob}</option>
           {jobs.map((j) => (
             <option key={j.id} value={j.id}>
               {jobOption(j.name, j.status, t)}
@@ -177,6 +177,10 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     : "all";
   const ready = list.data !== undefined && jobs.data !== undefined;
   const failed = blocking([list, jobs]);
+  const toggleAdding = () => {
+    setAdding(!adding);
+    clearAsked();
+  };
   const columns: Column<Row>[] = [
     {
       key: "number",
@@ -227,21 +231,33 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={s.title}
-        action={
-          ready
-            ? {
-                label: s.newDraft,
-                open: adding,
-                onToggle: () => {
-                  setAdding(!adding);
-                  clearAsked();
-                },
-              }
-            : undefined
-        }
+        action={{
+          label: s.newDraft,
+          open: adding,
+          held: !ready,
+          onToggle: toggleAdding,
+        }}
       />
       <Note text={done} tone="saved" />
       <RefreshFailed reads={[list, jobs]} />
+      {/* The sentence and the filters stand from the first load on: the list comes in
+          under them. */}
+      <p className={`secondary ${styles.explain}`}>{s.explain}</p>
+      {adding && ready && jobs.data !== undefined && <NewDraft jobs={jobs.data} />}
+      <Figures />
+      <div className={controls.presets} role="group" aria-label={t.show}>
+        {PRESETS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className={controls.secondary}
+            aria-pressed={preset === p}
+            onClick={() => setFilters({ show: p })}
+          >
+            {s.presets[p]}
+          </button>
+        ))}
+      </div>
       {list.isPending || jobs.isPending ? (
         <LoadingRows />
       ) : failed !== undefined || !ready ? (
@@ -252,22 +268,6 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
         />
       ) : (
         <>
-          <p className={`secondary ${styles.explain}`}>{s.explain}</p>
-          {adding && <NewDraft jobs={jobs.data} />}
-          <Figures />
-          <div className={controls.presets} role="group" aria-label={t.show}>
-            {PRESETS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={controls.secondary}
-                aria-pressed={preset === p}
-                onClick={() => setFilters({ show: p })}
-              >
-                {s.presets[p]}
-              </button>
-            ))}
-          </div>
           {list.data.truncated && (
             <Note text={s.truncated(list.data.items.length)} tone="info" />
           )}
@@ -277,6 +277,28 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
             rows={list.data.items.filter((row) => shows(preset, row))}
             rowKey={(i) => i.id}
             empty={list.data.items.length === 0 ? s.none : s.noneHere}
+            // None yet: the way on is the first. A filter that leaves none: every invoice.
+            emptyAction={
+              list.data.items.length === 0 ? (
+                adding ? undefined : (
+                  <button
+                    type="button"
+                    className={controls.secondary}
+                    onClick={toggleAdding}
+                  >
+                    {s.firstDraft}
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  className={controls.secondary}
+                  onClick={() => setFilters({ show: "all" })}
+                >
+                  {t.showAll}
+                </button>
+              )
+            }
           />
         </>
       )}

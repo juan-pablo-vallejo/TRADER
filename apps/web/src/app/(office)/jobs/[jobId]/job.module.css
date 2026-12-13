@@ -69,6 +69,16 @@
 .notes {
   white-space: pre-wrap;
 }
+/* A person's stacked row in fixed lines: the name, the badges, the two figures, then the
+   number named WhatsApp and their week, each link whole on a line of its own (the two side
+   by side outgrow a phone's card). */
+@container (max-width: 719px) {
+  .people td[data-key="state"],
+  .people td[data-key="whatsapp"],
+  .people td[data-key="week-link"] {
+    flex: 0 0 100%;
+  }
+}
 @media (width < 768px) {
   .details {
     grid-template-columns: 1fr;

@@ -368,6 +368,8 @@ export const en = {
       "A draft is yours to change. Issuing gives it the next number and freezes it; after that the only change is to void it.",
     newDraft: "New invoice",
     job: "Job",
+    chooseJob: "Choose a job",
+    firstDraft: "Start the first invoice",
     currency: "Currency",
     start: "Start draft",
     none: "No invoices yet.",
@@ -840,7 +842,8 @@ export const en = {
     onItNow: "On it now",
     scheduledThisWeek: "Scheduled this week",
     noPeople: "Nobody is scheduled on this job this week, and nobody has hours on it.",
-    noInvoices: "No invoices for this job yet.",
+    noInvoices:
+      "No invoices for this job yet. Create invoice makes the first, once the crew has recorded hours.",
     location: "Location",
     locationIs: (pair: string, radius: number) => `${pair}, within ${radius} m`,
     none: "None",
@@ -848,6 +851,12 @@ export const en = {
     openJob: (name: string) => `${name}: where the job stands`,
   },
   emptyJobs: "No jobs to show.",
+  noJobsYet: "No jobs yet.",
+  // An empty list's way on: named apart from the header's button beside it.
+  firstJob: "Add the first job",
+  firstCustomer: "Add the first customer",
+  // The way out of a filter that leaves nothing.
+  showAll: "Show all",
   addJob: "Add job",
   job: "Job",
   customer: "Customer",

@@ -11,6 +11,7 @@ import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
+import { shownPhone } from "../../format";
 import { Note } from "../../note";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
@@ -69,23 +70,21 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
   const [filters, setFilters] = useUrlFilters(CUSTOMER_FILTERS);
   const opened = list.data?.find((row) => row.id === filters.customer);
   const ready = list.isSuccess;
+  const toggleAdding = () => {
+    setAdding((a) => !a);
+    setAdded(null);
+  };
   return (
     <>
       <PageHeader
         above={<JobsTabs />}
         title={t.customers}
-        action={
-          ready
-            ? {
-                label: t.addCustomer,
-                open: adding,
-                onToggle: () => {
-                  setAdding((a) => !a);
-                  setAdded(null);
-                },
-              }
-            : undefined
-        }
+        action={{
+          label: t.addCustomer,
+          open: adding,
+          held: !ready,
+          onToggle: toggleAdding,
+        }}
       />
       <Note text={added} tone="saved" />
       <RefreshFailed reads={[list]} />
@@ -110,6 +109,18 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
           <CustomersTable
             rows={list.data}
             onOpen={(id) => setFilters({ customer: id })}
+            // None yet: the way on is the first one.
+            emptyAction={
+              adding ? undefined : (
+                <button
+                  type="button"
+                  className={controls.secondary}
+                  onClick={toggleAdding}
+                >
+                  {t.firstCustomer}
+                </button>
+              )
+            }
           />
           {opened !== undefined && (
             <SidePanel
@@ -226,9 +237,11 @@ function CreateForm({ onDone }: { onDone: (name: string) => void }) {
 function CustomersTable({
   rows,
   onOpen,
+  emptyAction,
 }: {
   rows: Rows;
   onOpen: (customerId: string) => void;
+  emptyAction: React.ReactNode;
 }) {
   const { t } = useStrings();
   const columns: Column<Row>[] = [
@@ -249,7 +262,8 @@ function CustomersTable({
       header: t.phone,
       empty: (row) => row.phone === null,
       // A phone number is read whole: never broken at its hyphen in a narrow column.
-      cell: (row) => <span className={styles.phone}>{row.phone ?? ""}</span>,
+      // Written as People writes a number, "(401) 555-0120", whatever way it was typed.
+      cell: (row) => <span className={styles.phone}>{shownPhone(row.phone ?? "")}</span>,
     },
     {
       key: "email",
@@ -276,6 +290,7 @@ function CustomersTable({
       rows={rows}
       rowKey={(row) => row.id}
       empty={t.emptyCustomers}
+      emptyAction={emptyAction}
     />
   );
 }
@@ -324,11 +339,8 @@ function Editor({ row }: { row: Row }) {
       <EditorSection>
         <form onSubmit={submit}>
           <CustomerFields id={`customer-${row.id}`} value={value} onChange={setValue} />
-          <WriteButton
-            type="submit"
-            className={`${controls.secondary} ${table.stretch}`}
-            pending={busy}
-          >
+          {/* The panel's one main button, as the add form's is. */}
+          <WriteButton type="submit" className={controls.primary} pending={busy}>
             {t.save}
           </WriteButton>
           <Note text={note} />

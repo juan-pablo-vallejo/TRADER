@@ -109,7 +109,6 @@
   --text-row-name: 17px;
   --text-row-name-line: 24px;
   --column: 720px;
-  --about: 34rem;
   --ways: 320px;
   --panel: 32rem;
   --panel-wide: 44rem;
@@ -131,6 +130,8 @@
   --reading-text-line: 26px;
   --reading-small: 15px;
   --reading-small-line: 22px;
+  --reading-heading: 21px;
+  --reading-heading-line: 28px;
   --reading-measure: 68ch;
   --totals: 24rem;
   --form-width: 44rem;
