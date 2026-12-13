@@ -6,8 +6,10 @@ batch's "Seen" lines. No session loads this file, and nothing here decides; git 
 
 ## Finished items
 
-None yet. `main`'s history begins at `3d2d4b3`; the log before it is
+`main`'s history begins at `3d2d4b3`; the log before it is
 `archive/pre-simplify:docs/LOG.md`.
+
+- `3d592ca` **The message to D'Sierra** Seen: the owner's word that D'Sierra permits all 18 photos, the house number 65 beside the door and the area line as they are, and that customers write to the number the page already holds; staging's homepage at this commit links WhatsApp to that number.
 
 ## Archived branches and worktrees
 

@@ -295,26 +295,6 @@ material (the fonts under their own licences, Google's mark, D'Sierra's photos a
 belongs to its owners>`."
 - See: Claude's commit changes `LICENSE` alone.
 
-**The message to D'Sierra**
-
-- When: any time. Their OK blocks production; the files and the number block nothing.
-- Do: `open ~/Documents/TRADER/assets/pics`, attach the 18 photos and a screenshot of the
-  homepage on staging, and send, in your own words or these:
-
-> Hi `<name>`. Your page on TRADER is ready. I need three things from you.
->
-> 1. Your OK. The 18 photos attached come from your Instagram and Facebook pages. Tell me if
->    any should not be used. One shows a house number, 65, beside the door, with no street:
->    may it stay? The page says "Serving Rhode Island and upper New England": is that right?
-> 2. Better files, when you can: the camera originals of these photos, and your logo with no
->    white background.
-> 3. The WhatsApp number your customers should write to. It goes beside Call and Email on
->    your page.
-
-- Tell Claude: "D'Sierra answered. Photos: `<OK, or which to remove>`. House number 65:
-  `<stays or goes>`. Area line: `<OK, or their words>`. WhatsApp number: `<number>`. New
-  files: `<folder>`."
-
 **Clerk's development redirect**
 
 - When: any time before the builds. The walk's Google and Apple sign-ins wait on it.
@@ -385,8 +365,8 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
 
 **Production, one gate**
 
-- When: after the walk passes, the draft band is gone from `main` and green, and D'Sierra's
-  OK is in. In one go, by `README.md`, "Make production exist"; nothing of it earlier.
+- When: after the walk passes and the draft band is gone from `main` and green. In one go,
+  by `README.md`, "Make production exist"; nothing of it earlier.
 - First: the production blocks return to `.claude/settings.json` before the `production`
   branch is created. Claude prepares them from the list in 2394dc1; you apply them.
 - Money that starts: Clerk's paid plan and each texted code; Neon's second project; Vercel's
@@ -422,11 +402,8 @@ shows>`." Claude puts it in `apps/mobile/eas.json` as `submit.production.ios.asc
 
 ### D'Sierra's
 
-- Their OK on the 18 photos, the area line and the house number 65 in
-  `assets/pics/home-exterior.jpg`: blocks production.
 - Camera originals and a mark with no white background: block nothing. Claude swaps the files
   in before or after the release.
-- The WhatsApp number for their homepage: blocks only the homepage's WhatsApp link.
 
 ### Vendors'
 
