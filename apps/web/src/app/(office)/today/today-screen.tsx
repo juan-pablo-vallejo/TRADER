@@ -23,7 +23,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { PasskeyBand } from "../../clerk-passkeys";
 import controls from "../../controls.module.css";
 import { WhatsAppMark } from "../../whatsapp-mark";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { blocking, EmptyState, Failure, RefreshFailed } from "../../failure";
 import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
 import { PageHeader } from "../../page-header";
@@ -60,6 +60,7 @@ export function TodayScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={t.todayScreen.title}
+        factPending={read.isPending}
         fact={
           read.data === undefined
             ? undefined
@@ -94,6 +95,20 @@ export function TodayScreen({ signInHref }: { signInHref: string }) {
 function Shown({ today, now }: { today: Today; now: number }) {
   const { t, f } = useStrings();
   const s = t.todayScreen;
+  const trpc = useTRPC();
+  // A day with nobody and no job on it may be a company that has not begun. Only then are
+  // its people and jobs read, to say so and show the way on: a working day reads neither.
+  const idle =
+    today.people.length === 0 && today.earlier.length === 0 && today.jobs.length === 0;
+  const listed = useQuery(trpc.people.list.queryOptions(undefined, { enabled: idle }));
+  const jobs = useQuery(trpc.job.list.queryOptions(undefined, { enabled: idle }));
+  const unbegun =
+    idle &&
+    listed.data !== undefined &&
+    jobs.data !== undefined &&
+    // Nobody but the admin who is looking.
+    listed.data.filter((p) => p.deactivatedAt === null).length <= 1 &&
+    jobs.data.length === 0;
   const zone = today.timezone;
   const minute = minuteIn(new Date(now), zone);
   const jobName = new Map(today.jobs.map((j) => [j.id, j.name]));
@@ -123,6 +138,25 @@ function Shown({ today, now }: { today: Today; now: number }) {
       <span className="secondary">{line}</span>
     </li>
   );
+
+  if (unbegun) {
+    // The shared empty state, with the way on: the crew first, its one main button.
+    return (
+      <EmptyState
+        text={s.unbegun}
+        action={
+          <div className={controls.actions}>
+            <Link className={controls.primary} href="/people">
+              {s.addPeople}
+            </Link>
+            <Link className={controls.secondary} href="/jobs">
+              {s.addJob}
+            </Link>
+          </div>
+        }
+      />
+    );
+  }
 
   return (
     <>

@@ -75,11 +75,14 @@ function ShiftCard({
   shift,
   view,
   busy,
+  chosen,
   onOpen,
 }: {
   shift: WeekShift;
   view: View;
   busy: boolean;
+  // Its panel is open: the card is drawn as the one chosen, as a pressed filter is.
+  chosen: boolean;
   onOpen: () => void;
 }) {
   const { t, f } = useStrings();
@@ -89,6 +92,7 @@ function ShiftCard({
       type="button"
       className={styles.card}
       data-shift={shift.id}
+      aria-current={chosen || undefined}
       disabled={busy}
       onClick={onOpen}
     >
@@ -112,12 +116,15 @@ function Grid({
   selected,
   today: todayDay,
   busy,
+  editing,
   onOpen,
   onAdd,
 }: {
   week: Week;
   rows: Row[];
   view: View;
+  // The shift whose panel is open, when one is.
+  editing: string | undefined;
   // The one day shown when narrow.
   selected: string;
   // Today on the company's clock: its column's head says so.
@@ -187,6 +194,7 @@ function Grid({
                       shift={shift}
                       view={view}
                       busy={busy}
+                      chosen={shift.id === editing}
                       onOpen={() => onOpen(shift.id)}
                     />
                   ))}
@@ -417,10 +425,87 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       }
     />
   );
+  // The head under the band: the week's dates, View and Show, and, narrow, the day's tabs.
+  // It needs the address alone, so it is drawn while the week is still on its way too, and
+  // the table does not drop when the week comes.
+  const head = (
+    from: string,
+    days: readonly string[],
+    choices: readonly { id: string; name: string }[],
+    who: string,
+  ) => (
+    <div className={styles.bar}>
+      <p className={`body-strong ${styles.range}`} aria-live="polite">
+        {s.weekOf(f.day(from), f.day(addDays(from, 6)))}
+      </p>
+      <div className={styles.choices}>
+        {/* The pressed pair every filter group is (controls.module.css, .presets). */}
+        <div className={styles.view}>
+          <span className="label" id="schedule-view">
+            {s.view}
+          </span>
+          <div
+            className={`${controls.presets} ${styles.viewPair}`}
+            role="group"
+            aria-labelledby="schedule-view"
+          >
+            {(["employee", "jobsite"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={controls.secondary}
+                aria-pressed={view === v}
+                onClick={() => setFilters({ view: v })}
+              >
+                {v === "employee" ? s.byPerson : s.byJobsite}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === "employee" && (
+          <Field id="schedule-only" label={s.showPerson}>
+            <select
+              id="schedule-only"
+              className={controls.select}
+              value={who}
+              onChange={(e) => setFilters({ who: e.target.value })}
+            >
+              <option value="">{s.everyone}</option>
+              {choices.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+      </div>
+      {/* Narrow only: the day the grid shows. */}
+      <div className={styles.dayTabs} role="group" aria-label={s.day}>
+        {days.map((day) => (
+          <button
+            key={day}
+            type="button"
+            className={`${styles.dayTab} ${controls.pressed}`}
+            aria-pressed={day === selected}
+            onClick={() => setFilters({ day })}
+          >
+            {f.weekColumn(day)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   if (listed.isPending || jobs.isPending || week.isPending) {
     return (
       <>
         {header}
+        {head(
+          weekStart,
+          Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+          [],
+          "",
+        )}
         <LoadingRows rows={6} />
       </>
     );
@@ -462,67 +547,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     <>
       {header}
       <RefreshFailed reads={[listed, jobs, week]} />
-      <div className={styles.bar}>
-        <p className={`body-strong ${styles.range}`} aria-live="polite">
-          {s.weekOf(f.day(drawn), f.day(addDays(drawn, 6)))}
-        </p>
-        <div className={styles.choices}>
-          {/* The pressed pair every filter group is (controls.module.css, .presets). */}
-          <div className={styles.view}>
-            <span className="label" id="schedule-view">
-              {s.view}
-            </span>
-            <div
-              className={`${controls.presets} ${styles.viewPair}`}
-              role="group"
-              aria-labelledby="schedule-view"
-            >
-              {(["employee", "jobsite"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className={controls.secondary}
-                  aria-pressed={view === v}
-                  onClick={() => setFilters({ view: v })}
-                >
-                  {v === "employee" ? s.byPerson : s.byJobsite}
-                </button>
-              ))}
-            </div>
-          </div>
-          {view === "employee" && (
-            <Field id="schedule-only" label={s.showPerson}>
-              <select
-                id="schedule-only"
-                className={controls.select}
-                value={person}
-                onChange={(e) => setFilters({ who: e.target.value })}
-              >
-                <option value="">{s.everyone}</option>
-                {all.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-        </div>
-        {/* Narrow only: the day the grid shows. */}
-        <div className={styles.dayTabs} role="group" aria-label={s.day}>
-          {week.data.days.map((day) => (
-            <button
-              key={day}
-              type="button"
-              className={`${styles.dayTab} ${controls.pressed}`}
-              aria-pressed={day === selected}
-              onClick={() => setFilters({ day })}
-            >
-              {f.weekColumn(day)}
-            </button>
-          ))}
-        </div>
-      </div>
+      {head(drawn, week.data.days, all, person)}
       <Note text={note} tone="saved" />
       <Note text={problem} tone="error" />
       {/* A week with no shift says so, with the two ways to fill it; its grid stays below
@@ -560,6 +585,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           selected={week.data.days.includes(selected) ? selected : drawn}
           today={nowIn(week.data.timezone).day}
           busy={stale}
+          editing={editing?.id}
           onOpen={(shiftId) => setPanel({ kind: "edit", shiftId })}
           onAdd={(userId, day) => setPanel({ kind: "add", userId, day })}
         />

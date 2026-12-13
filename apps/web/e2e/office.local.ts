@@ -276,9 +276,13 @@ test("Schedule keeps its week through a reload", async ({ page }) => {
   await page.goto("/schedule");
   const range = page.getByRole("main").locator("p[aria-live]").first();
   await expect(range).toBeVisible();
+  // The week's dates stand while the week itself is still on its way: the week is waited
+  // for, and after Next the address, which is what a reload reads.
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
   const thisWeek = await range.textContent();
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(range).not.toHaveText(thisWeek ?? "");
+  await page.waitForURL((url) => url.searchParams.has("week"));
   const nextWeek = await range.textContent();
   await page.reload();
   await expect(range).toHaveText(nextWeek ?? "");
@@ -437,6 +441,9 @@ test("a job's second Create invoice opens the same draft, and each act ends with
 
   // Save, issue: each says so.
   await page.getByRole("button", { name: "Add a line" }).click();
+  // The editor puts the focus in the line just added, a frame later: waited for, or a
+  // late frame takes the focus back while the next field is being typed in.
+  await expect(page.getByLabel("Description")).toBeFocused();
   await page.getByLabel("Description").fill("Walls, two coats");
   await page.getByLabel("Quantity").fill("10");
   await page.getByLabel("Price each").fill("50.00");

@@ -60,6 +60,8 @@ export const en = {
     placeholder: "A person, a job, a customer, an invoice, or what to do",
     results: "What was found",
     hint: "Up and down to choose, Enter to go, Esc to close.",
+    // Below 768, where there are no keys to name.
+    hintTouch: "Choose one to go there.",
     none: "Nothing by that name.",
     inactive: "Deactivated",
     kinds: {
@@ -268,6 +270,11 @@ export const en = {
     onTheClock: "On the clock now",
     // The section under the band, which has said "On the clock now" and the count.
     whoAndWhere: "Who and where",
+    // A company with nobody but its admin and no job: what to do first.
+    unbegun:
+      "No crew and no jobs yet. Add the people who work for you, then a job for them.",
+    addPeople: "Add people",
+    addJob: "Add a job",
     nobodyNow: "Nobody right now.",
     at: (job: string, since: string) => `${job}, since ${since}`,
     onBreakAt: (job: string, since: string) => `On a break. ${job}, since ${since}`,
@@ -1013,6 +1020,8 @@ export const en = {
     exportHolds:
       "One row per person, day and job, with each row's flags. Hours only: no rates and no pay. Nothing is frozen: the same dates later give the hours as they are then.",
     download: "Download CSV",
+    exportNothing:
+      "No hours are recorded on these days, so there is nothing to download.",
     downloaded: (filename: string) => `Saved ${filename}.`,
   },
 

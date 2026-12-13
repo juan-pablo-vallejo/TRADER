@@ -188,6 +188,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             </label>
           </div>
         }
+        factPending={range !== null && total.isPending}
         fact={
           range === null || total.data === undefined
             ? undefined
@@ -556,14 +557,19 @@ function ExportDialog({
       <p className="secondary">{t.week.exportHolds}</p>
       <Note text={note} tone="saved" />
       <div className={controls.actions}>
-        <button
-          type="button"
-          className={controls.primary}
-          disabled={file === null}
-          onClick={download}
-        >
-          {t.week.download}
-        </button>
+        {/* A file of its header alone is nothing to download: said, in the button's place. */}
+        {file !== null && file.csv.trim().split("\n").length <= 1 ? (
+          <p className="body">{t.week.exportNothing}</p>
+        ) : (
+          <button
+            type="button"
+            className={controls.primary}
+            disabled={file === null}
+            onClick={download}
+          >
+            {t.week.download}
+          </button>
+        )}
       </div>
     </SidePanel>
   );

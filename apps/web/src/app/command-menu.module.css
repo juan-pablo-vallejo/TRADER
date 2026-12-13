@@ -55,6 +55,25 @@
 .foot {
   margin: 0;
 }
+/* The head: the menu's name, and Close at its end. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+/* The hint names keys from 768 up, and what a finger does below it. */
+.hintKeys {
+  display: none;
+}
+@media (min-width: 768px) {
+  .hintKeys {
+    display: inline;
+  }
+  .hintTouch {
+    display: none;
+  }
+}
 .opener {
   flex: none;
   margin-left: auto;

@@ -60,6 +60,7 @@ export const es: Catalog = {
     placeholder: "Una persona, una obra, un cliente, una factura, o qué hacer",
     results: "Lo que se encontró",
     hint: "Arriba y abajo para elegir, Enter para ir, Esc para cerrar.",
+    hintTouch: "Elige uno para ir.",
     none: "Nada con ese nombre.",
     inactive: "Desactivada",
     kinds: {
@@ -249,6 +250,10 @@ export const es: Catalog = {
     more: (n) => (n === 1 ? "Y 1 más" : `Y ${n} más`),
     onTheClock: "Trabajando ahora",
     whoAndWhere: "Quién y dónde",
+    unbegun:
+      "Todavía no hay personal ni obras. Agrega a las personas que trabajan contigo y después una obra para ellas.",
+    addPeople: "Agregar personas",
+    addJob: "Agregar una obra",
     nobodyNow: "Nadie por ahora.",
     at: (job, since) => `${job}, desde ${las(since)} ${since}`,
     onBreakAt: (job, since) => `En descanso. ${job}, desde ${las(since)} ${since}`,
@@ -965,6 +970,8 @@ export const es: Catalog = {
     exportHolds:
       "Una fila por persona, día y obra, con los avisos de cada fila. Solo horas: sin tarifas y sin pagos. Nada queda fijo: las mismas fechas más adelante dan las horas como estén entonces.",
     download: "Descargar CSV",
+    exportNothing:
+      "No hay horas registradas en estos días, así que no hay nada que descargar.",
     downloaded: (filename) => `Se guardó ${filename}.`,
   },
 

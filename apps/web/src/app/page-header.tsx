@@ -8,7 +8,7 @@
 // primary. `actions` is for a screen with more than one (Schedule's Copy last week and Add
 // shift). `above` is what leads to the screen and sits on the band over its title: the
 // tabs of Jobs and Customers, an invoice's way back to the list.
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
@@ -22,6 +22,8 @@ export function PageHeader({
   lead,
   beside,
   fact,
+  factPending,
+  focusTitle,
   action,
   actions,
 }: {
@@ -33,21 +35,43 @@ export function PageHeader({
   // (Hours' weeks, Schedule's steps). Secondary buttons only: red never sits on navy.
   beside?: ReactNode;
   fact?: { label: string; value: string };
+  // The fact is still being read: its room is held on the band until it comes.
+  factPending?: boolean;
+  // The page changed under the person (a wrong address): the focus starts at its title.
+  focusTitle?: boolean;
   action?: { label: string; open: boolean; onToggle: () => void };
   actions?: ReactNode;
 }) {
   const { t } = useStrings();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusTitle === true) heading.current?.focus();
+  }, [focusTitle]);
   return (
     <div className={controls.pageHeader}>
       <div className={controls.band}>
         {above !== undefined && <div className={controls.whole}>{above}</div>}
-        <h1 className={controls.bandTitle}>{title}</h1>
+        <h1
+          ref={heading}
+          tabIndex={focusTitle === true ? -1 : undefined}
+          className={controls.bandTitle}
+        >
+          {title}
+        </h1>
         {beside !== undefined && <div className={controls.beside}>{beside}</div>}
         {lead !== undefined && <p className={controls.lead}>{lead}</p>}
         {fact !== undefined && (
           <p className={controls.fact}>
             <span className={controls.factLabel}>{fact.label}</span>
             <span className={controls.factValue}>{fact.value}</span>
+          </p>
+        )}
+        {/* The fact's room, kept while its figure is on its way: nothing under the band
+            drops when it comes. */}
+        {fact === undefined && factPending === true && (
+          <p className={controls.fact} aria-hidden="true">
+            <span className={controls.factLabel}>&nbsp;</span>
+            <span className={controls.factValue}>&nbsp;</span>
           </p>
         )}
       </div>

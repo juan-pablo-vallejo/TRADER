@@ -25,7 +25,7 @@ import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
 
 import controls from "../../controls.module.css";
-import { jobOption } from "../../format";
+import { jobOption, zoneName } from "../../format";
 import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../failure";
 import { LoadingRows } from "../../loading-rows";
 import { Field } from "../../field";
@@ -228,7 +228,7 @@ function PreviewLine({ preview }: { preview: Preview }) {
 }
 
 function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
-  const { t, f } = useStrings();
+  const { t, f, language } = useStrings();
   const trpc = useTRPC();
   // Not refetched behind an open editor, on focus or on reconnect: a new answer would
   // remount the editor and lose what is typed, and a correction is built from what is on
@@ -297,7 +297,11 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
     <section aria-label={r.worker.name}>
       <RefreshFailed reads={[ledger]} />
       <p className={`secondary ${styles.line}`}>
-        {[t.roles[r.worker.role], r.worker.active ? null : t.deactivated, t.timesIn(zone)]
+        {[
+          t.roles[r.worker.role],
+          r.worker.active ? null : t.deactivated,
+          t.timesIn(zoneName(zone, language)),
+        ]
           .filter((part) => part !== null)
           .join(" · ")}
       </p>

@@ -58,6 +58,9 @@ function Menu({ onClose }: { onClose: () => void }) {
     if (dialog === null || dialog.open) return;
     const opener = document.activeElement;
     dialog.showModal();
+    // The field is what a person came to type in: the dialog would give the focus to
+    // its first control, which is Close.
+    dialog.querySelector("input")?.focus();
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
@@ -93,9 +96,15 @@ function Menu({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className={styles.box}>
-        <label className="label" htmlFor={`${listId}-input`}>
-          {s.title}
-        </label>
+        {/* Its name and a Close, as every panel's head has: a phone has no Esc. */}
+        <div className={styles.head}>
+          <label className="label" htmlFor={`${listId}-input`}>
+            {s.title}
+          </label>
+          <button type="button" className={controls.secondary} onClick={onClose}>
+            {t.close}
+          </button>
+        </div>
         <input
           id={`${listId}-input`}
           className={controls.input}
@@ -151,7 +160,19 @@ function Menu({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         <p className={`secondary ${styles.foot}`} role="status">
-          {found.length === 0 ? (loading ? "" : s.none) : s.hint}
+          {found.length === 0 ? (
+            loading ? (
+              ""
+            ) : (
+              s.none
+            )
+          ) : (
+            // The keys, from 768 up; narrower, where there is no keyboard, what a finger does.
+            <>
+              <span className={styles.hintKeys}>{s.hint}</span>
+              <span className={styles.hintTouch}>{s.hintTouch}</span>
+            </>
+          )}
         </p>
       </div>
     </dialog>

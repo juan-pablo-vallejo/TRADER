@@ -316,6 +316,11 @@ a.secondary {
   flex: 1 1 auto;
   width: auto;
 }
+/* A checkbox among a view's actions (Hours' Flagged only) sits in the middle of their row:
+   it has no foot of its own there. */
+.headerActions .check {
+  margin: 0;
+}
 @media (min-width: 768px) {
   .headerActions > * {
     flex: none;
