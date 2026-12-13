@@ -396,8 +396,16 @@ test("a job's second Create invoice opens the same draft, and each act ends with
     label: "Whitmore exterior repaint",
   });
   await add.getByRole("checkbox").last().check();
-  await add.getByRole("button", { name: "Add 1 shift" }).click();
-  await expect(page.getByText("1 shift added.")).toBeVisible();
+  // Run again on a database an earlier run of this week left, the shift is there already
+  // and the form refuses a second one over it: the premise holds either way.
+  const save = add.getByRole("button", { name: "Add 1 shift" });
+  if (await save.isEnabled()) {
+    await save.click();
+    await expect(page.getByText("1 shift added.")).toBeVisible();
+  } else {
+    await expect(add.getByText("One person is on one job at a time.")).toBeVisible();
+    await add.getByRole("button", { name: "Close" }).click();
+  }
 
   // A job whose next step is its invoice.
   await page.goto("/jobs?status=all");
