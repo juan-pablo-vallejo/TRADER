@@ -139,32 +139,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
-**Office look, run 2: what its review left** (interface-change)
-
-- Tables at 1280: a wrapped cell keeps a one-line row's padding; Jobs' names, customers
-  and headers on one line.
-- An invoice: its customer, job, status and due date on the band as the job page's are, a
-  word kept with its date; the totals under the Amount column; one width for its blocks;
-  Send invoice's sending and Sign in's checking each said on its own control.
-- Edit panels for a job and a customer commit with their one main button, as adding does;
-  Save one width from 768 up; Add job's Radius label on one line at 390.
-- The saved, refused and failed notes carry their tone's icon. Jobs', Customers' and
-  Invoices' empty states are the shared one with the way on, and say "yet" when nothing
-  exists. First load holds the action row's and filters' height.
-- One underline on a stacked card's links; one phone format on Customers and People; New
-  invoice's Job select prompts as Add job's does; the job card's two links on their own row
-  at 390; the job page's status badge beside its title; Get the app's two lines at the
-  page's measure; the homepage's email button whole at 768; "Getting sign-in ready" at the
-  form's small size.
-- Privacy, Terms and Get the app: headings, the Draft notice (with its attention icon),
-  the foot links and the band's language link at reading sizes, headings a step above the
-  text; Get the app's text on the title's left edge at one measure.
-- The job page: a person's stacked row in fixed lines (badge, the two figures, the two
-  links) and its number named WhatsApp; the empty Invoices line says what makes the first.
-- The homepage: one main action in the hero, its four figures' captions on one line.
-  Spanish says "Personal" or "Personas" for the same people, one of them.
-- Done when: these are seen fixed at 390 and 1280 in both languages.
-
 **The whole-app sweep** (interface-change)
 
 - `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,
@@ -256,8 +230,7 @@ belongs to its owners>`."
 
 **The preview builds and the walk**
 
-- When: when Claude asks for the builds, once its items above the review list are on
-  staging; that list goes on beside the walk. Production waits on it.
+- When: when Claude asks for the builds. Production waits on it.
 - Builds: delete TRADER from both phones first, then:
 
 ```sh
