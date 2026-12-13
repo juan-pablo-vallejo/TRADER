@@ -30,6 +30,8 @@ export type Column<Row> = {
   open?: (row: Row) => { label: string; onOpen: () => void } | null;
   // A row's act (its Edit): on a line of its own, a full target tall, in a narrow row.
   action?: boolean;
+  // In a table of figures by column: this column holds flags, and keeps a flag's width.
+  flags?: boolean;
   // The closing row's cell for this column.
   total?: ReactNode;
 };
@@ -88,7 +90,12 @@ export function DataTable<Row>({
       <thead>
         <tr>
           {columns.map((c) => (
-            <th key={c.key} scope="col" className={c.number ? table.number : undefined}>
+            <th
+              key={c.key}
+              scope="col"
+              className={c.number ? table.number : undefined}
+              data-flags={c.flags ? "" : undefined}
+            >
               {c.header}
             </th>
           ))}

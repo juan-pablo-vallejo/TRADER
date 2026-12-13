@@ -22,6 +22,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -69,6 +70,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   const [filters, setFilters] = useUrlFilters(HOURS_FILTERS);
   const [dayFilters, setDay] = useUrlFilters(DAY_FILTERS);
   const panel = panelOf(dayFilters);
+  const [noteSlot, setNoteSlot] = useState<HTMLDivElement | null>(null);
   const range = rangeOf(filters, today());
   const flagged = filters.flagged === "1";
   // The dates in the form: the range on screen until someone types others.
@@ -198,6 +200,9 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
               }
         }
       />
+      {/* Where a load that failed is said: under the band, as on every other screen, not
+          beneath the dates. The week's body, which makes the read, puts its note here. */}
+      <div ref={setNoteSlot} />
       <form aria-label={t.week.dates} className={controls.card} onSubmit={submit}>
         <div className={styles.lookupGrid}>
           <Field id="hours-from" label={t.planFrom}>
@@ -265,6 +270,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           person={person}
           onEveryone={() => setFilters({ person: "" })}
           signInHref={signInHref}
+          noteSlot={noteSlot}
           onOpen={(workerId, day) => setDay({ who: workerId, day })}
         />
       )}
@@ -289,6 +295,7 @@ function Shown({
   person,
   onEveryone,
   signInHref,
+  noteSlot,
   onOpen,
 }: {
   range: Range;
@@ -298,6 +305,8 @@ function Shown({
   person: string | null;
   onEveryone: () => void;
   signInHref: string;
+  // The place under the band where a failed load is said (HoursScreen).
+  noteSlot: HTMLElement | null;
   onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f, language } = useStrings();
@@ -322,6 +331,9 @@ function Shown({
         onRetry={() => void read.refetch()}
       />
     ) : undefined;
+  // Said under the band once its place is there; the table then shows nothing in its own.
+  const moved = failed !== undefined && noteSlot !== null;
+  const inTable = moved ? <></> : failed;
   const empty = flagged ? t.week.emptyFlagged : t.emptyReconciliation;
   const days = daysIn(range);
 
@@ -333,6 +345,7 @@ function Shown({
         ? ""
         : t.hoursValue(hours(d.hundredths));
 
+  const week = answer === undefined ? [] : weekRows(answer, days);
   const weekColumns: Column<WeekRow>[] = [
     { key: "person", header: t.person, cell: (row) => row.worker.name, total: undefined },
     ...days.map((day, index): Column<WeekRow> => {
@@ -342,6 +355,8 @@ function Shown({
         key: day,
         header: f.weekColumn(day),
         number: true,
+        // A day somebody's flag stands on keeps a flag's width (table.module.css).
+        flags: week.some((row) => (row.days[index]?.flags.length ?? 0) > 0),
         empty: (row) => row.days[index] === null,
         cell: (row) => {
           const d = row.days[index] ?? null;
@@ -407,9 +422,9 @@ function Shown({
     <>
       <p className={`secondary ${styles.line}`}>
         {said}
+        {" · "}
         {/* The zone as a person says it, its id beside it (format.ts, zoneName). */}
-        {answer !== undefined &&
-          ` · ${t.workDatesIn(zoneName(answer.timezone, language))}`}{" "}
+        {answer !== undefined && `${t.workDatesIn(zoneName(answer.timezone, language))} `}
         {t.reconRules}
       </p>
       {person !== null && (
@@ -423,6 +438,7 @@ function Shown({
         </p>
       )}
       <RefreshFailed reads={[read]} />
+      {moved && createPortal(failed, noteSlot)}
       {answer !== undefined && <OpenStrip cells={stillOpen(answer)} />}
       {answer !== undefined && answer.cells.length > 0 && (
         <p className={`body-strong ${styles.total}`}>
@@ -433,10 +449,10 @@ function Shown({
         <DataTable
           caption={t.week.caption(said)}
           columns={weekColumns}
-          rows={answer === undefined ? [] : weekRows(answer, days)}
+          rows={week}
           rowKey={(row) => row.worker.id}
           loading={read.isPending}
-          failed={failed}
+          failed={inTable}
           empty={empty}
           totalLabel={t.week.allPeople}
           lines
@@ -448,7 +464,7 @@ function Shown({
           rows={answer === undefined ? [] : listRows(answer)}
           rowKey={(c) => `${c.worker.id}-${c.workDate}-${c.job.id}`}
           loading={read.isPending}
-          failed={failed}
+          failed={inTable}
           empty={answer !== undefined && answer.cells.length > 0 ? t.noHoursYet : empty}
           groupOf={(c) => ({
             key: c.worker.id,
