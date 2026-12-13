@@ -139,24 +139,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
-**Office look, run 1: what its review left** (interface-change)
-
-- Today: a company with no people and no jobs gets an empty state with the way on; the
-  band's count and the section under it say "on the clock" once.
-- First load: the band holds its fact's height and Schedule its head's, so nothing drops
-  when the data arrives. A failed load keeps the person in the header (and the company's
-  name from 768), and its note sits under the band on Hours too.
-- Schedule: one add control in every cell, today's column marked by a word; View drawn as
-  the pressed pair; View and Show on one line; the two actions together on one row; Add
-  shift's day lines at each density's height, its button whole at 390; Copy last week
-  says why there is nothing to copy; the edited shift marked as chosen in its card.
-- Hours: Flagged only centred on its row; the zone named as a person says it; Export says
-  when there is nothing to download; the day panel's flags on one edge, and the day
-  columns wide enough for a Spanish flag on one line.
-- The shell: the command menu has a Close and a shorter hint below 768; Menu turns its
-  arrow as the account does; the 404 under the band, on the page's left edge, in Inter.
-- Done when: these are seen fixed at 390 and 1280 in both languages.
-
 **Office look, run 2: what its review left** (interface-change)
 
 - Tables at 1280: a wrapped cell keeps a one-line row's padding; Jobs' names, customers
@@ -274,8 +256,8 @@ belongs to its owners>`."
 
 **The preview builds and the walk**
 
-- When: when Claude asks for the builds, once its items above the two review lists are on
-  staging; those lists go on beside the walk. Production waits on it.
+- When: when Claude asks for the builds, once its items above the review list are on
+  staging; that list goes on beside the walk. Production waits on it.
 - Builds: delete TRADER from both phones first, then:
 
 ```sh
