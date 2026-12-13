@@ -48,7 +48,11 @@ case "$platform" in
     xcrun simctl location "$device" set 41.8240,-71.4128
     # The simulator keeps a permission across a cleared app: say which this run starts
     # with. A refusing run starts unasked, so the flow answers the system's own sheet.
+    # The app the flow before left running is stopped first: signed in with stamps on, it
+    # asks for the location at its next cycle once the permission is reset, and iOS keeps
+    # that unanswered sheet and shows it over this run's launch, reinstalled or not.
     if [ "$start" = fresh ]; then
+      xcrun simctl terminate "$device" app.jpteq.trader 2>/dev/null || true
       if [ "$location" = allow ]; then
         xcrun simctl privacy "$device" grant location app.jpteq.trader
       else
