@@ -128,7 +128,10 @@ export function CopyWeek({
             )}
             <div className={controls.actions}>
               {preview.create.length === 0 ? (
-                <p className="body">{s.copyNothing}</p>
+                // With shifts left out, the list above says why; with none at all, this does.
+                <p className="body">
+                  {preview.leftOut.length === 0 ? s.copyNoSource : s.copyNothing}
+                </p>
               ) : (
                 <WriteButton
                   type="button"

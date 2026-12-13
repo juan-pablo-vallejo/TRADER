@@ -27,7 +27,7 @@ import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
-import { hours } from "../../format";
+import { hours, zoneName } from "../../format";
 import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
@@ -299,7 +299,7 @@ function Shown({
   signInHref: string;
   onOpen: (workerId: string, day: string) => void;
 }) {
-  const { t, f } = useStrings();
+  const { t, f, language } = useStrings();
   const trpc = useTRPC();
   // Other dates keep the rows on screen until their own arrive (providers.tsx).
   const read = useQuery(
@@ -406,7 +406,10 @@ function Shown({
     <>
       <p className={`secondary ${styles.line}`}>
         {said}
-        {answer !== undefined && ` · ${t.workDatesIn(answer.timezone)}`} {t.reconRules}
+        {/* The zone as a person says it, its id beside it (format.ts, zoneName). */}
+        {answer !== undefined &&
+          ` · ${t.workDatesIn(zoneName(answer.timezone, language))}`}{" "}
+        {t.reconRules}
       </p>
       {person !== null && (
         <p className={`body ${styles.only}`}>

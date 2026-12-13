@@ -17,26 +17,30 @@
   align-items: flex-end;
   gap: var(--space-3) var(--space-6);
 }
-.view,
 .days {
   border: 0;
   margin: 0;
   padding: 0;
   min-width: 0;
 }
-.view legend,
 .days legend {
   padding: 0;
   margin-bottom: var(--space-1);
 }
+/* View: its label over the pressed pair, as Show's is over its select. */
 .view {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+  /* The field's own foot (controls.module.css, .field), so the pair and the select sit level. */
+  margin-bottom: var(--space-3);
 }
-.view legend {
-  float: left;
-  width: 100%;
+.viewPair {
+  margin: 0;
+}
+/* Today's column, said in its head under the day. */
+.todayWord {
+  display: block;
+  color: var(--action);
 }
 .dayTabs {
   display: none;
@@ -190,14 +194,6 @@
   line-height: var(--target);
 }
 
-/* Today's column: its Add is a named button, not a bare plus. */
-.addToday {
-  font-size: var(--text-small);
-  line-height: var(--text-small-line);
-  font-weight: 600;
-  border-style: solid;
-  border-color: var(--action);
-}
 /* The form and that person's week beside it; one under the other when the panel is the
    whole narrow screen. */
 .beside {

@@ -120,8 +120,7 @@ function Grid({
   view: View;
   // The one day shown when narrow.
   selected: string;
-  // Today on the company's clock: its column's Add is a named button, one click to a
-  // shift for today.
+  // Today on the company's clock: its column's head says so.
   today: string;
   // The week before, shown while the one asked for loads: nothing in it opens or adds.
   busy: boolean;
@@ -152,6 +151,10 @@ function Grid({
               // A grid's column is "Mon 16": the range above says the month.
             >
               {f.weekColumn(day)}
+              {/* Today's column says so in a word: every cell's add is the same control. */}
+              {day === todayDay && (
+                <span className={styles.todayWord}>{t.nav.today}</span>
+              )}
             </th>
           ))}
         </tr>
@@ -190,16 +193,12 @@ function Grid({
                   {view === "employee" && row.active !== false && (
                     <button
                       type="button"
-                      className={
-                        day === todayDay
-                          ? `${styles.addCell} ${styles.addToday}`
-                          : styles.addCell
-                      }
+                      className={styles.addCell}
                       aria-label={s.addShiftFor(row.name, f.weekDay(day))}
                       disabled={busy}
                       onClick={() => onAdd(row.id, day)}
                     >
-                      {day === todayDay ? `+ ${s.addToday}` : "+"}
+                      +
                     </button>
                   )}
                 </td>
@@ -468,20 +467,29 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           {s.weekOf(f.day(drawn), f.day(addDays(drawn, 6)))}
         </p>
         <div className={styles.choices}>
-          <fieldset className={styles.view}>
-            <legend className="label">{s.view}</legend>
-            {(["employee", "jobsite"] as const).map((v) => (
-              <label key={v} className={controls.check}>
-                <input
-                  type="radio"
-                  name="schedule-view"
-                  checked={view === v}
-                  onChange={() => setFilters({ view: v })}
-                />
-                <span>{v === "employee" ? s.byPerson : s.byJobsite}</span>
-              </label>
-            ))}
-          </fieldset>
+          {/* The pressed pair every filter group is (controls.module.css, .presets). */}
+          <div className={styles.view}>
+            <span className="label" id="schedule-view">
+              {s.view}
+            </span>
+            <div
+              className={`${controls.presets} ${styles.viewPair}`}
+              role="group"
+              aria-labelledby="schedule-view"
+            >
+              {(["employee", "jobsite"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={controls.secondary}
+                  aria-pressed={view === v}
+                  onClick={() => setFilters({ view: v })}
+                >
+                  {v === "employee" ? s.byPerson : s.byJobsite}
+                </button>
+              ))}
+            </div>
+          </div>
           {view === "employee" && (
             <Field id="schedule-only" label={s.showPerson}>
               <select

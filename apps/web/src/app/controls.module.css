@@ -310,7 +310,16 @@ a.secondary {
   gap: var(--space-3);
   padding: var(--space-4) var(--space-4) 0;
 }
+/* Narrow, a view's actions share one row and fill it, each as wide as its words ask; one
+   that does not fit goes under the other, whole. From 768 up each keeps its own width. */
+.headerActions > * {
+  flex: 1 1 auto;
+  width: auto;
+}
 @media (min-width: 768px) {
+  .headerActions > * {
+    flex: none;
+  }
   .pageHeader {
     margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-6);
   }

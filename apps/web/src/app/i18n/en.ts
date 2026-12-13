@@ -148,7 +148,6 @@ export const en = {
     locked: "Started",
     lockedExplain:
       "Someone has clocked in on this shift, so its job, day and start are fixed. It can end early, and the person can move to another job.",
-    addToday: "Add",
     personWeek: (name: string) => `${name}'s week`,
     personWeekEmpty: "No shifts this week yet.",
     endEarly: "End early",
@@ -218,6 +217,8 @@ export const en = {
       `Copies the shifts of the week of ${from} to the week of ${to}.`,
     copyCreate: (n: number) => (n === 1 ? "Create 1 shift" : `Create ${n} shifts`),
     copyNothing: "There is nothing to create.",
+    // The week copied from holds no shift at all: why there is nothing, said in its place.
+    copyNoSource: "That week has no shifts, so there is nothing to copy.",
     copyLeftOut: (n: number) =>
       n === 1 ? "1 shift is left out" : `${n} shifts are left out`,
     copyWillCreate: (n: number) =>
@@ -265,7 +266,9 @@ export const en = {
     noNumber: "No number",
     more: (n: number) => (n === 1 ? "And 1 more" : `And ${n} more`),
     onTheClock: "On the clock now",
-    nobodyWorking: "Nobody is on the clock.",
+    // The section under the band, which has said "On the clock now" and the count.
+    whoAndWhere: "Who and where",
+    nobodyNow: "Nobody right now.",
     at: (job: string, since: string) => `${job}, since ${since}`,
     onBreakAt: (job: string, since: string) => `On a break. ${job}, since ${since}`,
     expected: "Expected",

@@ -206,10 +206,11 @@ function Shown({ today, now }: { today: Today; now: number }) {
 
       <section className={styles.band} aria-labelledby="today-clock">
         <h2 id="today-clock" className="heading">
-          {s.onTheClock} <span className={styles.count}>{working.length}</span>
+          {/* The band above says "On the clock now" and how many: said once, there. */}
+          {s.whoAndWhere}
         </h2>
         {working.length === 0 ? (
-          <p className="secondary">{s.nobodyWorking}</p>
+          <p className="secondary">{s.nobodyNow}</p>
         ) : (
           <ul className={styles.people}>
             {working.map((p) =>
