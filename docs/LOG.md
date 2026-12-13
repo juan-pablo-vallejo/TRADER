@@ -9,6 +9,10 @@ batch's "Seen" lines. No session loads this file, and nothing here decides; git 
 `main`'s history begins at `3d2d4b3`; the log before it is
 `archive/pre-simplify:docs/LOG.md`.
 
+- `619c786` **The iPhone asks for location before anyone signs in** Seen on the iPhone 17 simulator (iOS 26.2): `stamps-off` red after flows that leave the app signed in; with the fix, clock then `stamps-off` green with no reboot between; a clean install left on sign-in for 45 seconds shows no sheet and logs no request.
+- `8fff008` **The office suite's invoice test fails at the weekend** Seen on a Saturday, on a rebuilt database: the test as it was before, red at "a job waiting for its invoice"; this one green, and green again on the database that run left.
+- `659a5c8` **A sync the phone slept through is reported as a failure** Seen: its test red before (thrown_Error) and green after; every flow green on Android at tree `209de87`; the eight flows that touch the sync path green on the iPhone 17 simulator (iOS 26.2) at tree `9cbbd0b`.
+- `3d592ca` **Sign-in calls Clerk's limit a lost connection** Seen: the sign-in suite against Clerk's development instance, 7 passed at tree `a1dec95`; staging's deploy and smoke test green at this commit. Not seen: a real 429 from Clerk.
 - `3d592ca` **The message to D'Sierra** Seen: the owner's word that D'Sierra permits all 18 photos, the house number 65 beside the door and the area line as they are, and that customers write to the number the page already holds; staging's homepage at this commit links WhatsApp to that number.
 
 ## Archived branches and worktrees

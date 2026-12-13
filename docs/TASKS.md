@@ -139,41 +139,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
-**Sign-in calls Clerk's limit a lost connection**
-
-- When Clerk refuses to send a code because too many were asked for (a 429 on
-  `prepare_first_factor`, seen against the development instance after repeated sends),
-  the office's sign-in says "That did not go through. Check your connection and try
-  again.", which sends a person to check what is not wrong. The sweep's sign-in cells stop
-  there after their first sends.
-- Done when: a refused send for too many codes says to wait a few minutes, in both
-  languages, and a test holds it.
-
-**The iPhone asks for location before anyone signs in**
-
-- On the iPhone 17 simulator (iOS 26.2), a fresh launch shows the location prompt over the
-  sign-in screen with no session and nothing kept, so the suite's `stamps-off` fails at its
-  start. A fresh development build and the commit before this work do the same; Android
-  passes the same flow.
-- Done when: `stamps-off` is green on the iPhone, and a fresh launch asks nothing until a
-  pull says the person's taps are stamped.
-
-**A sync the phone slept through is reported as a failure** (backend-change)
-
-- When the phone suspends the app during a sync call, the call's deadline fires as the app
-  wakes and Sentry is sent "no answer", though the server answers the next call at once
-  (`trader-phone`, stage `status`, on staging).
-- Done when: a deadline that fires long after its time is read as no connection, reported
-  to nobody, and a test with a stopped clock holds it.
-
-**The office suite's invoice test fails at the weekend**
-
-- `office.local.ts`, "a job's second Create invoice…", looks for a job whose next step is
-  its invoice. A job counts as scheduled only with a shift today or later, and the demo
-  plans shifts Monday to Friday, so on a Saturday or Sunday no open job offers Create
-  invoice and the test finds none.
-- Done when: the test passes on any day of the week.
-
 **Office look, run 1: what its review left** (interface-change)
 
 - Today: a company with no people and no jobs gets an empty state with the way on; the
@@ -461,7 +426,8 @@ In the order it would come back. The owner reorders at will.
   check, job timeouts, a workflow linter, the phone's store under test, the phone flows in
   CI.
 - Operator signals: the request id reaches the person; a mail provider's failure is noticed;
-  no lock is held across a call to a vendor.
+  no lock is held across a call to a vendor; a server that hangs past the phone's deadline
+  is noticed from the server's side.
 - A cloud device farm before a release: the layout sweep on real phones of many makers.
 - Passkeys in the phone app.
 - A developer console.
