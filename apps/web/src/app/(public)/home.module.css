@@ -29,11 +29,20 @@
 .page :where(a:hover) {
   color: var(--red-600);
 }
-/* Keyboard focus: their red on white, and white where the ground is navy (further down:
-   the red on navy is 2.63:1 and would not be seen). */
+/* Keyboard focus: the one ring of the four public pages (theme.css), navy on white, and
+   white where the ground is navy (further down). Their red is the main action's alone. */
 .page :focus-visible {
-  outline: var(--rule) solid var(--red-600);
+  outline: var(--rule) solid var(--navy-700);
   outline-offset: var(--rule);
+}
+/* A control the keyboard reaches is scrolled clear of the pinned header above it and, on a
+   phone, of the contact bar pinned below (further down; from 768 there is none). */
+.page :where(a, button, [tabindex]) {
+  scroll-margin-top: calc(var(--home-head) + var(--space-4));
+  scroll-margin-bottom: calc(
+    var(--home-control) + 2 * var(--space-2) + var(--space-4) +
+      env(safe-area-inset-bottom)
+  );
 }
 
 /* A photo fills the box its section gives it; the box holds the place, in a pale navy,
@@ -192,6 +201,15 @@
 .heroText {
   padding: var(--space-6) var(--home-gutter) 0;
 }
+/* Their name over the headline, on a phone only: the header has room for the mark alone. */
+.heroName {
+  margin-bottom: var(--space-2);
+  color: var(--navy-700);
+  font-family: var(--font-display);
+  font-size: var(--home-brand);
+  font-weight: 700;
+  line-height: var(--home-small-line);
+}
 .h1 {
   color: var(--navy-700);
   font-family: var(--font-display);
@@ -254,19 +272,20 @@
   height: var(--home-chip);
   margin: 0 calc(-1 * var(--space-3)) var(--space-3);
   background: var(--navy-700);
-  animation: roll 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  /* Each chip a step after the one before; the last one ends inside 500 ms (theme.css). */
+  animation: roll var(--home-roll) var(--ease) both;
 }
 .chip:nth-child(2)::before {
   background: var(--navy-400);
-  animation-delay: 70ms;
+  animation-delay: var(--home-roll-step);
 }
 .chip:nth-child(3)::before {
   background: var(--navy-200);
-  animation-delay: 140ms;
+  animation-delay: calc(2 * var(--home-roll-step));
 }
 .chip:nth-child(4)::before {
   background: var(--navy-100);
-  animation-delay: 210ms;
+  animation-delay: calc(3 * var(--home-roll-step));
 }
 @keyframes roll {
   from {
@@ -332,8 +351,6 @@
   aspect-ratio: 4 / 3;
   border-radius: var(--home-radius);
   scroll-snap-align: start;
-  /* A link to a finished half stops below the pinned header. */
-  scroll-margin-top: calc(var(--home-head) + var(--space-4));
 }
 .half:last-child {
   scroll-snap-align: end;
@@ -367,10 +384,22 @@
   font-size: var(--home-small);
   line-height: var(--home-small-line);
 }
+/* What a press on the strip shows: a button that reads as a link (pair-strip.tsx). */
 .swipe {
   display: inline-flex;
   align-items: center;
   min-height: var(--home-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy-700);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+}
+.swipe:hover {
+  color: var(--red-600);
 }
 
 /* The gallery: squares, cut to each photo's middle, so every row keeps one line. */
@@ -398,7 +427,7 @@
 }
 .tile:hover::after,
 .tile:focus-visible::after {
-  box-shadow: inset 0 0 0 calc(2 * var(--rule)) var(--red-600);
+  box-shadow: inset 0 0 0 calc(2 * var(--rule)) var(--navy-700);
 }
 
 /* The viewer: one photo, whole, on their darkest navy. */
@@ -437,18 +466,23 @@
   font-size: var(--home-small);
   font-variant-numeric: tabular-nums;
 }
+/* The photo centred in the room it has, its caption directly under it: the figure is the
+   box the photo is fitted to (`cq` units), less two lines kept for the caption. */
 .viewerFigure {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  justify-items: center;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-3);
   min-height: 0;
 }
 .viewerFigure img {
+  flex: 0 1 auto;
   width: auto;
   max-width: 100%;
   height: auto;
-  max-height: 100%;
+  max-height: calc(100cqh - var(--space-3) - 2 * var(--home-small-line));
   min-height: 0;
   object-fit: contain;
   border-radius: var(--home-radius);
@@ -595,6 +629,13 @@
   .brandName {
     display: block;
   }
+  .heroName {
+    display: none;
+  }
+  /* No contact bar from here: clear of the header alone. */
+  .page :where(a, button, [tabindex]) {
+    scroll-margin-bottom: var(--space-4);
+  }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -605,9 +646,22 @@
     gap: var(--space-3);
     margin-top: var(--space-6);
   }
+  /* Four across where each figure holds one line, two a row where it would not: a chip's
+     basis is a quarter of the row once the list is --home-facts-four wide, and half below
+     it (the clamp's middle term is huge below, negative above). No second breakpoint. */
   .facts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-4);
+  }
+  .chip {
+    box-sizing: border-box;
+    flex: 1 1
+      clamp(
+        (100% - 3 * var(--space-4)) / 4,
+        (var(--home-facts-four) - 100%) * 999,
+        (100% - var(--space-4)) / 2
+      );
   }
   /* Both halves at once: nothing to swipe, so the strip is no strip. */
   .strip {
@@ -644,15 +698,30 @@
     display: none;
   }
   /* The words on the left at the page's own edge, the photo to the right edge of the
-     screen. */
+     screen and the hero's whole height: at least 4:3, and as tall as the words where they
+     are taller, in either language. Its top is the hero's, whatever the headline does;
+     the photo is cut to the box and adds nothing to its height. */
   .hero {
     display: grid;
     grid-template-columns: minmax(0, 11fr) minmax(0, 13fr);
     align-items: center;
   }
+  /* The 4:3 is the box's least height, held by an empty block inside it: on the box
+     itself, a stretched height would set its width by the ratio and push it off the page. */
   .heroPhoto {
+    position: relative;
     order: 2;
+    align-self: stretch;
+    aspect-ratio: auto;
+  }
+  .heroPhoto::before {
+    content: "";
+    display: block;
     aspect-ratio: 4 / 3;
+  }
+  .heroPhoto img {
+    position: absolute;
+    inset: 0;
   }
   .heroText {
     padding: var(--space-6) var(--home-gutter) var(--space-6)

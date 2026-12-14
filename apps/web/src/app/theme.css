@@ -134,14 +134,18 @@
   --status-column: 32rem;
   --label-column: 8rem;
   /* The public pages read at one size at every width: 17 px text, 15 px small print, a
-     68-character line (shell.module.css's `.public`). */
+     line of about 68 characters, and a link 48 px tall to press, as below 768
+     (shell.module.css's `.public`, (public)/public.module.css). The measure is in em, not
+     ch: a `ch` is the digit 0, wider than Inter's average letter and space (about half an
+     em), so 68ch held up to 78 a line; 33em holds 68 on average in both languages. */
   --reading-text: 17px;
   --reading-text-line: 26px;
   --reading-small: 15px;
   --reading-small-line: 22px;
   --reading-heading: 21px;
   --reading-heading-line: 28px;
-  --reading-measure: 68ch;
+  --reading-measure: 33em;
+  --reading-target: 48px;
   --totals: 24rem;
   --form-width: 44rem;
   --tracking: 0.04em;
@@ -204,8 +208,12 @@
   --red-700: #9a0a0a;
   --red-800: #7c0808;
   /* Text in Inter's Latin cut, which the page loads: the office's file is seven times it.
-     Headings are in --font-display, above, which the page loads too. */
-  --font-home: "Inter Latin", system-ui, sans-serif;
+     Headings in Bodoni Moda, which the page loads too. Each is followed by a local face
+     drawn at its metrics until it arrives ((public)/public.module.css). */
+  --font-home: "Inter Latin", "Inter Latin Fallback", system-ui, sans-serif;
+  --font-display:
+    "Bodoni Moda", "Bodoni Moda Noto", "Bodoni Moda Fallback", Georgia, "Times New Roman",
+    serif;
 
   /* Its sizes: a customer's page, read once, so larger than the office's, and it does not
      shrink on a laptop as the office does. Narrow first: a phone in a hand. */
@@ -244,6 +252,10 @@
   --home-code-tracking: 0.3em;
   --home-fine: 14px;
   --home-tracking: -0.01em;
+  /* The paint chips' roll as the page arrives: each chip this long, on --ease, a step
+     after the one before, so the fourth ends at 3 steps and a roll, 490 ms. */
+  --home-roll: 280ms;
+  --home-roll-step: 70ms;
   --home-lede: 36em;
   --home-prose: 40em;
   --home-radius-small: 2px;
@@ -266,6 +278,13 @@
   --google-gap: 10px;
   --google-mark: 20px;
 }
+/* Spanish has its own stand-in for Bodoni: one size cannot hold both languages' headlines
+   to their lines ((public)/public.module.css). */
+[data-brand]:lang(es) {
+  --font-display:
+    "Bodoni Moda", "Bodoni Moda Noto Es", "Bodoni Moda Fallback Es", Georgia,
+    "Times New Roman", serif;
+}
 @media (min-width: 768px) {
   [data-brand] {
     --home-gutter: 32px;
@@ -273,6 +292,10 @@
     --home-head: 64px;
     --home-figure: 30px;
     --home-figure-line: 34px;
+    /* The least width of the facts' row at which all four chips stand side by side with
+       each figure on one line at 30 px, in both languages ("Con licencia" is the widest);
+       narrower, two a row (home.module.css). */
+    --home-facts-four: 880px;
     --home-chip: 88px;
     /* Wide enough for the photo and the headline to stand side by side. */
     --home-text: 18px;

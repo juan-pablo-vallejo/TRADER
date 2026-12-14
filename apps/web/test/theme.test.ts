@@ -308,6 +308,17 @@ describe("the homepage's scale", () => {
     }
   });
 
+  it("rolls the four paint chips in on tokens, the last one done inside 500 ms", () => {
+    const ms = (name: string) =>
+      Number(new RegExp(`--${name}: (\\d+)ms;`).exec(block)?.[1]);
+    expect(ms("home-roll")).toBeGreaterThan(0);
+    expect(ms("home-roll-step")).toBeGreaterThan(0);
+    expect(3 * ms("home-roll-step") + ms("home-roll")).toBeLessThanOrEqual(500);
+    expect(home).toContain("animation: roll var(--home-roll) var(--ease) both;");
+    expect(home).toContain("animation-delay: calc(3 * var(--home-roll-step));");
+    expect(home).not.toMatch(/animation[^;]*\d+ms|cubic-bezier/);
+  });
+
   it("names a token for every color: neither stylesheet holds a color of its own", () => {
     for (const sheet of [home, auth]) {
       expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);

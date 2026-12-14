@@ -18,17 +18,18 @@ export const es: Catalog = {
   signIn: "Iniciar sesión",
   signOut: "Cerrar sesión",
   teamSignIn: "Acceso del equipo",
-  getApp: "Obtener la aplicación",
+  getApp: "Obtén la aplicación",
   whatsAppChat: "Escríbenos por WhatsApp",
   emailUs: (address) => `Escribir a ${address}`,
   photos: "Nuestro trabajo",
-  swipeFinished: "Desliza para verlo terminado",
   home: {
     contact: "Contacto",
     emailShort: "Correo",
     beforeAfter: "Antes y después",
     before: "Antes",
     after: "Después",
+    seeFinished: "Míralo terminado",
+    seeBefore: "Míralo antes",
     whatWeDo: "Lo que hacemos",
     services: "Servicios",
     projects: "Proyectos",
@@ -44,9 +45,10 @@ export const es: Catalog = {
     title: "Obtén la aplicación TRADER",
     explain:
       "La aplicación a la que te invitó la oficina: tu semana, y marcar entrada y salida.",
-    iphone: "Obtenerla para iPhone",
-    android: "Obtenerla para Android",
+    iphone: "Obtenla para iPhone",
+    android: "Obtenla para Android",
     askOffice: "El enlace todavía no está aquí. Pídeselo a la oficina.",
+    askOnWhatsApp: "Pídeselo a la oficina por WhatsApp",
     androidNote:
       "En Android la oficina primero tiene que agregar tu cuenta de Google a la lista de pruebas. Si la página dice que la aplicación no está disponible, pídeles que te agreguen.",
     thenSignIn:

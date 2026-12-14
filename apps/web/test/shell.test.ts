@@ -20,6 +20,7 @@ describe("the three layouts", () => {
       "(public)/page.tsx",
       "(public)/site-header.tsx",
       "(public)/gallery.tsx",
+      "(public)/pair-strip.tsx",
     ]) {
       const source = read(file);
       expect(source, file).not.toMatch(/from "@clerk|session-frame|providers|useQuery/);
@@ -36,7 +37,10 @@ describe("the three layouts", () => {
       "(public)/page.tsx",
       "(public)/site-header.tsx",
       "(public)/gallery.tsx",
+      "(public)/pair-strip.tsx",
       "(public)/public-band.tsx",
+      "(public)/get/page.tsx",
+      "(public)/legal-page.tsx",
       // Sign-in too: a server with no Clerk keys serves it under the policy that admits
       // no inline style at all, so its two pictures are plain <img> as the band's mark is.
       "(auth)/sign-in-frame.tsx",
@@ -48,6 +52,35 @@ describe("the three layouts", () => {
     for (const file of ["(public)/public-band.tsx", "(auth)/sign-in-frame.tsx"]) {
       expect(read(file), file).not.toMatch(/<Image\b|import Image from "next\/image"/);
     }
+  });
+
+  it("moves a before-and-after strip with a button, never the page's address", () => {
+    // A link to `#finished-0` dropped the focus, moved the page and added a step to Back;
+    // the strip's control is a button that scrolls the strip alone, and the strip takes a
+    // Tab stop only while it scrolls.
+    const strip = read("(public)/pair-strip.tsx");
+    expect(strip).toContain(
+      '<button type="button" className={styles.swipe} onClick={show}>',
+    );
+    expect(strip).toContain("element.scrollTo({ left:");
+    expect(strip).toContain("{...(scrolls && { tabIndex: 0 })}");
+    expect(strip).not.toMatch(/href=|location\.|history\.|scrollIntoView/);
+    expect(read("(public)/page.tsx")).not.toMatch(/#finished-|tabIndex/);
+  });
+
+  it("takes a sign-in step's in-progress word away when the step has its answer", () => {
+    // "Sending…" beside a refusal said a send was under way when nothing was: the act is
+    // cleared with the answer and with the failure, and kept only while leaving.
+    const attempt = read("(auth)/sign-in/sign-in-form.tsx")
+      .split("const attempt = async")[1]!
+      .split("const sendCode")[0]!;
+    expect(attempt.match(/setDoing\(act\)/g)).toHaveLength(1);
+    expect(
+      attempt.match(/setBusy\(false\);[\s\S]{0,260}?setDoing\(null\);/g),
+    ).toHaveLength(2);
+    expect(attempt.indexOf("if (answer === LEAVING) return;")).toBeLessThan(
+      attempt.indexOf("setDoing(null)"),
+    );
   });
 
   it("gives the office and sign-in the session frame, and only the office its menu", () => {

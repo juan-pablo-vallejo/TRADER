@@ -1,0 +1,108 @@
+/* The four public pages' own frame, beside shell.module.css's `.public` (layout.tsx). A link
+   or control that takes the density's height (`--target`, controls.module.css's
+   `.linkTarget`, the policy's way-back links) is 48 px at every width here, as the band's
+   and the homepage's are: the office's 36 px from 768 is a laptop's density, not a
+   visitor's. */
+.reading {
+  --target: var(--reading-target);
+}
+
+/* Until D'Sierra's two faces arrive (app/brand-fonts.css), a face already on the device is
+   drawn at their size and their line, so the headline breaks on the same words before and
+   after and nothing moves when they land. Named in theme.css's `[data-brand]` font tokens;
+   where no local face exists the next one in the token is drawn, as before.
+   The regular faces' figures are the ones next/font/local's `adjustFontFallback` writes
+   for these two files ("Times New Roman" for the serif, "Arial" for Inter): Next 16.4.5's
+   own getFallbackMetricsFromFontFile, run on public/fonts/BodoniModa-latin-5.3.0.woff2 and
+   Inter-latin-5.3.0.woff2. Next sizes from the file's default instance, Bodoni's 400, and
+   a regular fallback made bold by the browser does not break where Bodoni's 700 does: the
+   headline went from three lines to four in Spanish at 1280. So the bold faces have their
+   own, by the same method (Next's character string, average advance over the fallback's,
+   the file's ascent and descent over that), measured in Chromium at the weights the pages
+   draw, 700 against the fallbacks' Bold, since fontkit cannot instance the variable file.
+   An average advance still does not hold a headline's own words to their lines, so the
+   serif's bold size is fitted to the homepage's headline by hand, one per language: no one
+   size holds both. English keeps Bodoni's lines at 390, 768 and 1280 from 107% to 112.5%,
+   Spanish from 113.7% to 114%; change the headline (home-content.ts) and these are
+   measured again. An Android phone has no Times New Roman: its serif is Noto Serif, which
+   has its own two faces, named first in the token, fitted the same way at 360, 390, 412 and
+   768 against the file Android Studio ships (English holds from 88% to 94%, Spanish from
+   94% to 96%; unfitted it broke English at 390 and Spanish at 412). Whether Chrome on
+   Android finds the face by `local()` is seen on a phone, not here.
+   The page does not use next/font itself ((public)/page.tsx says why). */
+@font-face {
+  font-family: "Bodoni Moda Fallback";
+  font-weight: 400;
+  src: local("Times New Roman"), local("TimesNewRomanPSMT");
+  ascent-override: 97.77%;
+  descent-override: 34.76%;
+  line-gap-override: 0%;
+  size-adjust: 115.07%;
+}
+@font-face {
+  font-family: "Bodoni Moda Fallback";
+  font-weight: 700;
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT");
+  ascent-override: 99.46%;
+  descent-override: 35.36%;
+  line-gap-override: 0%;
+  size-adjust: 110%;
+}
+@font-face {
+  font-family: "Bodoni Moda Fallback Es";
+  font-weight: 400;
+  src: local("Times New Roman"), local("TimesNewRomanPSMT");
+  ascent-override: 97.77%;
+  descent-override: 34.76%;
+  line-gap-override: 0%;
+  size-adjust: 115.07%;
+}
+@font-face {
+  font-family: "Bodoni Moda Fallback Es";
+  font-weight: 700;
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT");
+  ascent-override: 99.46%;
+  descent-override: 35.36%;
+  line-gap-override: 0%;
+  size-adjust: 113.9%;
+}
+@font-face {
+  font-family: "Bodoni Moda Noto";
+  font-weight: 400;
+  src: local("Noto Serif"), local("NotoSerif");
+}
+@font-face {
+  font-family: "Bodoni Moda Noto";
+  font-weight: 700;
+  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
+  size-adjust: 91%;
+}
+@font-face {
+  font-family: "Bodoni Moda Noto Es";
+  font-weight: 400;
+  src: local("Noto Serif"), local("NotoSerif");
+}
+@font-face {
+  font-family: "Bodoni Moda Noto Es";
+  font-weight: 700;
+  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
+  size-adjust: 95%;
+}
+@font-face {
+  font-family: "Inter Latin Fallback";
+  font-weight: 400;
+  src: local("Arial"), local("ArialMT");
+  ascent-override: 89.79%;
+  descent-override: 22.36%;
+  line-gap-override: 0%;
+  size-adjust: 107.89%;
+}
+@font-face {
+  font-family: "Inter Latin Fallback";
+  font-weight: 700;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  ascent-override: 95.11%;
+  descent-override: 23.68%;
+  line-gap-override: 0%;
+  size-adjust: 101.86%;
+}

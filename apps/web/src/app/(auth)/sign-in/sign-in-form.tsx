@@ -161,9 +161,13 @@ export function SignInForm({
       if (answer === LEAVING) return;
       setNote(answer);
       setBusy(false);
+      // The step has its answer: its control goes back to its resting word. Only a step
+      // still under way reads "Sending…" or "Checking…".
+      setDoing(null);
     } catch (error) {
       setNote(signInFailure(signInErrorCode(error)));
       setBusy(false);
+      setDoing(null);
     }
   };
 

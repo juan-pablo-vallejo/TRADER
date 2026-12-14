@@ -14,6 +14,7 @@ import { LanguageSwitch } from "../language-switch";
 import { Gallery } from "./gallery";
 import { HOME, type Photo } from "./home-content";
 import styles from "./home.module.css";
+import { PairStrip } from "./pair-strip";
 import { SiteHeader } from "./site-header";
 import { BRAND_NAVY } from "../theme";
 
@@ -50,16 +51,17 @@ function originOf(host: string | null): URL | null {
   return new URL(`${local ? "http" : "https"}://${host}`);
 }
 
-// The tab, a search result and a link sent in a message name D'Sierra, not TRADER.
+// The tab, a search result and a link sent in a message name D'Sierra, not TRADER: the
+// title ends on their name alone, outside the layout's "· TRADER" template.
 export async function generateMetadata(): Promise<Metadata> {
   const { language } = await requestStrings();
-  const title = `${HOME.name}: ${HOME.headline[language]}`;
+  const title = `${HOME.headline[language]} · ${HOME.name}`;
   const description = [HOME.summary[language], HOME.place?.[language]]
     .filter((part) => part !== undefined)
     .join(" ");
   const origin = originOf((await headers()).get("host"));
   return {
-    title,
+    title: { absolute: title },
     description,
     ...(origin !== null && { metadataBase: origin }),
     openGraph: {
@@ -127,6 +129,28 @@ export default async function Home() {
         signInHref={signInPath(process.env)}
         chat={chat === null ? null : { href: chat, label: t.whatsAppChat }}
       />
+      {(chat !== null || mail !== null) && (
+        // A phone only: WhatsApp one tap away, wherever the page has been scrolled to.
+        // Pinned to the bottom of the screen, and written here, right after the header,
+        // so the keyboard reaches the two actions next, as the eye does.
+        <nav className={styles.callBar} aria-label={t.home.contact}>
+          {chat !== null && (
+            <a
+              className={styles.call}
+              href={chat}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <WhatsAppMark label={t.whatsAppChat} height={24} />
+            </a>
+          )}
+          {mail !== null && (
+            <a className={styles.email} href={mail}>
+              {t.home.emailShort}
+            </a>
+          )}
+        </nav>
+      )}
       <main>
         <section className={styles.hero}>
           <div className={styles.heroPhoto}>
@@ -138,6 +162,9 @@ export default async function Home() {
             />
           </div>
           <div className={styles.heroText}>
+            {/* On a phone the header has room for the mark alone, so their name stands
+                over the headline; from 768 the header says it and this line is not drawn. */}
+            <p className={styles.heroName}>{HOME.name}</p>
             <h1 className={styles.h1}>
               {HOME.headline[language].split(" ").map((word, index) => (
                 // Each word whole: "multi-unit" is not cut at its hyphen.
@@ -193,41 +220,26 @@ export default async function Home() {
               {t.home.beforeAfter}
             </h2>
             <div className={styles.pairs}>
-              {HOME.pairs.map((pair, index) => (
-                // One job twice. On a phone, one strip that a swipe, a sideways scroll or
-                // the arrow keys move along: no script, the strip snaps by CSS and takes
-                // the focus so the keys reach it, and its line is a link to the finished
-                // half, which a mouse can press. On a laptop the two sit side by side.
+              {HOME.pairs.map((pair) => (
+                // One job twice: a strip on a phone, side by side on a laptop (pair-strip.tsx).
                 <figure key={pair.before.image.src} className={styles.pair}>
-                  <div
-                    className={styles.strip}
-                    role="group"
-                    aria-label={pair.job[language]}
-                    tabIndex={0}
-                  >
-                    <div className={styles.half}>
+                  <PairStrip
+                    job={pair.job[language]}
+                    before={
                       <Shot
                         photo={pair.before}
                         language={language}
                         sizes="(min-width: 768px) 50vw, 100vw"
                       />
-                      <span className={styles.tagBefore}>{t.home.before}</span>
-                    </div>
-                    <div className={styles.half} id={`finished-${index}`}>
+                    }
+                    after={
                       <Shot
                         photo={pair.after}
                         language={language}
                         sizes="(min-width: 768px) 50vw, 100vw"
                       />
-                      <span className={styles.tagAfter}>{t.home.after}</span>
-                    </div>
-                  </div>
-                  <figcaption className={styles.pairCaption}>
-                    <span>{pair.job[language]}</span>
-                    <a className={styles.swipe} href={`#finished-${index}`}>
-                      {t.swipeFinished}
-                    </a>
-                  </figcaption>
+                    }
+                  />
                 </figure>
               ))}
             </div>
@@ -330,27 +342,6 @@ export default async function Home() {
           </p>
         </div>
       </footer>
-
-      {(chat !== null || mail !== null) && (
-        // A phone only: WhatsApp one tap away, wherever the page has been scrolled to.
-        <nav className={styles.callBar} aria-label={t.home.contact}>
-          {chat !== null && (
-            <a
-              className={styles.call}
-              href={chat}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <WhatsAppMark label={t.whatsAppChat} height={24} />
-            </a>
-          )}
-          {mail !== null && (
-            <a className={styles.email} href={mail}>
-              {t.home.emailShort}
-            </a>
-          )}
-        </nav>
-      )}
     </div>
   );
 }

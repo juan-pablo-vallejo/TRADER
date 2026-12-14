@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
+
+import { whatsAppLink } from "@trader/api/contract";
 
 import { appLinks, deviceOf } from "../../../server/app-links";
 import controls from "../../controls.module.css";
-import { requestStrings, titled } from "../../i18n/server";
+import { requestStrings } from "../../i18n/server";
 import styles from "../../shell.module.css";
+import { HOME } from "../home-content";
 import { PublicBand } from "../public-band";
 import { homeHref } from "../../../server/sign-in-paths";
 
@@ -14,7 +18,11 @@ import { homeHref } from "../../../server/sign-in-paths";
 // A public page: nothing of Clerk, and nothing loaded from another host.
 export const dynamic = "force-dynamic";
 
-export const generateMetadata = () => titled((t) => t.get.title);
+// The title names TRADER already, so the layout's "· TRADER" is not added after it.
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await requestStrings();
+  return { title: { absolute: t.get.title } };
+}
 
 export default async function GetTheApp() {
   const { t } = await requestStrings();
@@ -23,6 +31,8 @@ export default async function GetTheApp() {
   const shown = (["ios", "android"] as const).filter(
     (kind) => device === "other" || device === kind,
   );
+  const missing = shown.some((kind) => links[kind] === null);
+  const ask = whatsAppLink(HOME.phone);
   return (
     <>
       <PublicBand title={t.get.title} />
@@ -50,6 +60,18 @@ export default async function GetTheApp() {
                 {t.get.askOffice}
               </p>
             ) : null,
+          )}
+          {/* Under a missing link, the way to ask: the office's WhatsApp, once, where it
+              has a number (home-content.ts); with none, the line above says it all. */}
+          {missing && ask !== null && (
+            <a
+              className={controls.linkTarget}
+              href={ask}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t.get.askOnWhatsApp}
+            </a>
           )}
           {shown.includes("android") && (
             <p className={`secondary ${styles.about}`}>{t.get.androidNote}</p>

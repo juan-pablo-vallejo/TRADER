@@ -17,8 +17,6 @@ export const en = {
   whatsAppChat: "Message us on WhatsApp",
   emailUs: (address: string) => `Email ${address}`,
   photos: "Our work",
-  // Under a photo of work under way, which carries the finished job beside it.
-  swipeFinished: "Swipe to see it finished",
   // D'Sierra's homepage: what its sections and controls are called. Its own words, the
   // ones D'Sierra sent, are (public)/home-content.ts.
   home: {
@@ -27,6 +25,9 @@ export const en = {
     beforeAfter: "Before and after",
     before: "Before",
     after: "After",
+    // On a phone, under one job's strip: what a press shows, as the other half is showing.
+    seeFinished: "See it finished",
+    seeBefore: "See it before",
     whatWeDo: "What we do",
     services: "Services",
     projects: "Projects",
@@ -45,6 +46,8 @@ export const en = {
     iphone: "Get it for iPhone",
     android: "Get it for Android",
     askOffice: "The link is not here yet. Ask the office for it.",
+    // Beside that line, where the office has a WhatsApp number.
+    askOnWhatsApp: "Ask the office on WhatsApp",
     androidNote:
       "On Android the office must first add your Google account to the testers. If the page says the app is not available, ask them to add you.",
     thenSignIn:
