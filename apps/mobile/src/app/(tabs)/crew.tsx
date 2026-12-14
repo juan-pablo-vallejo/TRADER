@@ -31,7 +31,7 @@ import { Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { createApi } from "../../api";
 import { apiUrl } from "../../config";
 import { announce, felt } from "../../feedback";
-import { dayName, duration, timeOfDay, wallTime } from "../../format";
+import { age, dayName, duration, timeOfDay, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { currentFix } from "../../location";
@@ -55,7 +55,7 @@ import { CYCLE_MS } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import { mapsLink } from "../../sync/today";
 import { border, color, icon, size, space } from "../../theme";
-import { Button, Screen, text } from "../../ui/controls";
+import { Button, Pair, Screen, Side, text } from "../../ui/controls";
 import { Sheet } from "../../ui/sheet";
 import { Band } from "../../ui/band";
 import { SyncChip } from "../../ui/sync-chip";
@@ -88,7 +88,8 @@ const TONE: Record<
   { ink: string; tint: string; icon: keyof typeof Ionicons.glyphMap }
 > = {
   working: { ink: color.activeInk, tint: color.activeTint, icon: "time" },
-  break: { ink: color.neutralInk, tint: color.neutralTint, icon: "cafe-outline" },
+  // A break: the pause mark and the neutral tone, as a worker's Today draws it.
+  break: { ink: color.neutralInk, tint: color.neutralTint, icon: "pause-circle" },
   late: {
     ink: color.attentionInk,
     tint: color.attentionTint,
@@ -211,17 +212,18 @@ function TimeStepper({
   );
 }
 
-// A shift's hours as one piece, "5:00 AM – 8:00 AM", never broken across lines: on a line
-// of its own under the job's name, so no separator is left at a line's start or end.
-const timeRange = (start: string, end: string, language: string): string =>
-  `${wallTime(start, language)} – ${wallTime(end, language)}`.replace(/ /g, "\u00a0");
-
 export default function CrewTab() {
   const { t, language } = useStrings();
   const speech = useSpeech();
   // From a large text size a status goes under the name it belongs to: beside it, the
   // pill takes the row and the name is pressed to a letter a line (layout.ts).
-  const stacked = useLayout().text !== "default";
+  const layout = useLayout();
+  const stacked = layout.text !== "default";
+  const huge = layout.text === "huge";
+  // A shift's hours as Today and Week write them, on a line of their own under the job's
+  // name: the catalog's one range, which breaks only between its two times.
+  const timeRange = (start: string, end: string): string =>
+    t.today.shiftHours(wallTime(start, language), wallTime(end, language));
   const { session } = useSession();
   const { snapshot } = useSync();
   const [load, setLoad] = useState<Load>({ phase: "loading" });
@@ -326,7 +328,7 @@ export default function CrewTab() {
     const next = person.shifts.find((s) => !s.clockedIn) ?? person.shifts.at(-1);
     return next === undefined
       ? t.crew.noShift
-      : `${nameOf(next.jobId)}\n${timeRange(next.start, next.end, language)}`;
+      : `${nameOf(next.jobId)}\n${timeRange(next.start, next.end)}`;
   };
   const workedNow = (person: CrewPerson) =>
     person.workedMs +
@@ -522,7 +524,11 @@ export default function CrewTab() {
       style={styles.row}
     >
       <View style={styles.fill}>
-        <Text style={text.bodyStrong}>{person.person.name}</Text>
+        {/* The name's own id: at the largest text a row can be taller than the screen, and
+            a flow taps the name, which is always in view, not the row's middle. */}
+        <Text testID={`${prefix}-${index}-name`} style={text.bodyStrong}>
+          {person.person.name}
+        </Text>
         <Text style={text.secondary}>{line(person)}</Text>
         {stacked && (
           <StatusPill
@@ -567,16 +573,39 @@ export default function CrewTab() {
   return (
     <Screen testID="crew" band={<Band title={t.crew.title} beside={<SyncChip />} />}>
       <ScrollView contentContainerStyle={styles.page}>
-        {/* Check now, the page's first line: a white button does not sit on the navy, and
-            above the page it would hold the list to a strip at the largest text. */}
-        <Button
-          testID="crew-refresh"
-          kind="secondary"
-          label={busy ? t.loading : t.crew.refresh}
-          disabled={busy}
-          onPress={() => void refresh()}
-        />
-        {load.phase === "loading" && <Text style={text.secondary}>{t.loading}</Text>}
+        {/* The counts first, the main fact; then how fresh they are with a small Check now
+            beside it, as Week has. "On the clock" counts a person on a break too, as the
+            office's Today counts it; the break is also counted on its own. */}
+        {crew !== null && counts !== null && (
+          <View style={styles.counts}>
+            {CREW_STATUSES.map((status) => (
+              <StatusPill
+                key={status}
+                status={status}
+                testID={`crew-count-${status}`}
+                label={`${status === "working" ? counts.working + counts.break : counts[status]} ${statusLabel(status)}`}
+              />
+            ))}
+          </View>
+        )}
+        {/* At the largest text the button goes under its line, as on Week (layout.ts). */}
+        <View style={huge ? styles.ageStack : styles.age}>
+          {/* With no connection the card below says it all: nothing old is called fresh. */}
+          <Text testID="crew-age" style={[text.secondary, !huge && styles.fill]}>
+            {crew !== null
+              ? t.week.updated(age(Math.max(0, now - crew.asOf.getTime()), t.age))
+              : load.phase === "loading"
+                ? t.loading
+                : ""}
+          </Text>
+          <Button
+            testID="crew-refresh"
+            kind="secondary"
+            label={busy ? t.sync.checking : t.crew.refresh}
+            disabled={busy}
+            onPress={() => void refresh()}
+          />
+        </View>
         {load.phase === "offline" && (
           <View testID="crew-offline" style={styles.card}>
             <Ionicons
@@ -598,19 +627,8 @@ export default function CrewTab() {
             {note}
           </Text>
         )}
-        {crew !== null && counts !== null && (
+        {crew !== null && (
           <>
-            <View style={styles.counts}>
-              {CREW_STATUSES.map((status) => (
-                <StatusPill
-                  key={status}
-                  status={status}
-                  testID={`crew-count-${status}`}
-                  label={`${counts[status]} ${statusLabel(status)}`}
-                />
-              ))}
-            </View>
-
             {crew.earlier.length > 0 && (
               <View testID="crew-earlier" style={[styles.card, styles.attention]}>
                 <Text style={text.bodyStrong}>{t.crew.earlierTitle}</Text>
@@ -642,25 +660,21 @@ export default function CrewTab() {
               </View>
             )}
 
-            <View accessibilityRole="radiogroup" style={styles.views}>
+            {/* The shared pair: side by side, and one above the other at the largest text,
+                so "Por persona" is never broken inside itself. */}
+            <Pair>
               {(["person", "job"] as const).map((which) => (
-                <Press
-                  key={which}
-                  testID={`crew-view-${which}`}
-                  accessibilityRole="radio"
-                  accessibilityLanguage={speech}
-                  accessibilityState={{ selected: view === which }}
-                  onPress={() => setView(which)}
-                  style={[styles.view, view === which && styles.viewOn]}
-                >
-                  <Text
-                    style={[text.bodyStrong, view === which && { color: color.onAction }]}
-                  >
-                    {which === "person" ? t.crew.byPerson : t.crew.byJob}
-                  </Text>
-                </Press>
+                <Side key={which}>
+                  <Button
+                    testID={`crew-view-${which}`}
+                    kind={view === which ? "primary" : "secondary"}
+                    selected={view === which}
+                    label={which === "person" ? t.crew.byPerson : t.crew.byJob}
+                    onPress={() => setView(which)}
+                  />
+                </Side>
               ))}
-            </View>
+            </Pair>
 
             {crew.people.length === 0 && (
               <Text testID="crew-empty" style={text.secondary}>
@@ -697,7 +711,14 @@ export default function CrewTab() {
                   style={styles.card}
                 >
                   <View style={styles.jobHead}>
-                    <Text style={[text.bodyStrong, styles.fill]}>{g.job.name}</Text>
+                    {/* Its own id, as a person row's name has: a flow taps it, never the
+                        middle of a card that can be taller than the screen. */}
+                    <Text
+                      testID={`crew-job-${i}-name`}
+                      style={[text.bodyStrong, styles.fill]}
+                    >
+                      {g.job.name}
+                    </Text>
                     <Ionicons
                       name="chevron-forward"
                       size={icon.line}
@@ -743,14 +764,16 @@ export default function CrewTab() {
           <>
             {opened !== null && open?.kind === "person" && (
               <>
-                <View style={styles.sheetStatus}>
+                {/* From the large text class the sentence goes under its pill: beside it,
+                    it is pressed to a syllable a line. */}
+                <View style={stacked ? styles.sheetStatusStacked : styles.sheetStatus}>
                   <StatusPill
                     status={crewStatus(opened, minute)}
                     label={statusLabel(crewStatus(opened, minute))}
                     testID={`person-status-${crewStatus(opened, minute)}`}
                   />
                   {opened.clock.status !== "off" && (
-                    <Text style={[text.secondary, styles.fill]}>
+                    <Text style={[text.secondary, !stacked && styles.fill]}>
                       {t.crew.person.at(nameOf(opened.clock.jobId))} ·{" "}
                       {t.today.since(timeOfDay(opened.clock.since, zone, language))}
                     </Text>
@@ -767,7 +790,7 @@ export default function CrewTab() {
                 ) : (
                   opened.shifts.map((s, i) => (
                     <Text key={s.id} testID={`person-shift-${i}`} style={text.body}>
-                      {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end, language)}`}
+                      {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end)}`}
                     </Text>
                   ))
                 )}
@@ -863,7 +886,7 @@ export default function CrewTab() {
                 {said}
                 <Button
                   testID="form-save"
-                  label={saving ? t.loading : t.crew.form.addSave}
+                  label={saving ? t.saving : t.crew.form.addSave}
                   disabled={saving}
                   onPress={() => void saveAdd()}
                 />
@@ -906,7 +929,7 @@ export default function CrewTab() {
                 {said}
                 <Button
                   testID="form-save"
-                  label={saving ? t.loading : t.crew.form.moveSave}
+                  label={saving ? t.saving : t.crew.form.moveSave}
                   disabled={saving}
                   onPress={() => void saveMove()}
                 />
@@ -1046,19 +1069,8 @@ const styles = StyleSheet.create({
   },
   attention: { borderColor: color.attentionInk },
   earlier: { flexDirection: "row", alignItems: "center", gap: space[3] },
-  views: { flexDirection: "row", gap: space[2] },
-  view: {
-    flex: 1,
-    minHeight: size.target,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: space[2],
-    borderRadius: size.radiusPrimary,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.controlBorder,
-  },
-  viewOn: { backgroundColor: color.action, borderColor: color.action },
+  age: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  ageStack: { gap: space[3] },
   list: { gap: space[2] },
   row: {
     flexDirection: "row",
@@ -1075,6 +1087,7 @@ const styles = StyleSheet.create({
   jobPerson: { flexDirection: "row", alignItems: "center", gap: space[2] },
   jobPersonStacked: { alignItems: "flex-start", gap: space[1] },
   sheetStatus: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  sheetStatusStacked: { alignItems: "flex-start", gap: space[2] },
   choices: { gap: space[2] },
   choice: {
     flexDirection: "row",

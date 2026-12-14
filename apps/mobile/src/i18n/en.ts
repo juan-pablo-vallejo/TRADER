@@ -1,9 +1,14 @@
 import { EARLY_MINUTES } from "@trader/api/contract";
 import type { Catalog } from "./catalog";
 
+// A time held to one line: "5:00 PM" never parts from its "PM".
+const NBSP = String.fromCharCode(0xa0);
+const nb = (time: string) => String(time).replace(/ /g, NBSP);
+
 export const en: Catalog = {
   appName: "TRADER",
   loading: "Loading…",
+  saving: "Saving…",
   retry: "Try again",
   signIn: {
     title: "Team sign-in",
@@ -96,7 +101,8 @@ export const en: Catalog = {
     noMoreShifts: "You have no more shifts today.",
     noShift: "You have no shift today. Message the office on WhatsApp.",
     attention: "Needs attention",
-    shiftHours: (start, end) => `${start} – ${end}`,
+    // One piece that breaks only between its two times, after the dash.
+    shiftHours: (start, end) => `${nb(start)}${NBSP}– ${nb(end)}`,
     onTheClock: "On the clock",
     onBreak: "On a break",
     since: (time) => `Since ${time}`,
@@ -108,7 +114,7 @@ export const en: Catalog = {
     earlier: (job, day) => `You are still on the clock at ${job} from ${day}.`,
     clockOutNow: "Clock out now",
     whatsAppSpoken: "Message the office on WhatsApp",
-    captured: "Saved",
+    captured: "Saved on this phone",
     notSaved: "Not saved. Try again.",
     job: {
       address: "Address",
@@ -149,7 +155,7 @@ export const en: Catalog = {
     offline: "No connection. Your entries are saved on this phone.",
     working: "Sending…",
     paused:
-      "Sending is paused by the office's system. Your entries are saved on this phone.",
+      "Sending is paused by the office's system. Your entries are saved on this phone and go by themselves once it allows. There is nothing to do.",
     readOnly: "Sending is paused for now. Your entries are saved on this phone.",
     updateRequired: "Update the app to send your entries. They are saved on this phone.",
     signInAgain: "Sign in again to send your entries. They are saved on this phone.",
@@ -162,12 +168,12 @@ export const en: Catalog = {
       sent: "Sent",
       saved: "Saved on phone",
       sending: "Sending",
-      attention: "Needs attention",
+      attention: "Not accepted",
     },
     refusedNews: (count) =>
       count === 1
-        ? "The office's system did not accept an entry. Tap Needs attention to see why."
-        : `The office's system did not accept ${count} entries. Tap Needs attention to see why.`,
+        ? "The office's system did not accept an entry. Tap Not accepted to see why."
+        : `The office's system did not accept ${count} entries. Tap Not accepted to see why.`,
     waitingTitle: "Your entries",
     nothingWaiting: "Nothing is waiting on this phone.",
     close: "Close",
@@ -178,19 +184,20 @@ export const en: Catalog = {
     never: "Not loaded on this phone yet.",
     stale: "This may be out of date. Connect to check it.",
     refresh: "Check now",
-    empty: "You have no shifts in the next two weeks.",
+    shifts: "Your shifts, the next two weeks",
+    empty: "You have no shifts. Message the office on WhatsApp.",
     today: "Today",
-    hours: "Your hours",
-    noHours: "No hours in the last two weeks.",
+    hours: "Your hours, the last two weeks",
+    noHours: "No hours to show.",
     open: "On the clock",
-    unscheduled: "Outside your schedule. The office may check it.",
+    unscheduled: "Not on the schedule: the office may check it.",
     dayTotal: (hours) => `${hours} in all`,
     flags: {
-      offline: "Saved with no connection.",
-      corrected: "The office corrected this.",
-      user_timed: "The time was entered by hand.",
-      location: "No location, or away from the jobsite.",
-      clock_skewed: "This phone's clock looked wrong.",
+      offline: "Offline: saved on the phone and sent later.",
+      corrected: "Corrected: the office corrected this.",
+      user_timed: "Entered by hand: the time was typed, not clocked.",
+      location: "Location: none, or away from the jobsite.",
+      clock_skewed: "Phone clock off: this phone's clock looked wrong.",
     },
   },
   reminders: {
@@ -301,7 +308,8 @@ export const en: Catalog = {
     refused: {
       company_closed: "The demo company cannot add an email.",
       has_email: "You already have an email. The office changes it.",
-      email_taken: "Someone in your company already has this email.",
+      email_taken:
+        "Someone in your company already has this email. Use another email, or ask the office.",
       too_soon: "A code went out less than a minute ago. Wait a moment, then ask again.",
       not_sent: "The code could not be sent. Check the email and try again.",
       no_code: "Ask for a code first.",
@@ -325,6 +333,7 @@ export const en: Catalog = {
     at: (job, since) => `${job}, since ${since}`,
     onBreakAt: (job, since) => `On a break. ${job}, since ${since}`,
     expected: "Expected",
+    nobodyExpected: "Nobody is expected.",
     expectedAt: (job, start) => `${job}, from ${start}`,
     money: "Money",
     owed: (amount, invoices) =>

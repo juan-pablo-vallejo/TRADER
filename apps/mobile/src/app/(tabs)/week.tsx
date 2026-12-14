@@ -6,10 +6,10 @@
 // Beneath, the hours by day, each with a flag in words where the office may look: a closed
 // session's as the server folds them, the open one and any begun on this phone since the
 // pull counting the running clock (sync/week.ts).
-import { wallClock } from "@trader/api/contract";
+import { wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
 
 import { age, dayName, duration, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
@@ -23,6 +23,7 @@ import { Band } from "../../ui/band";
 import { SyncChip } from "../../ui/sync-chip";
 import { Press } from "../../ui/press";
 import { Text } from "../../ui/text";
+import { WhatsAppButton } from "../../ui/whatsapp-button";
 
 // Older than this, the schedule on the phone is said to be possibly out of date.
 const STALE_MS = 60 * 60_000;
@@ -45,6 +46,7 @@ export default function Week() {
     data === null ? null : wallClock(new Date(now), data.company.timezone).day;
   const days = data === null || today === null ? [] : shiftDays(data, today);
   const hours = data === null ? [] : hoursByDay(data, records, now);
+  const officeChat = whatsAppLink(data?.company.phone ?? null);
   const jobName = new Map<string, string>([
     ...(data?.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
     ...(data?.jobs ?? []).map((j) => [j.id, j.name] as const),
@@ -71,16 +73,32 @@ export default function Week() {
           <Button
             testID="week-refresh"
             kind="secondary"
-            label={syncing ? t.loading : t.week.refresh}
+            label={syncing ? t.sync.checking : t.week.refresh}
             disabled={syncing}
             onPress={() => void sync()}
           />
         </View>
 
-        {data !== null && days.length === 0 && (
-          <Text testID="week-empty" style={text.body}>
-            {t.week.empty}
+        {/* Each list names its span once, at its head; Week is the tab's short name. */}
+        {data !== null && (
+          <Text style={text.heading} accessibilityRole="header">
+            {t.week.shifts}
           </Text>
+        )}
+        {/* Nothing scheduled: the next step Today gives, who to ask and the way to ask. */}
+        {data !== null && days.length === 0 && (
+          <>
+            <Text testID="week-empty" style={text.body}>
+              {t.week.empty}
+            </Text>
+            {officeChat !== null && (
+              <WhatsAppButton
+                testID="week-whatsapp-office"
+                spoken={t.today.whatsAppSpoken}
+                onPress={() => void Linking.openURL(officeChat).catch(() => undefined)}
+              />
+            )}
+          </>
         )}
         {days.map(({ day, shifts }, d) => (
           <View

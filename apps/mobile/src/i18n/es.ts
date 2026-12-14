@@ -6,10 +6,14 @@ import type { Catalog } from "./catalog";
 // already ends a sentence with its period.
 const las = (time: string) => (/^1:/.test(time) ? "la" : "las");
 const end = (text: string) => (text.endsWith(".") ? text : `${text}.`);
+// A time held to one line: "5:00 p. m." never parts from its "p. m.".
+const NBSP = String.fromCharCode(0xa0);
+const nb = (time: string) => String(time).replace(/ /g, NBSP);
 
 export const es: Catalog = {
   appName: "TRADER",
   loading: "Cargando…",
+  saving: "Guardando…",
   retry: "Intentar de nuevo",
   signIn: {
     title: "Acceso del equipo",
@@ -62,7 +66,7 @@ export const es: Catalog = {
     names: { faceId: "Face ID", touchId: "Touch ID", fingerprint: "huella digital" },
     offerTitle: "Inicia sesión más rápido",
     offerBody: (name) =>
-      `La próxima vez, inicia sesión con ${name} en lugar de un código. El código de tu teléfono también sirve.`,
+      `La próxima vez, inicia sesión con ${name} en lugar de un código. También sirve la clave de desbloqueo de tu teléfono.`,
     prompt: "Iniciar sesión en TRADER",
     turnOn: (name) => `Activar ${name}`,
     notNow: "Ahora no",
@@ -107,7 +111,8 @@ export const es: Catalog = {
     noMoreShifts: "No tienes más turnos hoy.",
     noShift: "No tienes turno hoy. Escribe a la oficina por WhatsApp.",
     attention: "Requiere atención",
-    shiftHours: (start, end) => `De ${start} a ${end}`,
+    // One piece that breaks only between its two times, before the "a".
+    shiftHours: (start, end) => `De${NBSP}${nb(start)} a${NBSP}${nb(end)}`,
     onTheClock: "Trabajando",
     onBreak: "En descanso",
     since: (time) => `Desde ${las(time)} ${time}`,
@@ -119,7 +124,7 @@ export const es: Catalog = {
     earlier: (job, day) => `Sigues trabajando en ${job} desde el ${day}.`,
     clockOutNow: "Marcar salida ahora",
     whatsAppSpoken: "Escribir a la oficina por WhatsApp",
-    captured: "Guardado",
+    captured: "Guardado en este teléfono",
     notSaved: "No se guardó. Inténtalo de nuevo.",
     job: {
       address: "Dirección",
@@ -160,7 +165,7 @@ export const es: Catalog = {
     offline: "Sin conexión. Tus registros están guardados en este teléfono.",
     working: "Enviando…",
     paused:
-      "El sistema de la oficina pausó el envío. Tus registros están guardados en este teléfono.",
+      "El sistema de la oficina pausó el envío. Tus registros están guardados en este teléfono y se envían solos en cuanto lo permita. No tienes que hacer nada.",
     readOnly:
       "El envío está en pausa por ahora. Tus registros están guardados en este teléfono.",
     updateRequired:
@@ -176,12 +181,12 @@ export const es: Catalog = {
       sent: "Enviado",
       saved: "Guardado en el teléfono",
       sending: "Enviando",
-      attention: "Requiere atención",
+      attention: "No aceptado",
     },
     refusedNews: (count) =>
       count === 1
-        ? "El sistema de la oficina no aceptó un registro. Toca Requiere atención para ver por qué."
-        : `El sistema de la oficina no aceptó ${count} registros. Toca Requiere atención para ver por qué.`,
+        ? "El sistema de la oficina no aceptó un registro. Toca No aceptado para ver por qué."
+        : `El sistema de la oficina no aceptó ${count} registros. Toca No aceptado para ver por qué.`,
     waitingTitle: "Tus registros",
     nothingWaiting: "No hay nada pendiente en este teléfono.",
     close: "Cerrar",
@@ -192,19 +197,20 @@ export const es: Catalog = {
     never: "Todavía no se ha cargado en este teléfono.",
     stale: "Puede estar desactualizado. Conéctate para revisarlo.",
     refresh: "Actualizar ahora",
-    empty: "No tienes turnos en las próximas dos semanas.",
+    shifts: "Tus turnos, las próximas dos semanas",
+    empty: "No tienes turnos. Escribe a la oficina por WhatsApp.",
     today: "Hoy",
-    hours: "Tus horas",
-    noHours: "No hay horas en las últimas dos semanas.",
+    hours: "Tus horas, las últimas dos semanas",
+    noHours: "No hay horas que mostrar.",
     open: "Trabajando",
-    unscheduled: "Fuera de tu horario. La oficina puede revisarlo.",
+    unscheduled: "Fuera del horario: la oficina puede revisarlo.",
     dayTotal: (hours) => `${hours} en total`,
     flags: {
-      offline: "Guardado sin conexión.",
-      corrected: "La oficina corrigió esto.",
-      user_timed: "La hora se puso a mano.",
-      location: "Sin ubicación, o lejos de la obra.",
-      clock_skewed: "El reloj de este teléfono parecía estar mal.",
+      offline: "Sin conexión: se guardó en el teléfono y se envió después.",
+      corrected: "Corregido: la oficina corrigió esto.",
+      user_timed: "Hora puesta a mano: la hora se escribió, no se marcó.",
+      location: "Ubicación: sin ubicación, o lejos de la obra.",
+      clock_skewed: "Reloj erróneo: el reloj de este teléfono parecía estar mal.",
     },
   },
   reminders: {
@@ -300,8 +306,8 @@ export const es: Catalog = {
     days: (n) => (n === 1 ? "hace 1 día" : `hace ${n} días`),
   },
   addEmail: {
-    title: "Añadir un correo",
-    help: "Añade un correo para iniciar sesión también con él. Le enviamos un código para comprobar que es tuyo.",
+    title: "Agregar un correo",
+    help: "Agrega un correo para iniciar sesión también con él. Le enviamos un código para comprobar que es tuyo.",
     email: "Correo",
     invalid: "Escribe un correo completo.",
     send: "Envíame un código",
@@ -309,20 +315,21 @@ export const es: Catalog = {
     codeTitle: (email) => `Escribe el código que enviamos a ${email}`,
     codeHelp: "Sirve durante 10 minutos.",
     code: "Código",
-    add: "Añadir el correo",
-    adding: "Añadiendo…",
+    add: "Agregar el correo",
+    adding: "Agregando…",
     again: "Enviar otro código",
     other: "Usar otro correo",
-    added: "Añadido. También puedes iniciar sesión con este correo.",
+    added: "Agregado. También puedes iniciar sesión con este correo.",
     refused: {
-      company_closed: "La empresa de demostración no puede añadir un correo.",
+      company_closed: "La empresa de demostración no puede agregar un correo.",
       has_email: "Ya tienes un correo. La oficina lo cambia.",
-      email_taken: "Alguien de tu empresa ya tiene este correo.",
+      email_taken:
+        "Alguien de tu empresa ya tiene este correo. Usa otro correo o pregunta en la oficina.",
       too_soon:
         "Se envió un código hace menos de un minuto. Espera un momento y vuelve a pedirlo.",
       not_sent: "No se pudo enviar el código. Revisa el correo e inténtalo de nuevo.",
       no_code: "Primero pide un código.",
-      expired: "Ese código ha caducado. Pide uno nuevo.",
+      expired: "Ese código venció. Pide uno nuevo.",
       wrong_code: "Ese código no funcionó. Revísalo o pide uno nuevo.",
       too_many: "Demasiados intentos. Inténtalo de nuevo en un día.",
       address_held: "Este correo inicia sesión en otra cuenta. Usa otro correo.",
@@ -342,11 +349,12 @@ export const es: Catalog = {
     at: (job, since) => `${job}, desde ${las(since)} ${since}`,
     onBreakAt: (job, since) => `En descanso. ${job}, desde ${las(since)} ${since}`,
     expected: "Por llegar",
+    nobodyExpected: "Nadie está por llegar.",
     expectedAt: (job, start) => `${job}, desde ${las(start)} ${start}`,
     money: "Dinero",
     owed: (amount, invoices) =>
       `${amount} por cobrar en ${invoices === 1 ? "1 factura" : `${invoices} facturas`}`,
-    nothingOwed: "No se debe nada.",
+    nothingOwed: "No hay nada por cobrar.",
     overdue: (amount) => `${amount} vencido`,
     drafts: (n) =>
       n === 0

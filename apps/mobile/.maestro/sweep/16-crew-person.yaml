@@ -1,7 +1,9 @@
-# A person's sheet, from Crew's first row. At the largest text Crew is long and a row
-# taller than the screen: faster, longer, partly in view is enough, and the row brought to
-# the middle, where it is tapped. Crew redraws as its answer comes in, and can take the page
-# back to its top under the tap: once more then.
+# A person's sheet, from Crew's first row. At the largest text a row can be taller than the
+# screen, and a tap at its middle can land on the tab bar below it (Week opened in place of
+# the sheet, on the iPhone SE in Spanish): the row's name is brought fully into view and
+# tapped instead. Its id gains "-broken" where a development build finds a word split
+# (ui/text.tsx). Crew redraws as its answer comes in, and can take the page back to its top
+# under the tap: once more then.
 appId: app.jpteq.trader
 ---
 - retry:
@@ -9,13 +11,12 @@ appId: app.jpteq.trader
     commands:
       - scrollUntilVisible:
           element:
-            id: "crew-person-0"
-          visibilityPercentage: 10
+            id: "crew-person-0-name.*"
           timeout: 60000
           speed: 70
           centerElement: true
       - tapOn:
-          id: "crew-person-0"
+          id: "crew-person-0-name.*"
       - extendedWaitUntil:
           visible:
             id: "person-sheet"

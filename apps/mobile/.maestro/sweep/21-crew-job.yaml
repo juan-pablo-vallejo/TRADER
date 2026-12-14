@@ -1,5 +1,7 @@
 # A jobsite's sheet, from Crew by jobsite: who is there and expected, its address, whether
-# its location is set.
+# its location is set. At the largest text a jobsite's card is taller than the screen and a
+# tap at its middle can land off it: the card's name is brought into view and tapped. Its id
+# gains "-broken" where a development build finds a word split (ui/text.tsx).
 appId: app.jpteq.trader
 ---
 - retry:
@@ -7,13 +9,12 @@ appId: app.jpteq.trader
     commands:
       - scrollUntilVisible:
           element:
-            id: "crew-job-0"
-          visibilityPercentage: 10
+            id: "crew-job-0-name.*"
           timeout: 60000
           speed: 70
           centerElement: true
       - tapOn:
-          id: "crew-job-0"
+          id: "crew-job-0-name.*"
       - extendedWaitUntil:
           visible:
             id: "crew-job-sheet"

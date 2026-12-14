@@ -5,7 +5,7 @@
 import { Pressable, StyleSheet, type TextStyle, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useSpeech } from "../i18n";
 import { useLayout } from "../layout";
@@ -44,6 +44,9 @@ export function Button({
   const layout = useLayout();
   // At a large text size a mark sits above the words, which then have the button's width.
   const markAbove = mark !== undefined && layout.text !== "default";
+  // Reached by a keyboard, a switch or Android's focus: a ring of its own around its corners,
+  // so the focus never rests on the system's square highlight alone.
+  const [focused, setFocused] = useState(false);
   return (
     <Pressable
       testID={testID}
@@ -53,6 +56,8 @@ export function Button({
       accessibilityState={{ disabled, ...(selected !== undefined && { selected }) }}
       disabled={disabled}
       onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.button,
         primary ? styles.primary : styles.secondary,
@@ -64,7 +69,8 @@ export function Button({
             : primary
               ? styles.primaryPressed
               : styles.secondaryPressed),
-        disabled && primary && styles.disabled,
+        disabled && (primary ? styles.disabled : styles.secondaryDisabled),
+        focused && styles.focused,
         mark !== undefined && !markAbove && styles.withMark,
         markAbove && styles.markAbove,
       ]}
@@ -77,7 +83,15 @@ export function Button({
         style={[
           styles.buttonLabel,
           mark !== undefined && !markAbove && styles.labelBesideMark,
-          { color: chosen ? color.onAction : primary ? color.onPrimary : color.ink },
+          {
+            color: chosen
+              ? color.onAction
+              : primary
+                ? color.onPrimary
+                : disabled
+                  ? color.muted
+                  : color.ink,
+          },
         ]}
       >
         {label}
@@ -187,6 +201,15 @@ const styles = StyleSheet.create({
     borderColor: color.controlBorder,
   },
   disabled: { backgroundColor: color.muted },
+  // A secondary button that cannot be pressed: a grey hairline in place of the navy edge,
+  // and muted words (4.8:1 on white), so it does not read as ready.
+  secondaryDisabled: { borderColor: color.border },
+  focused: {
+    outlineWidth: border.focus,
+    outlineOffset: border.focus,
+    outlineColor: color.controlBorder,
+    outlineStyle: "solid",
+  },
   buttonLabel: { ...(type.bodyStrong as TextStyle), textAlign: "center" },
   withMark: { flexDirection: "row", gap: space[3] },
   markAbove: { gap: space[2] },

@@ -1,11 +1,13 @@
 // The chip under a screen's title: where this phone's entries stand, in one of four words —
-// Sent, Saved on phone, Sending, Needs attention — each with its own icon and tint, never a
+// Sent, Saved on phone, Sending, Not accepted — each with its own icon and tint, never a
 // color alone. A tap opens what is waiting: why sending is held, if it is; each entry
-// still on this phone with its reason in plain words; and Send now. Shown on every tab, so
-// a failure is never silent.
+// still on this phone with its reason in plain words, and WhatsApp under a refusal that
+// asks the person to message the office; and Send now. Shown on every tab, so a failure is
+// never silent.
+import { whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 
 import { timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
@@ -17,6 +19,10 @@ import { color, icon, size, space } from "../theme";
 import { Button, text } from "./controls";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
+import { WhatsAppButton } from "./whatsapp-button";
+
+// The refusals whose words end "Message the office on WhatsApp": the button goes under them.
+const ASKS_WHATSAPP = new Set(["not_scheduled", "not_permitted"]);
 
 // What an entry still on this phone needs said about it, or nothing when it simply counts.
 function entryNote(record: OutboxRecord, t: Catalog["entry"]): string | null {
@@ -84,6 +90,7 @@ export function SyncChip() {
   });
   const look = LOOK[where.state];
   const zone = snapshot?.data.company.timezone ?? "UTC";
+  const officeChat = whatsAppLink(snapshot?.data.company.phone ?? null);
   const names = new Map<string, string>([
     ...(snapshot?.data.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
     ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
@@ -128,8 +135,11 @@ export function SyncChip() {
         }
         accessibilityLiveRegion="polite"
         onPress={() => setOpen(true)}
-        hitSlop={8}
-        style={[styles.chip, { backgroundColor: look.tint }]}
+        hitSlop={space[2]}
+        style={({ pressed }) => [
+          styles.chip,
+          { backgroundColor: pressed ? color.actionTint : look.tint },
+        ]}
       >
         <Ionicons name={look.icon} size={icon.status} color={look.ink} />
         <Text style={[text.secondary, styles.word, { color: look.ink }]}>
@@ -177,6 +187,17 @@ export function SyncChip() {
                 >
                   {note}
                 </Text>
+                {record.standing === "rejected" &&
+                  ASKS_WHATSAPP.has(record.code ?? "") &&
+                  officeChat !== null && (
+                    <WhatsAppButton
+                      testID={`${testID}-whatsapp`}
+                      spoken={t.today.whatsAppSpoken}
+                      onPress={() =>
+                        void Linking.openURL(officeChat).catch(() => undefined)
+                      }
+                    />
+                  )}
               </View>
             ))}
           </View>

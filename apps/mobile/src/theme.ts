@@ -61,7 +61,9 @@ export const lift = {
 // fits the smallest phone's line and breaks inside itself. Body text and labels to 2.3
 // times (more than WCAG's 200%), a heading (20 pt and up) to twice its size, so it is never
 // smaller than the text under it, display type (a band's title, a name set large) half again.
-export const grows = { body: 2.3, heading: 2, display: 1.5 } as const;
+// A tab's word grows half again at most: four of them share a small phone's width, and the
+// bar grows by the same measure so the word is never squeezed out under its icon.
+export const grows = { body: 2.3, heading: 2, display: 1.5, tab: 1.5 } as const;
 
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24 } as const;
 
@@ -90,8 +92,9 @@ export const icon = {
   large: 28,
 } as const;
 
-// A control's and a card's edge.
-export const border = { hairline: 1 } as const;
+// A control's and a card's edge; and the ring a focused control wears, as wide as the gap
+// between it and the control, following the control's corners.
+export const border = { hairline: 1, focus: 2 } as const;
 
 // The ink behind an open sheet: the page shows through, dimmed.
 export const scrim = "rgba(17, 24, 39, 0.4)";

@@ -6,8 +6,9 @@
 // button at the foot of the screen. Under the weekly schedule the card is the shift the
 // schedule makes eligible now and there is nothing to pick; with no such shift there is no
 // button, the reason, and WhatsApp, a chat with the office. Without the schedule the person
-// picks a jobsite first. On the clock: the job, a running timer, Clock out as the main
-// button, Start break and Switch job beneath it. Clock out asks once; nothing else asks. A
+// picks a jobsite first. On the clock: the job, a running timer, Start break and Switch job,
+// and Clock out as the main button under them, in the same place on a break, where End
+// break stands above it. Clock out asks once; nothing else asks. A
 // session left open from an earlier day says so first. The server decides what counts either way, and an
 // entry it refused is shown behind the chip as what it is. With nothing loaded yet the
 // screen says why (today.ts, nothingLoaded) and draws the chip. The timer is spoken as hours
@@ -161,7 +162,8 @@ export default function Today() {
   const earlier =
     clock.status !== "off" && fromEarlierDay(wallClock(clock.since, zone).day, at.day);
 
-  // One capture: written to the store, answered with a check mark and a short haptic.
+  // One capture: written to the store, answered with "Saved on this phone", a short haptic
+  // and the same words spoken.
   // Neither waits on the network, and a phone with no haptics simply stays quiet. A write
   // the store refused is said, felt as an error and spoken; it was reported (capture.ts).
   const capture = async (what: Tap) => {
@@ -178,6 +180,8 @@ export default function Today() {
     if (capturedTimer.current !== null) clearTimeout(capturedTimer.current);
     capturedTimer.current = setTimeout(() => setCaptured(false), CAPTURED_MS);
     felt("success");
+    // Spoken on both phones: a live region alone is Android's, and the iPhone stayed quiet.
+    announce(t.today.captured);
   };
 
   // The card's job: the one the clock is on; else the one a start would go to.
@@ -199,6 +203,8 @@ export default function Today() {
     ) : (
       <>
         <View style={styles.statusLine}>
+          {/* Crew's marks and tones for the same two states: a break is the pause mark in
+              the neutral ink, on the clock the clock in the active ink. */}
           <Ionicons
             name={clock.status === "paused" ? "pause-circle" : "time"}
             size={icon.line}
@@ -206,7 +212,7 @@ export default function Today() {
               onNavy
                 ? color.onAction
                 : clock.status === "paused"
-                  ? color.attentionInk
+                  ? color.neutralInk
                   : color.activeInk
             }
           />
@@ -242,6 +248,41 @@ export default function Today() {
       </>
     );
 
+  // Under the band: the clock's state at the largest text, the day's hours, and the mark
+  // after a tap. The mark looks as the chip's Saved on phone does, never as Sent: a tap is
+  // saved on this phone, and sending is the chip's to say.
+  const statusPart = (
+    <View style={styles.status}>
+      {huge && clockPart(false)}
+      <View style={styles.statusLine}>
+        <Text testID="today-hours" style={text.secondary}>
+          {t.today.hoursToday(duration(workedToday))}
+        </Text>
+        {captured && (
+          <View
+            testID="capture-saved"
+            accessibilityLabel={t.today.captured}
+            style={styles.statusLine}
+          >
+            <Ionicons
+              name="phone-portrait-outline"
+              size={icon.line}
+              color={color.neutralInk}
+            />
+            <Text style={[text.secondary, { color: color.neutralInk }]}>
+              {t.today.captured}
+            </Text>
+          </View>
+        )}
+      </View>
+      {notSaved && (
+        <Text testID="capture-not-saved" style={text.attention} accessibilityRole="alert">
+          {t.today.notSaved}
+        </Text>
+      )}
+    </View>
+  );
+
   // The foot of the screen: the one button, and what goes beneath it.
   const foot = (
     <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, space[2]) }]}>
@@ -268,49 +309,45 @@ export default function Today() {
           onPress={() => void Linking.openURL(officeChat).catch(() => undefined)}
         />
       )}
+      {/* On the clock or on a break, Clock out keeps its place and its look: the main
+          button, last at the foot. Above it the break's button changes, Start break to End
+          break, beside Switch job while working. */}
       {clock.status === "working" && (
-        <>
-          <Button
-            testID="clock-out"
-            label={earlier ? t.today.clockOutNow : t.today.clockOut}
-            onPress={() => setAsking("clock-out")}
-          />
-          <Pair choice={false}>
+        <Pair choice={false}>
+          <Side>
+            <Button
+              testID="clock-pause"
+              kind="secondary"
+              label={t.today.pause}
+              onPress={() => void capture({ action: "pause" })}
+            />
+          </Side>
+          {switchTo.length > 0 && (
             <Side>
               <Button
-                testID="clock-pause"
+                testID="clock-switch"
                 kind="secondary"
-                label={t.today.pause}
-                onPress={() => void capture({ action: "pause" })}
+                label={t.today.switchJob}
+                onPress={() => setAsking("switch")}
               />
             </Side>
-            {switchTo.length > 0 && (
-              <Side>
-                <Button
-                  testID="clock-switch"
-                  kind="secondary"
-                  label={t.today.switchJob}
-                  onPress={() => setAsking("switch")}
-                />
-              </Side>
-            )}
-          </Pair>
-        </>
+          )}
+        </Pair>
       )}
       {clock.status === "paused" && (
-        <>
-          <Button
-            testID="clock-resume"
-            label={t.today.resume}
-            onPress={() => void capture({ action: "resume" })}
-          />
-          <Button
-            testID="clock-out"
-            kind="secondary"
-            label={earlier ? t.today.clockOutNow : t.today.clockOut}
-            onPress={() => setAsking("clock-out")}
-          />
-        </>
+        <Button
+          testID="clock-resume"
+          kind="secondary"
+          label={t.today.resume}
+          onPress={() => void capture({ action: "resume" })}
+        />
+      )}
+      {clock.status !== "off" && (
+        <Button
+          testID="clock-out"
+          label={earlier ? t.today.clockOutNow : t.today.clockOut}
+          onPress={() => setAsking("clock-out")}
+        />
       )}
     </View>
   );
@@ -339,6 +376,10 @@ export default function Today() {
             </Text>
           </View>
         )}
+
+        {/* At the largest text the band holds only its title: the status and the clock
+            open the page, before the job's card. */}
+        {huge && statusPart}
 
         {card !== null && (
           <Press
@@ -380,40 +421,7 @@ export default function Today() {
           </Press>
         )}
 
-        <View style={styles.status}>
-          {huge && clockPart(false)}
-          <View style={styles.statusLine}>
-            <Text testID="today-hours" style={text.secondary}>
-              {t.today.hoursToday(duration(workedToday))}
-            </Text>
-            {captured && (
-              <View
-                testID="capture-saved"
-                accessibilityLiveRegion="polite"
-                accessibilityLabel={t.today.captured}
-                style={styles.statusLine}
-              >
-                <Ionicons
-                  name="checkmark-circle"
-                  size={icon.line}
-                  color={color.doneInk}
-                />
-                <Text style={[text.secondary, { color: color.doneInk }]}>
-                  {t.today.captured}
-                </Text>
-              </View>
-            )}
-          </View>
-          {notSaved && (
-            <Text
-              testID="capture-not-saved"
-              style={text.attention}
-              accessibilityRole="alert"
-            >
-              {t.today.notSaved}
-            </Text>
-          )}
-        </View>
+        {!huge && statusPart}
 
         {noShift && offer !== null && (
           <Text

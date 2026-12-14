@@ -41,6 +41,12 @@ import { SyncChip } from "../../ui/sync-chip";
 import { Field } from "../../ui/field";
 import { Text } from "../../ui/text";
 
+// An address with a place to break after its @ and after each dot (a zero-width space), and
+// none inside a name: "luis.herrera@demo.invalid" wraps as "luis.herrera@" and
+// "demo.invalid", never "luis.herrera@de" and "mo.invalid".
+const ZWSP = String.fromCharCode(0x200b);
+const breakable = (address: string): string => address.replace(/([@.])/g, `$1${ZWSP}`);
+
 export default function Me() {
   const { t, language, setLanguage } = useStrings();
   const speech = useSpeech();
@@ -248,21 +254,23 @@ export default function Me() {
                 {row.kind === "phone" ? t.me.signInPhone : t.me.signInEmail}
               </Text>
               {/* Read-only: greyed, and said as not editable. Only the office (or TRADER's
-                  support, for an admin) changes how a person signs in. */}
-              <Field
+                  support, for an admin) changes how a person signs in. Text, not a field:
+                  at a large text size an address breaks only after its @ or at a dot, never
+                  inside a name (breaks offered there, unseen, and spoken as typed). */}
+              <View
                 testID={`me-sign-in-${row.kind}`}
-                accessibilityLabel={
+                accessible
+                accessibilityLabel={`${
                   row.kind === "phone" ? t.me.signInPhone : t.me.signInEmail
-                }
+                }: ${row.value}`}
                 accessibilityLanguage={speech}
                 accessibilityState={{ disabled: true }}
-                style={[styles.input, styles.readOnly]}
-                value={row.value}
-                editable={false}
-                // Read, not typed: the whole value wraps, never cut short at a large text size.
-                multiline
-                selectTextOnFocus={false}
-              />
+                style={[styles.input, styles.readOnly, styles.readOnlyBox]}
+              >
+                <Text style={[text.body, styles.readOnlyText]}>
+                  {breakable(row.value)}
+                </Text>
+              </View>
               <Text style={text.secondary}>
                 {row.changedBy === "office" ? t.me.signInByOffice : t.me.signInBySupport}
               </Text>
@@ -300,7 +308,7 @@ export default function Me() {
           {admin && (
             <Button
               testID="me-save"
-              label={busy ? t.loading : t.me.save}
+              label={busy ? t.saving : t.me.save}
               disabled={busy || !loaded || name.trim() === ""}
               onPress={() => void save()}
             />
@@ -418,4 +426,6 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     color: color.inkSecondary,
   },
+  readOnlyBox: { justifyContent: "center", paddingVertical: space[2] },
+  readOnlyText: { color: color.inkSecondary },
 });

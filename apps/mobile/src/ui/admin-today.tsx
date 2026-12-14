@@ -4,6 +4,7 @@
 // It reads `overview.today`, the answer Crew reads, again each cycle while it is in front.
 // A late person has WhatsApp beside them; a session left open is corrected in the office.
 import { attention, crewStatus, wallClock, whatsAppLink } from "@trader/api/contract";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
@@ -16,8 +17,8 @@ import { headersFor, useSession } from "../session";
 import type { Crew } from "../sync/crew";
 import { CYCLE_MS } from "../sync/clock";
 import { useSync } from "../sync/provider";
-import { color, size, space } from "../theme";
-import { Screen, text } from "./controls";
+import { border, color, icon, size, space } from "../theme";
+import { Button, Screen, text } from "./controls";
 import { Band } from "./band";
 import { SyncChip } from "./sync-chip";
 import { Text } from "./text";
@@ -37,14 +38,18 @@ export function AdminToday() {
   );
   // The newest request's answer is the one shown: an older one that lands late is dropped.
   const asked = useRef(0);
+  const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     if (api === null) return setLoad({ phase: "offline" });
     const mine = ++asked.current;
+    setBusy(true);
     try {
       const today = await api.overview.today.query();
       if (mine === asked.current) setLoad({ phase: "ready", today });
     } catch {
       if (mine === asked.current) setLoad({ phase: "offline" });
+    } finally {
+      if (mine === asked.current) setBusy(false);
     }
   }, [api]);
   useFocusEffect(
@@ -76,10 +81,28 @@ export function AdminToday() {
       band={<Band title={t.today.title} beside={<SyncChip />} />}
     >
       <ScrollView contentContainerStyle={styles.page}>
+        {/* No connection, said as Crew says it: a card with the cloud mark in calm ink, never
+            the error's red, and Check now to ask again. */}
         {load.phase === "offline" && (
-          <Text testID="admin-today-offline" style={text.attention}>
-            {a.offline}
-          </Text>
+          <>
+            <View testID="admin-today-offline" style={styles.card}>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={icon.large}
+                color={color.inkSecondary}
+              />
+              <Text style={text.body} accessibilityRole="alert">
+                {a.offline}
+              </Text>
+            </View>
+            <Button
+              testID="admin-today-refresh"
+              kind="secondary"
+              label={busy ? t.sync.checking : t.crew.refresh}
+              disabled={busy}
+              onPress={() => void refresh()}
+            />
+          </>
         )}
         {today !== null && (
           <>
@@ -152,11 +175,16 @@ export function AdminToday() {
               </View>
             )}
 
-            {expected.length > 0 && (
+            {/* Kept with nobody in it, as the two sections above are. */}
+            <Text style={text.label} accessibilityRole="header">
+              {a.expected}
+            </Text>
+            {expected.length === 0 ? (
+              <Text testID="expected-none" style={text.body}>
+                {a.nobodyExpected}
+              </Text>
+            ) : (
               <>
-                <Text style={text.label} accessibilityRole="header">
-                  {a.expected}
-                </Text>
                 <View style={styles.list}>
                   {expected.map((p) => {
                     const next = p.shifts.find((s) => !s.clockedIn);
@@ -216,6 +244,15 @@ export function AdminToday() {
 
 const styles = StyleSheet.create({
   page: { gap: space[3], paddingBottom: space[6] },
+  // Crew's card for no connection (app/(tabs)/crew.tsx).
+  card: {
+    gap: space[2],
+    padding: space[4],
+    borderRadius: size.radiusCard,
+    backgroundColor: color.surface,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+  },
   list: { gap: space[2] },
   row: {
     gap: space[1],

@@ -22,16 +22,39 @@ appId: app.jpteq.trader
           visible:
             id: "crew"
           timeout: 10000
-- extendedWaitUntil:
-    visible:
-      id: "crew-view-job"
-    timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: "crew-view-job"
-    centerElement: true
-- tapOn:
-    id: "crew-view-job"
+# The counts come first, and at the largest text the view switch is below the screen's
+# foot: scrolled down to from the page's top, not centred. Centred, it was scrolled up
+# under the band, where Maestro still counts it in view (the scroll view clips it, the tree
+# does not), and the tap at its middle opened the chip's sheet: closed then, and tried again.
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: "sync-sheet"
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: "sync-close"
+                timeout: 30000
+            - tapOn:
+                id: "sync-close"
+      - runFlow:
+          file: scroll-top.yaml
+          env:
+            SHEET: none
+      - scrollUntilVisible:
+          element:
+            id: "crew-view-job"
+          timeout: 30000
+      - tapOn:
+          id: "crew-view-job"
+      - scrollUntilVisible:
+          element:
+            id: "crew-job-0-name.*"
+          timeout: 30000
+          speed: 70
 # Partly in view is enough: at the largest text a jobsite's card is taller than the screen.
 - scrollUntilVisible:
     element:

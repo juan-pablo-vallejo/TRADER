@@ -5,6 +5,8 @@
 export type Catalog = {
   appName: string;
   loading: string;
+  // A write in flight: the act named, never "Loading…".
+  saving: string;
   retry: string;
   // The sign-in screen (ui/phone-sign-in.tsx, sign-in-steps.ts). The same thing has the
   // same words as the office's form (apps/web/src/app/i18n, signInForm).
@@ -164,7 +166,8 @@ export type Catalog = {
     checking: string;
     // The chip under a screen's title: where this phone's entries stand, in a word.
     chip: { sent: string; saved: string; sending: string; attention: string };
-    // Said at once when a cycle hears entries refused; the chip turns to Needs attention.
+    // Said at once when a cycle hears entries refused; the chip turns to Not accepted, words
+    // of its own, not the admin's Needs attention.
     refusedNews: (count: number) => string;
     // The sheet the chip opens.
     waitingTitle: string;
@@ -177,6 +180,8 @@ export type Catalog = {
     never: string;
     stale: string;
     refresh: string;
+    // Each list's heading names its span, once.
+    shifts: string;
     empty: string;
     today: string;
     hours: string;
@@ -185,7 +190,9 @@ export type Catalog = {
     unscheduled: string;
     // A day's total beside its name.
     dayTotal: (hours: string) => string;
-    // Why the office may look at an entry, in words; `unscheduled` is above.
+    // Why the office may look at an entry, in words, each led by the office's own name for
+    // the flag (apps/web/src/app/i18n, reasonTags), so both sides say the same word;
+    // `unscheduled` is above.
     flags: {
       offline: string;
       corrected: string;
@@ -330,6 +337,7 @@ export type Catalog = {
     at: (job: string, since: string) => string;
     onBreakAt: (job: string, since: string) => string;
     expected: string;
+    nobodyExpected: string;
     expectedAt: (job: string, start: string) => string;
     money: string;
     owed: (amount: string, invoices: number) => string;

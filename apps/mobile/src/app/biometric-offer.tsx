@@ -1,9 +1,10 @@
 // One screen, after a sign-in by code on a phone that can hold a key (biometric-rules.ts,
 // offersBiometric): sign in next time with Face ID or fingerprint, the passcode standing in.
 // Turned on, the key is made for this person and replaces any other's; "Not now" is kept for
-// this person on this phone, and Me turns it on later. Either way, then Today. The screen
-// scrolls, as every tab does, so both buttons are reached at the phone's largest text. A
-// failure is felt and said (feedback.ts).
+// this person on this phone, and Me turns it on later. Either way, then Today. It opens
+// under the navy head, its title in the display face, as every tab does, and scrolls, so
+// both buttons are reached at the phone's largest text. A failure is felt and said
+// (feedback.ts).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -14,8 +15,8 @@ import { useStrings } from "../i18n";
 import { useSession } from "../session";
 import { deviceStore } from "../store/device";
 import { space } from "../theme";
+import { Band } from "../ui/band";
 import { Button, Screen, text } from "../ui/controls";
-import { Mark } from "../ui/mark";
 import { Text } from "../ui/text";
 
 export default function BiometricOffer() {
@@ -51,12 +52,8 @@ export default function BiometricOffer() {
   };
 
   return (
-    <Screen testID="biometric-offer">
+    <Screen testID="biometric-offer" band={<Band title={b.offerTitle} />}>
       <ScrollView contentContainerStyle={styles.page}>
-        <Mark />
-        <Text style={text.title} accessibilityRole="header">
-          {b.offerTitle}
-        </Text>
         <Text style={text.body}>{b.offerBody(name)}</Text>
         <View style={styles.actions}>
           <Button

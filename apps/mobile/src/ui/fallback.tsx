@@ -1,10 +1,13 @@
 // What stands in for a screen that could not be shown: a link to no screen (app/+not-found),
-// or a screen that threw (the ErrorBoundary of app/_layout and app/(tabs)/_layout). A short
-// label, the heading, one sentence, the way on, and a reference for support: the address
-// asked for, or the error's own words.
-import { StyleSheet, View } from "react-native";
+// or a screen that threw (the ErrorBoundary of app/_layout and app/(tabs)/_layout). It opens
+// as every screen does, under the navy head with its heading in the display face; below it
+// a short label, one sentence, the way on, and a reference for support: the address asked
+// for, or the error's own words. The page scrolls, so at the largest text nothing runs off
+// its foot, and it starts under the head, never under the clock.
+import { ScrollView, StyleSheet } from "react-native";
 
 import { color, space } from "../theme";
+import { Band } from "./band";
 import { Button, Screen, text } from "./controls";
 import { Text } from "./text";
 
@@ -25,13 +28,10 @@ export function Fallback({
   reference: string | null;
 }) {
   return (
-    <Screen testID={testID}>
-      <View style={styles.column}>
+    <Screen testID={testID} band={<Band title={title} />}>
+      <ScrollView contentContainerStyle={styles.page}>
         <Text style={text.label}>{code}</Text>
-        <Text style={text.title} accessibilityRole="header">
-          {title}
-        </Text>
-        <Text style={text.secondary}>{body}</Text>
+        <Text style={text.body}>{body}</Text>
         <Button
           testID={`${testID}-action`}
           label={action.label}
@@ -42,13 +42,13 @@ export function Fallback({
             {reference}
           </Text>
         )}
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  column: { flex: 1, justifyContent: "center", gap: space[3] },
+  page: { gap: space[3], paddingBottom: space[6] },
   reference: {
     marginTop: space[6],
     paddingTop: space[3],

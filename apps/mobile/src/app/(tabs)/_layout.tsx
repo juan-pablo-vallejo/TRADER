@@ -3,7 +3,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { type ErrorBoundaryProps, Redirect, Tabs, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
-import { type ColorValue, StyleSheet } from "react-native";
+import { type ColorValue, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useStrings } from "../../i18n";
@@ -14,7 +14,7 @@ import { RemindersProvider } from "../../reminders";
 import { useSession } from "../../session";
 import { opensOnCrew } from "../../sync/crew";
 import { SyncProvider, useSync } from "../../sync/provider";
-import { color, size, type } from "../../theme";
+import { color, grows, size, type } from "../../theme";
 
 // An icon beside each word: the word stays, so the tab is never an icon alone.
 const icon =
@@ -48,6 +48,8 @@ function AppTabs() {
   const data = snapshot?.data ?? null;
   const admin = data?.me.role === "admin";
   const insets = useSafeAreaInsets();
+  // How far the tab's word has grown with the phone's text, to its cap.
+  const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.tab));
 
   // An admin with no shift today opens the app on Crew: once, the first time this launch
   // knows who is signed in and what their day holds. After that the tabs are theirs.
@@ -66,8 +68,12 @@ function AppTabs() {
         tabBarInactiveTintColor: color.inkSecondary,
         // The library's bar is 49 pt above the home bar: an icon and a 20 pt line do not fit
         // it, and on a phone with no home bar (an iPhone SE) the label's foot is cut by the
-        // screen's edge. The primary button's height gives them room.
-        tabBarStyle: { height: size.primary + insets.bottom },
+        // screen's edge. The primary button's height gives them room, and the bar grows by
+        // as much as the word's line grows with the phone's text: with no room, the word was
+        // squeezed to nothing and the tab was an icon alone.
+        tabBarStyle: {
+          height: size.primary + type.label.lineHeight * (grown - 1) + insets.bottom,
+        },
         // The word, in the app's Text, on one line that shrinks to the tab's width: with
         // four tabs at the largest text, "Semana" and "Equipo" no longer fit a quarter of a
         // small phone, and the library's own label would end them in "...".
@@ -75,6 +81,7 @@ function AppTabs() {
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
+            maxFontSizeMultiplier={grows.tab}
             style={[styles.tabLabel, { color: ink }]}
           >
             {children}
