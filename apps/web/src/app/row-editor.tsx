@@ -62,6 +62,8 @@ export function DestructiveAction({
   const effectId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
+  // The act was confirmed here, and the button holds the focus while it is on its way.
+  const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
     if (!asking && returnFocus.current) {
       returnFocus.current = false;
@@ -74,6 +76,10 @@ export function DestructiveAction({
     setTicked(false);
   };
   if (!asking) {
+    // After a confirmed act the button is the one that has the focus. Disabled, it would
+    // lose it to the page while the act is on its way, so it refuses the press itself
+    // and says so to a screen reader, as a button that writes does (write-button.tsx).
+    const held = disabled && confirmed;
     return (
       <button
         ref={trigger}
@@ -81,8 +87,13 @@ export function DestructiveAction({
         className={
           plain ? controls.secondary : quiet ? controls.quiet : controls.destructive
         }
-        disabled={disabled}
-        onClick={() => setAsking(true)}
+        disabled={disabled && !held}
+        aria-disabled={held || undefined}
+        onClick={() => {
+          if (disabled) return;
+          setConfirmed(false);
+          setAsking(true);
+        }}
       >
         {label}
       </button>
@@ -111,6 +122,7 @@ export function DestructiveAction({
           aria-describedby={effectId}
           onClick={() => {
             close();
+            setConfirmed(true);
             onConfirm();
           }}
         >

@@ -703,6 +703,8 @@ export const en = {
     invitedOn: (day: string) => `Invited ${day}`,
     sendByWhatsApp: "Send by WhatsApp",
     sentIt: "I sent it",
+    // What pressing it did, and what comes next.
+    markedSent: "Marked as sent. It reads verified once they sign in.",
     sendByEmail: "Send by email",
     emailGoesTo: (email: string) =>
       `By email, TRADER sends the same message to ${email}.`,

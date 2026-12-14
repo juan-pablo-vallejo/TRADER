@@ -17,7 +17,7 @@ import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor
 import { SidePanel } from "../../side-panel";
 import { StatusBadge } from "../../status-badge";
 import { JobsTabs } from "../../jobs-tabs";
-import { PageHeader, CREATE_FORM_ID } from "../../page-header";
+import { PageHeader, CREATE_FORM_ID, focusCreateAction } from "../../page-header";
 import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import table from "../../table.module.css";
@@ -103,6 +103,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
               onDone={(name) => {
                 setAdding(false);
                 setAdded(t.customerAdded(name));
+                focusCreateAction();
               }}
             />
           )}

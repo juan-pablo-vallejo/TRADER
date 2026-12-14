@@ -28,7 +28,7 @@ import type { Catalog } from "../../i18n/en";
 import { JobsTabs } from "../../jobs-tabs";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
-import { PageHeader, CREATE_FORM_ID } from "../../page-header";
+import { PageHeader, CREATE_FORM_ID, focusCreateAction } from "../../page-header";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, type Tone } from "../../status-badge";
@@ -169,6 +169,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
           onDone={(name) => {
             setAdding(false);
             setNote(t.jobForm.added(name));
+            focusCreateAction();
           }}
         />
       )}

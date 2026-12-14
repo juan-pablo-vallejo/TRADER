@@ -129,6 +129,9 @@ test("an admin adds a customer, rewrites their notes, and reads them back", asyn
   await form.getByRole("button", { name: "Add customer" }).click();
   const row = page.getByRole("row").filter({ hasText: FIXTURE_CUSTOMER });
   await expect(row).toHaveCount(1);
+  // The form is gone and the focus is not on the page: it is back on the button that
+  // opened the form.
+  await expect(page.getByRole("button", { name: "Add customer" })).toBeFocused();
 
   const stamp = `browser suite ${new Date().toISOString()}`;
   await row.getByRole("button", { name: `Open ${FIXTURE_CUSTOMER}` }).click();
@@ -694,6 +697,8 @@ test("People: Make a worker asks first and not on one's own row; J only acts ins
       .getByRole("group", { name: "Make an admin" })
       .getByRole("button", { name: "Make an admin" })
       .click();
+    // The confirmed button gave way to its opposite, which takes the focus it had.
+    await expect(panel.getByRole("button", { name: "Make a worker" })).toBeFocused();
   }
   await panel.getByRole("button", { name: "Make a worker" }).click();
   await expect(panel.getByText(/will no longer open this office/)).toBeVisible();
@@ -750,6 +755,32 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
   await expect(
     page.getByText("Ask TRADER support to change it: support@jpteq.app").first(),
   ).toBeVisible();
+});
+
+test("I sent it says what it did, and the focus goes to the button that stays", async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(["clipboard-write"]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  // The demo's one invitation that is not sent yet.
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Not sent" })
+    .getByRole("button")
+    .first()
+    .click();
+  const panel = page.getByRole("dialog");
+  const copy = panel.getByRole("button", { name: "Copy the message" });
+  await copy.click();
+  await panel.getByRole("button", { name: "I sent it" }).click();
+  await expect(
+    panel.getByRole("status").filter({ hasText: "Marked as sent." }),
+  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: "I sent it" })).toHaveCount(0);
+  await expect(copy).toBeFocused();
 });
 
 test("a worker's office is Me alone, and asks the API for nothing it would refuse", async ({

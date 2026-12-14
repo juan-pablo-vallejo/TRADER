@@ -668,6 +668,7 @@ export const es: Catalog = {
     invitedOn: (day) => `Invitación del ${day}`,
     sendByWhatsApp: "Enviar por WhatsApp",
     sentIt: "Ya lo envié",
+    markedSent: "Marcado como enviado. Dirá verificado cuando inicie sesión.",
     sendByEmail: "Enviar por correo",
     emailGoesTo: (email) => `Por correo, TRADER manda el mismo mensaje a ${email}.`,
     emailed: (email) => `Enviada a ${email}.`,

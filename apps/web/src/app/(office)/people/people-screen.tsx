@@ -456,10 +456,19 @@ function Invitation({ row }: { row: Row }) {
   // quietly; "I sent it" is what makes the invitation sent, so its failure is said.
   const noted = useMutation(
     trpc.people.noteInvitation.mutationOptions({
-      onSuccess: (answer, input) => {
-        if (input.act === "sent" && answer.result === "rejected")
+      onSuccess: async (answer, input) => {
+        if (input.act !== "sent") return refresh();
+        if (answer.result === "rejected") {
           setNote({ saved: false, text: t.personPanel.refused[answer.code] });
-        return refresh();
+          return refresh();
+        }
+        // Said on the server's answer. The button that was pressed leaves with the
+        // status it changed: the focus goes to the one that stays beside it.
+        setNote({ saved: true, text: t.personPanel.markedSent });
+        await refresh();
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>("[data-copy-invitation]")?.focus(),
+        );
       },
       onError: (_error, input) => {
         if (input.act === "sent") setNote({ saved: false, text: t.requestFailed });
@@ -538,6 +547,7 @@ function Invitation({ row }: { row: Row }) {
               <WhatsAppMark label={t.personPanel.sendByWhatsApp} height={20} />
             </a>
             <button
+              data-copy-invitation
               type="button"
               className={controls.secondary}
               onClick={() =>
@@ -782,6 +792,11 @@ function Role({ row }: { row: Row }) {
       onSuccess: async (answer) => {
         setNote(noteOf(t, answer));
         await refresh();
+        // Make an admin and Make a worker take each other's place: the focus follows to
+        // the one now standing there, as it does for Deactivate and Reactivate.
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>("[data-role-act] button")?.focus(),
+        );
       },
       onError: () => setNote(t.requestFailed),
     }),
@@ -791,7 +806,7 @@ function Role({ row }: { row: Row }) {
     <EditorSection heading={t.role}>
       <p className="body">{t.roles[row.role]}</p>
       {other === "admin" ? (
-        <>
+        <div data-role-act>
           <DestructiveAction
             plain
             label={t.personPanel.makeAdmin}
@@ -803,18 +818,20 @@ function Role({ row }: { row: Row }) {
             // A disabled button says why.
             <p className="secondary">{t.personPanel.whileDeactivated}</p>
           )}
-        </>
+        </div>
       ) : own ? (
         <p className="secondary">{t.personPanel.ownRole}</p>
       ) : (
         // It takes the office away: asked first, as making an admin is.
-        <DestructiveAction
-          plain
-          label={t.personPanel.makeWorker}
-          effect={t.personPanel.makeWorkerEffect(row.name)}
-          disabled={setRoleCall.isPending}
-          onConfirm={() => setRoleCall.mutate({ userId: row.id, role: "worker" })}
-        />
+        <div data-role-act>
+          <DestructiveAction
+            plain
+            label={t.personPanel.makeWorker}
+            effect={t.personPanel.makeWorkerEffect(row.name)}
+            disabled={setRoleCall.isPending}
+            onConfirm={() => setRoleCall.mutate({ userId: row.id, role: "worker" })}
+          />
+        </div>
       )}
       <Note text={note} />
     </EditorSection>

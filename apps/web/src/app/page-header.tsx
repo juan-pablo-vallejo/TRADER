@@ -16,6 +16,13 @@ import { useStrings } from "./i18n";
 // The create form's id, named by the action's `aria-controls`; one form per screen.
 export const CREATE_FORM_ID = "create-form";
 
+// The create form was accepted and is gone, and the focus with it: it goes back to the
+// button that opened the form, beside which the screen says what was added.
+export const focusCreateAction = () =>
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(`[aria-controls="${CREATE_FORM_ID}"]`)?.focus(),
+  );
+
 export function PageHeader({
   title,
   above,
