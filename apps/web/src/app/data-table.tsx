@@ -35,8 +35,6 @@ export type Column<Row> = {
   // A header read by a screen reader only, over cells that name themselves (Jobs' Edit,
   // "Edit, <job>"): its column is as narrow as its cells.
   hiddenHeader?: boolean;
-  // In a table of figures by column: this column holds flags, and keeps a flag's width.
-  flags?: boolean;
   // The closing row's cell for this column.
   total?: ReactNode;
 };
@@ -105,12 +103,7 @@ export function DataTable<Row>({
       <thead>
         <tr>
           {columns.map((c) => (
-            <th
-              key={c.key}
-              scope="col"
-              className={c.number ? table.number : undefined}
-              data-flags={c.flags ? "" : undefined}
-            >
+            <th key={c.key} scope="col" className={c.number ? table.number : undefined}>
               {c.hiddenHeader ? (
                 <span className="visually-hidden">{c.header}</span>
               ) : (

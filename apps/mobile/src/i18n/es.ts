@@ -199,6 +199,7 @@ export const es: Catalog = {
     refresh: "Actualizar ahora",
     shifts: "Tus turnos, las próximas dos semanas",
     empty: "No tienes turnos. Escribe a la oficina por WhatsApp.",
+    emptyNoChat: "No tienes turnos. Pregunta a la oficina.",
     today: "Hoy",
     hours: "Tus horas, las últimas dos semanas",
     noHours: "No hay horas que mostrar.",

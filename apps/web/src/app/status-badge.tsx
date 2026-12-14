@@ -53,6 +53,26 @@ export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
 
 export type Flag = keyof Catalog["reasonTags"];
 
+// A day's flags in a cell of the week: one mark and how many, so the row keeps its height
+// whatever the day carries. The mark is read as the count and each flag's name; the day's
+// panel, which the cell opens, lists them in words. Nothing at all for no flags.
+export function FlagCount({ flags }: { flags: readonly Flag[] }) {
+  const { t } = useStrings();
+  if (flags.length === 0) return null;
+  const names = flags.map((flag) => t.reasonTags[flag]).join(", ");
+  return (
+    <span
+      role="img"
+      aria-label={t.flagCount(flags.length, names)}
+      title={names}
+      className={`${styles.badge} ${styles.attention}`}
+    >
+      <ToneIcon tone="attention" />
+      {flags.length}
+    </span>
+  );
+}
+
 // Why the office may want to look: one badge per flag, in the order given (the server's,
 // which is the enum's). Nothing at all for no flags.
 export function FlagBadges({ flags }: { flags: readonly Flag[] }) {

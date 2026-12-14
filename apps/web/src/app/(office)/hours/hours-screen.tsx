@@ -34,7 +34,7 @@ import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { SidePanel } from "../../side-panel";
-import { FlagBadges, StatusBadge } from "../../status-badge";
+import { FlagBadges, FlagCount, StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { DayPanel } from "./day-panel";
@@ -352,8 +352,6 @@ function Shown({
         key: day,
         header: f.weekColumn(day),
         number: true,
-        // A day somebody's flag stands on keeps a flag's width (table.module.css).
-        flags: week.some((row) => (row.days[index]?.flags.length ?? 0) > 0),
         empty: (row) => row.days[index] === null,
         cell: (row) => {
           const d = row.days[index] ?? null;
@@ -364,7 +362,7 @@ function Shown({
               {d.openSessions > 0 && (
                 <StatusBadge tone="active" label={t.week.stillOpenBadge} />
               )}
-              <FlagBadges flags={d.flags} />
+              <FlagCount flags={d.flags} />
             </>
           );
         },

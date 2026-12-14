@@ -801,6 +801,7 @@ export default function CrewTab() {
                 ) : (
                   <WhatsAppButton
                     testID="person-whatsapp"
+                    label
                     spoken={t.crew.person.whatsAppSpoken(opened.person.name)}
                     onPress={() =>
                       void Linking.openURL(whatsAppLink(opened.person.phone)!).catch(
@@ -1068,7 +1069,14 @@ const styles = StyleSheet.create({
     borderColor: color.border,
   },
   attention: { borderColor: color.attentionInk },
-  earlier: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  // The button's logo grows with the text: where it no longer fits beside the name it goes
+  // under it.
+  earlier: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: space[3],
+  },
   age: { flexDirection: "row", alignItems: "center", gap: space[3] },
   ageStack: { gap: space[3] },
   list: { gap: space[2] },

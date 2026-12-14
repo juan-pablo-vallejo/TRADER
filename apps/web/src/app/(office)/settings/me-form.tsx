@@ -107,22 +107,6 @@ export function MeForm({ signInHref }: { signInHref: string }) {
               </p>
             </Field>
           )}
-          {/* Kept on this browser, and changed at once: it is not part of the record
-              the button below saves. */}
-          <Field id="profile-language" label={t.language}>
-            <select
-              id="profile-language"
-              className={controls.select}
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as Language)}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l} value={l} lang={l}>
-                  {t.languages[l]}
-                </option>
-              ))}
-            </select>
-          </Field>
           {me.data.role === "admin" && (
             <>
               <Note text={note} />
@@ -138,6 +122,24 @@ export function MeForm({ signInHref }: { signInHref: string }) {
           )}
         </form>
       )}
+      {/* Kept on this browser, and changed at once: no part of the record Save writes, so
+          it stands outside that form and says so. */}
+      <div className={`${controls.card} ${styles.card}`}>
+        <Field id="profile-language" label={t.language} hint={t.settings.languageApplies}>
+          <select
+            id="profile-language"
+            className={controls.select}
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as Language)}
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l} value={l} lang={l}>
+                {t.languages[l]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
     </section>
   );
 }

@@ -308,6 +308,8 @@ export const es: Catalog = {
   },
   settings: {
     title: "Ajustes",
+    languageApplies:
+      "Cambia al momento, solo en este navegador. No hay nada que guardar.",
     company: "Empresa",
     companyExplain: "Estos datos se imprimen en todas las facturas.",
     companyName: "Nombre de la empresa",
@@ -869,6 +871,7 @@ export const es: Catalog = {
     voided: "Anulada",
   },
   flags: "Avisos",
+  flagCount: (n, names) => (n === 1 ? `1 aviso: ${names}` : `${n} avisos: ${names}`),
   entryTypes: {
     started: "Entrada",
     paused: "Inicio de descanso",

@@ -126,8 +126,7 @@
 .scroll {
   overflow-x: auto;
 }
-/* A table of figures by column carries a badge or three in each cell: tighter cells, and
-   a badge's words may take a second line before the table would outgrow its column. */
+/* A table of figures by column carries a mark or two in each cell: tighter cells. */
 .lines th,
 .lines td {
   padding: 0 var(--space-2);
@@ -138,24 +137,8 @@
 .lines tr td:not(:first-child) a {
   margin: 0;
 }
-.lines td span {
-  white-space: normal;
-  /* A flag takes a second line between its words when the week is short of room, and never
-     breaks inside one: a column is as wide as its longest word at least, so no flag spills
-     into the next day. */
-  overflow-wrap: normal;
-}
-.lines .cellOpen > :not(:first-child) > * {
-  max-width: 100%;
-  min-width: 0;
-}
-/* The week's columns. The name and the total keep room for theirs. A day with a flag on it
-   keeps a flag's width, "sin conexión" on one line, and a day without one is as narrow as
-   its head: seven days alike at 1280 have 110 px each, short of the 122 that flag asks. A
-   column with a width is the last to give way, so the flags take a second line only in a
-   week with more flagged days than the table has room for. In a day, the figure stands at
-   the cell's right edge on the first line, and the flags under it: figures line up down a
-   column whatever flags they carry. */
+/* The week's columns. The name and the total keep room for theirs; the days share the rest,
+   each as narrow as its head and its widest cell. */
 .lines {
   table-layout: auto;
 }
@@ -165,13 +148,9 @@
 .lines thead th:last-child {
   width: var(--action-column);
 }
-.lines thead th[data-flags] {
-  box-sizing: border-box;
-  width: var(--flag-column);
-}
-/* A day's cell gives its flags the width ("sin conexión" stands on one line); its head and
-   the total keep the same edge, so a head stands over its figures and figures line up down
-   a stacked row too. A day's head stays on one line however narrow its day. */
+/* A day's head and the total keep the cell's edge, so a head stands over its figures and
+   figures line up down a stacked row too. A day's head stays on one line however narrow
+   its day. */
 .lines th:not(:first-child),
 .lines td:not(:first-child) {
   padding: 0 var(--space-1);
@@ -179,21 +158,15 @@
 .lines thead th {
   white-space: nowrap;
 }
+/* One line, the row's height: the figure at the cell's right edge, first in the markup and
+   last on the line, and the day's marks before it, so figures line up down a column
+   whatever a day carries. */
 .lines .cellOpen {
-  flex-direction: column;
+  flex-direction: row-reverse;
   flex-wrap: nowrap;
-  align-items: flex-end;
-}
-.lines .cellOpen > :not(:first-child) {
-  /* One flag under the other, each at the cell's right edge: a day with two asks for the
-     width of its longer one, not of both side by side, so it does not take the room the
-     other days' flags need. */
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  justify-content: flex-start;
+  align-items: center;
   gap: var(--space-1);
-  /* A flag's own words read from the left, whatever the figure's column does. */
-  text-align: left;
 }
 .cellOpen:hover {
   color: var(--action);
@@ -377,7 +350,9 @@
     display: inline-flex;
     flex: 1;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    /* The line runs from the right (row-reverse, above): its start is the cell's right
+       edge, where the figure stands. */
+    justify-content: flex-start;
     align-self: stretch;
     min-height: var(--target);
     padding: var(--space-1) 0;

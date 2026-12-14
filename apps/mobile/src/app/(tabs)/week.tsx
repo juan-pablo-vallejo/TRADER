@@ -89,7 +89,7 @@ export default function Week() {
         {data !== null && days.length === 0 && (
           <>
             <Text testID="week-empty" style={text.body}>
-              {t.week.empty}
+              {officeChat === null ? t.week.emptyNoChat : t.week.empty}
             </Text>
             {officeChat !== null && (
               <WhatsAppButton

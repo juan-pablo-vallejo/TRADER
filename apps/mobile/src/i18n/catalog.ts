@@ -183,6 +183,8 @@ export type Catalog = {
     // Each list's heading names its span, once.
     shifts: string;
     empty: string;
+    // The same, where the office has set no number to write to.
+    emptyNoChat: string;
     today: string;
     hours: string;
     noHours: string;

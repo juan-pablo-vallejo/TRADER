@@ -140,6 +140,7 @@ export function AdminToday() {
                       ) : (
                         <WhatsAppButton
                           testID={`attention-whatsapp-${row.person.id}`}
+                          label
                           spoken={t.crew.person.whatsAppSpoken(row.person.name)}
                           onPress={() =>
                             void Linking.openURL(chat).catch(() => undefined)

@@ -1002,11 +1002,22 @@ test("every refused field is marked on one press, its reason under it, the focus
     expect((await control.getAttribute("aria-describedby"))?.split(" ")[0]).toBe(
       `${field}-refusal`,
     );
-    // Directly under its control, in the control's own column.
-    const [c, s] = [await control.boundingBox(), await said.boundingBox()];
-    expect(s!.y).toBeGreaterThanOrEqual(c!.y + c!.height);
-    expect(s!.y - (c!.y + c!.height)).toBeLessThan(16);
-    expect(Math.abs(s!.x - c!.x)).toBeLessThan(2);
+    // Directly under its control, in the control's own column. Both boxes are read in one
+    // pass: the focus is scrolling the page to the first refused field meanwhile, and two
+    // reads a moment apart measure the scroll, not the form.
+    const [c, s] = await page.evaluate((id) => {
+      const box = (el: Element | null) => {
+        const r = el!.getBoundingClientRect();
+        return { x: r.x, y: r.y, height: r.height };
+      };
+      return [
+        box(document.getElementById(id)),
+        box(document.getElementById(`${id}-refusal`)),
+      ] as const;
+    }, field);
+    expect(s.y).toBeGreaterThanOrEqual(c.y + c.height);
+    expect(s.y - (c.y + c.height)).toBeLessThan(16);
+    expect(Math.abs(s.x - c.x)).toBeLessThan(2);
   };
 
   // The invite form: the screen's refusal (no address) beside the browser's (no name).

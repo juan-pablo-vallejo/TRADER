@@ -186,6 +186,7 @@ export const en: Catalog = {
     refresh: "Check now",
     shifts: "Your shifts, the next two weeks",
     empty: "You have no shifts. Message the office on WhatsApp.",
+    emptyNoChat: "You have no shifts. Ask the office.",
     today: "Today",
     hours: "Your hours, the last two weeks",
     noHours: "No hours to show.",

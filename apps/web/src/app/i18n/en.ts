@@ -336,6 +336,8 @@ export const en = {
   // Settings, behind the person's name: the company, the time clock, and Me.
   settings: {
     title: "Settings",
+    languageApplies:
+      "It changes at once, on this browser only. There is nothing to save.",
     company: "Company",
     companyExplain: "These details print on every invoice.",
     companyName: "Company name",
@@ -929,6 +931,9 @@ export const en = {
   },
   // The cell says it whole: a narrow row shows no column heading.
   flags: "Flags",
+  // What a day's one mark is read as: how many, then each by name.
+  flagCount: (n: number, names: string) =>
+    n === 1 ? `1 flag: ${names}` : `${n} flags: ${names}`,
   entryTypes: {
     started: "Clock in",
     paused: "Break start",
