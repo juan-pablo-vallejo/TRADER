@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 
 import { useStrings } from "./i18n";
+import { useChord } from "./mod-key";
 import { directionOf, isField, move, type Place } from "./row-keys";
 import { SidePanel } from "./side-panel";
 import styles from "./keyboard-rows.module.css";
@@ -29,6 +30,9 @@ export const KEYS = [
   [["Enter", "Space"], "open"],
   [["Esc"], "close"],
   [["Tab"], "tab"],
+  // Two that work from anywhere, held with Control, or Command on a Mac (mod-key.ts).
+  [["mod K"], "menu"],
+  [["mod Z"], "undo"],
   [["?"], "help"],
 ] as const;
 
@@ -59,6 +63,7 @@ function placeOf(stops: HTMLElement[][][], el: Element): Place | null {
 export function KeyboardRows() {
   const { t } = useStrings();
   const [help, setHelp] = useState(false);
+  const chord = useChord();
   useEffect(() => {
     const open = () => setHelp(true);
     const onKey = (event: KeyboardEvent) => {
@@ -115,7 +120,13 @@ export function KeyboardRows() {
           <div key={does}>
             <dt>
               {keys.map((key) => (
-                <kbd key={key}>{key === "Space" ? t.keys.space : key}</kbd>
+                <kbd key={key}>
+                  {key === "Space"
+                    ? t.keys.space
+                    : key.startsWith("mod ")
+                      ? chord(key.slice(4))
+                      : key}
+                </kbd>
               ))}
             </dt>
             <dd className="body">{t.keys.does[does]}</dd>

@@ -1,14 +1,14 @@
 "use client";
 
-// The command menu: Ctrl or Cmd + K, or the header's button. Type to jump to a person, a
-// job, a customer or an invoice, or to run New shift, New invoice, Invite a person or
+// The command menu: Ctrl or Cmd + K, or the header's button. Type to jump to a screen, a
+// person, a job, a customer or an invoice, or to run one of the office's "new" actions or
 // Export hours. The lists are the four the office already holds (the same queries its
 // screens make, read when the menu opens); nothing is searched on the server
 // (command-items.ts).
-// Each action is an address (`/schedule?do=shift`, `/invoices?do=invoice`,
-// `/people?do=invite`, `/hours?do=export`), so it can be linked to. The menu holds at most
-// the 500 newest invoices, which is all `invoice.list` answers. The header's button reads
-// "Ctrl K" on every machine; on a Mac Cmd+K works too.
+// Each action is an address (`/schedule?do=shift`, `/people?do=invite`), so it can be
+// linked to. The menu holds at most the 500 newest invoices, which is all `invoice.list`
+// answers. The header's button names the key of the person's own keyboard (mod-key.ts);
+// both keys work on every machine.
 //
 // A text field that is a `combobox` over a `listbox`, inside a native modal `<dialog>`:
 // the browser keeps Tab inside, closes it on Escape and makes the page behind inert. No
@@ -25,6 +25,7 @@ import styles from "./command-menu.module.css";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import { LoadingRows } from "./loading-rows";
+import { useChord } from "./mod-key";
 import { useTRPC } from "./trpc";
 import { useRole } from "./use-role";
 
@@ -191,6 +192,7 @@ function Menu({ onClose }: { onClose: () => void }) {
 export function CommandMenu() {
   const { t } = useStrings();
   const [open, setOpen] = useState(false);
+  const chord = useChord();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey)) return;
@@ -220,7 +222,7 @@ export function CommandMenu() {
       >
         <span>{t.command.open}</span>
         <kbd className={styles.cap} aria-hidden="true">
-          Ctrl K
+          {chord("K")}
         </kbd>
       </button>
     </>

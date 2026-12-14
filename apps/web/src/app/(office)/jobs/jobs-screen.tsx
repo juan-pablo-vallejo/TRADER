@@ -16,7 +16,7 @@
 import { JOBSITE_RADIUS_M } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -28,12 +28,17 @@ import type { Catalog } from "../../i18n/en";
 import { JobsTabs } from "../../jobs-tabs";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
-import { PageHeader, CREATE_FORM_ID, focusCreateAction } from "../../page-header";
+import {
+  PageHeader,
+  CREATE_FORM_ID,
+  focusCreateAction,
+  focusCreateForm,
+} from "../../page-header";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, type Tone } from "../../status-badge";
 import { useTRPC } from "../../trpc";
-import { useUrlFilters } from "../../use-url-filters";
+import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./jobs.module.css";
 import {
   locationText,
@@ -132,13 +137,17 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   const list = useJobs();
   const customers = useCustomers();
   const [filters, setFilters] = useUrlFilters(JOBS_FILTERS);
-  const [adding, setAdding] = useState(false);
+  const [addingHere, setAdding] = useState(false);
+  // The command menu's New job asks for the same form by the address.
+  const [asked, clearAsked] = useAsked("job");
+  const adding = addingHere || asked;
   const [note, setNote] = useState<string | null>(null);
   const failed = blocking([list, customers]);
   const ready = list.data !== undefined && customers.data !== undefined;
   const toggleAdding = () => {
     setNote(null);
-    setAdding((a) => !a);
+    setAdding(!adding);
+    clearAsked();
   };
   const shown: Status | "all" =
     filters.status === "all" || (STATUSES as readonly string[]).includes(filters.status)
@@ -168,6 +177,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
           customers={customers.data}
           onDone={(name) => {
             setAdding(false);
+            clearAsked();
             setNote(t.jobForm.added(name));
             focusCreateAction();
           }}
@@ -498,6 +508,8 @@ function CreateForm({
   const [facts, setFacts] = useState<Facts>(EMPTY);
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
+  // Opened by the address (the command menu's New job), the form takes the focus itself.
+  useEffect(() => void focusCreateForm(), []);
   // A customer made by a first press and kept: if the job is then refused, a second press
   // does not make the customer twice.
   const [made, setMade] = useState<{ name: string; id: string } | null>(null);

@@ -22,7 +22,7 @@ import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
-import { useUrlFilters } from "../../use-url-filters";
+import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./customers.module.css";
 import { WriteButton } from "../../write-button";
 import { uuidv7 } from "../../uuidv7";
@@ -64,14 +64,18 @@ const CUSTOMER_FILTERS = { customer: "" };
 export function CustomersScreen({ signInHref }: { signInHref: string }) {
   const { t } = useStrings();
   const list = useCustomers();
-  const [adding, setAdding] = useState(false);
+  const [addingHere, setAdding] = useState(false);
+  // The command menu's New customer asks for the same form by the address.
+  const [asked, clearAsked] = useAsked("customer");
+  const adding = addingHere || asked;
   // What the last add made, said under the title once its form has closed.
   const [added, setAdded] = useState<string | null>(null);
   const [filters, setFilters] = useUrlFilters(CUSTOMER_FILTERS);
   const opened = list.data?.find((row) => row.id === filters.customer);
   const ready = list.isSuccess;
   const toggleAdding = () => {
-    setAdding((a) => !a);
+    setAdding(!adding);
+    clearAsked();
     setAdded(null);
   };
   return (
@@ -102,6 +106,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
             <CreateForm
               onDone={(name) => {
                 setAdding(false);
+                clearAsked();
                 setAdded(t.customerAdded(name));
                 focusCreateAction();
               }}

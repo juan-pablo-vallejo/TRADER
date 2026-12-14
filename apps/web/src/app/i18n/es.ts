@@ -73,6 +73,8 @@ export const es: Catalog = {
     },
     actions: {
       shift: "Turno nuevo",
+      job: "Obra nueva",
+      customer: "Cliente nuevo",
       invoice: "Factura nueva",
       invite: "Invitar a una persona",
       export: "Exportar horas",
@@ -92,6 +94,8 @@ export const es: Catalog = {
       open: "Abrir el panel o la página de la fila.",
       close: "Cerrar el panel. El foco vuelve a donde estaba.",
       tab: "El siguiente control, como en todas partes.",
+      menu: "Buscar o hacer, desde cualquier pantalla.",
+      undo: "Deshacer lo que acabas de hacer, mientras se muestra su nota.",
       help: "Esta lista.",
     },
   },

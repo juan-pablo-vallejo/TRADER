@@ -74,6 +74,8 @@ export const en = {
     },
     actions: {
       shift: "New shift",
+      job: "New job",
+      customer: "New customer",
       invoice: "New invoice",
       invite: "Invite a person",
       export: "Export hours",
@@ -95,6 +97,8 @@ export const en = {
       open: "Open the row's panel or page.",
       close: "Close the panel. The focus goes back to where it was.",
       tab: "The next control, as everywhere.",
+      menu: "Search or run, from any screen.",
+      undo: "Undo what was just done, while its note shows.",
       help: "This list.",
     },
   },

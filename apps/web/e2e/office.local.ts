@@ -811,6 +811,60 @@ test("a worker's office is Me alone, and asks the API for nothing it would refus
   expect(refused, "calls the API refused").toEqual([]);
 });
 
+test("the command menu reaches every screen and every new action by keyboard, in both languages", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/today");
+  await page.waitForLoadState("networkidle");
+  const opener = page.locator("header").getByRole("button", { name: /^Search/ });
+  // The hint names the key of this machine's own keyboard.
+  const cap = (await page.evaluate(() => /Mac/.test(navigator.platform)))
+    ? "⌘K"
+    : "Ctrl K";
+  await expect(opener.locator("kbd")).toHaveText(cap);
+  const run = async (typed: string, option: RegExp) => {
+    await page.keyboard.press("Control+k");
+    const menu = page.locator("dialog[data-command]");
+    await menu.getByRole("combobox").fill(typed);
+    const found = menu.getByRole("listbox").getByRole("option");
+    await expect(found.first()).toHaveText(option);
+    await page.keyboard.press("Enter");
+  };
+  await run("sett", /Settings$/);
+  await expect(page).toHaveURL(/\/settings$/);
+  await run("customers", /Customers$/);
+  await expect(page).toHaveURL(/\/customers$/);
+  // A new action opens its screen's own form, with the focus in it.
+  await run("new job", /New job$/);
+  await expect(page).toHaveURL(/\/jobs\?do=job$/);
+  await expect(page.locator("#create-form")).toBeVisible();
+  await expect(page.locator("#create-form :focus")).toHaveCount(1);
+  await run("new cust", /New customer$/);
+  await expect(page.locator("#new-customer-name")).toBeFocused();
+  // Closing the form takes the asking out of the address.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/customers$/);
+
+  await inSpanish(page);
+  await page.goto("/today");
+  // The key is the page's own listener: the page is let finish loading first.
+  await page.waitForLoadState("networkidle");
+  await run("ajustes", /Ajustes$/);
+  await expect(page).toHaveURL(/\/settings$/);
+  await run("obra nueva", /Obra nueva$/);
+  await expect(page.locator("#create-form")).toBeVisible();
+
+  // The keyboard list names the menu's key and Undo's.
+  await page.goto("/people");
+  await page.locator("main table tbody").locator("a, button").first().focus();
+  await page.keyboard.press("?");
+  const keys = page.getByRole("dialog");
+  await expect(keys.locator("kbd", { hasText: cap })).toHaveCount(1);
+  await expect(keys.locator("kbd", { hasText: cap.replace("K", "Z") })).toHaveCount(1);
+});
+
 // The office in Spanish: the language's cookie, set before the next page is drawn.
 async function inSpanish(page: Page): Promise<void> {
   await page

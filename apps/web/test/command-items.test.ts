@@ -45,19 +45,59 @@ const ITEMS = itemsOf(en, LISTS);
 const found = (query: string) => search(ITEMS, query).map((i) => i.id);
 
 describe("what the menu holds", () => {
-  it("offers the four actions first, each a screen asked to open its own form", () => {
-    expect(ITEMS.slice(0, 4).map((i) => [i.label, i.href])).toEqual([
+  it("offers the actions first, each a screen asked to open its own form", () => {
+    expect(ITEMS.slice(0, 6).map((i) => [i.label, i.href])).toEqual([
       ["New shift", "/schedule?do=shift"],
+      ["New job", "/jobs?do=job"],
+      ["New customer", "/customers?do=customer"],
       ["New invoice", "/invoices?do=invoice"],
       ["Invite a person", "/people?do=invite"],
       ["Export hours", "/hours?do=export"],
     ]);
-    expect(itemsOf(es, {}).map((i) => i.label)).toEqual([
+    expect(
+      itemsOf(es, {})
+        .filter((i) => i.kind === "action")
+        .map((i) => i.label),
+    ).toEqual([
       "Turno nuevo",
+      "Obra nueva",
+      "Cliente nuevo",
       "Factura nueva",
       "Invitar a una persona",
       "Exportar horas",
     ]);
+  });
+
+  it("holds every screen of the office, Settings among them, in both languages", () => {
+    const screens = (t: typeof en) =>
+      itemsOf(t, {})
+        .filter((i) => i.kind === "screen")
+        .map((i) => [i.label, i.href]);
+    expect(screens(en)).toEqual([
+      ["Today", "/today"],
+      ["Schedule", "/schedule"],
+      ["Hours", "/hours"],
+      ["Jobs", "/jobs"],
+      ["Customers", "/customers"],
+      ["Invoices", "/invoices"],
+      ["People", "/people"],
+      ["Settings", "/settings"],
+    ]);
+    expect(screens(es).map(([label]) => label)).toEqual([
+      "Hoy",
+      "Horario",
+      "Horas",
+      "Obras",
+      "Clientes",
+      "Facturas",
+      "Personal",
+      "Ajustes",
+    ]);
+    // Every screen of the office's own menu is one the command menu holds.
+    const nav = read("nav.tsx");
+    for (const [, href] of screens(en).slice(0, -1)) {
+      expect([href, nav.includes(`"${href}"`)]).toEqual([href, true]);
+    }
   });
 
   it("holds a worker's one screen and nothing the API would refuse them", () => {
@@ -93,6 +133,8 @@ describe("what the menu holds", () => {
   it("is what the screens read: each asked name is one a screen opens", () => {
     const screens: [keyof typeof ASKS, string][] = [
       ["shift", "(office)/schedule/schedule-screen.tsx"],
+      ["job", "(office)/jobs/jobs-screen.tsx"],
+      ["customer", "(office)/customers/customers-screen.tsx"],
       ["invoice", "(office)/invoices/invoices-screen.tsx"],
       ["invite", "(office)/people/people-screen.tsx"],
       ["export", "(office)/hours/hours-screen.tsx"],
@@ -103,26 +145,33 @@ describe("what the menu holds", () => {
     }
   });
 
-  it("holds whatever lists have come, and only the actions before any has", () => {
-    expect(itemsOf(en, {}).map((i) => i.kind)).toEqual([
-      "action",
-      "action",
-      "action",
-      "action",
-    ]);
+  it("holds whatever lists have come, and the actions and screens before any has", () => {
+    expect(new Set(itemsOf(en, {}).map((i) => i.kind))).toEqual(
+      new Set(["action", "screen"]),
+    );
+    expect(itemsOf(en, {})).toHaveLength(Object.keys(ASKS).length + 8);
     expect(itemsOf(en, { customers: LISTS.customers }).at(-1)?.id).toBe("customer-c1");
   });
 });
 
 describe("what a query finds", () => {
-  it("shows the four actions when nothing is typed", () => {
+  it("shows the actions when nothing is typed, and a screen by its name", () => {
     expect(found("")).toEqual([
       "action-shift",
+      "action-job",
+      "action-customer",
       "action-invoice",
       "action-invite",
       "action-export",
     ]);
-    expect(found("   ")).toHaveLength(4);
+    expect(found("   ")).toHaveLength(6);
+    expect(found("sett")).toEqual(["screen-settings"]);
+    expect(found("peo")).toEqual(["screen-people"]);
+    expect(found("job")).toEqual(["screen-jobs", "action-job"]);
+    const inSpanish = (query: string) => search(itemsOf(es, {}), query).map((i) => i.id);
+    expect(inSpanish("ajustes")).toEqual(["screen-settings"]);
+    // "Obra nueva" and "Obras" both start with it: the list's order holds.
+    expect(inSpanish("obra")).toEqual(["action-job", "screen-jobs"]);
   });
 
   it("finds by any part of a name, whatever the case or the accents", () => {
@@ -145,8 +194,13 @@ describe("what a query finds", () => {
   it("needs every typed word, and finds an action by its words", () => {
     expect(found("whitmore porch")).toEqual(["job-j2", "invoice-i1"]);
     expect(found("whitmore nothing")).toEqual([]);
-    expect(found("invoice")).toEqual(["invoice-i1", "action-invoice"]);
-    expect(found("new")).toEqual(["action-shift", "action-invoice"]);
+    expect(found("invoice")).toEqual(["screen-invoices", "invoice-i1", "action-invoice"]);
+    expect(found("new")).toEqual([
+      "action-shift",
+      "action-job",
+      "action-customer",
+      "action-invoice",
+    ]);
     expect(found("export")).toEqual(["action-export"]);
     expect(found("12")).toEqual(["invoice-i1"]);
   });

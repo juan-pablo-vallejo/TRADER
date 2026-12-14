@@ -20,10 +20,23 @@ export type Item = {
 // What a screen is asked to open, by name in the address.
 export const ASKS = {
   shift: "/schedule?do=shift",
+  job: "/jobs?do=job",
+  customer: "/customers?do=customer",
   invoice: "/invoices?do=invoice",
   invite: "/people?do=invite",
   export: "/hours?do=export",
 } as const;
+
+// Every screen of an admin's office, in the menu's order, by the name the menu gives it.
+export const SCREENS = [
+  ["today", "/today"],
+  ["schedule", "/schedule"],
+  ["hours", "/hours"],
+  ["jobs", "/jobs"],
+  ["customers", "/customers"],
+  ["invoices", "/invoices"],
+  ["people", "/people"],
+] as const;
 
 type Lists = {
   people?: readonly { id: string; name: string; deactivatedAt: Date | null }[];
@@ -59,10 +72,21 @@ export function itemsOf(t: Catalog, lists: Lists, role: Role | null = "admin"): 
     href: ASKS[name],
   });
   return [
-    action("shift"),
-    action("invoice"),
-    action("invite"),
-    action("export"),
+    ...(Object.keys(ASKS) as (keyof typeof ASKS)[]).map(action),
+    ...SCREENS.map(([name, href]): Item => ({
+      id: `screen-${name}`,
+      kind: "screen",
+      label: t.nav[name],
+      detail: "",
+      href,
+    })),
+    {
+      id: "screen-settings",
+      kind: "screen",
+      label: t.settings.title,
+      detail: "",
+      href: "/settings",
+    },
     ...(lists.people ?? []).map((p): Item => ({
       id: `person-${p.id}`,
       kind: "person",
@@ -104,17 +128,19 @@ export const folded = (text: string) =>
 
 const SHOWN = 12;
 
-// What a query finds, best first. Nothing typed is the four actions. Otherwise every
-// typed word must be somewhere in the item's words; an item whose own name starts with
-// what was typed comes before one where a later word does, and that before one found by
-// its second line alone. Ties keep the list's order: actions, people, jobs, customers,
-// invoices.
+// What a query finds, best first. Nothing typed is the actions, or the screens for someone
+// who has no action (a worker): the screens are a click away in the office's own menu, and
+// a typed name finds them. Otherwise every typed word must be somewhere in the item's
+// words; an item whose own name starts with what was typed comes before one where a later
+// word does, and that before one found by its second line alone. Ties keep the list's
+// order: actions, screens, people, jobs, customers, invoices.
 export function search(items: readonly Item[], query: string, limit = SHOWN): Item[] {
   const typed = folded(query);
   if (typed === "") {
-    return items
-      .filter((i) => i.kind === "action" || i.kind === "screen")
-      .slice(0, limit);
+    const actions = items.filter((i) => i.kind === "action");
+    return (
+      actions.length > 0 ? actions : items.filter((i) => i.kind === "screen")
+    ).slice(0, limit);
   }
   const words = typed.split(/\s+/);
   const ranked: { item: Item; rank: number; at: number }[] = [];

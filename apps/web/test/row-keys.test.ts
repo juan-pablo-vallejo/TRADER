@@ -192,7 +192,11 @@ describe("where the keys are wired", () => {
 
   it("lists every key it reads, each with a sentence in both languages", () => {
     const caps = KEYS.flatMap(([keys]) => [...keys]);
-    for (const cap of ["↓", "J", "↑", "K", "←", "→", "Enter", "Space", "Esc", "?"]) {
+    // "mod" is Control, or Command on a Mac (mod-key.ts): the menu's key and Undo's.
+    for (const cap of [
+      ...["↓", "J", "↑", "K", "←", "→", "Enter", "Space", "Esc", "?"],
+      ...["mod K", "mod Z"],
+    ]) {
       expect([cap, caps.includes(cap as (typeof caps)[number])]).toEqual([cap, true]);
     }
     for (const [, does] of KEYS) {

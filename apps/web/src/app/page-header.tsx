@@ -23,6 +23,17 @@ export const focusCreateAction = () =>
     document.querySelector<HTMLElement>(`[aria-controls="${CREATE_FORM_ID}"]`)?.focus(),
   );
 
+// The create form is open: the focus goes to its first field. The header's button does
+// this as it opens the form; a form opened by the address (the command menu's "new"
+// actions) does it as it mounts.
+export const focusCreateForm = () =>
+  requestAnimationFrame(() =>
+    document
+      .getElementById(CREATE_FORM_ID)
+      ?.querySelector<HTMLElement>("input, select, textarea")
+      ?.focus(),
+  );
+
 export function PageHeader({
   title,
   above,
@@ -108,13 +119,7 @@ export function PageHeader({
                 const opening = !action.open;
                 action.onToggle();
                 // Opened, the form takes the focus to its first field.
-                if (opening)
-                  requestAnimationFrame(() =>
-                    document
-                      .getElementById(CREATE_FORM_ID)
-                      ?.querySelector<HTMLElement>("input, select, textarea")
-                      ?.focus(),
-                  );
+                if (opening) focusCreateForm();
               }}
             >
               {action.open ? t.close : action.label}
