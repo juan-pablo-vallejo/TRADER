@@ -119,6 +119,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         <>
           {adding && (
             <InviteForm
+              people={list.data}
               onDone={(userId) => {
                 setAdding(false);
                 clearAsked();
@@ -171,7 +172,14 @@ function Standing({ row }: { row: Row }) {
   );
 }
 
-function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
+function InviteForm({
+  people,
+  onDone,
+}: {
+  // The list on screen: a refusal for an address someone has names them.
+  people: Rows;
+  onDone: (userId: string) => void;
+}) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
@@ -217,6 +225,19 @@ function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
       name,
       role,
     };
+    // Who on the list already has each address, should the server refuse it as taken: the
+    // refusal then names them. Digits alone are compared, the last ten.
+    const digits = (value: string | null) => (value ?? "").replace(/\D/g, "").slice(-10);
+    const holder = {
+      phone:
+        typedPhone === ""
+          ? undefined
+          : people.find((p) => digits(p.signInPhone) === digits(typedPhone))?.name,
+      email:
+        typedEmail === ""
+          ? undefined
+          : people.find((p) => p.email?.toLowerCase() === typedEmail.toLowerCase())?.name,
+    };
     const key = JSON.stringify(invitation);
     if (minted.current?.key !== key) minted.current = { key, id: uuidv7() };
     invite.mutate(
@@ -234,8 +255,20 @@ function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
               answer.code === "company_closed"
                 ? { under: "phone", text: t.companyClosed }
                 : answer.code === "phone_taken"
-                  ? { under: "phone", text: t.phoneTaken }
-                  : { under: "email", text: t.emailTaken },
+                  ? {
+                      under: "phone",
+                      text:
+                        holder.phone === undefined
+                          ? t.phoneTaken
+                          : t.phoneTakenBy(holder.phone),
+                    }
+                  : {
+                      under: "email",
+                      text:
+                        holder.email === undefined
+                          ? t.emailTaken
+                          : t.emailTakenBy(holder.email),
+                    },
             );
             return;
           }
@@ -786,6 +819,18 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
             : p.changeEffect(row.name, value)
         }
         disabled={setEmail.isPending || setNumber.isPending}
+        // The value's form is checked before the question states what it will do: an
+        // address that is not one is refused at its field, and nothing is asked.
+        guard={() => {
+          if (value === null) return true;
+          const ok =
+            kind === "email"
+              ? ((document.getElementById(id) as HTMLInputElement | null)?.validity
+                  .valid ?? true)
+              : looksLikeSignInPhone(value);
+          if (!ok) refuse(kind === "email" ? p.emailInvalid : t.mobileNumberInvalid);
+          return ok;
+        }}
         onConfirm={save}
       />
       <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />

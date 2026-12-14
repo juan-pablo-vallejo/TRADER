@@ -76,6 +76,11 @@
      so the eye sees where it came from; not at all under reduced motion (below). */
   --enter: 200ms;
   --enter-from: 24px;
+  /* A draft invoice's line: the least width at which its four fields share a row, and the
+     least each figure is read at. Narrower than a row, the description takes a line of
+     its own (invoices.module.css). */
+  --line-row: 40rem;
+  --line-figure: 7rem;
   --scrim: color-mix(in srgb, var(--ink) 45%, transparent);
   --shadow-overlay: 0 8px 24px rgb(17 24 39 / 15%);
   --radius-small: 4px;

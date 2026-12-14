@@ -43,6 +43,7 @@ export function DestructiveAction({
   quiet = false,
   plain = false,
   acknowledge,
+  guard,
   onConfirm,
 }: {
   label: string;
@@ -54,6 +55,10 @@ export function DestructiveAction({
   // Deactivate.
   plain?: boolean;
   acknowledge?: string;
+  // Asked as the button is pressed, before the question opens: false, and no question is
+  // asked. For a value whose form is wrong, so no consequence is stated for what would
+  // then be refused; the caller says what is wrong at the field.
+  guard?: () => boolean;
   onConfirm: () => void;
 }) {
   const { t } = useStrings();
@@ -91,6 +96,7 @@ export function DestructiveAction({
         aria-disabled={held || undefined}
         onClick={() => {
           if (disabled) return;
+          if (guard !== undefined && !guard()) return;
           setConfirmed(false);
           setAsking(true);
         }}

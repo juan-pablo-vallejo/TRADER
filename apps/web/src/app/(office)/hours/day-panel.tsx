@@ -187,17 +187,22 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
             <span className={styles.time}>{f.stamp(now.clientTimestamp, zone)}</span>
             <EntryFlags entry={now} />
           </p>
-          {before.map((was) => (
-            <p key={was.id} className={`secondary ${styles.was}`}>
-              <span>
-                {t.entryWas(f.stamp(was.clientTimestamp, zone))}
-                {was.job.id !== now.job.id && ` · ${was.job.name}`}
-              </span>
-              <EntryFlags entry={was} />
-              <span>{by(was)}</span>
-            </p>
-          ))}
+          {/* Who recorded the value that stands, directly under it; then each value it
+              replaced, newest first, with who recorded that one in the same sentence, so
+              no recorder is read against another's time. */}
           <p className="secondary">{by(now)}</p>
+          {[...before]
+            .sort((a, b) => b.serverTimestamp.getTime() - a.serverTimestamp.getTime())
+            .map((was) => (
+              <p key={was.id} className={`secondary ${styles.was}`}>
+                <span>
+                  {t.entryWas(f.stamp(was.clientTimestamp, zone))}
+                  {was.job.id !== now.job.id && ` · ${was.job.name}`}
+                  {` · ${by(was)}`}
+                </span>
+                <EntryFlags entry={was} />
+              </p>
+            ))}
         </li>
       ))}
       {voids.map((e) => (

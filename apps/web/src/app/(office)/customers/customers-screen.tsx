@@ -285,9 +285,9 @@ function CustomersTable({
       header: t.status,
       cell: (row) =>
         row.deactivatedAt === null ? (
-          <StatusBadge tone="done" label={t.active} />
+          <StatusBadge tone="done" label={t.customerActive} />
         ) : (
-          <StatusBadge tone="neutral" label={t.deactivated} />
+          <StatusBadge tone="neutral" label={t.customerDeactivated} />
         ),
     },
   ];

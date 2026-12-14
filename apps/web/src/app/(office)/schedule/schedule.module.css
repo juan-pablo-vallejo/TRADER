@@ -23,6 +23,16 @@
   padding: 0;
   margin-bottom: var(--space-1);
 }
+/* The header's two buttons as one thing to hold back during the first load: no box of its
+   own, so each button is still laid out as the header lays its actions out. */
+.barActions {
+  display: contents;
+}
+/* Show's select keeps one width from the first paint: the names that fill it later do not
+   widen it and move what stands beside it. */
+.only {
+  min-width: var(--menu-min);
+}
 /* View: its label over the pressed pair, as Show's is over its select. */
 .view {
   display: grid;

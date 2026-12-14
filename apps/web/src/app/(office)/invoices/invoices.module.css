@@ -101,12 +101,27 @@
   }
   /* Fields level on their bottom edge: a label that takes two lines (Spanish's "Precio
      por unidad") grows upward, never pushing its field below its neighbours'. */
+  /* One row where the four fields fit at a readable width; where they do not (the office's
+     menu beside a 768 px window leaves about 500 px) the description takes a line of its
+     own and the three figures share the next. By each field's own least width, so no
+     second breakpoint is written. */
   .line {
-    grid-template-columns: 3fr 1fr 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
     align-items: end;
   }
-  .lineFoot {
-    grid-column: 1 / -1;
+  .line > * {
+    flex: 1 1 var(--line-figure);
+    min-width: 0;
+  }
+  /* The description's basis is nothing while the line is at least a row wide, and far
+     more than the line once it is narrower: it then fills a line of its own, whole, and
+     never shares one with a single figure. */
+  .line > :first-child {
+    flex: 3 1 calc((var(--line-row) - 100%) * 999);
+  }
+  .line > .lineFoot {
+    flex: 0 0 100%;
   }
 }
 

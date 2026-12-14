@@ -134,7 +134,8 @@ export const en = {
   // The Weekly Schedule screen: a shift is a "Shift", a job a
   // "Job". One namespace, so its many words cannot collide with the flat keys above.
   schedule: {
-    title: "Weekly Schedule",
+    // One name, as the menu's link and the tab's title have it.
+    title: "Schedule",
     explain: "Planned shifts only. Hours worked and corrections are on the Hours screen.",
     previousWeek: "Previous week",
     nextWeek: "Next week",
@@ -197,6 +198,7 @@ export const en = {
     },
     undo: "Undo",
     undoneChange: "Undone: the shift is as it was.",
+    undoneAdd: "Undone: nothing was added.",
     notDone: (why: string) => `Nothing was changed, and the week is as it was. ${why}`,
     notUndone: (why: string) => `It could not be undone. ${why}`,
     added: (n: number) => (n === 1 ? "1 shift added." : `${n} shifts added.`),
@@ -287,6 +289,8 @@ export const en = {
     addPeople: "Add people",
     addJob: "Add a job",
     nobodyNow: "Nobody right now.",
+    // The next step from an empty band: who is planned.
+    seeSchedule: "See the schedule",
     at: (job: string, since: string) => `${job}, since ${since}`,
     onBreakAt: (job: string, since: string) => `On a break. ${job}, since ${since}`,
     expected: "Expected",
@@ -342,7 +346,7 @@ export const en = {
     badPhone: "Enter a phone number WhatsApp can open, with its country code.",
     timezone: "Timezone",
     timezoneHint:
-      "Shown, not changed here: the hours already recorded are placed on their days by it.",
+      "Shown, not changed here: the hours already recorded are placed on their days by it. Ask TRADER support to change it: support@jpteq.app",
     saveCompany: "Save company",
     clock: "Time clock",
     on: "On",
@@ -401,11 +405,13 @@ export const en = {
     issuedOn: "Issued",
     due: "Due",
     dueOn: (day: string) => `Due ${day}`,
-    balance: "Balance",
+    // One English word for what a customer still owes, wherever it is said: the list's
+    // column and filter, its band, an invoice's band and a job's table.
+    balance: "Owed",
     presets: {
       all: "All",
       drafts: "Drafts",
-      outstanding: "Outstanding",
+      outstanding: "Owed",
       overdue: "Overdue",
       paid: "Paid",
     },
@@ -413,10 +419,12 @@ export const en = {
     truncated: (shown: number) =>
       `Showing the newest ${shown}. Older invoices are on each job's page.`,
     figures: {
-      outstanding: (amount: string) => `${amount} outstanding`,
+      outstanding: (amount: string) => `${amount} owed`,
       overdue: (amount: string) => `${amount} overdue`,
       paidThisMonth: (amount: string) => `${amount} paid this month`,
-      nothing: "Nothing outstanding, nothing overdue, nothing paid this month.",
+      nothing: "Nothing owed, nothing overdue, nothing paid this month.",
+      // Money is owed (the band says how much) and that is all there is to say.
+      nothingBehind: "Nothing overdue, nothing paid this month.",
     },
     dueDate: "Due date (optional)",
     dueDateHint: "Leave it empty and issuing sets it from the company's payment terms.",
@@ -441,6 +449,8 @@ export const en = {
     save: "Save draft",
     saved: "Draft saved.",
     unsaved: "Save the draft before issuing it.",
+    notSaved: "Not saved yet.",
+    leaveUnsaved: "This draft has changes that are not saved. Leave without saving them?",
     noLinesToIssue: "This draft cannot be issued until it has a line.",
     badQuantity: "Enter a quantity above zero.",
     badPrice: "Enter a price.",
@@ -473,6 +483,7 @@ export const en = {
     sendSent: "Sent.",
     sendFailed: "That did not go through. You can send it again.",
     noSends: "Not sent yet.",
+    neverSent: "It was never sent.",
     sentTo: (to: string, by: string, at: string) => `Sent to ${to} by ${by}, ${at}`,
     failedTo: (to: string, by: string, at: string) =>
       `Not sent to ${to} (tried by ${by}, ${at})`,
@@ -631,6 +642,10 @@ export const en = {
   close: "Close",
   emailTaken: "Another person already has that email.",
   phoneTaken: "Another person already has that mobile number.",
+  // Who has it, when the list on screen shows them: the next step is their row.
+  emailTakenBy: (name: string) => `${name} already has that email. Their row is below.`,
+  phoneTakenBy: (name: string) =>
+    `${name} already has that mobile number. Their row is below.`,
   // The Demo company in production (packages/api, core/demo-door.ts).
   companyClosed: "This demo company cannot invite anyone.",
   mobileNumber: "Mobile number",
@@ -646,6 +661,10 @@ export const en = {
     `${name} will not be able to sign in or send hours from their phone. Hours the office already has stay on record.`,
   unchanged: "No change.",
   active: "Active",
+  // A customer's status has words of its own: in Spanish "cliente" is masculine where
+  // "persona" is feminine.
+  customerActive: "Active",
+  customerDeactivated: "Deactivated",
   // Where a person's invitation stands (packages/api, contract/invitation.ts).
   invitationStatus: {
     not_sent: "Not sent",
@@ -696,7 +715,7 @@ export const en = {
     ownRole: "Your own role is changed by another admin.",
     location: "Location stamps",
     locationExplain:
-      "Whether their clock taps record where the phone is. As the company follows the setting for everyone.",
+      "Whether their clock taps record where the phone is. “As the company” follows the setting for everyone.",
     locationAs: { company: "As the company", on: "On", off: "Off" },
     saveLocation: "Save location",
     numbers: "Numbers",
@@ -858,8 +877,7 @@ export const en = {
     onItNow: "On it now",
     scheduledThisWeek: "Scheduled this week",
     noPeople: "Nobody is scheduled on this job this week, and nobody has hours on it.",
-    noInvoices:
-      "No invoices for this job yet. Create invoice makes the first, once the crew has recorded hours.",
+    noInvoices: "No invoices for this job yet. Its next step is at the top of this page.",
     location: "Location",
     locationIs: (pair: string, radius: number) => `${pair}, within ${radius} m`,
     none: "None",
@@ -944,7 +962,8 @@ export const en = {
   noHoursYet: "No hours have ended on these days yet.",
   reconTotal: (hours: string) => `${hours} h on these days`,
   hoursValue: (hours: string) => `${hours} h`,
-  emptyReconciliation: "No hours are recorded on these days.",
+  emptyReconciliation:
+    "No hours are recorded on these days. Choose Last week, or other dates, above.",
 
   // Correcting hours
   correct: "Correct",

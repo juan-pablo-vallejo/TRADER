@@ -140,6 +140,15 @@ function Figures() {
   const s = t.invoices.figures;
   const trpc = useTRPC();
   const totals = useQuery(trpc.invoice.totals.queryOptions());
+  // The line's room is held while the figures are on their way, and the line always has
+  // something to say once they come: the filters and the rows under it never move.
+  if (totals.isPending) {
+    return (
+      <p className={`body-strong ${styles.figures}`} aria-hidden="true">
+        &nbsp;
+      </p>
+    );
+  }
   if (!totals.isSuccess) return null;
   const said = (rows: { currency: string; cents: number }[]) =>
     rows.map((r) => f.money(r.cents, r.currency)).join(" + ");
@@ -149,10 +158,13 @@ function Figures() {
     overdue.length > 0 ? s.overdue(said(overdue)) : null,
     paidThisMonth.length > 0 ? s.paidThisMonth(said(paidThisMonth)) : null,
   ].filter((part) => part !== null);
-  if (parts.length === 0 && outstanding.length > 0) return null;
   return (
     <p className={`body-strong ${styles.figures}`} data-figures>
-      {parts.length === 0 ? s.nothing : parts.join(" · ")}
+      {parts.length > 0
+        ? parts.join(" · ")
+        : outstanding.length > 0
+          ? s.nothingBehind
+          : s.nothing}
     </p>
   );
 }

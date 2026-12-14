@@ -244,7 +244,12 @@ function Shown({ today, now }: { today: Today; now: number }) {
           {s.whoAndWhere}
         </h2>
         {working.length === 0 ? (
-          <p className="secondary">{s.nobodyNow}</p>
+          <p className="secondary">
+            {s.nobodyNow}{" "}
+            <Link className={controls.linkTarget} href="/schedule">
+              {s.seeSchedule}
+            </Link>
+          </p>
         ) : (
           <ul className={styles.people}>
             {working.map((p) =>

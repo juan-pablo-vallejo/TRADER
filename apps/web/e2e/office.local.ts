@@ -408,7 +408,11 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   const save = add.getByRole("button", { name: "Add 1 shift" });
   if (await save.isEnabled()) {
     await save.click();
-    await expect(page.getByText("1 shift added.")).toBeVisible();
+    // Said in the toast with Undo, as a change or a removal is, and no line opens above
+    // the grid.
+    const toast = page.locator("[data-toast]");
+    await expect(toast).toContainText("1 shift added.");
+    await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
   } else {
     await expect(add.getByText("One person is on one job at a time.")).toBeVisible();
     await add.getByRole("button", { name: "Close" }).click();
@@ -484,13 +488,21 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await amount.press("Enter");
   await expect(page.getByText("Payment recorded.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Payments" })).toBeFocused();
-  // A payment that stands keeps the invoice from being voided: reversed first.
+  // A payment that stands keeps the invoice from being voided: that is said in place of
+  // the question, and goes once the payment is reversed.
+  await expect(
+    page.getByText("A payment still stands against this invoice."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Void invoice" })).toHaveCount(0);
   await page.getByRole("button", { name: "Reverse the payment of $100.00" }).click();
   await page
     .getByRole("button", { name: "Reverse the payment of $100.00" })
     .last()
     .click();
   await expect(page.getByText("Payment reversed.")).toBeVisible();
+  await expect(
+    page.getByText("A payment still stands against this invoice."),
+  ).toHaveCount(0);
 
   // Void: said on the page that is now the void invoice.
   await page.getByRole("button", { name: "Void invoice" }).click();
@@ -854,9 +866,9 @@ test("shared pieces: the skip link's height, J from the page, a row named once, 
 
   // Invoices' band carries the money outstanding; an issued invoice's, what is owed.
   await page.goto("/invoices");
-  await expect(
-    page.getByRole("main").locator("p", { hasText: /^Outstanding/ }),
-  ).toHaveText(/^Outstanding\$[\d,]+\.\d\d/);
+  await expect(page.getByRole("main").locator("p", { hasText: /^Owed/ })).toHaveText(
+    /^Owed\$[\d,]+\.\d\d/,
+  );
 });
 
 // The header holds the room the person's name last took (name-room.ts), so the search
@@ -1184,7 +1196,12 @@ test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fie
   await page.getByRole("button", { name: "Agregar una línea" }).click();
   const top = async (label: string) =>
     (await page.getByLabel(label, { exact: true }).last().boundingBox())?.y ?? 0;
-  expect(await top("Precio por unidad")).toBe(await top("Descripción"));
+  // At this width the description has a line of its own; the three figures share the
+  // next, level, each label on one line.
+  expect(await top("Precio por unidad")).toBe(await top("Cantidad"));
+  expect(await top("Cantidad")).toBeGreaterThan(await top("Descripción"));
+  const label = page.locator("label", { hasText: "Precio por unidad" }).last();
+  expect((await label.boundingBox())!.height).toBeLessThan(24);
 });
 
 test("a draft with no lines says why at its foot, and once deleted is not read again", async ({

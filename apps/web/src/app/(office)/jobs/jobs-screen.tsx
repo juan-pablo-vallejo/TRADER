@@ -16,6 +16,7 @@
 import { JOBSITE_RADIUS_M } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
@@ -62,7 +63,8 @@ const TONES: Record<Status, Tone> = {
 };
 
 // The status shown and the job whose panel is open, in the address.
-const JOBS_FILTERS = { status: "open", job: "" };
+// `from`: "page" when the panel was opened from the job's own page (job-screen.tsx).
+const JOBS_FILTERS = { status: "open", job: "", from: "" };
 
 // The customer select's own value for "add one here".
 const NEW_CUSTOMER = "new";
@@ -137,6 +139,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   const list = useJobs();
   const customers = useCustomers();
   const [filters, setFilters] = useUrlFilters(JOBS_FILTERS);
+  const router = useRouter();
   const [addingHere, setAdding] = useState(false);
   // The command menu's New job asks for the same form by the address.
   const [asked, clearAsked] = useAsked("job");
@@ -178,6 +181,9 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
           onDone={(name) => {
             setAdding(false);
             clearAsked();
+            // A new job is open: under a filter that hides open jobs the list changes to
+            // the one that shows it, so what was just added is on screen.
+            if (shown !== "open" && shown !== "all") setFilters({ status: "open" });
             setNote(t.jobForm.added(name));
             focusCreateAction();
           }}
@@ -239,8 +245,14 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
           {opened !== undefined && (
             <SidePanel
               title={opened.name}
-              onClose={() => setFilters({ job: "" })}
               returnTo={opened.id}
+              // Opened from the job's own page, it goes back there: the person is where
+              // they were. Opened from this list, it closes onto the list.
+              onClose={() =>
+                filters.from === "page"
+                  ? router.push(`/jobs/${opened.id}`)
+                  : setFilters({ job: "" })
+              }
               wide
             >
               <EditorSection heading={t.details}>

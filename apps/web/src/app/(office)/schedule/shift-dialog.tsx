@@ -449,6 +449,7 @@ export function AddShift({
   jobs,
   first,
   onClose,
+  onAdded,
 }: {
   week: Week;
   people: { id: string; name: string }[];
@@ -456,6 +457,9 @@ export function AddShift({
   // The employee and the day the form opens on, when a cell's own button opened it.
   first: { userId?: string; day?: string };
   onClose: (note: string | null) => void;
+  // Every day asked for was added: what to say, and the new shifts' ids, so the screen
+  // can offer to take them back.
+  onAdded: (note: string, shiftIds: string[]) => void;
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
@@ -520,7 +524,12 @@ export function AddShift({
           s.added(count("created")) +
           (count("duplicate") === 0 ? "" : s.alreadyThere(count("duplicate")));
         if (refused.size === 0) {
-          onClose(done);
+          onAdded(
+            done,
+            answer.days
+              .filter((d) => d.result === "created")
+              .map((d) => idFor(d.workDate)),
+          );
           return;
         }
         // The days that were added are done with; the refused ones stay to be decided.

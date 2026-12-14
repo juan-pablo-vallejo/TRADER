@@ -230,7 +230,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   // The command menu's New shift asks for the Add panel by the address.
   const [asked, clearAsked] = useAsked("shift");
   const panel: Panel = opened ?? (asked ? { kind: "add" } : null);
-  const [note, setNote] = useState<string | null>(null);
 
   const listed = useQuery(trpc.people.list.queryOptions());
   const jobs = useQuery(trpc.job.list.queryOptions());
@@ -303,7 +302,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     const what = said(asked);
     const id = (toasts.current += 1);
     setPanel(null);
-    setNote(null);
     setProblem(null);
     const sent = attempt(cache, asked, () => send(asked));
     setToast({
@@ -354,16 +352,47 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     listed.data !== undefined && jobs.data !== undefined && week.data !== undefined;
 
   const show = (monday: string) => {
-    setNote(null);
     setProblem(null);
     setFilters({ week: weekFilter(monday, today()), day: "" });
   };
-  // A drawer closed: what it did is said beneath the week bar.
+  // A drawer closed: what it did is said in the toast, as every other edit of the week
+  // is, so nothing opens a line above the grid and pushes it down.
   const closed = (result: string | null) => {
     setPanel(null);
     clearAsked();
     setProblem(null);
-    if (result !== null) setNote(result);
+    if (result !== null) setToast({ id: (toasts.current += 1), text: result });
+  };
+  // Shifts added: said in the toast with Undo, as a change or a removal is. Undo removes
+  // exactly the shifts this add made; one the server will not remove (someone has clocked
+  // in on it since) is said where the toast was, and stays.
+  const added = (text: string, shiftIds: string[]) => {
+    setPanel(null);
+    clearAsked();
+    setProblem(null);
+    const id = (toasts.current += 1);
+    const refresh = () => queryClient.invalidateQueries(trpc.shift.pathFilter());
+    setToast({
+      id,
+      text,
+      undo:
+        shiftIds.length === 0
+          ? undefined
+          : () => {
+              setToast((now) => (now?.id === id ? { ...now, busy: true } : now));
+              void Promise.all(shiftIds.map((shiftId) => remove.mutateAsync({ shiftId })))
+                .then((answers) => answers.every((a) => a.result !== "rejected"))
+                .catch(() => false)
+                .then(async (undone) => {
+                  await refresh();
+                  setToast(
+                    undone
+                      ? { id, text: s.undoneAdd }
+                      : { id, text: s.notUndone(t.requestFailed), refused: true },
+                  );
+                });
+            },
+    });
   };
 
   const shownFrom = week.data?.days[0] ?? weekStart;
@@ -409,9 +438,15 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       }
       actions={
         <>
-          {/* An empty week's own empty state carries these two: one main button a view. */}
-          {ready && week.data.shifts.length > 0 && (
-            <>
+          {/* An empty week's own empty state carries these two: one main button a view.
+              While the first read is on its way their room is kept, unseen and out of
+              reach, so the filters and the grid do not drop when they come. */}
+          {(!ready || week.data.shifts.length > 0) && (
+            <div
+              className={`${styles.barActions} ${ready ? "" : controls.held}`}
+              aria-hidden={!ready || undefined}
+              inert={!ready}
+            >
               <button
                 type="button"
                 className={controls.secondary}
@@ -428,7 +463,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
               >
                 {s.addShift}
               </button>
-            </>
+            </div>
           )}
         </>
       }
@@ -471,7 +506,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           <Field id="schedule-only" label={s.showPerson}>
             <select
               id="schedule-only"
-              className={controls.select}
+              className={`${controls.select} ${styles.only}`}
               value={who}
               onChange={(e) => setFilters({ who: e.target.value })}
             >
@@ -552,7 +587,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       {header}
       <RefreshFailed reads={[listed, jobs, week]} />
       {head(week.data.days, all, person)}
-      <Note text={note} tone="saved" />
       <Note text={problem} tone="error" />
       {/* A week with no shift says so, with the two ways to fill it; its grid stays below
           for a shift on one day. */}
@@ -601,6 +635,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           jobs={jobs.data.filter((j) => j.status !== "archived")}
           first={{ userId: panel.userId, day: panel.day }}
           onClose={closed}
+          onAdded={added}
         />
       )}
       {editing !== undefined && (

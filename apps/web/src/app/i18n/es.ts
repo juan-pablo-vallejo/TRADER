@@ -123,7 +123,7 @@ export const es: Catalog = {
   customers: "Clientes",
   jobs: "Obras",
   schedule: {
-    title: "Horario semanal",
+    title: "Horario",
     explain: "Solo turnos planeados; las horas trabajadas y sus correcciones, en Horas.",
     previousWeek: "Semana anterior",
     nextWeek: "Semana siguiente",
@@ -182,6 +182,7 @@ export const es: Catalog = {
     },
     undo: "Deshacer",
     undoneChange: "Deshecho: el turno quedó como estaba.",
+    undoneAdd: "Deshecho: no se agregó nada.",
     notDone: (why) => `No se cambió nada y la semana quedó como estaba. ${why}`,
     notUndone: (why) => `No se pudo deshacer. ${why}`,
     added: (n) => (n === 1 ? "1 turno agregado." : `${n} turnos agregados.`),
@@ -263,6 +264,7 @@ export const es: Catalog = {
     addPeople: "Agregar personas",
     addJob: "Agregar una obra",
     nobodyNow: "Nadie por ahora.",
+    seeSchedule: "Ver el horario",
     at: (job, since) => `${job}, desde ${las(since)} ${since}`,
     onBreakAt: (job, since) => `En descanso. ${job}, desde ${las(since)} ${since}`,
     expected: "Por llegar",
@@ -318,7 +320,7 @@ export const es: Catalog = {
     badPhone: "Escribe un número que WhatsApp pueda abrir, con su código de país.",
     timezone: "Zona horaria",
     timezoneHint:
-      "Se muestra, no se cambia aquí: las horas ya registradas se ponen en sus días según ella.",
+      "Se muestra, no se cambia aquí: las horas ya registradas se ponen en sus días según ella. Pide al soporte de TRADER que la cambie: support@jpteq.app",
     saveCompany: "Guardar empresa",
     clock: "Reloj de horas",
     on: "Activado",
@@ -391,6 +393,7 @@ export const es: Catalog = {
       overdue: (amount) => `${amount} vencido`,
       paidThisMonth: (amount) => `${amount} cobrado este mes`,
       nothing: "Nada por cobrar, nada vencido, nada cobrado este mes.",
+      nothingBehind: "Nada vencido, nada cobrado este mes.",
     },
     dueDate: "Fecha de vencimiento (opcional)",
     dueDateHint:
@@ -416,6 +419,8 @@ export const es: Catalog = {
     save: "Guardar borrador",
     saved: "Borrador guardado.",
     unsaved: "Guarda el borrador antes de emitirlo.",
+    notSaved: "Aún sin guardar.",
+    leaveUnsaved: "Este borrador tiene cambios sin guardar. ¿Salir sin guardarlos?",
     noLinesToIssue: "Este borrador no se puede emitir hasta que tenga una línea.",
     badQuantity: "Escribe una cantidad mayor que cero.",
     badPrice: "Escribe un precio.",
@@ -448,6 +453,7 @@ export const es: Catalog = {
     sendSent: "Enviada.",
     sendFailed: "No se pudo completar. Puedes enviarla de nuevo.",
     noSends: "Todavía no se ha enviado.",
+    neverSent: "Nunca se envió.",
     sentTo: (to, by, at) => `Enviada a ${to} por ${by}, ${at}`,
     failedTo: (to, by, at) => `No se envió a ${to} (lo intentó ${by}, ${at})`,
     sendFailures: {
@@ -599,6 +605,8 @@ export const es: Catalog = {
   close: "Cerrar",
   emailTaken: "Otra persona ya tiene ese correo.",
   phoneTaken: "Otra persona ya tiene ese número de celular.",
+  emailTakenBy: (name) => `${name} ya tiene ese correo. Su fila está abajo.`,
+  phoneTakenBy: (name) => `${name} ya tiene ese número de celular. Su fila está abajo.`,
   companyClosed: "Esta empresa de demostración no puede invitar a nadie.",
   mobileNumber: "Número de celular",
   signInAddress: "Acceso",
@@ -613,6 +621,8 @@ export const es: Catalog = {
     `${name} no podrá iniciar sesión ni enviar horas desde su teléfono. Las horas que la oficina ya tiene se conservan.`,
   unchanged: "Sin cambios.",
   active: "Activa",
+  customerActive: "Activo",
+  customerDeactivated: "Desactivado",
   invitationStatus: {
     not_sent: "Sin enviar",
     sent: "Enviada · sin verificar",
@@ -659,7 +669,7 @@ export const es: Catalog = {
     ownRole: "Tu propio rol lo cambia otro administrador.",
     location: "Ubicación al marcar",
     locationExplain:
-      "Si al marcar se anota dónde está el teléfono. Como la empresa sigue el ajuste de todos.",
+      "Si al marcar se anota dónde está el teléfono. “Como la empresa” sigue el ajuste de todos.",
     locationAs: { company: "Como la empresa", on: "Activado", off: "Desactivado" },
     saveLocation: "Guardar ubicación",
     numbers: "Números",
@@ -812,7 +822,7 @@ export const es: Catalog = {
     scheduledThisWeek: "Con turno esta semana",
     noPeople: "Nadie tiene turno en esta obra esta semana, y nadie tiene horas en ella.",
     noInvoices:
-      "Todavía no hay facturas de esta obra. Crear factura hace la primera, cuando el equipo haya registrado horas.",
+      "Todavía no hay facturas de esta obra. Su siguiente paso está arriba en esta página.",
     location: "Ubicación",
     locationIs: (pair, radius) => `${pair}, a menos de ${radius} m`,
     none: "Ninguna",
@@ -890,7 +900,8 @@ export const es: Catalog = {
   noHoursYet: "Todavía no ha terminado ninguna hora en estos días.",
   reconTotal: (hours) => `${hours} h en estos días`,
   hoursValue: (hours) => `${hours} h`,
-  emptyReconciliation: "No hay horas registradas en estos días.",
+  emptyReconciliation:
+    "No hay horas registradas en estos días. Elige La semana pasada, u otras fechas, arriba.",
 
   correct: "Corregir",
   correctionOf: (job, started) => `Corregir ${job}, ${started}`,

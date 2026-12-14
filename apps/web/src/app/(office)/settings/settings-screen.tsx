@@ -24,7 +24,7 @@ import { PasskeySection } from "../../clerk-passkeys";
 import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field, focusFirstRefused } from "../../field";
-import { zoneName } from "../../format";
+import { shownPhone, zoneName } from "../../format";
 import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
@@ -123,7 +123,9 @@ type Draft = {
 const draftOf = (c: Company): Draft => ({
   name: c.name,
   address: c.address ?? "",
-  phone: c.phone ?? "",
+  // Read back in the one format the office shows a number in (format.ts), however it was
+  // typed: "4015550100" reads "(401) 555-0100", as it does on People and Customers.
+  phone: shownPhone(c.phone ?? ""),
   email: c.email ?? "",
   paymentInstructions: c.paymentInstructions ?? "",
   terms: String(c.invoiceTermsDays),

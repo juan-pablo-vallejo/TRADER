@@ -229,13 +229,35 @@ function DraftEditor({
   // sent (its onMutate context) is what the screen holds when it answers, so an edit typed
   // while it was in flight is never called saved.
   const key = JSON.stringify({ lines, tax, dueOn });
+  const leaveQuestion = s.leaveUnsaved;
   // Leaving with lines not saved asks first.
   useEffect(() => {
     if (!dirty) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    // A link inside the office does not unload the page, so the browser asks nothing: the
+    // same question is asked here, before the link is followed. A link that opens
+    // elsewhere (a new tab, a download) leaves the draft where it is.
+    const askLink = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element | null)?.closest?.("a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+      if (link.target === "_blank" || link.hasAttribute("download")) return;
+      const to = new URL(link.href, window.location.href);
+      if (to.origin !== window.location.origin) return;
+      if (to.pathname === window.location.pathname) return;
+      if (!window.confirm(leaveQuestion)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [dirty]);
+    document.addEventListener("click", askLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", ask);
+      document.removeEventListener("click", askLink, true);
+    };
+  }, [dirty, leaveQuestion]);
   const subtotal = lines.reduce((n, l) => {
     const p = parsed(l);
     return p === null ? n : n + amountOf(p.quantity, p.unitPriceCents);
@@ -494,6 +516,11 @@ function DraftEditor({
           >
             {s.save}
           </WriteButton>
+          {/* Beside Save, while what is on screen is not what is stored. The region is on
+              the page before its words, so they are announced when they come. */}
+          <span className="secondary" role="status">
+            {dirty ? s.notSaved : ""}
+          </span>
         </div>
         <Note text={note} tone={tone} />
       </section>
@@ -633,7 +660,11 @@ function Payments({ invoice }: { invoice: Invoice }) {
       ) : (
         <ul className={styles.offers}>
           {invoice.payments.map((p) => {
-            const amountText = f.money(p.amountCents, invoice.currency);
+            // A reversal takes its payment's amount away again: it reads as a negative.
+            const amountText = f.money(
+              p.reversesPaymentId !== null ? -p.amountCents : p.amountCents,
+              invoice.currency,
+            );
             return (
               <li key={p.id}>
                 <span className="body">
@@ -643,12 +674,16 @@ function Payments({ invoice }: { invoice: Invoice }) {
                     s.methods[p.method as keyof typeof s.methods] ?? p.method,
                   )}
                   {p.note !== null && ` · ${p.note}`}
+                  {/* The pair that cancels out wears the neutral badge, each with its own
+                      word; a payment that stands says who recorded it. */}
                   <span className={`secondary ${styles.payMeta}`}>
-                    {p.reversesPaymentId !== null
-                      ? s.reversalMark
-                      : p.reversed
-                        ? s.reversedMark
-                        : s.recordedBy(p.recordedBy)}
+                    {p.reversesPaymentId !== null ? (
+                      <StatusBadge tone="neutral" label={s.reversalMark} />
+                    ) : p.reversed ? (
+                      <StatusBadge tone="neutral" label={s.reversedMark} />
+                    ) : (
+                      s.recordedBy(p.recordedBy)
+                    )}
                   </span>
                 </span>
                 {open && p.reversesPaymentId === null && !p.reversed && (
@@ -875,7 +910,8 @@ function Sends({ invoice }: { invoice: Invoice }) {
     <section className={styles.section} aria-label={s.sendHeading}>
       <h2 className="heading">{s.sendHeading}</h2>
       {invoice.sends.length === 0 ? (
-        <p className="secondary">{s.noSends}</p>
+        // A void invoice can no longer be sent: "not yet" would promise what cannot come.
+        <p className="secondary">{invoice.state === "void" ? s.neverSent : s.noSends}</p>
       ) : (
         <ul className={styles.sends}>
           {invoice.sends.map((x) => (
@@ -994,16 +1030,25 @@ function Issued({ invoice }: { invoice: Invoice }) {
       <Sends invoice={invoice} />
       {invoice.state === "issued" && invoice.number !== null && (
         <div className={styles.danger}>
-          <DestructiveAction
-            label={s.voidIt}
-            effect={s.voidEffect(invoice.number)}
-            disabled={voidIt.isPending}
-            onConfirm={() => {
-              setNote(null);
-              voidIt.mutate({ invoiceId: invoice.id });
-            }}
-          />
-          <Note text={note} />
+          {/* While a payment stands the invoice cannot be voided: that is said here, in
+              place of a question whose answer would be refused. It is read from the
+              invoice, so it goes when the payment is reversed. */}
+          {invoice.paidCents > 0 ? (
+            <p className="secondary">{s.hasPayments}</p>
+          ) : (
+            <>
+              <DestructiveAction
+                label={s.voidIt}
+                effect={s.voidEffect(invoice.number)}
+                disabled={voidIt.isPending}
+                onConfirm={() => {
+                  setNote(null);
+                  voidIt.mutate({ invoiceId: invoice.id });
+                }}
+              />
+              <Note text={note} />
+            </>
+          )}
         </div>
       )}
     </>

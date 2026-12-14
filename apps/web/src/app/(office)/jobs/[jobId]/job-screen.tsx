@@ -308,7 +308,10 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
           <dd>{t.jobStatus[job.status]}</dd>
         </dl>
         <p className={styles.action}>
-          <Link className={controls.secondary} href={`/jobs?status=all&job=${job.id}`}>
+          <Link
+            className={controls.secondary}
+            href={`/jobs?status=all&job=${job.id}&from=page`}
+          >
             {s.edit}
           </Link>
         </p>
