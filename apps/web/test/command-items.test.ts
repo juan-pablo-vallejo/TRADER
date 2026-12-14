@@ -60,6 +60,22 @@ describe("what the menu holds", () => {
     ]);
   });
 
+  it("holds a worker's one screen and nothing the API would refuse them", () => {
+    for (const [t, me] of [
+      [en, "Me"],
+      [es, "Yo"],
+    ] as const) {
+      const items = itemsOf(t, LISTS, "worker");
+      expect(items.map((i) => [i.kind, i.label, i.href])).toEqual([
+        ["screen", me, "/settings"],
+      ]);
+      // Shown with nothing typed, as the actions are for an admin.
+      expect(search(items, "")).toEqual(items);
+    }
+    // Nobody known to be signed in is drawn as an admin, and answered by the API.
+    expect(itemsOf(en, LISTS, null)).toEqual(ITEMS);
+  });
+
   it("jumps to a person's panel, a job's page, a customer's panel and an invoice", () => {
     const href = (id: string) => ITEMS.find((i) => i.id === id)?.href;
     expect(href("person-p1")).toBe("/people?person=p1");

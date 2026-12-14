@@ -8,6 +8,7 @@ import controls from "./controls.module.css";
 import { EmptyState } from "./empty-state";
 import { useClerkOn } from "./providers";
 import { useStrings } from "./i18n";
+import { WORKER_HOME } from "./role";
 
 export { EmptyState };
 
@@ -37,7 +38,12 @@ export function Failure({
       />
     );
   }
-  if (code === "FORBIDDEN") return <EmptyState text={t.notPermitted} />;
+  // What it is, and where the person's own screen is: a worker's office is Me (role.ts).
+  if (code === "FORBIDDEN") {
+    return (
+      <EmptyState text={t.adminsOnly} action={<a href={WORKER_HOME}>{t.openMe}</a>} />
+    );
+  }
   return (
     <div className={controls.banner} role="alert">
       <p className={`body-strong ${controls.bannerHead}`}>

@@ -6,11 +6,18 @@
 // string where a Date was sent — so if one side changes, change both. The browser calls the
 // same route handler the phone does, with its cookie; no server-side caller exists.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import {
+  createTRPCClient,
+  httpBatchLink,
+  TRPCClientError,
+  type TRPCLink,
+} from "@trpc/client";
+import { observable } from "@trpc/server/observable";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import superjson from "superjson";
 
 import { ClerkSessionReset } from "./clerk-session";
+import { ROLE_COOKIE, ROLE_COOKIE_MAX_AGE, roleFrom, verdict, type Role } from "./role";
 import { TRPCProvider } from "./trpc";
 
 import type { AppRouter } from "@trader/api";
@@ -61,13 +68,105 @@ function getQueryClient() {
 const ClerkOn = createContext(false);
 export const useClerkOn = () => useContext(ClerkOn);
 
-export function Providers({ children, clerk }: { children: ReactNode; clerk: boolean }) {
+// The role this browser last had, as the server read it from its cookie for this page
+// (session-frame.tsx): what the menu draws before `me.get` answers (use-role.ts).
+const RoleHint = createContext<Role | null>(null);
+export const useRoleHint = () => useContext(RoleHint);
+
+// The hint for the next page. Not a session and not a secret (role.ts).
+function keepRole(role: Role | null) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  const age = role === null ? 0 : ROLE_COOKIE_MAX_AGE;
+  document.cookie = `${ROLE_COOKIE}=${role ?? ""}; Path=/; Max-Age=${age}; SameSite=Lax${secure}`;
+}
+
+// How long a call waits for `me.get` before it is sent anyway: nothing here leaves a
+// screen on its placeholder rows for good.
+const ROLE_WAIT_MS = 5_000;
+
+// In front of the wire: a worker's call for an admin's data is answered here as the API
+// would answer it, FORBIDDEN, and never sent; a call made before the role is known waits
+// for `me.get`, which the header always asks (role.ts's `verdict`).
+function roleLink(hint: Role | null): TRPCLink<AppRouter> {
+  let answered: Role | null | undefined;
+  const waiting = new Set<() => void>();
+  const settle = (role: Role | null) => {
+    answered = role;
+    keepRole(role);
+    for (const go of [...waiting]) go();
+  };
+  return () =>
+    ({ op, next }) =>
+      observable((observer) => {
+        let sent: { unsubscribe: () => void } | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let left = false;
+        const go = () => {
+          waiting.delete(go);
+          clearTimeout(timer);
+          if (left) return;
+          if (verdict(op.path, answered, hint) === "refuse") {
+            observer.error(
+              TRPCClientError.from({
+                error: {
+                  message: "FORBIDDEN",
+                  code: -32003,
+                  data: { code: "FORBIDDEN", httpStatus: 403, path: op.path },
+                },
+              }),
+            );
+            return;
+          }
+          sent = next(op).subscribe(
+            op.path !== "me.get"
+              ? observer
+              : {
+                  next(value) {
+                    const data = (value.result as { data?: { role?: string } }).data;
+                    settle(roleFrom(data?.role));
+                    observer.next(value);
+                  },
+                  error(error) {
+                    // A first answer that is a refusal or a failure: nobody is known to
+                    // be signed in, and each call gets the API's own answer.
+                    if (answered === undefined) settle(null);
+                    observer.error(error);
+                  },
+                  complete() {
+                    observer.complete();
+                  },
+                },
+          );
+        };
+        if (verdict(op.path, answered, hint) === "wait") {
+          waiting.add(go);
+          timer = setTimeout(go, ROLE_WAIT_MS);
+        } else go();
+        return () => {
+          left = true;
+          waiting.delete(go);
+          clearTimeout(timer);
+          sent?.unsubscribe();
+        };
+      });
+}
+
+export function Providers({
+  children,
+  clerk,
+  role,
+}: {
+  children: ReactNode;
+  clerk: boolean;
+  role: Role | null;
+}) {
   const queryClient = getQueryClient();
   const [trpcClient] = useState(() =>
     createTRPCClient<AppRouter>({
       // `maxItems` is the server's batch cap (the contract's MAX_BATCH_CALLS): a larger set
       // of calls is split into several requests instead of being refused.
       links: [
+        roleLink(role),
         httpBatchLink({
           url: "/api/trpc",
           transformer: superjson,
@@ -78,12 +177,14 @@ export function Providers({ children, clerk }: { children: ReactNode; clerk: boo
   );
   return (
     <ClerkOn value={clerk}>
-      <QueryClientProvider client={queryClient}>
-        <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-          {clerk && <ClerkSessionReset />}
-          {children}
-        </TRPCProvider>
-      </QueryClientProvider>
+      <RoleHint value={role}>
+        <QueryClientProvider client={queryClient}>
+          <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
+            {clerk && <ClerkSessionReset />}
+            {children}
+          </TRPCProvider>
+        </QueryClientProvider>
+      </RoleHint>
     </ClerkOn>
   );
 }

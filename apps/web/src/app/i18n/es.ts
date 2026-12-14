@@ -65,6 +65,7 @@ export const es: Catalog = {
     inactive: "Desactivada",
     kinds: {
       action: "Hacer",
+      screen: "Ir a",
       person: "Persona",
       job: "Obra",
       customer: "Cliente",
@@ -110,6 +111,7 @@ export const es: Catalog = {
     schedule: "Horario",
     hours: "Horas",
     invoices: "Facturas",
+    me: "Yo",
   },
   hoursTitle: "Horas",
   people: "Personal",
@@ -547,6 +549,8 @@ export const es: Catalog = {
       "¿Nunca te invitaron? Solo la oficina puede agregarte. Pregúntales.",
   },
   notPermitted: "No tienes permiso.",
+  adminsOnly: "Esta pantalla es para quienes administran la oficina.",
+  openMe: "Abrir Yo",
   requestFailed: "No se pudo completar. No se guardó nada. Inténtalo de nuevo.",
   fieldRefusal: {
     missing: "Completa este campo.",

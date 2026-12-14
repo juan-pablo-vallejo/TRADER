@@ -7,6 +7,7 @@ import { KeyboardRows } from "../keyboard-rows";
 import { Nav } from "../nav";
 import { SessionFrame } from "../session-frame";
 import styles from "../shell.module.css";
+import { WorkerHome } from "../use-role";
 // The band's title is in their display face (page-header.tsx).
 import "../brand-fonts.css";
 
@@ -27,7 +28,7 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
       <div className={styles.shell}>
         <Nav />
         <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
-          {children}
+          <WorkerHome>{children}</WorkerHome>
         </main>
       </div>
       <KeyboardRows />

@@ -93,7 +93,7 @@ export function Account({ signInHref }: { signInHref: string }) {
           className={`${styles.item} ${path === "/settings" ? styles.current : ""}`}
           aria-current={path === "/settings" ? "page" : undefined}
         >
-          {t.settings.title}
+          {me.data.role === "worker" ? t.settings.me : t.settings.title}
         </Link>
         {/* The other language, under its own name and marked as that language, so a
             person who cannot read this one still finds theirs. */}

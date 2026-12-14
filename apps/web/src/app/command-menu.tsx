@@ -26,6 +26,7 @@ import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import { LoadingRows } from "./loading-rows";
 import { useTRPC } from "./trpc";
+import { useRole } from "./use-role";
 
 function Menu({ onClose }: { onClose: () => void }) {
   const { t } = useStrings();
@@ -36,22 +37,30 @@ function Menu({ onClose }: { onClose: () => void }) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const people = useQuery(trpc.people.list.queryOptions());
-  const jobs = useQuery(trpc.job.list.queryOptions());
-  const customers = useQuery(trpc.customer.list.queryOptions());
-  const invoices = useQuery(trpc.invoice.list.queryOptions());
+  // A worker's menu holds their one screen and reads none of the office's lists.
+  const role = useRole();
+  const reads = { enabled: role !== "worker" };
+  const people = useQuery(trpc.people.list.queryOptions(undefined, reads));
+  const jobs = useQuery(trpc.job.list.queryOptions(undefined, reads));
+  const customers = useQuery(trpc.customer.list.queryOptions(undefined, reads));
+  const invoices = useQuery(trpc.invoice.list.queryOptions(undefined, reads));
   const items = useMemo(
     () =>
-      itemsOf(t, {
-        people: people.data,
-        jobs: jobs.data,
-        customers: customers.data,
-        invoices: invoices.data?.items,
-      }),
-    [t, people.data, jobs.data, customers.data, invoices.data?.items],
+      itemsOf(
+        t,
+        {
+          people: people.data,
+          jobs: jobs.data,
+          customers: customers.data,
+          invoices: invoices.data?.items,
+        },
+        role,
+      ),
+    [t, role, people.data, jobs.data, customers.data, invoices.data?.items],
   );
   const found = search(items, query);
-  const loading = [people, jobs, customers, invoices].some((q) => q.isPending);
+  const loading =
+    reads.enabled && [people, jobs, customers, invoices].some((q) => q.isPending);
 
   useEffect(() => {
     const dialog = ref.current;

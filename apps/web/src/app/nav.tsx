@@ -2,9 +2,9 @@
 
 // The office navigation: six destinations, a left column when wide and a menu when narrow.
 // Today first, then Schedule, Hours, Jobs, Invoices, People, in the order a week is
-// worked.
-// there. Static links: what a screen may do is the API's answer, not the menu's. Settings
-// is behind the person's name in the header.
+// worked. Settings is behind the person's name in the header. A worker's menu is Me
+// alone: what a screen may do is still the API's answer, and the menu lists none it
+// would refuse (use-role.tsx).
 //
 // A link fetches its screen's list when the pointer or the keyboard reaches it, so the rows
 // are usually there before the click lands (providers.tsx keeps them fresh for 30 s).
@@ -18,6 +18,8 @@ import { useStrings } from "./i18n";
 import type { Catalog } from "./i18n/en";
 import { useTRPC } from "./trpc";
 import { MAIN_ID } from "./main-id";
+import { WORKER_HOME } from "./role";
+import { useRole } from "./use-role";
 
 type Destination = {
   href: string;
@@ -35,9 +37,12 @@ const links: Destination[] = [
   { href: "/invoices", label: "invoices" },
   { href: "/people", label: "people" },
 ];
+// A worker's office is one screen (role.ts).
+const workerLinks: Destination[] = [{ href: WORKER_HOME, label: "me" }];
 
 export function Nav() {
   const { t } = useStrings();
+  const worker = useRole() === "worker";
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -46,6 +51,7 @@ export function Nav() {
   // The lists a screen opens on and that take no range. Schedule and Hours ask for a week
   // of their own choosing and keep the last one on screen while the next loads.
   const warm = (href: string) => {
+    if (worker) return;
     const fetch = {
       job: () => void queryClient.prefetchQuery(trpc.job.list.queryOptions()),
       customer: () => void queryClient.prefetchQuery(trpc.customer.list.queryOptions()),
@@ -78,7 +84,7 @@ export function Nav() {
       </button>
       <div id="office-nav" className={`${styles.groups} ${open ? styles.open : ""}`}>
         <ul className={styles.list}>
-          {links.map(({ href, label, also = [] }) => {
+          {(worker ? workerLinks : links).map(({ href, label, also = [] }) => {
             // A screen beneath a destination (an invoice's page under Invoices) or beside
             // it (Customers beside Jobs) keeps it marked.
             const here = path === href;

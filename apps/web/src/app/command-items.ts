@@ -4,8 +4,9 @@
 // (`?do=`, use-url-filters.ts). The lists are the ones the office already holds; nothing
 // here asks the server anything. Pure.
 import type { Catalog } from "./i18n/en";
+import { WORKER_HOME, type Role } from "./role";
 
-export type Kind = "action" | "person" | "job" | "customer" | "invoice";
+export type Kind = "action" | "screen" | "person" | "job" | "customer" | "invoice";
 export type Item = {
   id: string;
   kind: Kind;
@@ -36,8 +37,20 @@ type Lists = {
   }[];
 };
 
-export function itemsOf(t: Catalog, lists: Lists): Item[] {
+export function itemsOf(t: Catalog, lists: Lists, role: Role | null = "admin"): Item[] {
   const s = t.command;
+  // A worker's office is one screen, and the menu offers nothing the API would refuse.
+  if (role === "worker") {
+    return [
+      {
+        id: "screen-me",
+        kind: "screen",
+        label: t.settings.me,
+        detail: "",
+        href: WORKER_HOME,
+      },
+    ];
+  }
   const action = (name: keyof typeof ASKS): Item => ({
     id: `action-${name}`,
     kind: "action",
@@ -98,7 +111,11 @@ const SHOWN = 12;
 // invoices.
 export function search(items: readonly Item[], query: string, limit = SHOWN): Item[] {
   const typed = folded(query);
-  if (typed === "") return items.filter((i) => i.kind === "action").slice(0, limit);
+  if (typed === "") {
+    return items
+      .filter((i) => i.kind === "action" || i.kind === "screen")
+      .slice(0, limit);
+  }
   const words = typed.split(/\s+/);
   const ranked: { item: Item; rank: number; at: number }[] = [];
   for (const [at, item] of items.entries()) {

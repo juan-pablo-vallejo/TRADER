@@ -66,6 +66,7 @@ export const en = {
     inactive: "Deactivated",
     kinds: {
       action: "Do",
+      screen: "Go to",
       person: "Person",
       job: "Job",
       customer: "Customer",
@@ -117,6 +118,8 @@ export const en = {
     schedule: "Schedule",
     hours: "Hours",
     invoices: "Invoices",
+    // A worker's one destination (role.ts).
+    me: "Me",
   },
   hoursTitle: "Hours",
   people: "People",
@@ -572,6 +575,9 @@ export const en = {
     troubleNeverInvited: "Never invited? Only the office can add you. Ask them.",
   },
   notPermitted: "Not permitted.",
+  // A screen the API refused the person: what it is, and where theirs is.
+  adminsOnly: "This screen is for the office's admins.",
+  openMe: "Open Me",
   requestFailed: "That did not go through. Nothing was saved. Try again.",
   // Under a field the browser finds wrong as a form is sent, in place of its own bubble.
   fieldRefusal: {

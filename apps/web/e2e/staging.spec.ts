@@ -238,8 +238,10 @@ test("a worker signs in and is refused the office", async ({ context, page }) =>
     adminCompany,
   );
 
+  // An admin's screen, asked for by its address, is not drawn: a worker's office is Me.
   await page.goto("/customers");
-  await expect(page.getByText("Not permitted.")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add customer" })).toHaveCount(0);
 

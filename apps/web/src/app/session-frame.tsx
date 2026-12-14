@@ -2,7 +2,7 @@
 // `@clerk/nextjs` uses: move the two together.
 import { esMX } from "@clerk/localizations";
 import { ClerkProvider } from "@clerk/nextjs";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { clerkEnv } from "../server/clerk-env";
@@ -11,6 +11,7 @@ import { identityMode } from "../server/identity-mode";
 import { OFFICE_HOME, SIGN_IN_PATH } from "../server/sign-in-paths";
 import { requestLanguage } from "./i18n/server";
 import { Providers } from "./providers";
+import { ROLE_COOKIE, roleFrom } from "./role";
 
 // What the office and the sign-in page share and the public pages never load: the query
 // client, and Clerk's provider where Clerk is this server's identity and its keys are
@@ -23,7 +24,13 @@ export async function SessionFrame({ children }: { children: ReactNode }) {
   // development server, which sets no policy.
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   const env = identityMode(process.env) === "clerk" ? clerkEnv(process.env) : null;
-  const inside = <Providers clerk={env !== null}>{children}</Providers>;
+  // The role this browser last had, for the first paint and the first calls (role.ts).
+  const role = roleFrom((await cookies()).get(ROLE_COOKIE)?.value);
+  const inside = (
+    <Providers clerk={env !== null} role={role}>
+      {children}
+    </Providers>
+  );
   if (env === null) return inside;
   // What Clerk draws itself, in the person's language: the sign-in form is the office's
   // own, so that is only what Clerk shows over the office when it must ask again. English

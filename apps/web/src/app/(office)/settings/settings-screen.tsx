@@ -33,6 +33,7 @@ import { useClerkOn } from "../../providers";
 import { DestructiveAction } from "../../row-editor";
 import { StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useRole } from "../../use-role";
 import { MeForm } from "./me-form";
 import styles from "./settings.module.css";
 import { WriteButton } from "../../write-button";
@@ -42,10 +43,12 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
   const trpc = useTRPC();
   const me = useQuery(trpc.me.get.queryOptions());
   const clerkOn = useClerkOn();
+  const worker = useRole() === "worker";
   return (
     <>
-      <PageHeader title={t.settings.title} />
-      {me.isPending ? (
+      {/* A worker's Settings is Me alone, and is called that (role.ts). */}
+      <PageHeader title={worker ? t.settings.me : t.settings.title} />
+      {worker ? null : me.isPending ? (
         // Who is signed in is not known yet; most who open Settings are admins.
         <CompanyPlaceholder />
       ) : (

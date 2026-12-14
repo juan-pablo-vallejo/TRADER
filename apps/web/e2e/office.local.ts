@@ -752,12 +752,32 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
   ).toBeVisible();
 });
 
-test("a worker is refused the office", async ({ page }) => {
+test("a worker's office is Me alone, and asks the API for nothing it would refuse", async ({
+  page,
+}) => {
+  const refused: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/api/trpc/") && response.status() === 403)
+      refused.push(response.url());
+  });
   await signIn(page, WORKER);
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Office" });
+  await expect(menu.getByRole("link")).toHaveText(["Me"]);
+
+  // An admin's screen, asked for by its address, is not drawn: they are taken to Me.
   await page.goto("/customers");
-  await expect(page.getByText("Not permitted.")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add customer" })).toHaveCount(0);
+
+  // The command menu holds their one screen and none of the office's actions.
+  await page.getByRole("button", { name: "Search" }).click();
+  const found = page.getByRole("listbox", { name: "What was found" });
+  await expect(found.getByRole("option")).toHaveText([/Me$/]);
+  await page.keyboard.press("Escape");
+  expect(refused, "calls the API refused").toEqual([]);
 });
 
 // The office in Spanish: the language's cookie, set before the next page is drawn.
