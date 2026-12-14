@@ -144,11 +144,12 @@ function Figures() {
   const said = (rows: { currency: string; cents: number }[]) =>
     rows.map((r) => f.money(r.cents, r.currency)).join(" + ");
   const { outstanding, overdue, paidThisMonth } = totals.data;
+  // What is outstanding is the band's fact (the screen's header): here, what is behind it.
   const parts = [
-    outstanding.length > 0 ? s.outstanding(said(outstanding)) : null,
     overdue.length > 0 ? s.overdue(said(overdue)) : null,
     paidThisMonth.length > 0 ? s.paidThisMonth(said(paidThisMonth)) : null,
   ].filter((part) => part !== null);
+  if (parts.length === 0 && outstanding.length > 0) return null;
   return (
     <p className={`body-strong ${styles.figures}`} data-figures>
       {parts.length === 0 ? s.nothing : parts.join(" · ")}
@@ -162,6 +163,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const trpc = useTRPC();
   const list = useInvoices();
   const jobs = useQuery(trpc.job.list.queryOptions());
+  const totals = useQuery(trpc.invoice.totals.queryOptions());
   const [addingHere, setAdding] = useState(false);
   // The command menu's New invoice asks for the same form by the address.
   const [asked, clearAsked] = useAsked("invoice");
@@ -231,6 +233,22 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={s.title}
+        // The band's fact, as Hours' total is: the money outstanding, one amount per
+        // currency, and the office's zero when there is none.
+        factPending={totals.isPending}
+        fact={
+          totals.data === undefined
+            ? undefined
+            : {
+                label: s.presets.outstanding,
+                value:
+                  totals.data.outstanding.length > 0
+                    ? totals.data.outstanding
+                        .map((r) => f.money(r.cents, r.currency))
+                        .join(" + ")
+                    : f.money(0, list.data?.items[0]?.currency ?? "USD"),
+              }
+        }
         action={{
           label: s.newDraft,
           open: adding,

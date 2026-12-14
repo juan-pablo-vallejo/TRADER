@@ -282,10 +282,12 @@ function Details({ company }: { company: Company }) {
             {t.settings.timezoneHint}
           </p>
         </Field>
-        <Note text={note} />
+        {/* The note under the button, as everywhere: it comes without moving what was
+            just pressed. */}
         <WriteButton type="submit" className={controls.primary} pending={save.isPending}>
           {t.settings.saveCompany}
         </WriteButton>
+        <Note text={note} />
       </form>
     </section>
   );

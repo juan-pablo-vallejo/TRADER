@@ -56,7 +56,8 @@ export function PageHeader({
   // Beside the title from 768 up, under it below: the range or week the screen shows
   // (Hours' weeks, Schedule's steps). Secondary buttons only: red never sits on navy.
   beside?: ReactNode;
-  fact?: { label: string; value: string };
+  // `live`: the fact changes under the person's own press (Schedule's week), and is said.
+  fact?: { label: string; value: string; live?: boolean };
   // The fact is still being read: its room is held on the band until it comes.
   factPending?: boolean;
   // The page changed under the person (a wrong address): the focus starts at its title.
@@ -88,7 +89,10 @@ export function PageHeader({
         {beside !== undefined && <div className={controls.beside}>{beside}</div>}
         {lead !== undefined && <p className={controls.lead}>{lead}</p>}
         {fact !== undefined && (
-          <p className={controls.fact}>
+          <p
+            className={controls.fact}
+            aria-live={fact.live === true ? "polite" : undefined}
+          >
             <span className={controls.factLabel}>{fact.label}</span>
             <span className={controls.factValue}>{fact.value}</span>
           </p>

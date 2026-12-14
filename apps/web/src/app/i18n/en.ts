@@ -91,7 +91,7 @@ export const en = {
     // (keyboard-rows.tsx), but for the space bar.
     space: "Space",
     does: {
-      next: "Next row. Once the focus is in a table, J and K move through its rows.",
+      next: "Next row. From the page, J or K goes to the table's first row; in the schedule they step through a cell's shifts first.",
       previous: "Previous row.",
       along: "Along the row: the next cell of the week in Hours and in the schedule.",
       open: "Open the row's panel or page.",
@@ -127,6 +127,8 @@ export const en = {
   },
   hoursTitle: "Hours",
   people: "People",
+  // People's fact on its band: everyone not deactivated.
+  peopleActive: "Active",
   customers: "Customers",
   jobs: "Jobs",
   // The Weekly Schedule screen: a shift is a "Shift", a job a
@@ -140,6 +142,8 @@ export const en = {
     previous: "Previous",
     next: "Next",
     thisWeek: "This week",
+    // The band's fact: the week the grid shows.
+    week: "Week",
     weekOf: (from: string, to: string) => `${from} – ${to}`,
     view: "View",
     byPerson: "By person",
@@ -924,12 +928,13 @@ export const en = {
   previewNone: "Enter every time, in order, to see the hours they give.",
   entryVoids: "Voids this time",
   reasonTags: {
-    offline: "offline",
-    corrected: "corrected",
-    user_timed: "entered by hand",
-    location: "location",
-    clock_skewed: "phone clock off",
-    unscheduled: "not on the schedule",
+    // Badges: each starts with a capital, as every other badge does.
+    offline: "Offline",
+    corrected: "Corrected",
+    user_timed: "Entered by hand",
+    location: "Location",
+    clock_skewed: "Phone clock off",
+    unscheduled: "Not on the schedule",
   },
   reconExplain: "Each person's hours by day and job, for the days you choose.",
   // Beside the hours themselves, where they are read (hours-screen.tsx).

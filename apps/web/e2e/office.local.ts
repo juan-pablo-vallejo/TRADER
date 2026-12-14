@@ -653,7 +653,7 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   ).toBeFocused();
 });
 
-test("People: Make a worker asks first and not on one's own row; J only acts inside a table", async ({
+test("People: Make a worker asks first and not on one's own row; J leaves a control outside a table alone", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -662,9 +662,15 @@ test("People: Make a worker asks first and not on one's own row; J only acts ins
   const rows = page.getByRole("main").getByRole("table").getByRole("rowheader");
   await expect(rows.first()).toBeVisible();
 
-  // J pressed with the focus outside any table moves nothing.
-  await page.getByRole("heading", { level: 1 }).click();
+  // J pressed with the focus on a control outside any table moves nothing, and an arrow
+  // from the page scrolls it as ever: neither takes the focus into the table.
+  await page
+    .locator("header")
+    .getByRole("button", { name: /^Search/ })
+    .focus();
   await page.keyboard.press("j");
+  await page.getByRole("heading", { level: 1 }).click();
+  await page.keyboard.press("ArrowDown");
   expect(
     await page.evaluate(() => document.activeElement?.closest("[data-keys]") ?? null),
   ).toBeNull();
@@ -673,7 +679,7 @@ test("People: Make a worker asks first and not on one's own row; J only acts ins
   const own = (await page.locator("header summary").innerText()).trim();
   await page
     .getByRole("main")
-    .getByRole("button", { name: new RegExp(`^${own}`) })
+    .getByRole("button", { name: `Open ${own}`, exact: true })
     .first()
     .click();
   const panel = page.getByRole("dialog");
@@ -809,6 +815,48 @@ test("a worker's office is Me alone, and asks the API for nothing it would refus
   await expect(found.getByRole("option")).toHaveText([/Me$/]);
   await page.keyboard.press("Escape");
   expect(refused, "calls the API refused").toEqual([]);
+});
+
+test("shared pieces: the skip link's height, J from the page, a row named once, each band's fact", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  // Below 768 the skip link is a target as every other: 48 px.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/today");
+  await page.waitForLoadState("networkidle");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  expect((await skip.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // People's band says how many people the office has now.
+  await page.goto("/people");
+  const rows = page.locator("main table tbody tr");
+  await expect(rows.first()).toBeVisible();
+  const band = page.getByRole("main").locator("p", { hasText: /^Active/ });
+  await expect(band).toHaveText(/^Active\d+$/);
+  // J, with the focus on no control, starts at the table's first row; its control is
+  // named once.
+  await page.locator("h1").click();
+  await page.keyboard.press("j");
+  const first = rows.first().locator("button").first();
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAccessibleName(/^Open [^,]+$/);
+  // Enter in a panel's field presses its own button, which asks first. A worker's panel:
+  // an admin's addresses are not changed there.
+  await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.locator('input[type="email"]').press("Enter");
+  await expect(panel.getByRole("group", { name: "Change the email" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Invoices' band carries the money outstanding; an issued invoice's, what is owed.
+  await page.goto("/invoices");
+  await expect(
+    page.getByRole("main").locator("p", { hasText: /^Outstanding/ }),
+  ).toHaveText(/^Outstanding\$[\d,]+\.\d\d/);
 });
 
 // The header holds the room the person's name last took (name-room.ts), so the search

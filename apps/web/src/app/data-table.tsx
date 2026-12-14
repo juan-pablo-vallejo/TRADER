@@ -164,16 +164,24 @@ export function DataTable<Row>({
                         onClick={opens.onOpen}
                         // A hidden span is read after a space ("Edit , name"): where what
                         // shows is plain words, the name is said whole.
+                        // A label that already holds what shows ("Open Ana Ruiz" over
+                        // "Ana Ruiz") is the whole name: the words are said once.
                         aria-label={
-                          typeof content === "string"
-                            ? `${content}, ${opens.label}`
-                            : undefined
+                          typeof content !== "string"
+                            ? undefined
+                            : opens.label.includes(content)
+                              ? opens.label
+                              : `${content}, ${opens.label}`
                         }
                       >
                         {/* Plain words in an element of their own: the drawing of an
                             opener (table.module.css) is on its first child. */}
                         {typeof content === "string" ? <span>{content}</span> : content}
-                        <span className="visually-hidden">{`, ${opens.label}`}</span>
+                        {!(
+                          typeof content === "string" && opens.label.includes(content)
+                        ) && (
+                          <span className="visually-hidden">{`, ${opens.label}`}</span>
+                        )}
                       </button>
                     )}
                   </td>

@@ -20,6 +20,26 @@
 .panel::backdrop {
   background: var(--scrim);
 }
+/* The panel comes in from the edge it stands at, and the page dims under it: where it
+   came from is seen. Transform and opacity only; none of it under reduced motion
+   (theme.css), where the panel is simply there. */
+.panel[open] {
+  animation: panel-in var(--enter) var(--ease);
+}
+.panel[open]::backdrop {
+  animation: dim-in var(--enter) var(--ease);
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--enter-from));
+  }
+}
+@keyframes dim-in {
+  from {
+    opacity: 0;
+  }
+}
 /* The panel's title and Close stay in view while its body scrolls under them: a long
    panel (a person, a day) never scrolls Close out of reach. */
 .head {

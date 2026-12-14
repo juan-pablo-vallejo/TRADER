@@ -7,10 +7,6 @@
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
-.range {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
 .choices {
   display: flex;
   flex-wrap: wrap;

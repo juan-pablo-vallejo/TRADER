@@ -22,6 +22,11 @@
   left: var(--space-2);
   top: var(--away);
   z-index: var(--z-menu);
+  /* A control's height at this width, as every other target: 48 px below 768. */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  box-sizing: border-box;
   padding: var(--space-2) var(--space-4);
   background: var(--surface);
   color: var(--action);

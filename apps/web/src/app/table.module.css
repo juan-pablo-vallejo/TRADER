@@ -217,6 +217,13 @@
   margin: 0 0 var(--space-3);
   color: var(--ink);
 }
+/* While a question is open, the note of the act before it is not shown under it: a
+   question not yet answered carries no word of outcome. The note that follows the
+   question, or follows the part that holds it. */
+.confirm ~ [role="status"] > p,
+:has(> .confirm) ~ [role="status"] > p {
+  display: none;
+}
 
 /* Rows the narrow way whenever the content column is under 720 px: every
    narrow viewport, and a wide one whose table would not fit beside the navigation. A container

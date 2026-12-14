@@ -597,10 +597,10 @@ function CreateForm({
         mayAddCustomer
         refused={refused}
       />
-      <Note text={note} />
       <WriteButton type="submit" className={controls.primary} pending={busy}>
         {t.addJob}
       </WriteButton>
+      <Note text={note} />
     </form>
   );
 }

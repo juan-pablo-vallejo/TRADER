@@ -87,7 +87,7 @@ export const es: Catalog = {
       "En cualquier tabla y en el horario. Una tecla no hace nada mientras escribes en un campo. Todo esto también se puede hacer con el puntero o con Tab.",
     space: "Espacio",
     does: {
-      next: "Fila siguiente. Con el foco en una tabla, J y K recorren sus filas.",
+      next: "Fila siguiente. Desde la página, J o K va a la primera fila de la tabla; en el horario pasan primero por los turnos de una celda.",
       previous: "Fila anterior.",
       along:
         "A lo largo de la fila: la siguiente celda de la semana en Horas y en el horario.",
@@ -119,6 +119,7 @@ export const es: Catalog = {
   },
   hoursTitle: "Horas",
   people: "Personal",
+  peopleActive: "Activas",
   customers: "Clientes",
   jobs: "Obras",
   schedule: {
@@ -129,6 +130,7 @@ export const es: Catalog = {
     previous: "Anterior",
     next: "Siguiente",
     thisWeek: "Esta semana",
+    week: "Semana",
     weekOf: (from, to) => `${from} – ${to}`,
     view: "Vista",
     byPerson: "Por persona",
@@ -874,12 +876,12 @@ export const es: Catalog = {
   previewNone: "Escribe todas las horas, en orden, para ver cuánto dan.",
   entryVoids: "Anula este tiempo",
   reasonTags: {
-    offline: "sin conexión",
-    corrected: "corregido",
-    user_timed: "hora puesta a mano",
-    location: "ubicación",
-    clock_skewed: "reloj erróneo",
-    unscheduled: "fuera del horario",
+    offline: "Sin conexión",
+    corrected: "Corregido",
+    user_timed: "Hora puesta a mano",
+    location: "Ubicación",
+    clock_skewed: "Reloj erróneo",
+    unscheduled: "Fuera del horario",
   },
   reconExplain: "Las horas de cada persona por día y obra, en los días que elijas.",
   reconRules:

@@ -366,10 +366,19 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     if (result !== null) setNote(result);
   };
 
+  const shownFrom = week.data?.days[0] ?? weekStart;
   const header = (
     <PageHeader
       title={s.title}
       lead={s.explain}
+      // The band's fact, as Today's count and Hours' total are: the week the grid shows,
+      // which is the one before until the one asked for has come. On a first load it needs
+      // the address alone, so it stands while the week is still on its way.
+      fact={{
+        label: s.week,
+        value: s.weekOf(f.day(shownFrom), f.day(addDays(shownFrom, 6))),
+        live: true,
+      }}
       beside={
         <div className={controls.presets}>
           <button
@@ -429,15 +438,11 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   // It needs the address alone, so it is drawn while the week is still on its way too, and
   // the table does not drop when the week comes.
   const head = (
-    from: string,
     days: readonly string[],
     choices: readonly { id: string; name: string }[],
     who: string,
   ) => (
     <div className={styles.bar}>
-      <p className={`body-strong ${styles.range}`} aria-live="polite">
-        {s.weekOf(f.day(from), f.day(addDays(from, 6)))}
-      </p>
       <div className={styles.choices}>
         {/* The pressed pair every filter group is (controls.module.css, .presets). */}
         <div className={styles.view}>
@@ -501,7 +506,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       <>
         {header}
         {head(
-          weekStart,
           Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
           [],
           "",
@@ -547,7 +551,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     <>
       {header}
       <RefreshFailed reads={[listed, jobs, week]} />
-      {head(drawn, week.data.days, all, person)}
+      {head(week.data.days, all, person)}
       <Note text={note} tone="saved" />
       <Note text={problem} tone="error" />
       {/* A week with no shift says so, with the two ways to fill it; its grid stays below

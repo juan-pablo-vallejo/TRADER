@@ -86,6 +86,16 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={t.people}
+        // The band's fact: how many people the office has now, those deactivated left out.
+        factPending={list.isPending}
+        fact={
+          list.data === undefined
+            ? undefined
+            : {
+                label: t.peopleActive,
+                value: String(list.data.filter((p) => p.deactivatedAt === null).length),
+              }
+        }
         action={{
           label: t.addPerson,
           open: adding,
@@ -314,10 +324,10 @@ function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
         </Field>
       </div>
       <p className={`secondary ${controls.caption}`}>{t.inviteAddressHint}</p>
-      {invite.isError && <Note text={t.requestFailed} />}
       <WriteButton type="submit" className={controls.primary} pending={invite.isPending}>
         {t.invite}
       </WriteButton>
+      {invite.isError && <Note text={t.requestFailed} />}
     </form>
   );
 }
@@ -751,6 +761,15 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
           autoComplete="off"
           maxLength={kind === "email" ? 254 : 32}
           value={typed}
+          // Enter presses the field's own button, which asks before it changes anything.
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            e.currentTarget
+              .closest(`.${styles.addressField}`)
+              ?.querySelector<HTMLButtonElement>("button")
+              ?.click();
+          }}
           onChange={(e) => {
             setNote(null);
             setRefused(null);

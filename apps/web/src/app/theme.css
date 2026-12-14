@@ -72,6 +72,10 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* The office's own, with no counterpart on the phone: what lies over the page. */
+  /* What comes over the page (a side panel, a toast) arrives in this long, from this near,
+     so the eye sees where it came from; not at all under reduced motion (below). */
+  --enter: 200ms;
+  --enter-from: 24px;
   --scrim: color-mix(in srgb, var(--ink) 45%, transparent);
   --shadow-overlay: 0 8px 24px rgb(17 24 39 / 15%);
   --radius-small: 4px;

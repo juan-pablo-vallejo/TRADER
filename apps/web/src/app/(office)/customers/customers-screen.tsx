@@ -232,10 +232,10 @@ function CreateForm({ onDone }: { onDone: (name: string) => void }) {
       onSubmit={submit}
     >
       <CustomerFields id="new-customer" value={value} onChange={setValue} />
-      <Note text={note} />
       <WriteButton type="submit" className={controls.primary} pending={create.isPending}>
         {t.addCustomer}
       </WriteButton>
+      <Note text={note} />
     </form>
   );
 }

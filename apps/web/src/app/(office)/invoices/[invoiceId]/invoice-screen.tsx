@@ -1076,6 +1076,12 @@ export function InvoiceScreen({
             ? s.draftOf(invoice.job.name)
             : s.invoiceNo(invoice.number)
         }
+        // The band's fact once it is issued: what the customer still owes.
+        fact={
+          invoice.state === "issued"
+            ? { label: s.owed, value: f.money(invoice.owedCents, invoice.currency) }
+            : undefined
+        }
         // On the band, as a job's page has them: its status after its title, and whose
         // it is, which job and when it is due under it.
         badge={

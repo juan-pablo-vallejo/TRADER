@@ -6,14 +6,15 @@
 // focus ring is the browser's own and Enter or Space opens what a click would. Escape
 // closing a panel and handing the focus back is the panel's own doing (side-panel.tsx).
 //
-// A key never acts while a field has the focus, nor with a modifier held, and acts only
-// once the focus is in a table: elsewhere a letter is a screen reader's own key, and an
-// arrow scrolls the page. While a panel is open the keys stay inside it. `?` in a table
+// A key never acts while a field has the focus, nor with a modifier held. The arrows act
+// only once the focus is in a table: elsewhere an arrow scrolls the page. J and K also
+// start a table from the page, when the focus is on no control and the screen has one. While a panel is open the keys stay inside it. `?` in a table
 // lists the keys, and so does the account menu, from anywhere. Mounted by the office's
 // layout.
 import { useEffect, useState } from "react";
 
 import { useStrings } from "./i18n";
+import { MAIN_ID } from "./main-id";
 import { useChord } from "./mod-key";
 import { directionOf, isField, move, type Place } from "./row-keys";
 import { SidePanel } from "./side-panel";
@@ -72,7 +73,20 @@ export function KeyboardRows() {
       if (isField(active)) return;
       const dialog = document.querySelector("dialog[open]");
       const inside = active?.closest("[data-keys]") ?? null;
-      if (inside === null) return;
+      if (inside === null) {
+        // From the page itself, with the focus on no control: J or K starts at the first
+        // row of the screen's table, where there is one table to mean (the open panel's
+        // when a panel is open). The arrows are left alone there: they scroll the page.
+        if (active !== null && active !== document.body && active.id !== MAIN_ID) return;
+        if (!/^[jk]$/i.test(event.key) || directionOf(event) === null) return;
+        const within = dialog ?? document;
+        const tables = [...within.querySelectorAll("[data-keys]")].filter(shown);
+        const first = tables.length === 1 ? stopsOf(tables[0]!).flat(2)[0] : undefined;
+        if (first === undefined) return;
+        event.preventDefault();
+        first.focus();
+        return;
+      }
       if (event.key === "?" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (dialog !== null) return;
         event.preventDefault();
