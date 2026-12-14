@@ -10,6 +10,7 @@ import { NONCE_HEADER } from "../server/csp";
 import { identityMode } from "../server/identity-mode";
 import { OFFICE_HOME, SIGN_IN_PATH } from "../server/sign-in-paths";
 import { requestLanguage } from "./i18n/server";
+import { ROOM_COOKIE, roomFrom } from "./name-room";
 import { Providers } from "./providers";
 import { ROLE_COOKIE, roleFrom } from "./role";
 
@@ -22,12 +23,18 @@ import { ROLE_COOKIE, roleFrom } from "./role";
 export async function SessionFrame({ children }: { children: ReactNode }) {
   // The request's nonce (proxy.ts), for the script Clerk's provider adds; absent on a
   // development server, which sets no policy.
-  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+  const asked = await headers();
+  const nonce = asked.get(NONCE_HEADER) ?? undefined;
+  // Whose keyboard: which key the office's hints name (mod-key.ts).
+  const apple = /Mac|iPhone|iPad/.test(asked.get("user-agent") ?? "");
   const env = identityMode(process.env) === "clerk" ? clerkEnv(process.env) : null;
   // The role this browser last had, for the first paint and the first calls (role.ts).
-  const role = roleFrom((await cookies()).get(ROLE_COOKIE)?.value);
+  const jar = await cookies();
+  const role = roleFrom(jar.get(ROLE_COOKIE)?.value);
+  // The room the person's name last took in the header (name-room.ts).
+  const room = roomFrom(jar.get(ROOM_COOKIE)?.value);
   const inside = (
-    <Providers clerk={env !== null} role={role}>
+    <Providers clerk={env !== null} role={role} room={room} apple={apple}>
       {children}
     </Providers>
   );

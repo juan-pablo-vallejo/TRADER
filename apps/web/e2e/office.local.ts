@@ -811,6 +811,43 @@ test("a worker's office is Me alone, and asks the API for nothing it would refus
   expect(refused, "calls the API refused").toEqual([]);
 });
 
+// The header holds the room the person's name last took (name-room.ts), so the search
+// beside it stands, on the first paint, where it stays once the name has come.
+test("the header's search does not move when the person's name arrives", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    // A first page draws the name, which is when its room is kept.
+    await page.goto("/people");
+    await expect(page.locator("header summary")).toBeVisible();
+    const opener = page.locator("header").getByRole("button", { name: /^Search/ });
+    const loaded = (await opener.boundingBox())!.x;
+    // The next page, with every answer of the API held back: the first paint alone.
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/api/trpc/**", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/people", { waitUntil: "domcontentloaded" });
+    await expect(opener).toBeVisible();
+    await expect(page.locator("header summary")).toHaveCount(0);
+    expect(
+      Math.abs((await opener.boundingBox())!.x - loaded),
+      `at ${width}`,
+    ).toBeLessThan(1);
+    release();
+    await expect(page.locator("header summary")).toBeVisible();
+    expect(
+      Math.abs((await opener.boundingBox())!.x - loaded),
+      `at ${width}`,
+    ).toBeLessThan(1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
 test("the command menu reaches every screen and every new action by keyboard, in both languages", async ({
   page,
 }) => {
@@ -820,7 +857,7 @@ test("the command menu reaches every screen and every new action by keyboard, in
   await page.waitForLoadState("networkidle");
   const opener = page.locator("header").getByRole("button", { name: /^Search/ });
   // The hint names the key of this machine's own keyboard.
-  const cap = (await page.evaluate(() => /Mac/.test(navigator.platform)))
+  const cap = (await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent)))
     ? "⌘K"
     : "Ctrl K";
   await expect(opener.locator("kbd")).toHaveText(cap);

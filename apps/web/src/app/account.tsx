@@ -14,7 +14,8 @@ import { DEV_SIGN_IN_PATH } from "../server/sign-in-paths";
 import { ClerkHeaderRefused, ClerkSignOut } from "./clerk-session";
 import controls from "./controls.module.css";
 import styles from "./account.module.css";
-import { useClerkOn } from "./providers";
+import { ROOM_COOKIE, ROOM_COOKIE_MAX_AGE, roomText } from "./name-room";
+import { useClerkOn, useNameRoom } from "./providers";
 import { useStrings } from "./i18n";
 import { KEYS_HELP_EVENT } from "./keyboard-rows";
 import { LANGUAGES } from "./i18n/language";
@@ -38,7 +39,34 @@ export function Account({ signInHref }: { signInHref: string }) {
     return () => document.removeEventListener("pointerdown", outside);
   }, []);
   const me = useQuery(trpc.me.get.queryOptions());
-  if (me.isPending) return null;
+  const room = useNameRoom();
+  // The room the name takes, kept for the next page's first paint (name-room.ts): the
+  // width at this breakpoint is measured, the other is kept as it was.
+  const name = me.data?.name;
+  useEffect(() => {
+    const drawn = menu.current;
+    if (name === undefined || drawn === null) return;
+    const width = Math.round(drawn.getBoundingClientRect().width);
+    const narrow = window.matchMedia("(width < 768px)").matches;
+    const next = roomText({
+      wide: narrow ? (room?.wide ?? 0) : width,
+      narrow: narrow ? width : (room?.narrow ?? 0),
+    });
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${ROOM_COOKIE}=${next}; Path=/; Max-Age=${ROOM_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+  }, [name, room]);
+  // Before the name comes, its place is held as wide as it last was, so the search beside
+  // it stands where it will stay. A width is an attribute here: the office's policy admits
+  // no inline style.
+  if (me.isPending) {
+    if (room === null) return null;
+    return (
+      <div className={`${styles.account} ${styles.room}`} aria-hidden="true">
+        <svg className={styles.roomWide} width={room.wide} height={1} />
+        <svg className={styles.roomNarrow} width={room.narrow} height={1} />
+      </div>
+    );
+  }
   // Signed out only when the server says so: a refresh that failed keeps the name, and a
   // first read that failed says nothing of the session it does not know, as a first load.
   if (me.data === undefined && me.isError && !refused(me)) return null;

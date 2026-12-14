@@ -95,6 +95,15 @@ summary.name::after {
   display: none;
   white-space: nowrap;
 }
+/* The name's place, held while the name is on its way: as wide as it last was at this
+   width (name-room.ts), and nothing to see. */
+.room {
+  flex: none;
+  min-height: var(--target);
+}
+.roomNarrow {
+  display: none;
+}
 @media (width < 768px) {
   .account {
     flex: none;
@@ -104,5 +113,11 @@ summary.name::after {
   }
   .firstName {
     display: inline;
+  }
+  .roomWide {
+    display: none;
+  }
+  .roomNarrow {
+    display: block;
   }
 }

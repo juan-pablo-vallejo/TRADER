@@ -17,6 +17,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import superjson from "superjson";
 
 import { ClerkSessionReset } from "./clerk-session";
+import { AppleKeys } from "./mod-key";
+import type { Room } from "./name-room";
 import { ROLE_COOKIE, ROLE_COOKIE_MAX_AGE, roleFrom, verdict, type Role } from "./role";
 import { TRPCProvider } from "./trpc";
 
@@ -151,14 +153,24 @@ function roleLink(hint: Role | null): TRPCLink<AppRouter> {
       });
 }
 
+// The room the person's name last took in the header, as the server read it from its
+// cookie for this page (name-room.ts): held by the header until the name comes.
+const NameRoom = createContext<Room | null>(null);
+export const useNameRoom = () => useContext(NameRoom);
+
 export function Providers({
   children,
   clerk,
   role,
+  room,
+  apple,
 }: {
   children: ReactNode;
   clerk: boolean;
   role: Role | null;
+  room: Room | null;
+  // Whether the request came from an Apple keyboard's browser (mod-key.ts).
+  apple: boolean;
 }) {
   const queryClient = getQueryClient();
   const [trpcClient] = useState(() =>
@@ -178,12 +190,16 @@ export function Providers({
   return (
     <ClerkOn value={clerk}>
       <RoleHint value={role}>
-        <QueryClientProvider client={queryClient}>
-          <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-            {clerk && <ClerkSessionReset />}
-            {children}
-          </TRPCProvider>
-        </QueryClientProvider>
+        <NameRoom value={room}>
+          <AppleKeys value={apple}>
+            <QueryClientProvider client={queryClient}>
+              <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
+                {clerk && <ClerkSessionReset />}
+                {children}
+              </TRPCProvider>
+            </QueryClientProvider>
+          </AppleKeys>
+        </NameRoom>
       </RoleHint>
     </ClerkOn>
   );
