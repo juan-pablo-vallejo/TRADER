@@ -21,7 +21,7 @@ import { type FormEvent, useRef, useState } from "react";
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
-import { Field } from "../../field";
+import { Field, focusFirstRefused } from "../../field";
 import { hours, streetOf } from "../../format";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
@@ -331,11 +331,14 @@ function FactsFields({
   value,
   onChange,
   mayAddCustomer,
+  refused,
 }: {
   id: string;
   customers: Customers;
   value: Facts;
   onChange: (next: Facts) => void;
+  // What is wrong with the location or its radius: said under that field.
+  refused: LocationProblem | null;
   // The create form adds a customer in place; a job's editor only moves it between them.
   mayAddCustomer: boolean;
 }) {
@@ -427,7 +430,15 @@ function FactsFields({
       </div>
       <div className={styles.wide}>
         <div className={styles.locationGrid}>
-          <Field id={`${id}-location`} label={t.jobForm.location}>
+          <Field
+            id={`${id}-location`}
+            label={t.jobForm.location}
+            error={
+              refused !== null && refused !== "radius"
+                ? locationProblem(t, refused)
+                : null
+            }
+          >
             <input
               id={`${id}-location`}
               className={controls.input}
@@ -438,7 +449,12 @@ function FactsFields({
               onChange={set("location")}
             />
           </Field>
-          <Field id={`${id}-radiusM`} label={t.radiusM} className={styles.radius}>
+          <Field
+            id={`${id}-radiusM`}
+            label={t.radiusM}
+            className={styles.radius}
+            error={refused === "radius" ? locationProblem(t, refused) : null}
+          >
             <input
               id={`${id}-radiusM`}
               className={controls.input}
@@ -481,6 +497,7 @@ function CreateForm({
   const queryClient = useQueryClient();
   const [facts, setFacts] = useState<Facts>(EMPTY);
   const [note, setNote] = useState<string | null>(null);
+  const [refused, setRefused] = useState<LocationProblem | null>(null);
   // A customer made by a first press and kept: if the job is then refused, a second press
   // does not make the customer twice.
   const [made, setMade] = useState<{ name: string; id: string } | null>(null);
@@ -503,8 +520,11 @@ function CreateForm({
   const busy = addCustomer.isPending || create.isPending;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
     const located = locationOf(facts);
-    if (!located.ok) return setNote(locationProblem(t, located.problem));
+    setRefused(located.ok ? null : located.problem);
+    // Every refused field on one press: the browser's own beside the location's.
+    if (!form.checkValidity() || !located.ok) return focusFirstRefused(form);
     setNote(null);
     try {
       let customerId = facts.customerId;
@@ -551,14 +571,19 @@ function CreateForm({
       id={CREATE_FORM_ID}
       aria-label={t.addJob}
       className={controls.card}
+      noValidate
       onSubmit={(e) => void submit(e)}
     >
       <FactsFields
         id="new-job"
         customers={customers}
         value={facts}
-        onChange={setFacts}
+        onChange={(next) => {
+          setRefused(null);
+          setFacts(next);
+        }}
         mayAddCustomer
+        refused={refused}
       />
       <Note text={note} />
       <WriteButton type="submit" className={controls.primary} pending={busy}>
@@ -574,6 +599,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   const refresh = useRefresh();
   const [facts, setFacts] = useState<Facts>(factsOf(row));
   const [note, setNote] = useState<string | null>(null);
+  const [refused, setRefused] = useState<LocationProblem | null>(null);
   const save = useMutation(
     trpc.job.update.mutationOptions({
       onSuccess: async (answer) => {
@@ -589,8 +615,10 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
     const located = locationOf(facts);
-    if (!located.ok) return setNote(locationProblem(t, located.problem));
+    setRefused(located.ok ? null : located.problem);
+    if (!form.checkValidity() || !located.ok) return focusFirstRefused(form);
     setNote(null);
     save.mutate({
       jobId: row.id,
@@ -604,13 +632,17 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
     });
   };
   return (
-    <form onSubmit={submit}>
+    <form noValidate onSubmit={submit}>
       <FactsFields
         id={`job-${row.id}`}
         customers={customers}
         value={facts}
-        onChange={setFacts}
+        onChange={(next) => {
+          setRefused(null);
+          setFacts(next);
+        }}
         mayAddCustomer={false}
+        refused={refused}
       />
       {/* The panel's one main button, as the add form's is. */}
       <WriteButton type="submit" className={controls.primary} pending={save.isPending}>

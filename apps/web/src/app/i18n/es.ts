@@ -411,8 +411,8 @@ export const es: Catalog = {
     saved: "Borrador guardado.",
     unsaved: "Guarda el borrador antes de emitirlo.",
     noLinesToIssue: "Este borrador no se puede emitir hasta que tenga una línea.",
-    badLine: (n) =>
-      `La línea ${n} necesita una descripción, una cantidad mayor que cero y un precio.`,
+    badQuantity: "Escribe una cantidad mayor que cero.",
+    badPrice: "Escribe un precio.",
     badTax: "Escribe el impuesto como un importe, o 0.",
     tooLarge: "Un importe de esta factura es demasiado grande para guardarlo.",
     draw: "Las horas de esta obra",

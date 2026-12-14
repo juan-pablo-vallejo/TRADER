@@ -835,6 +835,73 @@ test("a required field is refused under it in the office's language, not the bro
   await expect(form.getByText("Completa este campo.")).toHaveCount(0);
 });
 
+// One field-error pattern (field.tsx): whoever refuses a field, the browser, the screen or
+// the server, the sentence stands under that field, the field is marked and described by
+// it, every refused field is marked on the one press, and the first takes the focus.
+test("every refused field is marked on one press, its reason under it, the focus on the first", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const under = async (field: string, sentence: string) => {
+    const control = page.locator(`#${field}`);
+    await expect(control).toHaveAttribute("aria-invalid", "true");
+    const said = page.locator(`#${field}-refusal`);
+    await expect(said).toHaveText(sentence);
+    expect((await control.getAttribute("aria-describedby"))?.split(" ")[0]).toBe(
+      `${field}-refusal`,
+    );
+    // Directly under its control, in the control's own column.
+    const [c, s] = [await control.boundingBox(), await said.boundingBox()];
+    expect(s!.y).toBeGreaterThanOrEqual(c!.y + c!.height);
+    expect(s!.y - (c!.y + c!.height)).toBeLessThan(16);
+    expect(Math.abs(s!.x - c!.x)).toBeLessThan(2);
+  };
+
+  // The invite form: the screen's refusal (no address) beside the browser's (no name).
+  await page.goto("/people?do=invite");
+  const invite = page.locator("#create-form");
+  await invite.getByRole("button", { name: "Invite", exact: true }).click();
+  await under("invite-phone", "Enter a mobile number or an email.");
+  await under("invite-name", "Fill this in.");
+  await expect(page.locator("#invite-phone")).toBeFocused();
+  await page.locator("#invite-phone").fill("4015550142");
+  await expect(page.locator("#invite-phone-refusal")).toHaveCount(0);
+  await expect(page.locator("#invite-phone")).not.toHaveAttribute("aria-invalid");
+
+  // Settings: two refusals of the screen's at once, and each hint stays under its refusal.
+  await page.goto("/settings");
+  await page.locator("#company-phone").fill("abc");
+  await page.locator("#company-terms").fill("-5");
+  await page.getByRole("button", { name: "Save company" }).click();
+  await under(
+    "company-phone",
+    "Enter a phone number WhatsApp can open, with its country code.",
+  );
+  await under("company-terms", "Enter a whole number of days from 0 to 365.");
+  await expect(page.locator("#company-phone")).toBeFocused();
+  for (const field of ["company-phone", "company-terms"]) {
+    const [said, hint] = [
+      await page.locator(`#${field}-refusal`).boundingBox(),
+      await page.locator(`#${field}-hint`).boundingBox(),
+    ];
+    expect(hint!.y).toBeGreaterThanOrEqual(said!.y + said!.height);
+  }
+
+  // A job's panel: coordinates that are not a pair, under Location and not under Save.
+  await page.goto("/jobs");
+  await page.getByRole("main").getByRole("table").getByRole("button").first().click();
+  const panel = page.getByRole("dialog");
+  const location = panel.locator('input[id$="-location"]');
+  await location.fill("not a place");
+  await panel.getByRole("button", { name: "Save details" }).click();
+  await under(
+    (await location.getAttribute("id"))!,
+    "That is not a pair of coordinates or a maps address that shows them. It looks like 41.8240, -71.4128.",
+  );
+  await expect(location).toBeFocused();
+});
+
 test("a panel opened by its address gives the focus back to its row when it closes", async ({
   page,
 }) => {
@@ -999,6 +1066,23 @@ test("a draft with no lines says why at its foot, and once deleted is not read a
     page.getByText("This draft cannot be issued until it has a line."),
   ).toBeVisible();
   await page.waitForLoadState("networkidle");
+  // A line with nothing in it and a tax that is no amount: each wrong field says its own
+  // reason under itself on the one press, and the first takes the focus.
+  await page.getByRole("button", { name: "Add a line" }).click();
+  await page.locator("#invoice-tax").fill("x");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  const line = page.getByRole("main").locator('input[id$="-d"]').first();
+  const base = (await line.getAttribute("id"))!.slice(0, -2);
+  for (const [field, sentence] of [
+    [`${base}-d`, "Fill this in."],
+    [`${base}-q`, "Enter a quantity above zero."],
+    [`${base}-p`, "Enter a price."],
+    ["invoice-tax", "Enter the tax as an amount, or 0."],
+  ] as const) {
+    await expect(page.locator(`[id="${field}"]`)).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator(`[id="${field}-refusal"]`)).toHaveText(sentence);
+  }
+  await expect(line).toBeFocused();
   await page.getByRole("button", { name: "Delete draft" }).click();
   await page.getByRole("button", { name: "Delete draft" }).last().click();
   await page.waitForURL((url) => url.pathname === "/invoices");

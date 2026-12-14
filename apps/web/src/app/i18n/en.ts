@@ -434,8 +434,8 @@ export const en = {
     saved: "Draft saved.",
     unsaved: "Save the draft before issuing it.",
     noLinesToIssue: "This draft cannot be issued until it has a line.",
-    badLine: (n: number) =>
-      `Line ${n} needs a description, a quantity above zero and a price.`,
+    badQuantity: "Enter a quantity above zero.",
+    badPrice: "Enter a price.",
     badTax: "Enter the tax as an amount, or 0.",
     tooLarge: "An amount on this invoice is too large to store.",
     draw: "This job's hours",

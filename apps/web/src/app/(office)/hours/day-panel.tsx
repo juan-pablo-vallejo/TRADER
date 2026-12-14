@@ -455,22 +455,15 @@ function TimeField({
 }) {
   const { t } = useStrings();
   return (
-    <Field id={id} label={label}>
+    <Field id={id} label={label} error={bad ? t.correctionBadTime : null}>
       <input
         id={id}
         className={controls.input}
         type="datetime-local"
         required={required}
         value={value}
-        aria-invalid={bad}
-        aria-describedby={bad ? `${id}-error` : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
-      {bad && (
-        <p id={`${id}-error`} className={`secondary ${controls.error}`} role="alert">
-          {t.correctionBadTime}
-        </p>
-      )}
     </Field>
   );
 }

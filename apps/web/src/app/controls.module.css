@@ -131,6 +131,11 @@ a.secondary {
   gap: var(--space-1);
   margin-bottom: var(--space-3);
 }
+/* A field's refusal and its hint sit close under the control, the field's own gap apart:
+   a paragraph's margin would set them a line away from what they are about. */
+.field > p {
+  margin: 0;
+}
 .field label,
 .caption {
   color: var(--ink-secondary);

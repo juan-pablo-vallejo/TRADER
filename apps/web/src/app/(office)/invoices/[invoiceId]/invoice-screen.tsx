@@ -18,7 +18,7 @@ import { uuidv7 } from "../../../uuidv7";
 import controls from "../../../controls.module.css";
 import { LoadingRows } from "../../../loading-rows";
 import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../../failure";
-import { Field } from "../../../field";
+import { Field, focusFirstRefused } from "../../../field";
 import { amount, cents, formatters } from "../../../format";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
@@ -27,7 +27,7 @@ import { useStrings } from "../../../i18n";
 import { en } from "../../../i18n/en";
 import { DataTable } from "../../../data-table";
 import { SidePanel } from "../../../side-panel";
-import { StatusBadge, ToneIcon } from "../../../status-badge";
+import { StatusBadge } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
 import { STATUS_TONES } from "../invoices-screen";
 import styles from "../invoices.module.css";
@@ -49,12 +49,15 @@ const QUANTITY = /^\d{1,9}(\.\d{1,3})?$/;
 // A typed line as the API takes it, or null while it is not one yet.
 // Which of a line's fields keeps it from being sent, first in reading order: what Save
 // marks, focuses and names under the line.
-function wrongField(line: Draft): "d" | "q" | "p" | null {
-  if (line.description.trim() === "") return "d";
+// Every field of a line that stops it being saved, in the line's own order.
+type LineField = "d" | "q" | "p";
+function wrongFields(line: Draft): LineField[] {
   const quantity = line.quantity.trim();
-  if (!QUANTITY.test(quantity) || Number(quantity) === 0) return "q";
-  if (cents(line.price) === null) return "p";
-  return null;
+  return [
+    ...(line.description.trim() === "" ? (["d"] as const) : []),
+    ...(!QUANTITY.test(quantity) || Number(quantity) === 0 ? (["q"] as const) : []),
+    ...(cents(line.price) === null ? (["p"] as const) : []),
+  ];
 }
 
 function parsed(line: Draft) {
@@ -169,15 +172,27 @@ function DraftEditor({
     setDirty(true);
     setNote(null);
   };
-  // The line Save refused, and its field: marked until that line is edited again.
-  const [refused, setRefused] = useState<{
-    lineId: string;
-    field: "d" | "q" | "p";
-  } | null>(null);
+  // The fields Save refused, by line, and the tax: each marked, with its reason under it,
+  // until that line (or the tax) is edited again.
+  const [refused, setRefused] = useState<Record<string, LineField[]>>({});
+  const [taxRefused, setTaxRefused] = useState(false);
   const edit = (id: string, patch: Partial<Draft>) => {
-    if (refused?.lineId === id) setRefused(null);
+    if (id in refused) {
+      setRefused((held) => {
+        const { [id]: _edited, ...rest } = held;
+        return rest;
+      });
+    }
     change(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   };
+  const reasonOf = (lineId: string, field: LineField): string | null =>
+    !refused[lineId]?.includes(field)
+      ? null
+      : field === "d"
+        ? t.fieldRefusal.missing
+        : field === "q"
+          ? s.badQuantity
+          : s.badPrice;
   // The focus follows the lines: into a line just added, onto a neighbour of one removed
   // (its description, or the Add a line button when none is left).
   const focusLine = (id: string | undefined) =>
@@ -295,19 +310,21 @@ function DraftEditor({
   const busy = save.isPending || issue.isPending || remove.isPending;
   const submit = () => {
     setNote(null);
+    // Every field that stops the save is marked on this one press, each with its reason
+    // under it, and the first takes the focus.
     const sent = [];
+    const wrong: Record<string, LineField[]> = {};
     for (const line of lines) {
       const p = parsed(line);
-      if (p === null) {
-        // Said under the line, on the field that stops it, which takes the focus.
-        const field = wrongField(line) ?? "d";
-        setRefused({ lineId: line.id, field });
-        document.getElementById(`line-${line.id}-${field}`)?.focus();
-        return;
-      }
-      sent.push(p);
+      if (p === null) wrong[line.id] = wrongFields(line);
+      else sent.push(p);
     }
-    if (taxCents === null) return fail(s.badTax);
+    setRefused(wrong);
+    setTaxRefused(taxCents === null);
+    if (Object.keys(wrong).length > 0 || taxCents === null) {
+      // The editor is the page's only form while the invoice is a draft.
+      return focusFirstRefused(document.querySelector("main"));
+    }
     save.mutate({
       invoiceId: invoice.id,
       taxCents,
@@ -332,27 +349,19 @@ function DraftEditor({
               role="group"
               aria-label={s.lineOf(n, line.description)}
             >
-              <Field id={`${id}-d`} label={s.description}>
+              <Field id={`${id}-d`} label={s.description} error={reasonOf(line.id, "d")}>
                 <input
                   id={`${id}-d`}
                   className={controls.input}
-                  aria-invalid={refused?.lineId === line.id && refused.field === "d"}
-                  aria-describedby={
-                    refused?.lineId === line.id ? `${id}-refused` : undefined
-                  }
                   maxLength={500}
                   value={line.description}
                   onChange={(e) => edit(line.id, { description: e.target.value })}
                 />
               </Field>
-              <Field id={`${id}-q`} label={s.quantity}>
+              <Field id={`${id}-q`} label={s.quantity} error={reasonOf(line.id, "q")}>
                 <input
                   id={`${id}-q`}
                   className={controls.input}
-                  aria-invalid={refused?.lineId === line.id && refused.field === "q"}
-                  aria-describedby={
-                    refused?.lineId === line.id ? `${id}-refused` : undefined
-                  }
                   inputMode="decimal"
                   value={line.quantity}
                   onChange={(e) => edit(line.id, { quantity: e.target.value })}
@@ -367,29 +376,15 @@ function DraftEditor({
                   onChange={(e) => edit(line.id, { unit: e.target.value })}
                 />
               </Field>
-              <Field id={`${id}-p`} label={s.price}>
+              <Field id={`${id}-p`} label={s.price} error={reasonOf(line.id, "p")}>
                 <input
                   id={`${id}-p`}
                   className={controls.input}
-                  aria-invalid={refused?.lineId === line.id && refused.field === "p"}
-                  aria-describedby={
-                    refused?.lineId === line.id ? `${id}-refused` : undefined
-                  }
                   inputMode="decimal"
                   value={line.price}
                   onChange={(e) => edit(line.id, { price: e.target.value })}
                 />
               </Field>
-              {refused?.lineId === line.id && (
-                <p
-                  id={`${id}-refused`}
-                  className={`secondary ${controls.error}`}
-                  role="alert"
-                >
-                  <ToneIcon tone="problem" />
-                  {s.badLine(n)}
-                </p>
-              )}
               <div className={styles.lineFoot}>
                 <span className="body">
                   {s.amount}:{" "}
@@ -475,7 +470,7 @@ function DraftEditor({
       </section>
 
       <section className={styles.section}>
-        <Field id="invoice-tax" label={s.tax}>
+        <Field id="invoice-tax" label={s.tax} error={taxRefused ? s.badTax : null}>
           <input
             id="invoice-tax"
             className={controls.input}
@@ -485,6 +480,7 @@ function DraftEditor({
               setTax(e.target.value);
               setDirty(true);
               setNote(null);
+              setTaxRefused(false);
             }}
           />
         </Field>
@@ -708,31 +704,17 @@ function Payments({ invoice }: { invoice: Invoice }) {
           >
             <p className={`secondary ${styles.explain}`}>{s.recordExplain}</p>
             <div className={styles.payFields}>
-              <Field id="pay-amount" label={s.paymentAmount}>
+              <Field id="pay-amount" label={s.paymentAmount} error={amountRefused}>
                 <input
                   id="pay-amount"
                   className={controls.input}
                   inputMode="decimal"
-                  aria-invalid={amountRefused !== null}
-                  aria-describedby={
-                    amountRefused !== null ? "pay-amount-error" : undefined
-                  }
                   value={paid}
                   onChange={(e) => {
                     setAmountRefused(null);
                     setPaid(e.target.value);
                   }}
                 />
-                {amountRefused !== null && (
-                  <p
-                    id="pay-amount-error"
-                    className={`secondary ${controls.error}`}
-                    role="alert"
-                  >
-                    <ToneIcon tone="problem" />
-                    {amountRefused}
-                  </p>
-                )}
               </Field>
               <Field id="pay-day" label={s.paymentDay}>
                 <input

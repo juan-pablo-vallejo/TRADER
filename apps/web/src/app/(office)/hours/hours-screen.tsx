@@ -216,7 +216,11 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
               onChange={(e) => setDraft({ ...typed, from: e.target.value })}
             />
           </Field>
-          <Field id="hours-to" label={t.planThrough}>
+          <Field
+            id="hours-to"
+            label={t.planThrough}
+            error={refused ? t.hoursRange : null}
+          >
             <input
               ref={toField}
               id="hours-to"
@@ -224,15 +228,8 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
               type="date"
               required
               defaultValue={typed.to}
-              aria-invalid={refused}
-              aria-describedby={refused ? "hours-range" : undefined}
               onChange={(e) => setDraft({ ...typed, to: e.target.value })}
             />
-            {refused && (
-              <p id="hours-range" className={`secondary ${controls.error}`} role="alert">
-                {t.hoursRange}
-              </p>
-            )}
           </Field>
         </div>
         <div className={controls.actions}>

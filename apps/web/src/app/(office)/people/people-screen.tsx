@@ -26,7 +26,7 @@ import controls from "../../controls.module.css";
 import { WhatsAppMark } from "../../whatsapp-mark";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { looksLikeSignInPhone, signInPhone } from "../../format";
-import { Field } from "../../field";
+import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
 import { DataTable, type Column } from "../../data-table";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
@@ -169,31 +169,36 @@ function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState<Roles>("worker");
-  // A note reads under the field it is about.
+  // A refusal reads under the field it is about.
   const [note, setNote] = useState<{ under: "phone" | "email"; text: string } | null>(
     null,
   );
+  const formRef = useRef<HTMLFormElement>(null);
   // The invitation's id: the same invitation sent again keeps it, so a send whose
   // answer was lost is answered "invited" and not "taken"; anything changed is a new one.
   const minted = useRef<{ key: string; id: string } | null>(null);
   const invite = useMutation(trpc.people.invite.mutationOptions());
-  // A refusal is said under its field, which takes the focus.
+  // A refusal is said under its field, and the first refused field takes the focus.
   useEffect(() => {
-    if (note !== null) document.getElementById(`invite-${note.under}`)?.focus();
+    if (note !== null) focusFirstRefused(formRef.current);
   }, [note]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setNote(null);
     // An empty field is an address not given, never an empty address. One of the two is
     // needed, and a number the server would refuse is said here, with no request made.
+    // Every refused field is marked on this one press: these beside the browser's own
+    // (an empty name, an email that is not one).
     const typedPhone = phone.trim();
     const typedEmail = email.trim();
-    if (typedPhone === "" && typedEmail === "") {
-      setNote({ under: "phone", text: t.addressNeeded });
-      return;
-    }
-    if (typedPhone !== "" && !looksLikeSignInPhone(typedPhone)) {
-      setNote({ under: "phone", text: t.mobileNumberInvalid });
+    const refused =
+      typedPhone === "" && typedEmail === ""
+        ? t.addressNeeded
+        : typedPhone !== "" && !looksLikeSignInPhone(typedPhone)
+          ? t.mobileNumberInvalid
+          : null;
+    setNote(refused === null ? null : { under: "phone", text: refused });
+    if (!formRef.current?.checkValidity() || refused !== null) {
+      focusFirstRefused(formRef.current);
       return;
     }
     const invitation = {
@@ -240,10 +245,16 @@ function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
       id={CREATE_FORM_ID}
       aria-label={t.addPerson}
       className={controls.card}
+      ref={formRef}
+      noValidate
       onSubmit={submit}
     >
       <div className={styles.inviteGrid}>
-        <Field id="invite-phone" label={t.mobileNumber}>
+        <Field
+          id="invite-phone"
+          label={t.mobileNumber}
+          error={note?.under === "phone" ? note.text : null}
+        >
           <input
             id="invite-phone"
             autoFocus
@@ -251,23 +262,30 @@ function InviteForm({ onDone }: { onDone: (userId: string) => void }) {
             type="tel"
             autoComplete="off"
             maxLength={32}
-            aria-invalid={note?.under === "phone"}
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => {
+              if (note?.under === "phone") setNote(null);
+              setPhone(e.target.value);
+            }}
           />
-          <Note text={note?.under === "phone" ? note.text : null} />
         </Field>
-        <Field id="invite-email" label={t.email}>
+        <Field
+          id="invite-email"
+          label={t.email}
+          error={note?.under === "email" ? note.text : null}
+        >
           <input
             id="invite-email"
             className={controls.input}
             type="email"
             autoComplete="off"
-            aria-invalid={note?.under === "email"}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              // One of the two is needed: typing either answers that refusal.
+              if (note !== null) setNote(null);
+              setEmail(e.target.value);
+            }}
           />
-          <Note text={note?.under === "email" ? note.text : null} />
         </Field>
         <Field id="invite-name" label={t.name}>
           <input
@@ -672,12 +690,21 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
   const current = kind === "email" ? row.email : row.signInPhone;
   const [typed, setTyped] = useState(shown(current));
   const [note, setNote] = useState<{ text: string; saved: boolean } | null>(null);
+  // The server's refusal of the address itself: under the field, which takes the focus,
+  // as the invite form's is. A request that failed is no fault of the field's and stays
+  // a note.
+  const [refused, setRefused] = useState<string | null>(null);
+  const id = `address-${kind}-${row.id}`;
+  const refuse = (text: string) => {
+    setRefused(text);
+    document.getElementById(id)?.focus();
+  };
   type Answer =
     | { result: "changed" | "unchanged" | "matched"; user: Row }
     | { result: "rejected"; code: keyof typeof p.addressRefused };
   const answered = async (answer: Answer) => {
     if (answer.result === "rejected") {
-      setNote({ saved: false, text: p.addressRefused[answer.code] });
+      refuse(p.addressRefused[answer.code]);
       return;
     }
     setTyped(shown(kind === "email" ? answer.user.email : answer.user.signInPhone));
@@ -694,15 +721,9 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
   };
   // An address the server would not read is said under the field; anything else failed.
   const failed = (error: { data?: { code?: string } | null }) =>
-    setNote({
-      saved: false,
-      text:
-        error.data?.code === "BAD_REQUEST"
-          ? kind === "email"
-            ? p.emailInvalid
-            : t.mobileNumberInvalid
-          : t.requestFailed,
-    });
+    error.data?.code === "BAD_REQUEST"
+      ? refuse(kind === "email" ? p.emailInvalid : t.mobileNumberInvalid)
+      : setNote({ saved: false, text: t.requestFailed });
   const setEmail = useMutation(
     trpc.people.setEmail.mutationOptions({ onSuccess: answered, onError: failed }),
   );
@@ -712,13 +733,17 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
   const value = typed.trim() === "" ? null : typed.trim();
   const save = () => {
     setNote(null);
+    setRefused(null);
     if (kind === "email") setEmail.mutate({ userId: row.id, email: value });
     else setNumber.mutate({ userId: row.id, phone: value });
   };
-  const id = `address-${kind}-${row.id}`;
   return (
     <div className={styles.addressField}>
-      <Field id={id} label={kind === "email" ? t.email : p.signInNumberField}>
+      <Field
+        id={id}
+        label={kind === "email" ? t.email : p.signInNumberField}
+        error={refused}
+      >
         <input
           id={id}
           className={controls.input}
@@ -728,6 +753,7 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
           value={typed}
           onChange={(e) => {
             setNote(null);
+            setRefused(null);
             setTyped(e.target.value);
           }}
         />

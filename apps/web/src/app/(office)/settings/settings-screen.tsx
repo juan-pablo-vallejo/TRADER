@@ -23,7 +23,7 @@ import { useState, type FormEvent } from "react";
 import { PasskeySection } from "../../clerk-passkeys";
 import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
-import { Field } from "../../field";
+import { Field, focusFirstRefused } from "../../field";
 import { zoneName } from "../../format";
 import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
@@ -160,16 +160,17 @@ function Details({ company }: { company: Company }) {
     e.preventDefault();
     setNote(null);
     const days = /^\d{1,3}$/.test(fields.terms.trim()) ? Number(fields.terms) : NaN;
-    // The crew's WhatsApp button is built from the phone: one it cannot open is refused
-    // here, under its field, which takes the focus. Blank is no phone.
-    if (fields.phone.trim() !== "" && whatsAppLink(fields.phone) === null) {
-      setBadPhone(true);
-      document.getElementById("company-phone")?.focus();
-      return;
-    }
-    if (!(days >= 0 && days <= 365)) {
-      setBadTerms(true);
-      document.getElementById("company-terms")?.focus();
+    // Every refused field on one press, each under its field, the first with the focus:
+    // the browser's own (an empty name) beside these two. The crew's WhatsApp button is
+    // built from the phone, so one it cannot open is refused here. Blank is no phone.
+    const form = e.currentTarget as HTMLFormElement;
+    const phoneRefused =
+      fields.phone.trim() !== "" && whatsAppLink(fields.phone) === null;
+    const termsRefused = !(days >= 0 && days <= 365);
+    setBadPhone(phoneRefused);
+    setBadTerms(termsRefused);
+    if (!form.checkValidity() || phoneRefused || termsRefused) {
+      focusFirstRefused(form);
       return;
     }
     save.mutate({
@@ -187,7 +188,7 @@ function Details({ company }: { company: Company }) {
         {t.settings.company}
       </h2>
       <p className={`secondary ${styles.explain}`}>{t.settings.companyExplain}</p>
-      <form className={`${controls.card} ${styles.card}`} onSubmit={submit}>
+      <form className={`${controls.card} ${styles.card}`} noValidate onSubmit={submit}>
         <Field id="company-name" label={t.settings.companyName}>
           <input
             id="company-name"
@@ -211,32 +212,21 @@ function Details({ company }: { company: Company }) {
             onChange={(e) => change({ address: e.target.value })}
           />
         </Field>
-        <Field id="company-phone" label={t.phone}>
+        <Field
+          id="company-phone"
+          label={t.phone}
+          error={badPhone ? t.settings.badPhone : null}
+          hint={t.companyPhoneHelp}
+        >
           <input
             id="company-phone"
             className={controls.input}
             type="tel"
             maxLength={32}
             autoComplete="tel"
-            aria-invalid={badPhone}
-            aria-describedby={
-              badPhone ? "company-phone-error company-phone-help" : "company-phone-help"
-            }
             value={fields.phone}
             onChange={(e) => change({ phone: e.target.value })}
           />
-          {badPhone && (
-            <p
-              id="company-phone-error"
-              className={`secondary ${controls.error}`}
-              role="alert"
-            >
-              {t.settings.badPhone}
-            </p>
-          )}
-          <p id="company-phone-help" className="secondary">
-            {t.companyPhoneHelp}
-          </p>
         </Field>
         <Field id="company-email" label={t.settings.companyEmail}>
           <input
@@ -263,31 +253,21 @@ function Details({ company }: { company: Company }) {
             {t.settings.howToPayHint}
           </p>
         </Field>
-        <Field id="company-terms" label={t.settings.terms}>
+        <Field
+          id="company-terms"
+          label={t.settings.terms}
+          error={badTerms ? t.settings.badTerms : null}
+          hint={t.settings.termsHint}
+        >
           <input
             id="company-terms"
             className={controls.input}
             type="text"
             inputMode="numeric"
             maxLength={3}
-            aria-invalid={badTerms}
-            aria-describedby={badTerms ? "company-terms-error" : "company-terms-hint"}
             value={fields.terms}
             onChange={(e) => change({ terms: e.target.value })}
           />
-          {badTerms ? (
-            <p
-              id="company-terms-error"
-              className={`secondary ${controls.error}`}
-              role="alert"
-            >
-              {t.settings.badTerms}
-            </p>
-          ) : (
-            <p id="company-terms-hint" className={`secondary ${controls.caption}`}>
-              {t.settings.termsHint}
-            </p>
-          )}
         </Field>
         <Field id="company-zone" label={t.settings.timezone}>
           <input
