@@ -139,6 +139,99 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
+**Polish: shared pieces** (interface-change)
+
+- A worker's office is Me alone: they land on Me, the menu and the command menu list only
+  what a worker may open, and no admin read is made.
+- After an act that removes its own control (an add, a confirmation, "I sent it"), focus
+  goes to what replaces it.
+- One row: cells on one line and a row link 36 px inside the 40 px row, on every table;
+  between 768 and 1007 px a table follows the shell, or the rule says otherwise (the owner
+  chooses).
+- One field-error pattern: every refused field marked on one press, its reason under it,
+  focus on the first; a server's refusal lands on its field.
+- The command menu lists every screen and every new action in both languages and shows the
+  platform's key; the keyboard list names every key that works; J, K and the arrows start
+  from the page.
+- Nothing in the shell moves when data lands: the header holds both names' places; a saved
+  note has one place that does not move its button, and clears when the next act opens.
+- Every band carries its fact: Schedule its week, People its count, Invoices and an invoice
+  the money owed.
+- Small: the skip link at 48 px below 768; a row's open control named once; a flag on one
+  line with a capital; a side panel that slides in, a toast that rises and a new row that
+  fades in, from tokens, still under reduced motion.
+- Phone: the tab bar keeps its words and a pair of choices stacks at the largest text; the
+  shared button has a focused look; every control shows a press and a disabled secondary
+  button looks disabled; a sheet has its handle and pull-down, or is the router's form
+  sheet (confirmed on a device first; the owner chooses).
+- Done when: each line is seen at 390 and 1280 in both languages, the phone's on the iPhone
+  SE at the largest text and on Android.
+
+**Polish: the phone** (interface-change)
+
+- First, diagnosed: on the iPhone SE at the largest text in Spanish the admin flow fails at
+  moving a crew member.
+- At the largest text: a person's sheet puts its status under the pill; Today puts the
+  status and the clock before the job card; a read-only address breaks only after the @ or
+  at a dot; the 404 and the crashed-screen fallback scroll, clear of the status bar.
+- One look: the key offer and Not found open under the navy head; no connection is said on
+  an admin's Today as on Crew; a break has one icon and tone; Clock out keeps its place
+  across a break; Crew has Week's as-of stamp and its counts first.
+- One name: "on the clock" means one thing on Today, on Crew and in the office; a flag
+  leads with the office's name for it; one time-range format in each language; the chip's
+  refused state has words of its own; Saved and Sent look different, and the mark after a
+  tap says where it was saved.
+- The next step: an empty Week, a refused entry that asks for WhatsApp, an email already
+  used and a paused send each end with what to do; the WhatsApp button carries the action's
+  words beside its mark, once WhatsApp's brand rules are read.
+- Spanish: one verb and one phrase for each idea. Week names its span. An admin's Today
+  keeps Expected when nobody is.
+- Done when: the iPhone and Android flows are green, each screen is seen at default and at
+  the largest text in both languages, and Claude asks for the preview builds.
+
+**Polish: the office** (interface-change)
+
+- "I sent it" writes its outcome, and it is announced.
+- Schedule: the first load holds the action bar's room and the filter's width; an added
+  shift answers with the toast and Undo; a saved note does not push the grid; one name in
+  the menu, the title and the heading.
+- Hours: a day's flags as one mark with a count, so a row is the 40 px row (the owner sees
+  it drawn first); a day's panel puts each value, its flags and who recorded it on one
+  line, newest first.
+- Empty states offer the next step: Today with nobody on the clock, an empty week in Hours,
+  a job with no invoice.
+- Invoices: Void says a standing payment in place of its confirmation, and its refusal
+  clears when the payments change; a draft says "Not saved yet" and a link asks before a
+  change is lost; one English word for the money owed; a reversed payment and its reversal
+  wear the neutral badge; a void invoice says it was never sent; the list holds its fact's
+  and its button's place on a first load; a draft line reads at 768 in Spanish.
+- Jobs and Customers: the table keeps to its column in Spanish; editing a job from its page
+  returns there; a job added under a filter that hides it is linked from the result; a
+  customer's status is masculine in Spanish.
+- People and Settings: Change the email checks the value before it states a consequence; a
+  refusal names who has the address; the timezone's hint and the Location stamps help say
+  what to do; Language waits for Save or says it applies at once (the owner chooses); a
+  stored number reads in one format.
+- Done when: each line is seen on staging at 390 and 1280 in both languages.
+
+**Polish: public and sign-in** (interface-change)
+
+- Sign in: after a refusal or a failed send the button goes back to its resting word.
+- Home, as it loads: the headline breaks on the same words before and after its font
+  arrives; from 768 the photo fills the hero in both languages; each fact holds one line.
+- Home, its action: one main action (the owner chooses its look); the company's name on a
+  phone's first screen; WhatsApp and Email reached right after the header by keyboard.
+- Home, by keyboard: one navy focus ring on the four public pages; a focused control lands
+  clear of the fixed bar; the before-and-after strip keeps focus, names what a press does,
+  moves only itself, and is a Tab stop only where it scrolls.
+- Small: the photo viewer's caption under its photo; the chips' roll from tokens, inside
+  500 ms; the display face on the wordmark and the figures named in The look or moved to
+  Inter (the owner chooses); Privacy's and Terms' measure by the characters a line holds;
+  one link height across the four pages; titles that end on D'Sierra's name; one Spanish
+  verb for getting the app; Get the app with no link gives the way to ask.
+- Done when: each line is seen at 390, 768 and 1280 in both languages, and the sign-in
+  suite against Clerk's development instance is green.
+
 **The whole-app sweep** (interface-change)
 
 - `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,
@@ -389,7 +482,6 @@ In the order it would come back. The owner reorders at will.
 - Crews and foremen.
 - Undo checks the shift before it writes the opposite change.
 - A mail the provider accepted is not recorded "failed" when the call times out.
-- The homepage's before-and-after strips are not keyboard stops when nothing scrolls.
 - A development build's error report carries no file path.
 - TypeScript 6.
 - Sign-in codes over WhatsApp, if Clerk offers it for sign-in.
@@ -397,16 +489,10 @@ In the order it would come back. The owner reorders at will.
 - Office: the rest of the repeated interface code onto shared pieces.
 - Phone: the rest of the repeated interface code onto shared pieces.
 - The demo data holds an entry outside the schedule and a session left open.
-- One field-error pattern: a refused field is marked and its reason read with it (every
-  office form).
-- Phone, pressed and disabled: every control shows a press; a disabled secondary button looks
-  disabled (Sign in, Today, Crew, Me).
 - One main button a screen, on the phone: Me, the sync sheet when only a refusal is listed.
 - Office steps: a forgotten clock-out closed in one action (Hours); New invoice's job list
   marks archived jobs and tells like names apart.
 - Sign in on the phone: say that a new code went out; the refusal sits beside the code field.
-- Phone polish: Saved and Sent look different (Today); choices are spoken as choices (Me,
-  Today); a time range never breaks mid-line (Crew); On the clock has its icon (Week).
+- Phone polish: choices are spoken as choices (Me, Today); On the clock has its icon (Week).
 - Public pages and speed: Schedule's first paint on two reads; the theme test compares sizes
-  as well as colours; the homepage's headline holds its box while its font arrives; Get the
-  app's "Back to the homepage" at the target height it has on Privacy and Terms.
+  as well as colours.
