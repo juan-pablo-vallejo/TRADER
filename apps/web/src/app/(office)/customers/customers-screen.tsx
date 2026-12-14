@@ -11,7 +11,7 @@ import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
-import { shownPhone } from "../../format";
+import { shownPhone, streetOf } from "../../format";
 import { Note } from "../../note";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
@@ -249,14 +249,16 @@ function CustomersTable({
     {
       key: "name",
       header: t.name,
-      cell: (row) => row.name,
+      // One line, as every row's name is.
+      cell: (row) => <span className={table.oneLine}>{row.name}</span>,
       open: (row) => ({ label: t.jobForm.open(row.name), onOpen: () => onOpen(row.id) }),
     },
     {
       key: "address",
       header: t.address,
       empty: (row) => row.address === null,
-      cell: (row) => row.address ?? "",
+      // Its street, on one line: the whole address is in the customer's panel.
+      cell: (row) => <span className={table.oneLine}>{streetOf(row.address ?? "")}</span>,
     },
     {
       key: "phone",

@@ -325,17 +325,23 @@ function PeopleTable({
       }),
     },
     {
-      key: "address",
-      header: t.signInAddress,
-      empty: (row) => row.signInPhone === null && row.email === null,
-      cell: (row) => (
-        <>
-          {row.signInPhone !== null && (
-            <span className={styles.address}>{signInPhone(row.signInPhone)}</span>
-          )}
-          {row.email !== null && <span className={styles.address}>{row.email}</span>}
-        </>
-      ),
+      // The two addresses a person signs in with, each in its own column: a row is one
+      // line whichever they have.
+      key: "phone",
+      header: t.mobileNumber,
+      empty: (row) => row.signInPhone === null,
+      cell: (row) =>
+        row.signInPhone === null ? (
+          ""
+        ) : (
+          <span className={table.oneLine}>{signInPhone(row.signInPhone)}</span>
+        ),
+    },
+    {
+      key: "email",
+      header: t.email,
+      empty: (row) => row.email === null,
+      cell: (row) => row.email ?? "",
     },
     { key: "role", header: t.role, cell: (row) => t.roles[row.role] },
     {

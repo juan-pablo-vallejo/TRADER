@@ -913,6 +913,52 @@ test("at phone width: Correct brings its form into view, Settings holds its room
   expect(editBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
 });
 
+test("at 1280 every row of the office's lists is one row high, in both languages", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const tall: string[] = [];
+  for (const lang of ["en", "es"]) {
+    await page
+      .context()
+      .addCookies([
+        { name: "trader_lang", value: lang, url: new URL(page.url()).origin },
+      ]);
+    for (const path of ["/jobs?status=all", "/customers", "/people", "/invoices"]) {
+      await page.goto(path);
+      const table = page.getByRole("main").getByRole("table").first();
+      // The screen's own heading, then what it read: a list with nothing in it has no
+      // table to measure.
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      if ((await table.count()) === 0) continue;
+      // The table keeps to its column: nothing in it asks for more width than it has.
+      const [wide, room] = await table.evaluate((t) => {
+        const box = t.parentElement!;
+        const style = getComputedStyle(box);
+        const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        return [
+          Math.round(t.getBoundingClientRect().width),
+          Math.round(box.clientWidth - pad),
+        ];
+      });
+      if (wide! > room! + 1)
+        tall.push(`${lang} ${path}: the table is ${wide} px in a column of ${room}`);
+      const heights = await table
+        .locator("tbody tr")
+        .evaluateAll((rows) =>
+          rows.map((r) => Math.round(r.getBoundingClientRect().height)),
+        );
+      // The density's 40 px row and its hairline.
+      heights.forEach((h, i) => {
+        if (h > 41) tall.push(`${lang} ${path}: row ${i + 1} is ${h} px`);
+      });
+    }
+  }
+  expect(tall).toEqual([]);
+});
+
 test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fields sit level", async ({
   page,
 }) => {

@@ -22,7 +22,7 @@ import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
-import { hours } from "../../format";
+import { hours, streetOf } from "../../format";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
 import { JobsTabs } from "../../jobs-tabs";
@@ -300,7 +300,8 @@ function JobsTable({
       key: "address",
       header: t.address,
       empty: (row) => row.address === null,
-      cell: (row) => row.address ?? "",
+      // Its street, on one line: the whole address is in the job's panel and on its page.
+      cell: (row) => <span className={table.oneLine}>{streetOf(row.address ?? "")}</span>,
     },
     {
       key: "edit",

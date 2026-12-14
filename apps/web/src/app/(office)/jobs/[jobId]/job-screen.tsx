@@ -31,6 +31,7 @@ import { uuidv7 } from "../../../uuidv7";
 import { locationText } from "../location";
 import { STATUS_TONES } from "../../invoices/invoices-screen";
 import styles from "./job.module.css";
+import table from "../../../table.module.css";
 import { WriteButton } from "../../../write-button";
 
 const STEPS = ["scheduled", "hoursRecorded", "invoiced", "paid"] as const;
@@ -162,7 +163,8 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       key: "number",
       header: t.invoices.number,
       cell: (i) => (
-        <Link href={`/invoices/${i.id}`}>
+        // The row's name, a whole row tall, as the Invoices list draws it.
+        <Link className={table.rowLink} href={`/invoices/${i.id}`}>
           {i.number === null ? t.invoices.states.draft : t.invoices.invoiceNo(i.number)}
         </Link>
       ),

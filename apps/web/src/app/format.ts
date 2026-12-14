@@ -177,6 +177,10 @@ export function cents(amount: string): number | null {
   return Number.isSafeInteger(value) && value <= 2147483647 ? value : null;
 }
 
+// An address as a table's row holds it: its street, the words before the first comma. A
+// row is one line; the whole address is in the row's panel and on the record's page.
+export const streetOf = (address: string): string => address.split(",")[0]!.trim();
+
 // Cents as the amount an office types back: "89.99". By integer arithmetic, never a float.
 export function amount(value: number): string {
   return `${Math.floor(value / 100)}.${String(value % 100).padStart(2, "0")}`;

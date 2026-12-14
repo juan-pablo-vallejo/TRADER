@@ -10,6 +10,9 @@
   border-radius: var(--radius-card);
   /* Lifted off the page as a card is (controls.module.css). */
   box-shadow: var(--lift);
+  /* A cell's room above and below its words: with the row's hairline it leaves a 24 px
+     badge exactly the row's 40. */
+  --cell-pad: calc(var(--space-2) - var(--hairline));
 }
 /* A cell that wraps keeps a one-line row's room above and below its words: the padding
    and a line make the row's 40, and what fills a cell (a link, a button) reaches back into
@@ -17,7 +20,7 @@
 .table th,
 .table td {
   text-align: left;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--cell-pad) var(--space-3);
   height: var(--row);
   box-sizing: border-box;
   border-bottom: var(--hairline) solid var(--border);
@@ -30,6 +33,12 @@
   background: var(--surface);
   color: var(--ink-secondary);
   white-space: nowrap;
+}
+/* Except over a column of figures, whose cells are a few digits wide: its name takes a
+   second line when the table is short of room (Jobs' two hours columns in Spanish), so the
+   table keeps to its column and the rows to one line. */
+.table thead th.number {
+  white-space: normal;
 }
 .number {
   text-align: right;
@@ -53,8 +62,9 @@
   display: flex;
   width: fit-content;
   align-items: center;
-  min-height: var(--row);
-  margin: calc(-1 * var(--space-2)) 0;
+  /* The row less its hairline, reaching back into the cell's padding: the row stays 40. */
+  min-height: calc(var(--row) - var(--hairline));
+  margin: calc(-1 * var(--cell-pad)) 0;
 }
 /* Words a column keeps on one line (Jobs' names and customers). */
 .oneLine {
@@ -80,9 +90,9 @@
   align-items: center;
   justify-content: inherit;
   gap: var(--space-1) var(--space-2);
-  min-height: var(--row);
+  min-height: calc(var(--row) - var(--hairline));
   width: 100%;
-  margin: calc(-1 * var(--space-2)) 0;
+  margin: calc(-1 * var(--cell-pad)) 0;
   padding: var(--space-1) 0;
   border: 0;
   background: none;
@@ -100,7 +110,8 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
-  margin: calc(-1 * var(--space-1)) 0;
+  /* Reaching back into the cell's padding, so a 36 px link leaves the row its 40. */
+  margin: calc(-1 * var(--cell-pad)) 0;
 }
 /* What opens something is drawn so at every width, as a narrow row draws it: underlined,
    and a row's name in the link's color. Plain text that opens a panel on a click is
