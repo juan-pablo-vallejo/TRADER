@@ -872,8 +872,9 @@ const noteOf = (t: Catalog, answer: { result: string }) =>
       ? t.unchanged
       : t.saved;
 
-// The role: the other one is offered. Making an admin says what that gives before it does
-// it; making a worker of an admin is refused by the server for the last one.
+// The role: the other one is offered. Making an admin says what that gives, and that their
+// coming shifts go, before it does it; making a worker of an admin is refused by the
+// server for the last one.
 function Role({ row }: { row: Row }) {
   const { t } = useStrings();
   const trpc = useTRPC();
@@ -886,7 +887,12 @@ function Role({ row }: { row: Row }) {
   const setRoleCall = useMutation(
     trpc.people.setRole.mutationOptions({
       onSuccess: async (answer) => {
-        setNote(noteOf(t, answer));
+        // A person made an admin loses their coming shifts: the note says how many.
+        setNote(
+          answer.result === "updated" && answer.user.role === "admin"
+            ? t.personPanel.madeAdmin(answer.shiftsRemoved)
+            : noteOf(t, answer),
+        );
         await refresh();
         // Make an admin and Make a worker take each other's place: the focus follows to
         // the one now standing there, as it does for Deactivate and Reactivate.

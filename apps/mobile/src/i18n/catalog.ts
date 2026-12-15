@@ -268,6 +268,7 @@ export type Catalog = {
     refusal: {
       schedule: string;
       user_inactive: string;
+      user_admin: string;
       job_archived: string;
       same_job: string;
       started: string;

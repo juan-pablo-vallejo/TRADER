@@ -462,54 +462,28 @@ describe("sync.push with schedule enforcement on", () => {
     });
   });
 
-  it("accepts an admin's start that no shift admits, captured online, flagged unscheduled", async () => {
+  it("refuses an admin's start not_permitted, shift or none, online or offline, and locks nothing", async () => {
     await rolledBack(owner, async (tx) => {
       const d = await workDayIn(tx);
-      const admin = await boundIn(tx, d.companyId, "admin");
-      await enforce(tx, d);
-      const start = await push(tx, d, who(d, admin.id, "admin"), admin.id, d.K, {
-        offline: false,
-        when: new Date(Date.now() - 1000),
-      });
-      // No shift: an admin starts on any open job all the same, and the office sees it was
-      // outside the schedule. Its other flags are anyone's: this one carries no stamp.
-      expect(start).toMatchObject({
-        result: "accepted",
-        reasons: ["location", "unscheduled"],
-      });
-      expect(await eventsOf(tx, d)).toBe(1);
-    });
-  });
-
-  it("stores an admin's unscheduled start captured offline too, flagged the same", async () => {
-    await rolledBack(owner, async (tx) => {
-      const d = await workDayIn(tx);
-      // w1 becomes an admin, with a shift on the other job.
+      // w1 made an admin, with a shift left from before on J, written past the office.
       await asOwner(tx);
       await tx.execute(sql`update users set role = 'admin' where id = ${d.w1}`);
-      const onK = await shift(tx, d, d.w1, d.K, "07:00", "15:30");
+      const onJ = await shift(tx, d, d.w1, d.J, "07:00", "15:30");
       await enforce(tx, d);
-      expect(await push(tx, d, who(d, d.w1, "admin"), d.w1, d.J)).toMatchObject({
-        result: "accepted",
-        reasons: ["offline", "location", "unscheduled"],
-      });
-      expect(await lockOf(tx, onK)).toBeNull();
-      expect(await eventsOf(tx, d)).toBe(1);
-    });
-  });
-
-  it("admits an admin's start on a shift of theirs like anyone's: locked, and not unscheduled", async () => {
-    await rolledBack(owner, async (tx) => {
-      const d = await workDayIn(tx);
-      const admin = await boundIn(tx, d.companyId, "admin");
-      const id = await shift(tx, d, admin.id, d.J, "07:00", "15:30");
-      await enforce(tx, d);
-      const start = await push(tx, d, who(d, admin.id, "admin"), admin.id, d.J);
-      expect(start).toMatchObject({
-        result: "accepted",
-        reasons: ["offline", "location"],
-      });
-      expect(await lockOf(tx, id)).toBe(start.id);
+      const admin = who(d, d.w1, "admin");
+      for (const jobId of [d.J, d.K]) {
+        expect((await push(tx, d, admin, d.w1, jobId)).result).toBe("not_permitted");
+        expect(
+          (
+            await push(tx, d, admin, d.w1, jobId, {
+              offline: false,
+              when: new Date(Date.now() - 1000),
+            })
+          ).result,
+        ).toBe("not_permitted");
+      }
+      expect(await lockOf(tx, onJ)).toBeNull();
+      expect(await eventsOf(tx, d)).toBe(0);
     });
   });
 

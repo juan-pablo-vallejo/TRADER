@@ -69,6 +69,8 @@ const created = (days: { id: string; workDate: string }[]) => ({
 });
 
 const MON = "2026-11-16";
+const TUE = "2026-11-17";
+const WED = "2026-11-18";
 
 // One shift of w1 on J on Monday, and its id.
 async function shift(
@@ -128,22 +130,73 @@ describe("shift.create", () => {
     });
   });
 
-  it("schedules several people on one job at once, whatever their roles", async () => {
+  it("schedules several workers on one job at once", async () => {
     await rolledBack(owner, async (tx) => {
-      const { day, admin, plan } = await office(tx);
-      // An admin is scheduled like anyone.
+      const { day, plan } = await office(tx);
       for (const [userId, jobId] of [
         [day.w1, day.J],
         [day.w2, day.J],
         [day.userId, day.K],
-        [admin.id, day.K],
       ] as const) {
         const days = on(MON);
         expect(await plan.create({ userId, jobId, days, ...HOURS })).toEqual(
           created(days),
         );
       }
-      expect(await plansOf(tx, day.companyId)).toHaveLength(4);
+      expect(await plansOf(tx, day.companyId)).toHaveLength(3);
+    });
+  });
+
+  it("refuses a shift for an admin `user_admin`, the caller themself or another, and writes nothing", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, admin, plan } = await office(tx);
+      await tx.execute(sql`reset role`);
+      const other = await boundIn(tx, day.companyId, "admin");
+      await becomeApp(tx);
+      for (const userId of [admin.id, other.id]) {
+        expect(
+          await plan.create({ userId, jobId: day.K, days: on(MON, TUE), ...HOURS }),
+        ).toEqual({ result: "rejected", code: "user_admin" });
+      }
+      expect(await plansOf(tx, day.companyId)).toHaveLength(0);
+    });
+  });
+
+  it("refuses changing or ending early a shift whose person is now an admin; removing it is allowed", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, plan } = await office(tx);
+      const [mon, tue] = on(MON, TUE);
+      expect(
+        await plan.create({ userId: day.w1, jobId: day.J, days: [mon!, tue!], ...HOURS }),
+      ).toEqual(created([mon!, tue!]));
+      // w1 made an admin past setRole, which would have removed them: a shift left from before.
+      await tx.execute(sql`reset role`);
+      await tx.update(users).set({ role: "admin" }).where(eq(users.id, day.w1));
+      await becomeApp(tx);
+      const admin = { result: "rejected", code: "user_admin" };
+      expect(
+        await plan.update({
+          shiftId: mon!.id,
+          workDate: MON,
+          expectedStart: "08:00",
+          expectedEnd: "15:30",
+        }),
+      ).toEqual(admin);
+      expect(await plan.update({ shiftId: mon!.id, workDate: WED, ...HOURS })).toEqual(
+        admin,
+      );
+      expect(await plan.endEarly({ shiftId: mon!.id, expectedEnd: "12:00" })).toEqual(
+        admin,
+      );
+      expect(await plan.remove({ shiftId: tue!.id })).toEqual({ result: "removed" });
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        {
+          id: mon!.id,
+          workDate: MON,
+          expectedStart: "07:00:00",
+          expectedEnd: "15:30:00",
+        },
+      ]);
     });
   });
 

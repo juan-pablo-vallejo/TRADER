@@ -619,17 +619,45 @@ describe("sync.push labor — who may push", () => {
     });
   });
 
-  it("lets an admin start on any job but record nobody else's labor", async () => {
+  it("refuses an admin's own labor not_permitted, every type, and writes nothing", async () => {
     await rolledBack(owner, async (tx) => {
       const { d } = await dayFor(tx);
       const a = await asOwner(tx, d, () => boundIn(tx, d.companyId, "admin"));
       const admin = appUser(d, a.id, "admin");
-      expect((await push(tx, admin, record({ workerId: a.id, jobId: d.K }))).result).toBe(
-        "accepted",
+      const notPermitted = { result: "rejected", code: "not_permitted" };
+      for (const [i, type] of (
+        ["started", "paused", "resumed", "ended"] as const
+      ).entries()) {
+        for (const capturedOffline of [false, true]) {
+          const r = record({
+            workerId: a.id,
+            jobId: d.K,
+            type,
+            capturedOffline,
+            clientTimestamp: at(`2026-10-05T1${2 + i}:00:00Z`),
+          });
+          expect(await push(tx, admin, r)).toEqual(notPermitted);
+        }
+      }
+      expect(await push(tx, admin, record({ workerId: d.w1, jobId: d.J }))).toEqual(
+        notPermitted,
       );
-      expect(await push(tx, admin, record({ workerId: d.w1, jobId: d.J }))).toMatchObject(
-        { code: "not_permitted" },
+      expect(await rowsOf(tx, d)).toEqual({ events: 0 });
+    });
+  });
+
+  it("refuses a worker made admin since resolution: the role is the one locked now", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, w1 } = await dayFor(tx);
+      await asOwner(tx, d, () =>
+        tx.update(users).set({ role: "admin" }).where(eq(users.id, d.w1)),
       );
+      // Resolved as a worker, locked as an admin.
+      expect(await push(tx, w1, record({ workerId: d.w1, jobId: d.J }))).toEqual({
+        result: "rejected",
+        code: "not_permitted",
+      });
+      expect(await rowsOf(tx, d)).toEqual({ events: 0 });
     });
   });
 
@@ -769,12 +797,10 @@ describe("sync.push labor — idempotency", () => {
   });
 });
 
-// An admin's own labor is flagged like anyone's. Flags are judged once, at receipt, and
-// nothing is judged again afterwards.
-describe("sync.push labor — an admin's own labor", () => {
-  // Every reason a push can compute, and the reading that flags the clock.
+// Flags are judged once, at receipt, and nothing is judged again afterwards: a worker's
+// event stands when they are made an admin, who records no labor from then on.
+describe("sync.push labor — a role changed after receipt", () => {
   const FLAGGED = { capturedOffline: true, timeSetByUser: true, location: null } as const;
-  const REASONS = ["offline", "user_timed", "location", "clock_skewed"];
 
   const flagsOf = (tx: Tx, d: WorkDay, eventId: string) =>
     asOwner(
@@ -798,67 +824,29 @@ describe("sync.push labor — an admin's own labor", () => {
     );
   }
 
-  async function adminIn(tx: Tx, d: WorkDay) {
-    const a = await asOwner(tx, d, () => boundIn(tx, d.companyId, "admin"));
-    return appUser(d, a.id, "admin");
-  }
-
-  it("flags an admin's event like anyone's, keeps its evidence, and it counts", async () => {
-    await rolledBack(owner, async (tx) => {
-      const { d, w1, w2 } = await dayFor(tx);
-      const admin = await adminIn(tx, d);
-      const r = record({ workerId: admin.id, jobId: d.K, ...FLAGGED });
-      expect(await push(tx, admin, r, SKEWED)).toMatchObject({
-        result: "accepted",
-        ack: { id: r.id, clockSkewed: true, flags: REASONS },
-      });
-      const [row] = await asOwner(tx, d, () =>
-        tx.select().from(entries).where(eq(entries.id, r.id)),
-      );
-      expect(row).toMatchObject({
-        workerId: admin.id,
-        initiatorUserId: admin.id,
-        capturedOffline: true,
-        timeSetByUser: true,
-        clockSkewed: true,
-        clockSkewMs: SKEWED.clockSkewMs,
-        locationLat: null,
-        flags: REASONS,
-      });
-      expect(await accounting(tx, d, admin.id)).toEqual(["eligible"]);
-
-      // The same event from a worker, and from another: the same flags, and it counts.
-      for (const who of [w1, w2]) {
-        const theirs = record({ workerId: who.id, jobId: d.J, ...FLAGGED });
-        expect(await push(tx, who, theirs, SKEWED)).toMatchObject({
-          result: "accepted",
-          ack: { flags: REASONS },
-        });
-        expect(await flagsOf(tx, d, theirs.id)).toEqual(REASONS);
-        expect(await accounting(tx, d, who.id)).toEqual(["eligible"]);
-      }
-    });
-  });
-
   it("moves nothing when the role changes after receipt", async () => {
     await rolledBack(owner, async (tx) => {
-      const { d } = await dayFor(tx);
-      const admin = await adminIn(tx, d);
+      const { d, w1 } = await dayFor(tx);
       const flags = ["offline", "user_timed", "location"];
 
-      // An admin's event, then a demotion: the flags stand, and the retry answers as stored.
-      const theirs = record({ workerId: admin.id, jobId: d.K, ...FLAGGED });
-      const first = await push(tx, admin, theirs);
+      // A worker's event, then a promotion: the flags stand, and the retry answers as stored.
+      const theirs = record({ workerId: d.w1, jobId: d.K, ...FLAGGED });
+      const first = await push(tx, w1, theirs);
       expect(first).toMatchObject({ result: "accepted", ack: { flags: flags } });
       await asOwner(tx, d, () =>
-        tx.update(users).set({ role: "worker" }).where(eq(users.id, admin.id)),
+        tx.update(users).set({ role: "admin" }).where(eq(users.id, d.w1)),
       );
-      expect(await push(tx, { ...admin, role: "worker" }, theirs)).toEqual({
+      expect(await push(tx, { ...w1, role: "admin" }, theirs)).toEqual({
         ...first,
         result: "duplicate",
       });
       expect(await flagsOf(tx, d, theirs.id)).toEqual(flags);
-      expect(await accounting(tx, d, admin.id)).toEqual(["eligible"]);
+      expect(await accounting(tx, d, d.w1)).toEqual(["eligible"]);
+      // A new event of theirs is refused.
+      const next = record({ workerId: d.w1, jobId: d.K, type: "ended" });
+      expect(await push(tx, { ...w1, role: "admin" }, next)).toMatchObject({
+        code: "not_permitted",
+      });
     });
   });
 });

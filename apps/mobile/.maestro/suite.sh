@@ -229,7 +229,7 @@ echo "— the Crew tab, as the admin"
 sql "delete from shifts a using users u, companies c
      where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
        and a.work_date = (now() at time zone c.timezone)::date and a.locked_at is null;"
-flow crew fresh allow $OFFICE crew
+flow crew fresh allow $OFFICE admin-today
 expect "the shift the admin added is on the server, today, on that jobsite" \
   "select count(*) from shifts a
    join users u on u.id = a.user_id join companies c on c.id = u.company_id

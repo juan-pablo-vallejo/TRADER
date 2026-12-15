@@ -7,7 +7,13 @@ import type { inferRouterOutputs } from "@trpc/server";
 
 import type { Catalog } from "../../i18n/en";
 import type { Formatters } from "../../format";
-import { compareNames, instantToWall, isDay, mondayOf } from "@trader/api/contract";
+import {
+  compareNames,
+  instantToWall,
+  isDay,
+  mondayOf,
+  type Role,
+} from "@trader/api/contract";
 
 type Outputs = inferRouterOutputs<AppRouter>["shift"];
 export type Week = Outputs["week"];
@@ -106,9 +112,12 @@ export const hoursOf = (
 export type Row = {
   id: string;
   name: string;
-  // By employee: whether the person is active. A deactivated one keeps the week's shifts
-  // on their row and is offered no new one, which the form could not take.
+  // By employee: whether the person is an active worker. A deactivated one, or an admin,
+  // keeps the week's shifts on their row and is offered no new one, which the server
+  // would refuse.
   active?: boolean;
+  // By employee: an admin, whose row holds shifts left from before and takes no new one.
+  admin?: boolean;
   // Each day's shifts, by start, end and id.
   days: Map<string, WeekShift[]>;
 };
@@ -138,24 +147,31 @@ function rows(
   );
 }
 
-// One row per employee with a shift in the week, and every other active employee beneath
-// them in name order, so a week can be started from an empty row.
+// One row per employee with a shift in the week, and every other active worker beneath
+// them in name order, so a week can be started from an empty row. An admin is never
+// scheduled: none is offered a row, and one with a shift left from before they were made an
+// admin has a row that takes no new shift, as a deactivated person's.
 export function byEmployee(
   shifts: WeekShift[],
-  people: { id: string; name: string; active: boolean }[],
+  people: { id: string; name: string; active: boolean; role: Role }[],
 ): Row[] {
-  const active = new Set(people.filter((p) => p.active).map((p) => p.id));
+  const active = new Set(
+    people.filter((p) => p.active && p.role === "worker").map((p) => p.id),
+  );
+  const admins = new Set(people.filter((p) => p.role === "admin").map((p) => p.id));
   const scheduled = rows(shifts, (shift) => shift.worker).map((r) => ({
     ...r,
     active: active.has(r.id),
+    admin: admins.has(r.id),
   }));
   const seen = new Set(scheduled.map((r) => r.id));
   const idle = people
-    .filter((p) => p.active && !seen.has(p.id))
+    .filter((p) => active.has(p.id) && !seen.has(p.id))
     .map((p) => ({
       id: p.id,
       name: p.name,
       active: true,
+      admin: false,
       days: new Map<string, WeekShift[]>(),
     }));
   return [...scheduled, ...idle].sort(
@@ -217,7 +233,15 @@ export function issueText(
 export type Refusal =
   | { code: "schedule"; issues: Issue[] }
   | { code: "started"; shiftId: string }
-  | { code: "locked" | "stale" | "id_conflict" | "user_inactive" | "job_archived" };
+  | {
+      code:
+        | "locked"
+        | "stale"
+        | "id_conflict"
+        | "user_inactive"
+        | "user_admin"
+        | "job_archived";
+    };
 
 export function refusalText(
   s: Words,
@@ -237,6 +261,8 @@ export function refusalText(
       return s.refused.stale;
     case "user_inactive":
       return s.refused.userInactive;
+    case "user_admin":
+      return s.refused.userAdmin;
     case "job_archived":
       return s.refused.jobArchived;
   }

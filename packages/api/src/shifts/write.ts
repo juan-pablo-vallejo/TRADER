@@ -1,7 +1,8 @@
 // shift.create, update and remove: the weekly schedule's writers. A shift is one person
 // on one job on one day between two times. These writers touch shifts and nothing
-// else: an admin may schedule any active person of the company on any job of the company
-// that is not archived.
+// else: an admin may schedule any active worker of the company on any job of the company
+// that is not archived. An admin is never scheduled (`user_admin`): no shift is made for
+// one, and one left from before the person was made an admin is not changed, only removed.
 //
 // Every write is judged over the person's whole day before anything is written (day.ts,
 // judgeDay): a shift that would overlap another of that person's day, or a write that would
@@ -17,8 +18,9 @@
 // `duplicate`, writing nothing; the same id with other contents is `id_conflict`.
 //
 // Lock order: `create` takes the job FOR SHARE, then the caller and the person FOR SHARE in
-// id order (what a push takes, so it never waits on one, and an archival or a deactivation
-// committed while it waited is seen). `update` and `remove` re-read the caller. All of them
+// id order (what a push takes, so it never waits on one, and an archival, a deactivation or
+// a change of role committed while it waited is seen). `update` and `remove` take the caller
+// and the shift's person the same way, the person read from the shift. All of them
 // then take the day's lock (day.ts), in day order where there are two, and only then a
 // shift's row. No worker lock: a shift is not labor.
 import { shifts, jobs } from "@trader/db/schema";
@@ -115,9 +117,10 @@ export const createOutput = z.discriminatedUnion("result", [
       ]),
     ),
   }),
+  // `user_admin`: the person is an admin, who is never scheduled.
   z.strictObject({
     result: z.literal("rejected"),
-    code: z.enum(["user_inactive", "job_archived"]),
+    code: z.enum(["user_inactive", "job_archived", "user_admin"]),
   }),
 ]);
 
@@ -128,9 +131,16 @@ const lockedOrStale = z.strictObject({
   code: z.enum(["locked", "stale"]),
 });
 
+// The shift's person is an admin now: it may be removed, never changed.
+export const personAdmin = z.strictObject({
+  result: z.literal("rejected"),
+  code: z.literal("user_admin"),
+});
+
 export const updateOutput = z.union([
   z.strictObject({ result: z.enum(["updated", "unchanged"]) }),
   lockedOrStale,
+  personAdmin,
   ...refusalSchema,
 ]);
 
@@ -157,6 +167,7 @@ export async function createShifts(
   if (job === undefined) throw forbidden();
   const person = (await lockUsersShare(tx, user, [input.userId])).get(input.userId)!;
   if (person.deactivatedAt !== null) return { result: "rejected", code: "user_inactive" };
+  if (person.role === "admin") return { result: "rejected", code: "user_admin" };
   if (job.status === "archived") return { result: "rejected", code: "job_archived" };
 
   const asked = [...input.days].sort((a, b) => (a.workDate < b.workDate ? -1 : 1));
@@ -231,16 +242,16 @@ export async function createShifts(
   return { result: "planned", days };
 }
 
-// The caller re-read, the shift read, its days locked, and the shift read again under its row
-// lock. `gone` is a shift that is not there — never made, removed meanwhile, or another
-// tenant's and so invisible.
+// The shift read, the caller and its person re-read under their locks, its days locked, and
+// the shift read again under its row lock. `gone` is a shift that is not there — never made,
+// removed meanwhile, or another tenant's and so invisible. The person never changes, so the
+// first read names whom to lock; `personIsAdmin` is their role as locked.
 export async function lockShift(
   tx: Tx,
   user: AppUser,
   shiftId: string,
   alsoDay?: string,
 ) {
-  await lockActiveSelf(tx, user, "admin");
   const read = () =>
     tx
       .select({
@@ -255,7 +266,11 @@ export async function lockShift(
       .from(shifts)
       .where(eq(shifts.id, shiftId));
   const [seen] = await read();
-  if (seen === undefined) return { state: "gone" as const };
+  if (seen === undefined) {
+    await lockActiveSelf(tx, user, "admin");
+    return { state: "gone" as const };
+  }
+  const person = (await lockUsersShare(tx, user, [seen.userId])).get(seen.userId)!;
   await lockPersonDays(
     tx,
     seen.userId,
@@ -265,12 +280,13 @@ export async function lockShift(
   if (row === undefined) return { state: "gone" as const };
   // Moved to a day whose lock this call does not hold.
   if (row.workDate !== seen.workDate) return { state: "stale" as const };
-  return { state: "held" as const, row };
+  return { state: "held" as const, row, personIsAdmin: person.role === "admin" };
 }
 
 // The day and the times only: the person and the job of a shift never change, so moving a
 // shift to another job is a removal and a new shift. Allowed whatever has become of the job
-// or the person since: it grants nothing, and the read shows what stands in the way.
+// or the person since, but for a person made an admin: it grants nothing, and the read shows
+// what stands in the way.
 export async function updateShift(
   tx: Tx,
   user: AppUser,
@@ -289,6 +305,7 @@ export async function updateShift(
   ) {
     return { result: "unchanged" };
   }
+  if (held.personIsAdmin) return { result: "rejected", code: "user_admin" };
   if (row.lockedAt !== null) return { result: "rejected", code: "locked" };
 
   const from = await loadDay(tx, row.userId, row.workDate);

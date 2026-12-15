@@ -210,6 +210,7 @@ export const es: Catalog = {
         "Alguien marcó entrada en este turno, así que no puede cambiar. Corrige sus horas en Horas.",
       stale: "Este turno cambió mientras tanto. Cierra esto e inténtalo de nuevo.",
       userInactive: "Esa persona está desactivada.",
+      userAdmin: "Esa persona es administrador, y un administrador no tiene turnos.",
       jobArchived: "Esa obra está archivada.",
     },
     copyTitle: "Copiar la semana pasada",
@@ -233,6 +234,7 @@ export const es: Catalog = {
     undone: (n) => (n === 1 ? "Se quitó 1 turno." : `Se quitaron ${n} turnos.`),
     leftOut: {
       user_inactive: "persona desactivada",
+      user_admin: "ahora es administrador, sin turnos",
       job_archived: "obra archivada",
       duplicate: "ya estaba",
       overlap: "se cruzaría",
@@ -666,7 +668,13 @@ export const es: Catalog = {
     open: (name) => `Abrir a ${name}`,
     makeAdmin: "Hacer administrador",
     makeAdminEffect: (name) =>
-      `${name} verá y podrá cambiar todo en esta oficina: las horas de todos, el horario, las facturas y esta lista.`,
+      `${name} verá y podrá cambiar todo en esta oficina: las horas de todos, el horario, las facturas y esta lista. Un administrador no marca entrada: se quitarán sus turnos de hoy en adelante que no hayan empezado.`,
+    madeAdmin: (n) =>
+      n === 0
+        ? "Guardado. No tenía turnos por delante."
+        : n === 1
+          ? "Guardado. Se quitó 1 turno por delante."
+          : `Guardado. Se quitaron ${n} turnos por delante.`,
     makeWorker: "Hacer trabajador",
     makeWorkerEffect: (name) =>
       `${name} ya no abrirá esta oficina: solo su propia semana, sus horas y Yo.`,

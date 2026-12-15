@@ -1,7 +1,9 @@
 // The sync layer as the screens see it: the last pull's snapshot, this person's records
 // still on the phone, the clock's state, and `tap`, which writes to the store and returns.
 // Cycles run when someone signs in, when the app comes forward, every minute while it is in
-// front, and after each capture; they coalesce (engine.ts). Nothing here is on the capture
+// front, when the network comes back, after each capture and when a person asks; they
+// coalesce, and one that ended well seconds ago answers the asks that may wait (engine.ts,
+// createSyncer). Nothing here is on the capture
 // path but the store. The chip turning to Needs attention is felt and said here, once for
 // the whole app: a refusal by the cycle that heard it, anything else by what the person
 // must do (today.ts, attentionNews).
@@ -17,6 +19,7 @@ import {
 } from "react";
 import { AppState, Platform } from "react-native";
 import * as Crypto from "expo-crypto";
+import * as Network from "expo-network";
 
 import { createApi } from "../api";
 import { apiUrl, BUILD } from "../config";
@@ -31,12 +34,14 @@ import { capture, type Captured } from "./capture";
 import { clockState, CYCLE_MS, type ClockState, type Tap } from "./clock";
 import {
   createSyncer,
+  endedWell,
   readSnapshot,
   runCycle,
   type CycleResult,
   answersOf,
 } from "./engine";
 import { createFailureLog } from "./failures";
+import { createReconnect } from "./network";
 import { attentionNews, newlyRefused, stampsOn, waiting } from "./today";
 import type { OutboxRecord, Snapshot, Transport } from "./types";
 
@@ -115,34 +120,36 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       pull: () => seen(api.sync.pull.query({ protocolVersion: 1 })),
     };
     const failures = createFailureLog(reportSyncFailure);
-    return createSyncer(async () => {
-      setSyncing(true);
-      try {
-        // A location is asked for only where the last pull says this person's taps are
-        // stamped (today.ts, stampsOn): off, or before the first pull, the app does not
-        // ask the phone, or the person, for one.
-        if (stampsOn((await readSnapshot(deviceStore))?.data ?? null)) {
-          void refreshLocation();
+    return createSyncer<CycleResult>(
+      async () => {
+        setSyncing(true);
+        try {
+          // A location is asked for only where the last pull says this person's taps are
+          // stamped (today.ts, stampsOn): off, or before the first pull, the app does not
+          // ask the phone, or the person, for one.
+          if (stampsOn((await readSnapshot(deviceStore))?.data ?? null)) {
+            void refreshLocation();
+          }
+          const result = await runCycle(deviceStore, transport, Date.now, failures.note);
+          // A whole cycle went through: a failure that comes back after this is news again.
+          if (endedWell(result)) failures.cleared();
+          const kept = await refresh();
+          // The first pull is where the phone learns it: ask then, not a cycle later.
+          if (stampsOn(kept?.data ?? null)) void refreshLocation();
+          setLast(result);
+          // The refused count rose: felt and said once, as the chip turns to Needs attention.
+          const refusedNow = newlyRefused(result);
+          if (refusedNow > 0) {
+            felt("error");
+            announce(strings.current.sync.refusedNews(refusedNow));
+          }
+          return result;
+        } finally {
+          setSyncing(false);
         }
-        const result = await runCycle(deviceStore, transport, Date.now, failures.note);
-        // A whole cycle went through: a failure that comes back after this is news again.
-        if (result.outcome === "synced" && result.drained && result.pulled) {
-          failures.cleared();
-        }
-        const kept = await refresh();
-        // The first pull is where the phone learns it: ask then, not a cycle later.
-        if (stampsOn(kept?.data ?? null)) void refreshLocation();
-        setLast(result);
-        // The refused count rose: felt and said once, as the chip turns to Needs attention.
-        const refusedNow = newlyRefused(result);
-        if (refusedNow > 0) {
-          felt("error");
-          announce(strings.current.sync.refusedNews(refusedNow));
-        }
-      } finally {
-        setSyncing(false);
-      }
-    });
+      },
+      { now: Date.now, endedWell },
+    );
   }, [signedIn, session, refresh]);
 
   // What is on the phone is shown before any network answer.
@@ -159,16 +166,31 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (request === null) return;
-    void request();
+    void request("open");
     const timer = setInterval(() => {
-      if (AppState.currentState === "active") void request();
+      if (AppState.currentState === "active") void request("timer");
     }, CYCLE_MS);
     const forward = AppState.addEventListener("change", (state) => {
-      if (state === "active") void request();
+      if (state === "active") void request("forward");
     });
+    // The network's return sends what waited for it (network.ts). The first reading only
+    // sets where it starts; one the listener heard first is newer than it.
+    const heard = createReconnect(() => void request("reconnect"));
+    let listened = false;
+    const network = Network.addNetworkStateListener((reading) => {
+      listened = true;
+      heard(reading);
+    });
+    void Network.getNetworkStateAsync().then(
+      (reading) => {
+        if (!listened) heard(reading);
+      },
+      () => undefined,
+    );
     return () => {
       clearInterval(timer);
       forward.remove();
+      network.remove();
     };
   }, [request]);
 
@@ -208,14 +230,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (done !== "saved") return done;
       const me = (await readSnapshot(deviceStore))?.data.me.id;
       if (me !== undefined) setRecords(await deviceStore.records(me));
-      if (request !== null) void request();
+      if (request !== null) void request("tap");
       return done;
     },
     [request],
   );
 
   const sync = useCallback(async () => {
-    if (request !== null) await request();
+    // A person's own ask (Refresh, Send now, Check now, Retry): never answered by an older cycle.
+    if (request !== null) await request("asked");
   }, [request]);
 
   const value = useMemo(

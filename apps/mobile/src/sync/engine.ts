@@ -231,21 +231,66 @@ export async function runCycle(
   return { outcome: "synced", state, settled, rejected, drained, pulled, clockSkewMs };
 }
 
-// Triggers — a capture, the app coming forward, the timer — coalesce: while a cycle runs,
-// any number of requests add up to one more cycle after it, and every caller is answered
-// by a cycle that began after it asked.
-export function createSyncer<T>(run: () => Promise<T>) {
+// Why a cycle is asked for. The first four only mean "it may be time": the app opened,
+// came forward, the minute passed, the network came back. A saved tap and a person's own
+// ask (Refresh, Send now, Check now, Retry) always run a cycle.
+export type Reason = "open" | "forward" | "timer" | "reconnect" | "tap" | "asked";
+const MAY_WAIT: ReadonlySet<Reason> = new Set(["open", "forward", "timer", "reconnect"]);
+
+// Opening the app is a mount and a coming forward within the same second; 5 s covers both
+// and is far under the minute's timer, so nothing waits longer than it would have.
+export const RECENT_MS = 5_000;
+
+// A cycle that reached the server, sent everything due and pulled: nothing it left behind
+// needs another cycle soon. One that failed anywhere never holds back the next ask.
+export const endedWell = (result: CycleResult): boolean =>
+  result.outcome === "synced" && result.drained && result.pulled;
+
+// Triggers coalesce: while a cycle runs, any number of requests add up to one more cycle
+// after it, and every caller is answered by a cycle that began after it asked — except an
+// ask that may wait (MAY_WAIT), which a cycle that ended well under RECENT_MS ago answers
+// instead. A tap saved since that cycle began asks as "tap", so it is never left unsent.
+export function createSyncer<T>(
+  run: () => Promise<T>,
+  recent?: { now: () => number; endedWell: (result: T) => boolean },
+) {
   let running: Promise<T> | null = null;
   let queued: Promise<T> | null = null;
+  // Whether an ask that never waits is among those the queued cycle answers.
+  let queuedMust = false;
+  let last: { at: number; result: T } | null = null;
+  const fresh = (): { result: T } | null =>
+    recent !== undefined && last !== null && recent.now() - last.at < RECENT_MS
+      ? last
+      : null;
   const start = (): Promise<T> => {
-    const p = run().finally(() => {
-      if (running === p) running = null;
-    });
+    const p: Promise<T> = run()
+      .then(
+        (result) => {
+          last =
+            recent !== undefined && recent.endedWell(result)
+              ? { at: recent.now(), result }
+              : null;
+          return result;
+        },
+        (error: unknown) => {
+          last = null;
+          throw error;
+        },
+      )
+      .finally(() => {
+        if (running === p) running = null;
+      });
     running = p;
     return p;
   };
-  return function request(): Promise<T> {
-    if (running === null) return start();
+  return function request(why: Reason = "asked"): Promise<T> {
+    const mayWait = MAY_WAIT.has(why);
+    if (running === null) {
+      const kept = mayWait ? fresh() : null;
+      return kept === null ? start() : Promise.resolve(kept.result);
+    }
+    if (!mayWait) queuedMust = true;
     if (queued === null) {
       const after = running.then(
         () => undefined,
@@ -253,7 +298,10 @@ export function createSyncer<T>(run: () => Promise<T>) {
       );
       const next: Promise<T> = after.then(() => {
         queued = null;
-        return start();
+        const must = queuedMust;
+        queuedMust = false;
+        const kept = must ? null : fresh();
+        return kept === null ? start() : kept.result;
       });
       queued = next;
     }

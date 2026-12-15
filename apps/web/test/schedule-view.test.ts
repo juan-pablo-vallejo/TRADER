@@ -27,8 +27,8 @@ import {
 const S = en.schedule;
 const F = formatters("en", en);
 const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-const ana = { id: id(1), name: "Ana", active: true };
-const tom = { id: id(2), name: "Tom", active: true };
+const ana = { id: id(1), name: "Ana", active: true, role: "worker" as const };
+const tom = { id: id(2), name: "Tom", active: true, role: "worker" as const };
 const kitchen = { id: id(11), name: "Kitchen", status: "open" as const };
 const porch = { id: id(12), name: "Porch", status: "open" as const };
 
@@ -77,8 +77,8 @@ describe("the week's rows", () => {
   ];
 
   it("by employee: in name order, a day's shifts by start, and the unscheduled beneath", () => {
-    const gone = { id: id(3), name: "Bea", active: false };
-    const idle = { id: id(4), name: "Cal", active: true };
+    const gone = { id: id(3), name: "Bea", active: false, role: "worker" as const };
+    const idle = { id: id(4), name: "Cal", active: true, role: "worker" as const };
     const rows = byEmployee(shifts, [tom, ana, gone, idle]);
     // A deactivated person with no shift is not offered a row.
     expect(rows.map((r) => r.name)).toEqual(["Ana", "Cal", "Tom"]);
@@ -89,8 +89,22 @@ describe("the week's rows", () => {
     expect(rows[1]!.days.size).toBe(0);
   });
 
+  it("by employee: an admin is offered no row, and one with a shift left from before none to add to", () => {
+    const dana = { id: id(5), name: "Dana", active: true, role: "admin" as const };
+    const eli = { id: id(6), name: "Eli", active: true, role: "admin" as const };
+    const rows = byEmployee(
+      [...shifts, shift(9, eli, kitchen, MON, "07:00", "11:00")],
+      [tom, ana, dana, eli],
+    );
+    expect(rows.map((r) => [r.name, r.active])).toEqual([
+      ["Ana", true],
+      ["Eli", false],
+      ["Tom", true],
+    ]);
+  });
+
   it("by employee: a deactivated person's row is offered no new shift", () => {
-    const gone = { id: id(3), name: "Bea", active: false };
+    const gone = { id: id(3), name: "Bea", active: false, role: "worker" as const };
     const rows = byEmployee(
       [...shifts, shift(9, gone, kitchen, MON, "07:00", "11:00")],
       [tom, ana, gone],
@@ -170,6 +184,9 @@ describe("a refusal in words", () => {
     );
     expect(refusalText(S, { code: "job_archived" }, label, F)).toBe(
       "That job is archived.",
+    );
+    expect(refusalText(S, { code: "user_admin" }, label, F)).toBe(
+      "That person is an admin, and an admin has no shifts.",
     );
     expect(
       refusalText(

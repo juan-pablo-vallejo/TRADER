@@ -1,13 +1,24 @@
-# The Crew tab, signed in as the demo admin, who has no shift today: the app opens on Crew.
-# The admin adds a shift today for a worker who had none, and sees them expected, by person
-# and by jobsite. People and jobsites are chosen by their names, which are the same in both
+# The Crew tab, signed in as the demo admin: the app opens on Today, as for everyone, and the
+# admin goes to Crew. The admin adds a shift today for a worker who had none, and sees them
+# expected, by person and by jobsite. The people offered are workers only: an admin is never
+# scheduled. People and jobsites are chosen by their names, which are the same in both
 # languages; everything else is chosen by id.
 appId: app.jpteq.trader
 ---
 - runFlow:
     file: parts/sign-in.yaml
 - assertVisible:
-    id: "tab-crew"
+    id: "admin-today"
+# Tapped until the screen shows: a tap that lands while the app redraws is lost.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-crew"
+      - extendedWaitUntil:
+          visible:
+            id: "crew"
+          timeout: 10000
 - extendedWaitUntil:
     visible:
       id: "crew-count-expected"

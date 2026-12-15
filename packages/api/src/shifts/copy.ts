@@ -7,7 +7,8 @@
 // new preview is the answer. What is confirmed is written in one statement, in the call's one
 // transaction: all of it or none.
 //
-// What is left out: a shift of a deactivated person or on an archived job; the exact shift
+// What is left out: a shift of a deactivated person, of a person who is an admin now (never
+// scheduled), or on an archived job; the exact shift
 // already in the target week; and any shift that would overlap one already there or one
 // copied before it, or that would change what admitted a clock-in already made on that day. Within a person's
 // day, shifts are taken in start, end and id order, so of two that overlapped in the source
@@ -43,6 +44,7 @@ export const copyUndoInput = z.strictObject({ copyId: z.uuid() });
 
 const LEFT_OUT = [
   "user_inactive",
+  "user_admin",
   "job_archived",
   "duplicate",
   "overlap",
@@ -121,6 +123,7 @@ async function planCopy(tx: Tx, target: string): Promise<Preview> {
       userId: users.id,
       userName: users.name,
       deactivatedAt: users.deactivatedAt,
+      role: users.role,
       jobId: jobs.id,
       jobName: jobs.name,
       jobStatus: jobs.status,
@@ -157,6 +160,10 @@ async function planCopy(tx: Tx, target: string): Promise<Preview> {
     const out = (reason: (typeof LEFT_OUT)[number]) => leftOut.push({ ...offer, reason });
     if (r.deactivatedAt !== null) {
       out("user_inactive");
+      continue;
+    }
+    if (r.role === "admin") {
+      out("user_admin");
       continue;
     }
     if (r.jobStatus === "archived") {

@@ -228,6 +228,7 @@ export const en = {
         "Someone has clocked in on this shift, so it cannot change. Correct its hours in Hours.",
       stale: "This shift changed meanwhile. Close this and try again.",
       userInactive: "That person is deactivated.",
+      userAdmin: "That person is an admin, and an admin has no shifts.",
       jobArchived: "That job is archived.",
     },
     copyTitle: "Copy last week",
@@ -254,6 +255,7 @@ export const en = {
     undone: (n: number) => (n === 1 ? "Removed 1 shift." : `Removed ${n} shifts.`),
     leftOut: {
       user_inactive: "deactivated person",
+      user_admin: "an admin now, who has no shifts",
       job_archived: "archived job",
       duplicate: "already there",
       overlap: "would overlap",
@@ -713,7 +715,14 @@ export const en = {
     open: (name: string) => `Open ${name}`,
     makeAdmin: "Make an admin",
     makeAdminEffect: (name: string) =>
-      `${name} will see and change everything in this office: everyone's hours, the schedule, invoices and this list.`,
+      `${name} will see and change everything in this office: everyone's hours, the schedule, invoices and this list. An admin does not clock in: their shifts from today on that have not started will be removed.`,
+    // The answer to Make an admin: how many of their coming shifts went with it.
+    madeAdmin: (n: number) =>
+      n === 0
+        ? "Saved. They had no coming shifts."
+        : n === 1
+          ? "Saved. 1 coming shift was removed."
+          : `Saved. ${n} coming shifts were removed.`,
     makeWorker: "Make a worker",
     makeWorkerEffect: (name: string) =>
       `${name} will no longer open this office: only their own week, their hours and Me.`,

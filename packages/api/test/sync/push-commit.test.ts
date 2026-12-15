@@ -218,18 +218,17 @@ describe("sync.push — commits, record by record", () => {
 });
 
 // No deferred check stands behind a pushed event: a flagged one commits with
-// its flags and nothing else, an admin's own like anyone's.
+// its flags and nothing else.
 describe("sync.push — a flagged event at commit", () => {
-  it("commits an admin's flagged event with its flags", async () => {
+  it("commits a worker's flagged event with its flags", async () => {
     const d = await world();
-    const admin = await D.owner.transaction((tx) => boundIn(tx, d.companyId, "admin"));
-    const event = labor(admin.id, d.K, {
+    const event = labor(d.w.id, d.K, {
       capturedOffline: true,
       timeSetByUser: true,
       location: null,
     });
     const reasons = ["offline", "user_timed", "location"];
-    const answer = await push(admin.who, [event]);
+    const answer = await push(d.w.who, [event]);
     expect(answer.results).toMatchObject([
       { id: event.id, result: "accepted", ack: { flags: reasons } },
     ]);
@@ -240,7 +239,7 @@ describe("sync.push — a flagged event at commit", () => {
       .where(eq(entries.id, event.id));
     expect(rows).toEqual([{ flags: reasons }]);
     // The resend answers from what was stored.
-    const again = await push(admin.who, [event]);
+    const again = await push(d.w.who, [event]);
     expect(again.results).toMatchObject([
       { id: event.id, result: "duplicate", ack: { flags: reasons } },
     ]);

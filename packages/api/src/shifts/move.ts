@@ -19,6 +19,7 @@
 // ledger's and are untouched: someone still on the clock stays on the clock on the first
 // job until they switch on their phone, which the second shift now admits.
 //
+// Neither touches an admin's day (`user_admin`): an admin is never scheduled (write.ts).
 // Every write is judged over the person's whole day first (day.ts, judgeDay), under the
 // same locks in the same order as write.ts.
 import { companies, shifts, jobs } from "@trader/db/schema";
@@ -38,7 +39,7 @@ import {
   refusalSchema,
   refused,
 } from "./day";
-import { lockShift, toWallTime, wallTime } from "./write";
+import { lockShift, personAdmin, toWallTime, wallTime } from "./write";
 
 export const endEarlyInput = z.strictObject({
   shiftId: z.uuid(),
@@ -55,6 +56,7 @@ export const endEarlyOutput = z.union([
     // shift moved to another day while this call waited; read it again.
     code: z.enum(["not_earlier", "stale"]),
   }),
+  personAdmin,
   // `schedule` with `invalid_interval`: the end is not after the start. `started`:
   // it is not after the clock-in that locked the shift.
   ...refusalSchema,
@@ -72,6 +74,7 @@ export async function endShiftEarly(
   const { row } = held;
   const end = toWallTime(row.expectedEnd);
   if (input.expectedEnd === end) return { result: "unchanged" };
+  if (held.personIsAdmin) return { result: "rejected", code: "user_admin" };
   // Both are HH:MM, so text order is time order.
   if (input.expectedEnd > end) return { result: "rejected", code: "not_earlier" };
 
@@ -129,9 +132,11 @@ export const moveTodayOutput = z.union([
   z.strictObject({
     result: z.literal("rejected"),
     // `same_job`: the shift covering the minute is already on that job. `end_required`: no
-    // shift covers the minute and no end was given.
+    // shift covers the minute and no end was given. `user_admin`: an admin is never
+    // scheduled.
     code: z.enum([
       "user_inactive",
+      "user_admin",
       "job_archived",
       "same_job",
       "end_required",
@@ -156,6 +161,7 @@ export async function moveToday(
   if (job === undefined) throw forbidden();
   const person = (await lockUsersShare(tx, user, [input.userId])).get(input.userId)!;
   if (person.deactivatedAt !== null) return { result: "rejected", code: "user_inactive" };
+  if (person.role === "admin") return { result: "rejected", code: "user_admin" };
   if (job.status === "archived") return { result: "rejected", code: "job_archived" };
 
   const [company] = await tx

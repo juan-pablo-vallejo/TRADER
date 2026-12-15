@@ -156,7 +156,7 @@ describe("the office read's flag is push's answer", () => {
     job: "J" | "K";
     arrange?: (tx: Tx, d: WorkDay) => Promise<unknown>;
     push: string;
-    blockedBy: "job_archived" | "user_inactive" | null;
+    blockedBy: "job_archived" | "user_admin" | "user_inactive" | null;
   };
   const cases: Case[] = [
     {
@@ -167,13 +167,14 @@ describe("the office read's flag is push's answer", () => {
       push: "accepted",
       blockedBy: null,
     },
+    // A shift left from before its person was made an admin: an admin never clocks.
     {
       name: "an admin",
       who: (_, x) => x.admin,
       role: "admin",
       job: "K",
-      push: "accepted",
-      blockedBy: null,
+      push: "not_permitted",
+      blockedBy: "user_admin",
     },
     {
       name: "a worker, once the job is archived",
@@ -193,7 +194,7 @@ describe("the office read's flag is push's answer", () => {
       arrange: (tx, d) =>
         tx.update(jobs).set({ status: "archived" }).where(eq(jobs.id, d.K)),
       push: "not_permitted",
-      blockedBy: "job_archived",
+      blockedBy: "user_admin",
     },
     {
       name: "a worker who has been deactivated",

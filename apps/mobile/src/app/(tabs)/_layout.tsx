@@ -1,8 +1,8 @@
 // The signed-in app: Today, the person's own week, Crew for an admin, and Me, over the sync
-// layer they all read. Nobody signed in is sent to sign in.
+// layer they all read. It opens on Today for everyone. Nobody signed in is sent to sign in.
 import { Ionicons } from "@expo/vector-icons";
-import { type ErrorBoundaryProps, Redirect, Tabs, useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { type ErrorBoundaryProps, Redirect, Tabs } from "expo-router";
+import { useEffect } from "react";
 import { type ColorValue, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,7 +12,6 @@ import { Fallback } from "../../ui/fallback";
 import { Text } from "../../ui/text";
 import { RemindersProvider } from "../../reminders";
 import { useSession } from "../../session";
-import { opensOnCrew } from "../../sync/crew";
 import { SyncProvider, useSync } from "../../sync/provider";
 import { color, grows, size, type } from "../../theme";
 
@@ -44,21 +43,10 @@ export default function TabsLayout() {
 function AppTabs() {
   const { t } = useStrings();
   const { snapshot } = useSync();
-  const router = useRouter();
-  const data = snapshot?.data ?? null;
-  const admin = data?.me.role === "admin";
+  const admin = snapshot?.data.me.role === "admin";
   const insets = useSafeAreaInsets();
   // How far the tab's word has grown with the phone's text, to its cap.
   const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.tab));
-
-  // An admin with no shift today opens the app on Crew: once, the first time this launch
-  // knows who is signed in and what their day holds. After that the tabs are theirs.
-  const placed = useRef(false);
-  useEffect(() => {
-    if (placed.current || data === null) return;
-    placed.current = true;
-    if (opensOnCrew(data, Date.now())) router.replace("/crew");
-  }, [data, router]);
 
   return (
     <Tabs

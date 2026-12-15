@@ -4,7 +4,7 @@
 // ends one shift and starts the next, both or neither; and no clock event is written by
 // either. Every test runs in an owner transaction that is always rolled back, each call as
 // trader_app, as authority.test.ts does.
-import { companies, shifts, entries } from "@trader/db/schema";
+import { companies, shifts, entries, users } from "@trader/db/schema";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -428,6 +428,31 @@ describe("shift.moveToday", () => {
       });
       expect(await w.shifts()).toEqual([
         { id, jobId: w.K, start: "07:00", end: "15:30", locked: false },
+      ]);
+    });
+  });
+
+  it("moves no admin: `user_admin`, the caller or a person made admin since their shift", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      const first = await w.plan(w.J, "07:00", "15:30");
+      const refused = { result: "rejected", code: "user_admin" };
+      expect(
+        await w.move({
+          id: uuidv7(),
+          userId: w.admin.id,
+          jobId: w.K,
+          at: "11:00",
+          expectedEnd: "15:00",
+        }),
+      ).toEqual(refused);
+      await tx.execute(sql`reset role`);
+      await tx.update(users).set({ role: "admin" }).where(eq(users.id, w.w1));
+      expect(
+        await w.move({ id: uuidv7(), userId: w.w1, jobId: w.K, at: "11:00" }),
+      ).toEqual(refused);
+      expect(await w.shifts()).toEqual([
+        { id: first.id, jobId: w.J, start: "07:00", end: "15:30", locked: false },
       ]);
     });
   });

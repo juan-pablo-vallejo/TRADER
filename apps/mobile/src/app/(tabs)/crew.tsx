@@ -46,6 +46,7 @@ import {
   offeredEnd,
   quarterAfter,
   refusalOf,
+  schedulable,
   stepTime,
   type Crew,
   type CrewPerson,
@@ -350,14 +351,7 @@ export default function CrewTab() {
       setCandidates(null);
       void api.people.list
         .query()
-        .then((all) =>
-          setCandidates(
-            all
-              .filter((u) => u.deactivatedAt === null)
-              .map((u) => ({ id: u.id, name: u.name }))
-              .sort((a, b) => compareNames(a.name, b.name)),
-          ),
-        )
+        .then((all) => setCandidates(schedulable(all)))
         .catch(() => refuse("failed"));
     }
   };

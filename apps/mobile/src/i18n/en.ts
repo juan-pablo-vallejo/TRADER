@@ -263,6 +263,7 @@ export const en: Catalog = {
     refusal: {
       schedule: "They already have a shift at that time.",
       user_inactive: "This person is deactivated.",
+      user_admin: "This person is an admin. An admin has no shifts.",
       job_archived: "This job is archived.",
       same_job: "They are already on that job.",
       started: "They clocked in on that shift after the time you chose.",

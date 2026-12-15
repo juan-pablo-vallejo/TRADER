@@ -8685,11 +8685,17 @@
                   "addressChanges"
                 ],
                 "additionalProperties": false
+              },
+              "shiftsRemoved": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "result",
-              "user"
+              "user",
+              "shiftsRemoved"
             ],
             "additionalProperties": false
           },
@@ -9828,6 +9834,7 @@
                           "type": "string",
                           "enum": [
                             "user_inactive",
+                            "user_admin",
                             "job_archived",
                             "duplicate",
                             "overlap",
@@ -10035,6 +10042,7 @@
                   "type": "string",
                   "enum": [
                     "user_inactive",
+                    "user_admin",
                     "job_archived",
                     "duplicate",
                     "overlap",
@@ -10509,7 +10517,8 @@
                 "type": "string",
                 "enum": [
                   "user_inactive",
-                  "job_archived"
+                  "job_archived",
+                  "user_admin"
                 ]
               }
             },
@@ -10576,6 +10585,24 @@
                   "not_earlier",
                   "stale"
                 ]
+              }
+            },
+            "required": [
+              "result",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "rejected"
+              },
+              "code": {
+                "type": "string",
+                "const": "user_admin"
               }
             },
             "required": [
@@ -10918,6 +10945,7 @@
                 "type": "string",
                 "enum": [
                   "user_inactive",
+                  "user_admin",
                   "job_archived",
                   "same_job",
                   "end_required",
@@ -11398,6 +11426,24 @@
               },
               "code": {
                 "type": "string",
+                "const": "user_admin"
+              }
+            },
+            "required": [
+              "result",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "rejected"
+              },
+              "code": {
+                "type": "string",
                 "const": "schedule"
               },
               "issues": {
@@ -11673,6 +11719,7 @@
                       "type": "string",
                       "enum": [
                         "user_inactive",
+                        "user_admin",
                         "job_archived"
                       ]
                     },

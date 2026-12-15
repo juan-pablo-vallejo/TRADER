@@ -918,40 +918,23 @@ describe("sync.push — a start, by the schedule switch", () => {
     });
   });
 
-  it("switch on, an admin with no shift: accepted online or offline, flagged unscheduled", async () => {
-    await rolledBack(owner, async (tx) => {
-      const d = await world(tx);
-      const [a, b] = await asOwner(tx, d.companyId, async () => [
-        await boundIn(tx, d.companyId, "admin"),
-        await boundIn(tx, d.companyId, "admin"),
-      ]);
-      await enforce(tx, d);
-      expect(await one(tx, a!.who, online(a!.id, d.J))).toEqual({
-        result: "accepted",
-        reasons: ["unscheduled"],
-      });
-      expect(await one(tx, b!.who, offline(b!.id, d.K))).toEqual({
-        result: "accepted",
-        reasons: ["offline", "unscheduled"],
-      });
-      expect(await eventCount(tx, d)).toBe(2);
-    });
-  });
-
-  it("switch on, an admin with a shift that admits it: accepted, locked, not unscheduled", async () => {
+  it("an admin's own start, switch off or on, shift or none: rejected not_permitted, nothing written", async () => {
     await rolledBack(owner, async (tx) => {
       const d = await world(tx);
       const admin = await asOwner(tx, d.companyId, () =>
         boundIn(tx, d.companyId, "admin"),
       );
+      for (const start of [online(admin.id, d.J), offline(admin.id, d.K)]) {
+        expect(await one(tx, admin.who, start)).toBe("not_permitted");
+      }
+      // A shift of theirs written past the office does not admit it either.
       const shiftId = await shiftFor(tx, d, admin.id, d.J);
       await enforce(tx, d);
-      const start = offline(admin.id, d.J);
-      expect(await one(tx, admin.who, start)).toEqual({
-        result: "accepted",
-        reasons: ["offline"],
-      });
-      expect(await lockOf(tx, d, shiftId)).toBe(start.id);
+      for (const start of [online(admin.id, d.J), offline(admin.id, d.J)]) {
+        expect(await one(tx, admin.who, start)).toBe("not_permitted");
+      }
+      expect(await lockOf(tx, d, shiftId)).toBeNull();
+      expect(await eventCount(tx, d)).toBe(0);
     });
   });
 

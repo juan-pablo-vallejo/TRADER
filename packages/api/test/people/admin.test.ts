@@ -2,16 +2,20 @@
 // statement; the last active admin is never demoted or deactivated, two admins racing to do it
 // to each other included; a deactivated account is no user and a reactivated one is itself
 // again; admin only, a missing or foreign target one FORBIDDEN.
-import { sql } from "drizzle-orm";
+import { entries, jobs, shifts } from "@trader/db/schema";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "@trader/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { addDays } from "../../src/contract/calendar";
+import { workDate } from "../../src/labor/work-date";
 import {
   appCaller,
   disposableDb,
   member,
   outcome,
   userRow,
+  uuidv7,
   waitForLockWait,
   world,
   type World,
@@ -92,6 +96,71 @@ describe("people.setRole", () => {
     expect(
       await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
     ).toMatchObject({ result: "unchanged", user: { id: worker.id, role: "admin" } });
+  });
+
+  it("removes, making a person admin, their shifts not started from today on, and says how many", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const worker = await member(owner, w, "a", "worker");
+    const other = await member(owner, w, "a", "worker", { label: "other" });
+    const [job] = await owner
+      .insert(jobs)
+      .values({ companyId: w.a.companyId, customerId: w.a.customerId, name: "J" })
+      .returning({ id: jobs.id });
+    const today = workDate(new Date(), "America/New_York");
+    const put = async (userId: string, day: string, hours = ["07:00", "15:30"]) =>
+      (
+        await owner
+          .insert(shifts)
+          .values({
+            companyId: w.a.companyId,
+            userId,
+            jobId: job!.id,
+            workDate: day,
+            expectedStart: hours[0]!,
+            expectedEnd: hours[1]!,
+          })
+          .returning({ id: shifts.id })
+      )[0]!.id;
+    const past = await put(worker.id, addDays(today, -1));
+    const started = await put(worker.id, today, ["00:00", "06:00"]);
+    await put(worker.id, today);
+    await put(worker.id, addDays(today, 7));
+    const someoneElse = await put(other.id, addDays(today, 1));
+    // The early shift today was clocked in on: locked, it stays.
+    const eventId = uuidv7();
+    await owner.insert(entries).values({
+      id: eventId,
+      companyId: w.a.companyId,
+      workerId: worker.id,
+      jobId: job!.id,
+      type: "started",
+      clientTimestamp: new Date(),
+      serverTimestamp: new Date(),
+      clockSkewed: false,
+      clockSkewMs: 0,
+      schemaVersion: 1,
+      timeSetByUser: false,
+      capturedOffline: false,
+      initiatorUserId: worker.id,
+    });
+    await owner
+      .update(shifts)
+      .set({ lockedAt: new Date(), lockedByEventId: eventId })
+      .where(eq(shifts.id, started));
+
+    expect(
+      await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
+    ).toMatchObject({ result: "updated", shiftsRemoved: 2, user: { role: "admin" } });
+    const left = await owner
+      .select({ id: shifts.id })
+      .from(shifts)
+      .where(eq(shifts.companyId, w.a.companyId));
+    expect(left.map((s) => s.id).sort()).toEqual([past, started, someoneElse].sort());
+    // Back to a worker, and admin again: nothing left to remove.
+    await people(admin.who).setRole({ userId: worker.id, role: "worker" });
+    expect(
+      await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
+    ).toMatchObject({ result: "updated", shiftsRemoved: 0 });
   });
 
   it("refuses to demote the last active admin, a deactivated admin not counting", async () => {

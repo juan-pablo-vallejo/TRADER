@@ -40,7 +40,7 @@ const on = (jobId: string, since: number): ClockState => ({
   jobId,
   since: new Date(since),
 });
-const base = { enabled: true, timeZone: NY, clock: off };
+const base = { enabled: true, role: "worker" as const, timeZone: NY, clock: off };
 const said = (r: ReturnType<typeof reminders>) =>
   r.map((x) => `${x.kind} ${x.shiftId.slice(-2)} ${x.at.toISOString()}`);
 
@@ -183,6 +183,16 @@ describe("the reminders", () => {
     expect(kept).toHaveLength(MAX_REMINDERS);
     // The nearest are the ones kept.
     expect(kept[0]!.at.getTime()).toBeLessThanOrEqual(kept.at(-1)!.at.getTime());
+  });
+
+  it("are none for an admin, who never clocks, whatever the pull still holds", () => {
+    const now = at("2026-11-16", "06:00");
+    const shifts = [shift(1, "2026-11-16", "07:00", "15:30")];
+    expect(reminders({ ...base, now, shifts })).toHaveLength(1);
+    expect(reminders({ ...base, role: "admin", now, shifts })).toEqual([]);
+    expect(reminders({ ...base, role: "admin", now, shifts, clock: on(J, now) })).toEqual(
+      [],
+    );
   });
 
   it("name a reminder by its shift, kind and time, so a moved shift is a new one", () => {

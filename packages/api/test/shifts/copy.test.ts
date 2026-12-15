@@ -161,6 +161,34 @@ describe("shift.copyPreview", () => {
     });
   });
 
+  it("leaves out a shift of a person who is an admin now, `user_admin`, and copies none of it", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, admin, put, plan } = await office(tx);
+      // Last week w1 was a worker, scheduled; since, an admin.
+      await put(day.w1, day.J, "2026-11-02");
+      await put(admin.id, day.K, "2026-11-03");
+      await put(day.w2, day.J, "2026-11-02");
+      await tx.update(users).set({ role: "admin" }).where(eq(users.id, day.w1));
+      await becomeApp(tx);
+      const preview = await plan.copyPreview({ weekStart: THIS });
+      expect(brief(preview)).toEqual({
+        create: ["2026-11-09 07:00"],
+        leftOut: expect.arrayContaining([
+          "2026-11-09 07:00 user_admin",
+          "2026-11-10 07:00 user_admin",
+        ]),
+      });
+      expect(preview.leftOut).toHaveLength(2);
+      expect(preview.create[0]!.worker.id).toBe(day.w2);
+      await plan.copyConfirm({
+        copyId: uuidv7(),
+        weekStart: THIS,
+        fingerprint: preview.fingerprint,
+      });
+      expect((await shiftsOf(tx, day)).map((s) => s.userId)).toEqual([day.w2]);
+    });
+  });
+
   it("copies, of two shifts that overlapped last week, the earlier one alone", async () => {
     await rolledBack(owner, async (tx) => {
       const { day, put, plan } = await office(tx);

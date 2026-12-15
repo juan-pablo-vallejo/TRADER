@@ -173,15 +173,14 @@ export async function pushLaborEvent(
   // 6. The schedule, where the company enforces it. Admitted, the start will lock its shift.
   // Not admitted and captured offline, it is stored under its own id at its recorded time,
   // flagged `unscheduled`, and counts unless the office corrects it: the pause, resume and
-  // end behind it are judged against it and not refused in a chain. An admin starts on any
-  // open job, shift or not: theirs is stored and flagged the same way, online too. Any other
-  // start the schedule does not admit is refused: the worker calls the office.
+  // end behind it are judged against it and not refused in a chain. Any other start the
+  // schedule does not admit is refused: the worker calls the office.
   let admittedOn: string | null = null;
   let unscheduled = false;
   if (enforced) {
     const start = await judgeStart(tx, p.workerId, p.jobId, p.clientTimestamp);
     if (start.admitted) admittedOn = start.shiftId;
-    else if (offline || scope!.role === "admin") unscheduled = true;
+    else if (offline) unscheduled = true;
     else return rejected("not_scheduled");
   }
 

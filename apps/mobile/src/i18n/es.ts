@@ -278,6 +278,7 @@ export const es: Catalog = {
     refusal: {
       schedule: "Ya tiene un turno a esa hora.",
       user_inactive: "Esta persona está desactivada.",
+      user_admin: "Esta persona es administrador. Un administrador no tiene turnos.",
       job_archived: "Esta obra está archivada.",
       same_job: "Ya está en esa obra.",
       started: "Marcó entrada en ese turno después de la hora que elegiste.",

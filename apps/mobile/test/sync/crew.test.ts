@@ -1,6 +1,5 @@
 // The Crew tab's own arithmetic: the times a new shift is offered, the shift a minute
 // falls in, the crew by job, and a refusal as one of the tab's sentences.
-import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,9 +9,9 @@ import {
   answered,
   nextSend,
   offeredEnd,
-  opensOnCrew,
   quarterAfter,
   refusalOf,
+  schedulable,
   stepTime,
   type Crew,
   type CrewPerson,
@@ -169,73 +168,26 @@ describe("a refusal, as one of the tab's sentences", () => {
     expect(refusalOf({ result: "rejected", code: "id_conflict" })).toBe("failed");
     expect(refusalOf(undefined)).toBe("failed");
   });
+
+  it("names a person who is an admin as such", () => {
+    expect(refusalOf({ result: "rejected", code: "user_admin" })).toBe("user_admin");
+  });
 });
 
-describe("where the app opens", () => {
-  const NOW = new Date("2026-11-16T09:00:00-05:00").getTime();
-  const pull = (over: Partial<PullOutput> = {}): PullOutput => ({
-    serverNow: new Date(NOW),
-    me: { id: "00000000-0000-7000-8000-000000000301", role: "admin", name: "Dana" },
-    company: { name: "Co", timezone: "America/New_York", phone: null },
-    scheduleEnforced: false,
-    locationStamps: false,
-    shifts: [],
-    jobs: [],
-    sessions: [],
-    events: [],
-    ...over,
-  });
-  const shiftOn = (workDate: string): PullOutput["shifts"][number] => ({
-    id: "00000000-0000-7000-8000-000000000302",
-    workDate,
-    start: "07:00",
-    end: "15:30",
-    job: { id: J, name: "J", address: null, notes: null },
-    locked: false,
-  });
-
-  it("is Crew for an admin with no shift today", () => {
-    expect(opensOnCrew(pull(), NOW)).toBe(true);
-    // A shift tomorrow is not today's.
-    expect(opensOnCrew(pull({ shifts: [shiftOn("2026-11-17")] }), NOW)).toBe(true);
-  });
-
-  it("is their own clock for an admin who works today, or is on the clock", () => {
-    expect(opensOnCrew(pull({ shifts: [shiftOn("2026-11-16")] }), NOW)).toBe(false);
-    const open: PullOutput["sessions"][number] = {
-      rootEventId: "00000000-0000-7000-8000-000000000303",
-      jobId: J,
-      workDate: "2026-11-16",
-      startedAt: new Date(NOW - 3_600_000),
-      endedAt: null,
-      state: "working",
-      workedMs: 0,
-      breakMs: 0,
-      voided: false,
-    };
-    expect(opensOnCrew(pull({ sessions: [open] }), NOW)).toBe(false);
-    // Voided while still open, it is open on the server too: their clock, not Crew.
-    expect(opensOnCrew(pull({ sessions: [{ ...open, voided: true }] }), NOW)).toBe(false);
+describe("who may be given a shift", () => {
+  it("offers active workers alone, by name: an admin is never scheduled", () => {
+    const at = new Date("2026-11-16T09:00:00-05:00");
     expect(
-      opensOnCrew(
-        pull({ sessions: [{ ...open, state: "ended", endedAt: new Date(NOW) }] }),
-        NOW,
-      ),
-    ).toBe(true);
-  });
-
-  it("is never Crew for a worker", () => {
-    const worker = pull({
-      me: { id: "00000000-0000-7000-8000-000000000304", role: "worker", name: "Luis" },
-    });
-    expect(opensOnCrew(worker, NOW)).toBe(false);
-  });
-
-  it("reads today on the company's clock, not the phone's", () => {
-    // 23:30 in New York on the 16th: already the 17th in UTC.
-    const late = new Date("2026-11-16T23:30:00-05:00").getTime();
-    expect(opensOnCrew(pull({ shifts: [shiftOn("2026-11-16")] }), late)).toBe(false);
-    expect(opensOnCrew(pull({ shifts: [shiftOn("2026-11-17")] }), late)).toBe(true);
+      schedulable([
+        { id: "w2", name: "Zoe", role: "worker", deactivatedAt: null },
+        { id: "a1", name: "Dana", role: "admin", deactivatedAt: null },
+        { id: "w1", name: "Ana", role: "worker", deactivatedAt: null },
+        { id: "w3", name: "Bo", role: "worker", deactivatedAt: at },
+      ]),
+    ).toEqual([
+      { id: "w1", name: "Ana" },
+      { id: "w2", name: "Zoe" },
+    ]);
   });
 });
 

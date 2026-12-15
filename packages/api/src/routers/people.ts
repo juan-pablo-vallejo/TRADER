@@ -29,7 +29,7 @@ import {
   setLocationStampsInput,
   setLocationStampsOutput,
 } from "../people/location";
-import { changeOutput, setRole, setRoleInput } from "../people/role";
+import { changeOutput, setRole, setRoleInput, setRoleOutput } from "../people/role";
 import { roleProcedure, router } from "../core/trpc";
 
 export const peopleRouter = router({
@@ -87,7 +87,7 @@ export const peopleRouter = router({
     ),
   setRole: roleProcedure("admin")
     .input(setRoleInput)
-    .output(changeOutput)
+    .output(setRoleOutput)
     .mutation(({ ctx, input }) => setRole(ctx.tx, ctx.user, input)),
   setLocationStamps: roleProcedure("admin")
     .input(setLocationStampsInput)

@@ -95,7 +95,7 @@
       "fixture": ["luis-shift", "luis-on-break"],
       "opening": {
         "address": "OFFICE",
-        "lands": "tab-crew"
+        "lands": "admin-today"
       },
       "steps": [
         {

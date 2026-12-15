@@ -138,7 +138,9 @@ function Started({
         ? s.sameJob
         : answer.code === "schedule" || answer.code === "started"
           ? refusalText(s, answer as Refusal, label, f)
-          : answer.code === "user_inactive" || answer.code === "job_archived"
+          : answer.code === "user_inactive" ||
+              answer.code === "user_admin" ||
+              answer.code === "job_archived"
             ? refusalText(s, answer as Refusal, label, f)
             : s.refused.stale;
 

@@ -171,11 +171,14 @@ function Grid({
           <tr key={row.id}>
             <th scope="row" className="body-strong">
               {row.name}
-              {/* No add on a deactivated person's row: the badge says why. */}
+              {/* No add on a deactivated person's or an admin's row: the badge says why. */}
               {view === "employee" && row.active === false && (
                 <>
                   {" "}
-                  <StatusBadge tone="neutral" label={t.deactivated} />
+                  <StatusBadge
+                    tone="neutral"
+                    label={row.admin === true ? t.roles.admin : t.deactivated}
+                  />
                 </>
               )}
             </th>
@@ -568,6 +571,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     id: p.id,
     name: p.name,
     active: p.deactivatedAt === null,
+    role: p.role,
   }));
   const all =
     view === "employee"
@@ -631,7 +635,8 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       {panel?.kind === "add" && (
         <AddShift
           week={week.data}
-          people={people.filter((p) => p.active)}
+          // Active workers alone: an admin is never scheduled.
+          people={people.filter((p) => p.active && p.role === "worker")}
           jobs={jobs.data.filter((j) => j.status !== "archived")}
           first={{ userId: panel.userId, day: panel.day }}
           onClose={closed}

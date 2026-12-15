@@ -95,6 +95,7 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
       const enabled = granted && data !== null;
       const wanted = reminders({
         enabled,
+        role: data?.me.role ?? "worker",
         shifts: data?.shifts ?? [],
         clock,
         timeZone: data?.company.timezone ?? "UTC",

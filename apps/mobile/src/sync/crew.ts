@@ -2,10 +2,10 @@
 // screen draws what these answer. A person's status is the shared function's
 // (`@trader/api/contract`, crewStatus) and is never decided here.
 import {
+  compareNames,
   crewStatus,
   type CrewStatus,
-  type PullOutput,
-  wallClock,
+  type Role,
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
@@ -90,6 +90,7 @@ export function byJob(crew: Crew, minute: string): JobGroup[] {
 const REFUSALS = [
   "schedule",
   "user_inactive",
+  "user_admin",
   "job_archived",
   "same_job",
   "started",
@@ -138,12 +139,18 @@ export function nextSend(
   return { id: held.sent === null ? held.id : mint(), sent, at: minute };
 }
 
-// Whether the app opens on Crew: an admin with no shift of their own on the company's
-// today, and not on the clock. An admin who works a shift opens on their clock like anyone.
-export function opensOnCrew(data: PullOutput, now: number): boolean {
-  if (data.me.role !== "admin") return false;
-  const today = wallClock(new Date(now), data.company.timezone).day;
-  // A voided session still open is on the clock, as the server reads it (clock.ts).
-  const onTheClock = data.sessions.some((s) => s.state !== "ended");
-  return !onTheClock && !data.shifts.some((s) => s.workDate === today);
+// Whom the add-a-shift form offers: active workers, by name. An admin is never scheduled
+// (the server refuses it, `user_admin`).
+export function schedulable(
+  people: readonly {
+    id: string;
+    name: string;
+    role: Role;
+    deactivatedAt: Date | null;
+  }[],
+): { id: string; name: string }[] {
+  return people
+    .filter((p) => p.deactivatedAt === null && p.role === "worker")
+    .map((p) => ({ id: p.id, name: p.name }))
+    .sort((a, b) => compareNames(a.name, b.name));
 }

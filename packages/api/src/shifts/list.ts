@@ -1,7 +1,7 @@
 // shift.week: the office's week, Monday to Sunday. Each shift says whether the planned
 // person could clock in on that job as things stand now, and which fact stands in the way,
-// in the order push meets them: a deactivated person cannot push at all; an archived job
-// takes no clock-in from anyone. The flag is read without locks and is true of the moment of
+// in the order push meets them: a deactivated person cannot push at all; an admin never
+// clocks; an archived job takes no clock-in from anyone. The flag is read without locks and is true of the moment of
 // the read. It never blocks a write (write.ts). Plain reads under RLS.
 import { companies, shifts, jobs, jobStatus, users } from "@trader/db/schema";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
@@ -15,7 +15,9 @@ import { addDays, isMonday } from "../contract/calendar";
 // A bound, not a page: a week of a 30-person company on two jobs a day is far under it.
 const LIST_LIMIT = 2000;
 
-const BLOCKED_BY = ["user_inactive", "job_archived"] as const;
+// `user_admin`: a shift left from before its person was made an admin (a past day's, or
+// one a clock-in had started).
+const BLOCKED_BY = ["user_inactive", "user_admin", "job_archived"] as const;
 
 const planned = z.strictObject({
   id: z.uuid(),
@@ -49,6 +51,7 @@ async function plannedShifts(
       workerId: users.id,
       workerName: users.name,
       workerDeactivatedAt: users.deactivatedAt,
+      workerRole: users.role,
       jobId: jobs.id,
       jobName: jobs.name,
       jobStatus: jobs.status,
@@ -67,8 +70,9 @@ async function plannedShifts(
 
   return rows.map((r) => {
     const active = r.workerDeactivatedAt === null;
+    const admin = r.workerRole === "admin";
     const jobArchived = r.jobStatus === "archived";
-    const admitted = active && !jobArchived;
+    const admitted = active && !admin && !jobArchived;
     return {
       id: r.id,
       workDate: r.workDate,
@@ -81,7 +85,9 @@ async function plannedShifts(
         ? null
         : !active
           ? ("user_inactive" as const)
-          : ("job_archived" as const),
+          : admin
+            ? ("user_admin" as const)
+            : ("job_archived" as const),
     };
   });
 }

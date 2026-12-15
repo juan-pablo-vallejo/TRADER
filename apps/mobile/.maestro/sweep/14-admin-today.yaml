@@ -1,5 +1,5 @@
 # The admin's Today: the office at a glance (the flow's opening has signed the office in, on
-# Crew; its fixture has the worker on a break).
+# Today, where the app opens for everyone; its fixture has the worker on a break).
 appId: app.jpteq.trader
 ---
 - retry:

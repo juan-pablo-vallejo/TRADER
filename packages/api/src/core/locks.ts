@@ -26,6 +26,7 @@ export async function lockActiveSelf(
 type LockedUser = {
   id: string;
   name: string;
+  role: AppUser["role"];
   deactivatedAt: Date | null;
 };
 

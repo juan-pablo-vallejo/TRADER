@@ -15,8 +15,10 @@ import { recordsFor } from "../../src/sync/clock";
 import {
   answersOf,
   createSyncer,
+  endedWell,
   READING_KEY,
   readSnapshot,
+  RECENT_MS,
   RECLAIM_MS,
   runCycle,
   SNAPSHOT_KEY,
@@ -520,6 +522,119 @@ describe("coalesced triggers", () => {
     });
     await expect(request()).rejects.toThrow("boom");
     expect(await request()).toBe(2);
+  });
+});
+
+// Opening the app asked twice (its mount and its coming forward), so status and pull ran
+// twice back to back. A cycle that ended well under RECENT_MS ago answers the asks that
+// only mean "it may be time"; a tap, a person's own ask and an unfinished cycle never wait.
+describe("a cycle that just ended", () => {
+  async function synced() {
+    const p = await phone();
+    let runs = 0;
+    const request = createSyncer(
+      () => {
+        runs += 1;
+        return p.cycle();
+      },
+      { now: p.now, endedWell },
+    );
+    return { p, request, runs: () => runs };
+  }
+
+  it("answers the open and the forward that follow it within 5 s with one cycle", async () => {
+    const { p, request, runs } = await synced();
+    const open = request("open");
+    const forward = request("forward");
+    await open;
+    await forward;
+    expect(runs()).toBe(1);
+    p.advance(RECENT_MS - 1);
+    await request("timer");
+    await request("forward");
+    expect(runs()).toBe(1);
+    p.advance(1);
+    await request("forward");
+    expect(runs()).toBe(2);
+  });
+
+  it("never holds back a tap or a person's own ask", async () => {
+    const { p, request, runs } = await synced();
+    await request("open");
+    const ids = await p.capture(1);
+    expect(p.now() - T0).toBeLessThan(RECENT_MS);
+    await request("tap");
+    expect(runs()).toBe(2);
+    expect(p.srv.pushes.flat()).toEqual(ids);
+    expect(ids.map(p.standing)).toEqual([undefined]);
+    await request("asked");
+    expect(runs()).toBe(3);
+  });
+
+  it("does not hold back a forward queued behind a cycle a tap asked for", async () => {
+    const { p, request, runs } = await synced();
+    const first = request("open");
+    const ids = await p.capture(1);
+    const tapped = request("tap");
+    const forward = request("forward");
+    expect(forward).toBe(tapped);
+    await first;
+    await tapped;
+    expect(runs()).toBe(2);
+    expect(ids.map(p.standing)).toEqual([undefined]);
+  });
+
+  it("does not hold back the retry after a dropped response; the resend settles as duplicate", async () => {
+    const { p, request, runs } = await synced();
+    const ids = await p.capture(1);
+    p.srv.dropResponse = true;
+    expect(await request("tap")).toMatchObject({ drained: false });
+    expect(ids.map(p.standing)).toEqual(["pending"]);
+    // Within 5 s of that cycle, the app coming forward still sends.
+    p.advance(1000);
+    expect(await request("forward")).toMatchObject({ settled: 1, drained: true });
+    expect(runs()).toBe(2);
+    // Sent twice, written once: the second answer was `duplicate`.
+    expect(p.srv.pushes).toEqual([ids, ids]);
+    expect(p.srv.accepted.get(ids[0]!)).toBe(2);
+    expect(ids.map(p.standing)).toEqual([undefined]);
+    // Settled, the next ask within 5 s sends nothing again.
+    await request("forward");
+    expect(runs()).toBe(2);
+    expect(p.srv.pushes).toHaveLength(2);
+  });
+
+  it("does not hold back the next ask after a cycle that could not reach the server", async () => {
+    const { p, request, runs } = await synced();
+    p.srv.statusDown = true;
+    expect(await request("open")).toEqual({ outcome: "unreachable" });
+    p.srv.statusDown = false;
+    await request("reconnect");
+    expect(runs()).toBe(2);
+  });
+
+  it("queues at most one cycle for reconnects that come while one runs", async () => {
+    let runs = 0;
+    const gates: (() => void)[] = [];
+    const request = createSyncer(
+      async () => {
+        runs += 1;
+        await new Promise<void>((done) => gates.push(done));
+        return { outcome: "unreachable" } as const;
+      },
+      { now: () => T0, endedWell },
+    );
+    const first = request("open");
+    const a = request("reconnect");
+    const b = request("reconnect");
+    expect(a).toBe(b);
+    gates.shift()!();
+    await first;
+    await Promise.resolve();
+    await Promise.resolve();
+    gates.shift()!();
+    await a;
+    expect(runs).toBe(2);
   });
 });
 

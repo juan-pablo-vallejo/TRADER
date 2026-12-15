@@ -8,7 +8,7 @@
 // every tap, so a clock-in takes the start reminder away and puts the end one in its place,
 // and a clock-out takes that away too.
 import { instantNear, wallClock } from "@trader/api/contract";
-import type { PullOutput } from "@trader/api/contract";
+import type { PullOutput, Role } from "@trader/api/contract";
 
 import type { ClockState } from "./clock";
 
@@ -47,12 +47,15 @@ const idOf = (kind: Reminder["kind"], shift: Shift, at: Date) =>
 export function reminders(input: {
   // The phone's permission never given: nothing is scheduled at all.
   enabled: boolean;
+  // An admin never clocks and is never scheduled: nothing is scheduled for one, whatever a
+  // pull still holds from before they were made an admin.
+  role: Role;
   shifts: readonly Shift[];
   clock: ClockState;
   timeZone: string;
   now: number;
 }): Reminder[] {
-  if (!input.enabled) return [];
+  if (!input.enabled || input.role === "admin") return [];
   const { clock, timeZone, now } = input;
   const today = wallClock(new Date(now), timeZone).day;
   const out: Reminder[] = [];
