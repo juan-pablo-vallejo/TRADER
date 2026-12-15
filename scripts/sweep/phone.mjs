@@ -158,6 +158,24 @@ const FIXTURES = {
       `delete from shifts a using users u, companies c
        where ${today(PEOPLE.TOM)} and a.locked_at is null;`,
     ),
+  // One invoice issued as the office issues it and never emailed, for the admin's
+  // Invoices tab: the list's newest row, marked Not sent (suite.sh's admin-invoices).
+  "invoice-issued": () =>
+    lib(
+      "sql",
+      `with i as (
+         insert into invoices (company_id, customer_id, job_id, currency, tax_cents)
+         select j.company_id, j.customer_id, j.id, 'USD', 3640 from jobs j
+         where j.name = 'Harbor View unit 4B'
+         returning id, company_id)
+       insert into invoice_line_items (company_id, invoice_id, currency, position,
+                                       description, quantity, unit, unit_price_cents,
+                                       amount_cents)
+       select company_id, id, 'USD', 1, 'Interior repaint', 8, 'h', 6500, 52000 from i;
+       update invoices set issued_at = now(),
+              issued_by_user_id = (select id from users where email = '${PEOPLE.OFFICE}')
+       where issued_at is null;`,
+    ),
 };
 
 // The proxy the phone talks to. Cut off, it refuses connections, as a server that is not
