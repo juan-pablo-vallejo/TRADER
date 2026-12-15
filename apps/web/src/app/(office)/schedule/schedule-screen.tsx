@@ -224,8 +224,8 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   // The week, the day shown when narrow, the view and the person live in the address.
   const [filters, setFilters] = useUrlFilters(SCHEDULE_FILTERS);
   // Today's calendar day, where the screen opens (no rule reads it), and the instant
-  // today's column is found by: the request's while the page is the server's and at its
-  // first render in the browser, then the browser's own (now.tsx).
+  // today's column is found by: the request's, on the company's day, while the page is the
+  // server's and at its first render in the browser, then the browser's own (now.tsx).
   const instant = useInstant();
   const today = () => instant.day;
   const { weekStart, selected, view, only } = scheduleOf(filters, today());

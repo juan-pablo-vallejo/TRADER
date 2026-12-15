@@ -69,4 +69,31 @@ describe("clockStore", () => {
     const store = clockStore({ read: () => 86_400_000, dayOf, ...t });
     expect(store.server(null)).toEqual({ at: 86_400_000, day: "1970-01-02" });
   });
+
+  it("forgets its instant once the last screen has gone, so the next reads the clock now", () => {
+    let wall = Date.UTC(2026, 11, 14, 17, 0);
+    const t = fakeTimers();
+    const store = clockStore({ read: () => wall, dayOf, ...t });
+    const stop = store.subscribe(() => {});
+    expect(store.snapshot().day).toBe("2026-12-14");
+    stop();
+    // Left overnight with no screen reading the clock: no tick has moved it on.
+    wall = Date.UTC(2026, 11, 15, 9, 0);
+    expect(store.snapshot()).toEqual({ at: wall, day: "2026-12-15" });
+    expect(store.server(null)).toEqual({ at: wall, day: "2026-12-15" });
+  });
+
+  it("on the server, reads the clock for every render and keeps nothing between them", () => {
+    let wall = 1_000;
+    const t = fakeTimers();
+    const store = clockStore({ read: () => wall, dayOf, ...t, onServer: true });
+    const first = store.server(null);
+    expect(first.at).toBe(1_000);
+    // Another request, later: its own instant, not the first one's.
+    wall = 86_400_000;
+    expect(store.server(null)).toEqual({ at: 86_400_000, day: "1970-01-02" });
+    expect(store.snapshot().at).toBe(86_400_000);
+    wall = 2 * 86_400_000;
+    expect(store.snapshot().at).toBe(2 * 86_400_000);
+  });
 });

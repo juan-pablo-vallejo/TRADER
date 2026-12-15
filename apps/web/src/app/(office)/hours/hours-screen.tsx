@@ -60,8 +60,8 @@ import styles from "./hours.module.css";
 
 export function HoursScreen({ signInHref }: { signInHref: string }) {
   const { t, f } = useStrings();
-  // Today's calendar day: the request's while the page is the server's and at its first
-  // render in the browser, then the browser's own (now.tsx).
+  // Today's calendar day: the company's, as the request was answered, while the page is the
+  // server's and at its first render in the browser, then the browser's own (now.tsx).
   const { day } = useInstant();
   const today = () => day;
   const [filters, setFilters] = useUrlFilters(HOURS_FILTERS);

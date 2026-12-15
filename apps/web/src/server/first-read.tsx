@@ -5,7 +5,8 @@
 // here through the API's own procedures, by tRPC's caller for the signed-in identity, into
 // a query client of this request alone, and handed to the browser's query client under
 // the same keys the screens' `useQuery` reads (`dehydrate`, `HydrationBoundary`). So the
-// screens, their refreshes and their optimistic writes are the same code as before.
+// screens, their refreshes and their optimistic writes are the same code as before. What
+// is read, for whom and on which day is decided in first-read-plan.ts.
 //
 // - Who asks: the context is built from this request's own headers exactly as the API's
 //   route builds it (handler.ts, callerContext): the identity only as the adapter verifies
@@ -18,20 +19,17 @@
 //   another's page.
 // - A refusal or a failure is not sent: only answered reads are dehydrated, so the screen
 //   asks again from the browser and shows its own refusal or failure state. A failure is
-//   reported as the route reports one; each call writes its `trader_call` line.
+//   reported as the route reports one; each call writes its `trader_call` line. Each read
+//   is asked once in a request, a refusal included.
 // - A move within the browser (Next's fetch of a screen's payload, not a document) reads
 //   nothing here: the screen opens on the browser's cache, or on placeholder rows while it
 //   asks, as it did, instead of waiting for the server's read before it moves.
+// - The day: the company's, in its zone (`company.get`, a worker's pull), never this
+//   machine's, which is UTC where it is deployed. No zone read, no day served (now.tsx).
 import { randomUUID } from "node:crypto";
 
 import { appRouter, reportingOnError, type AppRouter } from "@trader/api";
-import {
-  dehydrate,
-  hashKey,
-  HydrationBoundary,
-  QueryClient,
-  type FetchQueryOptions,
-} from "@tanstack/react-query";
+import { HydrationBoundary, QueryClient } from "@tanstack/react-query";
 import {
   createTRPCOptionsProxy,
   type TRPCOptionsProxy,
@@ -40,99 +38,83 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache, type ReactNode } from "react";
 
-import { landingFor } from "../app/destinations";
 import { NowProvider } from "../app/now";
-import type { Instant } from "../app/now-view";
 import { PULL_INPUT } from "../app/pull-input";
 import type { Role } from "../app/role";
-import { localDay } from "../app/url-filters";
 import { apiDependencies } from "./api-dependencies";
+import {
+  askerFor,
+  planFirstRead,
+  requestFor,
+  roleOf,
+  type Asker,
+  type Catalog,
+  type Read,
+} from "./first-read-plan";
 import { callerContext } from "./handler";
 
 export type Trpc = TRPCOptionsProxy<AppRouter>;
-// A read, as a screen's `useQuery` names it: tRPC's options for one procedure and input.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Read = FetchQueryOptions<any, any, any, any>;
+export type { Read };
 
-type Reads = { trpc: Trpc; queryClient: QueryClient; requestId: string };
+type Reads = { trpc: Trpc; asker: Asker; catalog: Catalog };
 
 // This request's caller and query client, or null for a move within the browser.
 const requestReads = cache(async (): Promise<Reads | null> => {
   const asked = await headers();
-  // A page the browser loads as a document says so (Fetch Metadata); Next's request for a
-  // screen's payload on a move within the browser is a fetch, `empty`. Next keeps its own
-  // `rsc` header from a page, so this is what a page can tell them apart by. A browser
-  // that sends neither is read for, as a document.
-  const dest = asked.get("sec-fetch-dest");
-  if (dest !== null && dest !== "document") return null;
-  const requestId = randomUUID();
-  // Fresh for as long as the browser's own (providers.tsx), so the browser does not ask
-  // again for what it was just sent.
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
-  });
-  // Made once, at the first read, and shared by every read of the request.
-  let context: ReturnType<typeof callerContext> | undefined;
-  const trpc = createTRPCOptionsProxy<AppRouter>({
-    router: appRouter,
-    queryClient,
-    ctx: () =>
-      (context ??= callerContext(
-        apiDependencies,
-        new Headers(asked),
-        requestId,
-        apiDependencies.logCall,
-      )),
-  });
-  return { trpc, queryClient, requestId };
-});
-
-// The instant this request is answered at, and its calendar day: what the page's server
-// render reads the time by, what the week a screen opens on is chosen by, and what is
-// sent with the page so the browser's first render reads the same (now.tsx). Once per
-// request, as the reads are.
-export const requestInstant = cache((): Instant => {
-  const at = Date.now();
-  return { at, day: localDay(new Date(at)) };
-});
-
-// One read: its answer, or undefined when it was refused or failed, which the browser then
-// asks for itself. An internal failure is reported, as the route's `onError` does.
-async function made(reads: Reads, read: Read): Promise<unknown> {
-  try {
-    return await reads.queryClient.fetchQuery(read);
-  } catch (error) {
-    const key = read.queryKey[0];
-    reportingOnError(
-      apiDependencies.reporter,
-      reads.requestId,
-    )({
-      error,
-      path: Array.isArray(key) ? key.join(".") : undefined,
-      type: "query",
+  return requestFor(asked.get("sec-fetch-dest"), () => {
+    const requestId = randomUUID();
+    // Fresh for as long as the browser's own (providers.tsx), so the browser does not ask
+    // again for what it was just sent.
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
     });
-    return undefined;
-  }
-}
+    // Made once, at the first read, and shared by every read of the request.
+    let context: ReturnType<typeof callerContext> | undefined;
+    const trpc = createTRPCOptionsProxy<AppRouter>({
+      router: appRouter,
+      queryClient,
+      ctx: () =>
+        (context ??= callerContext(
+          apiDependencies,
+          new Headers(asked),
+          requestId,
+          apiDependencies.logCall,
+        )),
+    });
+    // An internal failure is reported, as the route's `onError` does.
+    const asker = askerFor(queryClient, (error, read) => {
+      const key = read.queryKey[0];
+      reportingOnError(
+        apiDependencies.reporter,
+        requestId,
+      )({
+        error,
+        path: Array.isArray(key) ? key.join(".") : undefined,
+        type: "query",
+      });
+    });
+    const catalog: Catalog = {
+      me: trpc.me.get.queryOptions(),
+      company: (role) =>
+        role === "worker"
+          ? trpc.sync.pull.queryOptions(PULL_INPUT)
+          : trpc.company.get.queryOptions(),
+    };
+    return { trpc, asker, catalog };
+  });
+});
+
+// The instant this request is answered at: what the page's server render reads the time
+// by, and what is sent with the page so the browser's first render reads the same
+// (now.tsx). Once per request, as the reads are.
+const requestAt = cache((): number => Date.now());
 
 // The signed-in person's role, as `me.get` answers it for this request; undefined when it
 // was not read (a move within the browser) or not answered (nobody signed in, a failure).
 export async function signedInRole(): Promise<Role | undefined> {
   const reads = await requestReads();
-  if (reads === null) return undefined;
-  const me = (await made(reads, reads.trpc.me.get.queryOptions())) as
-    { role: Role } | undefined;
-  return me?.role;
+  return reads === null ? undefined : roleOf(reads.asker, reads.catalog);
 }
-
-// The shell's own reads: who is signed in, and the company's name for the header (an
-// admin's from `company.get`, a worker's from their pull).
-const SHELL = (trpc: Trpc, role: Role): Read[] => [
-  trpc.me.get.queryOptions(),
-  role === "worker"
-    ? trpc.sync.pull.queryOptions(PULL_INPUT)
-    : trpc.company.get.queryOptions(),
-];
 
 // The screen at `path`, with its first reads sent along. A person whose office has no such
 // screen is taken to the one theirs has (destinations.ts) before anything is drawn or read.
@@ -143,46 +125,34 @@ export async function FirstRead({
   children,
 }: {
   path?: string;
-  // What the screen opens on, for the signed-in role. Never what only a click needs.
-  reads?: (trpc: Trpc, role: Role) => Read[];
+  // What the screen opens on, for the signed-in role and the day the page is served on
+  // (null: not known on the server). Never what only a click needs.
+  reads?: (trpc: Trpc, role: Role, day: string | null) => Read[];
   // The office's layout: the shell's reads.
   shell?: boolean;
   children: ReactNode;
 }) {
-  // Always the same element around the screen, with or without reads: a move within the
+  const at = requestAt();
+  const request = await requestReads();
+  const plan = await planFirstRead(request, {
+    at,
+    ...(path !== undefined && { path }),
+    shell,
+    ...(reads !== undefined &&
+      request !== null && { reads: (role, day) => reads(request.trpc, role, day) }),
+  });
+  if (plan.kind === "away") redirect(plan.to);
+  // Always the same elements around the screen, with or without reads: a move within the
   // browser (a filter in the address, a click on the menu) renders the page again with no
   // reads, and a different element here would mount the whole screen anew, its open panel
   // and what is typed in it with it.
-  const instant = requestInstant();
-  const none = (
-    <NowProvider {...instant}>
-      <HydrationBoundary state={{ mutations: [], queries: [] }}>
+  return (
+    <NowProvider at={at} day={plan.day}>
+      <HydrationBoundary
+        state={plan.kind === "sent" ? plan.state : { mutations: [], queries: [] }}
+      >
         {children}
       </HydrationBoundary>
-    </NowProvider>
-  );
-  const request = await requestReads();
-  if (request === null) return none;
-  const role = await signedInRole();
-  if (role === undefined) return none;
-  if (path !== undefined) {
-    const away = landingFor(role, path);
-    if (away !== null) redirect(away);
-  }
-  const wanted = [
-    ...(shell ? SHELL(request.trpc, role) : []),
-    ...(reads?.(request.trpc, role) ?? []),
-  ];
-  await Promise.all(wanted.map((read) => made(request, read)));
-  // Only this boundary's own reads, and only those answered.
-  const hashes = new Set(wanted.map((read) => hashKey(read.queryKey)));
-  const state = dehydrate(request.queryClient, {
-    shouldDehydrateQuery: (query) =>
-      query.state.status === "success" && hashes.has(query.queryHash),
-  });
-  return (
-    <NowProvider {...instant}>
-      <HydrationBoundary state={state}>{children}</HydrationBoundary>
     </NowProvider>
   );
 }

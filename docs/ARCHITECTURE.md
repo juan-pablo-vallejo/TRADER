@@ -135,7 +135,9 @@ with `attachDatabasePool`, and idle clients close after 5 s.
 
 **In place of a rate limiter in the database:** one rate-limit rule in Vercel's firewall on
 `/api`, set in the dashboard, no code. Its numbers are in `README.md`, "Make production
-exist".
+exist". An office page's first read makes the same calls from the page's own path, outside
+that rule: a visitor not signed in reaches no database there, and a signed-in person's page
+costs what those calls would under `/api`.
 
 ## Environments
 

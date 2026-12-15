@@ -21,7 +21,6 @@ import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../../f
 import { Field, focusFirstRefused } from "../../../field";
 import { amount, cents, formatters } from "../../../format";
 import { Note } from "../../../note";
-import { useInstant } from "../../../now";
 import { PageHeader } from "../../../page-header";
 import { DestructiveAction } from "../../../row-editor";
 import { useStrings } from "../../../i18n";
@@ -31,7 +30,7 @@ import { SidePanel } from "../../../side-panel";
 import { StatusBadge } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
 import { STATUS_TONES } from "../invoices-screen";
-import { payingFrom } from "../invoices-view";
+import { paymentOpened } from "../invoices-view";
 import styles from "../invoices.module.css";
 import { WriteButton } from "../../../write-button";
 
@@ -567,10 +566,9 @@ function Payments({ invoice }: { invoice: Invoice }) {
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
   const [id, setId] = useState(() => uuidv7());
   const [paid, setPaid] = useState("");
-  // Where the "Paid on" field starts, and no rule: today's calendar day as the page shares
-  // it with the server's render (now.tsx), so the field drawn by both holds the same date.
-  const { day } = useInstant();
-  const [paidOn, setPaidOn] = useState(day);
+  // Set as the form opens (invoices-view.ts, `paymentOpened`): the form is never drawn by
+  // the server, so the date is the browser's own day at that moment.
+  const [paidOn, setPaidOn] = useState("");
   const [method, setMethod] = useState<(typeof METHODS)[number]>("check");
   const [memo, setMemo] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -706,8 +704,11 @@ function Payments({ invoice }: { invoice: Invoice }) {
           className={controls.primary}
           onClick={() => {
             setNote(null);
-            // The amount starts at what is owed: the usual payment is the whole of it.
-            setPaid(payingFrom(invoice.owedCents));
+            // The amount starts at what is owed: the usual payment is the whole of it. The
+            // date, at today's.
+            const opened = paymentOpened(invoice.owedCents, new Date());
+            setPaid(opened.paid);
+            setPaidOn(opened.paidOn);
             setPaying(true);
           }}
         >

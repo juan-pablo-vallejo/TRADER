@@ -714,7 +714,8 @@ test("People: Make a worker asks first and not on one's own row; J leaves a cont
     .first()
     .click();
   const admin = panel.getByRole("button", { name: "Make an admin" });
-  if (await admin.isVisible()) {
+  const promoted = await admin.isVisible();
+  if (promoted) {
     await admin.click();
     await panel
       .getByRole("group", { name: "Make an admin" })
@@ -725,6 +726,15 @@ test("People: Make a worker asks first and not on one's own row; J leaves a cont
   }
   await panel.getByRole("button", { name: "Make a worker" }).click();
   await expect(panel.getByText(/will no longer open this office/)).toBeVisible();
+  // A worker made an admin here is put back: the screens' sweep (screens.local.ts) later
+  // removes a shift and undoes it, and an admin has no shifts, so the undo is refused.
+  if (promoted) {
+    await panel
+      .getByRole("group", { name: "Make a worker" })
+      .getByRole("button", { name: "Make a worker" })
+      .click();
+    await expect(panel.getByRole("button", { name: "Make an admin" })).toBeVisible();
+  }
 });
 
 test("small fixes: a small favicon, job names link, archiving asks, the right captions", async ({

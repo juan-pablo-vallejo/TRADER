@@ -380,9 +380,6 @@ belongs to its owners>`."
   restrictions, Geocoding API alone. Then Vercel, `trader-staging`, Settings, Environment
   Variables: name `GOOGLE_MAPS_KEY`, environment Production, value copied from Credentials.
 - Tell Claude: "Google's key is on staging."
-- To decide, blocking nothing: coordinates are read again when an admin opens the office.
-  A daily run for every company would need a database function that reads across the
-  company wall (company ids alone). Tell Claude "Build the daily run" or "Leave it".
 
 **The field check**
 
