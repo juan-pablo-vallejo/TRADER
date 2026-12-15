@@ -5,10 +5,11 @@ The MVP, the open work that reaches it in order, and what comes after.
 ## The MVP
 
 **One sentence.** A painter sees their week and clocks in and out on their phone, with or
-without signal; the office schedules the crew, exports payroll hours and invoices the customer
-from the same record.
+without signal, offered the clock as they reach the jobsite; the office schedules the crew,
+exports payroll hours and invoices the customer from the same record, at a desk or on an
+admin's phone.
 
-**Twenty screens.** Four public, five on the phone, eleven in the office.
+**Twenty-four screens.** Four public, seven on the phone, thirteen in the office.
 
 **Public**
 
@@ -30,36 +31,57 @@ and `www` only send a visitor to `app.jpteq.app`.
   address; then by Face ID or fingerprint once the person turns it on. Trouble signing in?
   is always there: a new phone or a failed read falls back to a code.
 - Today: the shift's job on a card and one Clock in button. On the clock: a running timer,
-  break, switch job, and clock out, which asks once. Works offline, sends later; a chip
+  break, switch job (one tap when the schedule leaves one job), and clock out, which asks
+  once. Works offline, sends later, and sends the moment the signal returns; a chip
   always says where the entries stand. The job opens to its address in the phone's maps and
   the office's notes. A reminder from the phone itself 15 minutes before a shift's start and
   at its end, always on. Location is stamped at each tap, unless the company's switch or the
-  person's turns it off. An admin's Today has no Clock in: it is the office's Today at a
-  glance, what needs attention first, then who is on the clock, who is expected, and money.
+  person's turns it off, and the app says what it reads before the phone asks. With no
+  schedule to choose by, the job offered is the shift's, else the jobsite the phone stands in.
+- The clock by notification, for a worker with Face ID or fingerprint sign-in on who turns
+  it on in Me: inside a scheduled jobsite's radius, in the shift's hours, the phone shows a
+  notification; a tap and Face ID or fingerprint start the clock with no further screen.
+  Leaving the jobsite and the shift's end offer clock out the same way; nothing on a break.
+  Nothing is recorded without the tap. The phone itself watches, also while the app is
+  closed, and nothing leaves it until the tap.
 - Week: my shifts and my hours.
 - Me: language, Face ID or fingerprint sign-in, my name and the addresses I sign in with
   (a worker's are the office's, shown greyed; a person with no email adds one, proved by a
-  code sent to it), the build's number, sign out.
-- Crew, admins only and online only: today's crew by person or by job, WhatsApp, add a shift
-  for today, move someone to another job, set a jobsite's location. An admin with no shift
-  today opens the app here.
+  code sent to it), the clock by notification's switch, the build's number, sign out.
+- A worker's tabs are Today, Week and Me. An admin's are Today, Schedule, Invoices, Crew and
+  Me, with no clock and no reminders: an admin is never scheduled. Each of an admin's
+  screens keeps its last answer, with its time, while it reads again and when there is no
+  signal; a change needs a connection.
+- Today, an admin's, where the app opens: the office's Today at a glance, what needs
+  attention first, then who is on the clock, who is expected, and money.
+- Schedule, admins only: the crew's week, a day at a time. Add one shift on one day, the
+  person's last job offered; move or edit it; remove it, with Undo; end a started one early.
+- Invoices, admins only: the list with status, balance and Not sent; one invoice with its
+  lines, payments and PDF; email it to the customer; record a payment, starting at what is
+  owed. Nothing is drafted, issued or voided on a phone.
+- Crew, admins only: today's crew by person or by job, WhatsApp, move someone to another
+  job, set a jobsite's location. Adding a shift opens Schedule's form.
 
-**Office, in English and Spanish.** Its screens are for admins; a worker who signs in there
-sees only Me.
+**Office, in English and Spanish.** Its screens are for admins. A worker who signs in there
+sees their own Today, Week and Me, read only, and clocks on the phone.
 
 - Sign in: one field for a mobile number or an email, and a texted or emailed code; or
   Google; then by passkey on a device where the admin added one.
 - Today: who is on the clock, who is expected and late, sessions left open, money owed.
 - Schedule: weekly; one person, one job, one day, start to end; one shift on several days at
-  once; Copy last week. An admin can end a started shift early to move someone. Removing a
-  shift asks nothing: Undo brings it back.
+  once; Copy last week. Workers only, the person's last job offered, a jobsite with no
+  location marked. An admin can end a started shift early to move someone. Removing a shift
+  asks nothing: Undo brings it back.
 - Hours: a week of people by days. Every entry counts. Flags are badges. A day opens in a
-  side panel, where a mistake is fixed with a correcting entry. Payroll hours export as CSV
-  for any date range.
-- Jobs, and a page per job: its people, hours, invoices, notes and location. Customers
-  beside Jobs.
+  side panel, where a mistake is fixed with a correcting entry and missing hours start from
+  that day's shift. Payroll hours export as CSV for any date range.
+- Jobs, and a page per job: its people, hours, invoices, notes and location. The location
+  is found from the address when it is saved, shown with a link to check it, and corrected
+  by a pasted link or from the phone. Its radius is the jobsite's own, 250 m unless set and
+  100 m at least, and decides the notification and the flag alike. Customers beside Jobs.
 - Invoices, and one invoice: draft → issued → void, numbered in D'Sierra's series, with a
-  due date and how to pay, PDF, emailed to the customer, payments recorded.
+  due date and how to pay, PDF, emailed to the customer, payments recorded from what is
+  owed. The list says Not sent until an email has gone.
 - People: invite by mobile number, by email or both; send the invitation by WhatsApp or by
   email and see where it stands (not sent, sent, verified); change a worker's email and
   sign-in number, which signs them out and is kept on record; make admin, deactivate,
@@ -67,8 +89,10 @@ sees only Me.
 - Settings: the company's details as they print on an invoice, schedule enforcement,
   location, Me, language and passkeys.
 
-**Across the office.** One table, one set of status badges, a side panel for a row's detail,
-filters kept in the address, Undo on schedule edits, keyboard row movement, a command menu.
+**Across the office.** The screens are tabs in the header, with no sidebar; below 768 px
+they fold into the menu. A screen arrives with its rows. One table, one set of status
+badges, a side panel for a row's detail, filters kept in the address, Undo on schedule
+edits, keyboard row movement, a command menu.
 Compact on a laptop, large targets on a phone. A table shows rows where its own column is
 720 px or wider and stacks them into cards below that, whatever the window.
 
@@ -76,12 +100,13 @@ Compact on a laptop, large targets on a phone. A table shows rows where its own 
 app, the homepage and the two sign-in screens are on one scheme: their red for an action,
 the one main button of a view (on the homepage the main action is WhatsApp's own button,
 drawn as WhatsApp gives it, and Email is the second); their navy for what is chosen, a
-link, the current nav item or active tab, and a control's edge. The status tones are their
-own. Bodoni Moda is for display headings, their wordmark and the homepage's fact figures
-only; everything else is Inter. A phone screen opens under their navy,
-its title in Bodoni Moda and its main fact (Today's clock, the person's name) on the navy,
-over their navy's palest tint, and an office screen opens the same way. Red never sits on
-navy.
+link, an active tab and a control's edge; the office's current screen is marked in white
+on the navy header. The status tones are their own. Bodoni Moda is for display headings,
+their wordmark and the homepage's fact figures only; everything else is Inter. A phone
+screen opens under their navy, its title in Bodoni Moda and its main fact (Today's clock,
+the person's name) on the navy, over their navy's palest tint. An office screen opens under
+the navy too: the header's tabs, then the title with the screen's figures beside it. Red
+never sits on navy.
 
 **Finish line.** D'Sierra's whole crew runs one full pay period on it: every hour clocked on
 a phone, payroll hours exported from TRADER, one real invoice issued and emailed.
@@ -99,6 +124,12 @@ office changes the moment a release merges.
 - Android: Play's internal testing track (100 testers at most, no review). The tester list
   is made of email addresses, so collect each Android user's Google account email with
   their phone number.
+- Location while the app is closed (Apple's and Google's pages, read 2026-12-14): the
+  iPhone asks for "Always" after "While Using", and Apple's review of the first outside
+  build reads why. Play makes every build that declares it file a form, a video and a
+  disclosure, the internal track included, and its review can take weeks. It is filed
+  early, from a build that talks to staging; an Android release goes out without the
+  permission, on the reminders by time, while Play has not answered.
 - Later: a public Play listing first needs a closed test of 12 testers for 14 straight days.
 
 **What follows from these choices**
@@ -108,7 +139,7 @@ office changes the moment a release merges.
 2. Invoice lines are typed by the admin, with the job's hours shown beside them. No pay
    rates, no job cost.
 3. No shift, no clock-in, while the company keeps that switch on: the worker messages the
-   office on WhatsApp, and an admin adds a shift or moves them from the Crew tab. An offline
+   office on WhatsApp, and an admin adds a shift in Schedule or moves them from Crew. An offline
    clock-in the schedule no longer allows is kept, flagged, and counts unless the office
    corrects it.
 4. A started shift can be ended early by an admin. Nothing else about it changes, and no
@@ -132,6 +163,15 @@ office changes the moment a release merges.
     the deployment's allow-list, blank meaning nobody, and it can invite nobody and change
     nobody's sign-in address. Its code is shared by design, so whoever holds it must be
     harmless.
+11. The clock by notification is an offer. The entry is the worker's own confirmed tap, at
+    the tap's time; arriving and leaving are never recorded, and nothing about them leaves
+    the phone. It is off until the worker turns it on, and the office's location switch
+    turns it off.
+12. An admin never clocks and is never scheduled. A person who runs the office and paints
+    holds two logins, on two addresses.
+13. A jobsite's location comes from Google's Geocoding, asked by the server. The place's id
+    is kept and its coordinates are read again within 30 days (Google's terms,
+    read 2026-12-14). Nothing of Google's loads in a browser.
 
 ## The list
 
@@ -141,6 +181,87 @@ batch runs and what waits for the release's one run is `CLAUDE.md`'s rule 3. An 
 here until the Markdown commit that finishes its batch, after it is seen working.
 
 ### Claude's
+
+**Admins never clock** (backend-change)
+
+- The server refuses an entry whose worker is an admin (`not_permitted`) and a shift for an
+  admin. Making a person an admin asks first and removes their shifts not yet started.
+- The phone: no reminders for an admin, the app opens on Today, the rule that opened Crew goes.
+- Done when: each refusal has a test that failed first, and the admin's phone flows are
+  green on both phones.
+
+**Sync on open and on reconnect** (backend-change)
+
+- A cycle is skipped when one ended under 5 s ago. The network's return starts one.
+- Done when: each has a test in `apps/mobile/test/sync` that failed first, and
+  `offline-capture` reads "Sent" within 5 s of the signal on both phones.
+
+**The admin's phone: one kept read** (interface-change)
+
+- Today and Crew read `overview.today` through one store, fresh for 30 s; the last answer
+  stays, with its time, while it reads again and with no signal.
+- Done when: a tab change shows no blank frame, airplane mode shows the last answer, and
+  staging's log holds one `overview.today` at an app start.
+
+**Schedule on the admin's phone** (interface-change)
+
+- The crew's week a day at a time, as the MVP says. Week leaves an admin's tabs; Crew's
+  "Add a shift" opens this form. The office's form offers the last job too, and both list
+  workers only. Four `shift` calls join the phone's procedures, each with its budget.
+- Done when: a phone flow adds, moves, removes, undoes and ends early in both languages on
+  both phones, and the office shows each change.
+
+**Invoices on the admin's phone** (interface-change)
+
+- The list, one invoice, Email to customer and Record a payment, as the MVP says;
+  `invoice.list` gains the last send's time. The office's list and payment form take the
+  same two changes. Six `invoice` calls join the phone's procedures, each with its budget.
+- Done when: a payment recorded on the phone shows in the office, an emailed invoice loses
+  Not sent in both, and the flows are green in both languages on both phones.
+
+**Places for the clock** (backend-change)
+
+- `sync.pull` carries `place` on a shift's job and on each job. A new jobsite starts at
+  250 m; less than 100 m is refused. A scheduled jobsite with no location is marked.
+- On save the server asks Google's Geocoding, keeps the place's id (migration `0002`:
+  `place_id`, `located_at`, `location_source` on `jobs`) and reads the coordinates again at
+  25 days. The form shows the matched address, an approximate match, and the pin's link.
+- Done when: `sync.pull` keeps its budget; on staging, with "Google's key", a typed address
+  yields a location; a test holds the 30-day rule with a clock.
+
+**Location said before it is asked** (interface-change)
+
+- Two pages in both languages, each before its prompt: what a stamp is, and what the clock
+  by notification reads while the app is closed. Me's switch. The purpose strings, the
+  privacy policy and the terms change with them. Waits on "The words".
+- Done when: each page is seen before its prompt on both phones, and refusing either
+  leaves the manual clock as it was.
+
+**The clock by notification** (backend-change)
+
+- `arrival.ts`, one pure decision; regions for today's and tomorrow's shifts after each
+  pull; tap, Face ID or fingerprint, `capture()`; leaving and the shift's end for clock out.
+  On Today: one tap to switch when one job is left, the job offered when no schedule chooses.
+- Failure tests: tapped twice, offline, hours late, after the shift moved; a position that
+  jumps; no location; two jobsites in one radius; a wrong clock; Face ID refused; a restart.
+- Done when: each has a test that failed first, a flow with a set position passes on both
+  phones, and "The field check" passed.
+
+**The worker's office** (interface-change)
+
+- Today, Week and Me for a worker, read only, from `sync.pull`: three tabs, the company's
+  name, and where to get the app.
+- Done when: seen at 390 and 1280 in both languages as a worker, with no admin call sent.
+
+**Office look: the top bar** (interface-change)
+
+- Each office screen's first read is made on the server and sent with the page; Today,
+  Schedule and Invoices are timed on staging, signed in, before and after.
+- The look the owner chose on every office screen and the worker's three: tabs in the
+  header, the title row with its figures, Today as a board, a list with one row of filters
+  and its action, a hover and a chevron. Search folds to its icon before the tabs crowd.
+- Done when: rows are in the first paint of every office screen, with the numbers in the
+  commit; every screen is clean in the whole sweep; and visual-qa reports no Critical or High.
 
 **Polish: what the four batches left** (interface-change)
 
@@ -153,10 +274,7 @@ here until the Markdown commit that finishes its batch, after it is seen working
   correction's refusal lands on its field.
 - The homepage's headline on an Android phone: whether Chrome finds its fitted stand-in is
   seen on a phone.
-- The sweep's admin flow on the iPhone SE at the largest text: a tap lands on another tab,
-  at `23-crew-move` in English and `21-crew-job` in Spanish.
-- Done when: each line is built, or closed on the owner's word, and the sweep's admin flow
-  runs through on the iPhone SE in both languages.
+- Done when: each line is built, or closed on the owner's word.
 
 **The whole-app sweep** (interface-change)
 
@@ -166,23 +284,11 @@ here until the Markdown commit that finishes its batch, after it is seen working
   is opened only on a tree whose fingerprint has a clean whole run recorded, and the
   fingerprint leaves out `.claude/` and the tests. A suite or sweep run that ends whole
   deletes Maestro's own output. `scripts/sweep/known-faults.json`, should a whole run write
-  one, only shrinks.
+  one, only shrinks. Its phone flows are recorded anew for the admin's five tabs, the two
+  pages and Me's switch; sign-in's new-code state is pictured once Clerk's development
+  instance sends codes again.
 - Done when: a whole run is clean on `main` with no fault listed as known, and the release
   refuses a tree without one.
-
-**Office look, run 1** (interface-change)
-
-- Built and reviewed: the band on the shell, Today, Schedule and Hours, with their panels,
-  filter groups, Export and empty week.
-- Done when: these screens are clean in the whole sweep, and visual-qa reports no Critical
-  or High.
-
-**Office look, run 2** (interface-change)
-
-- Built and reviewed: Jobs, a job's page, Customers, Invoices, an invoice, People,
-  Settings, Sign in, Home, Get the app, Privacy and Terms, with sign-in's new-code state.
-  The new-code state is pictured once Clerk's development instance sends codes again.
-- Done when: these screens are clean in the whole sweep.
 
 **Validate the widened address check** (backend-change)
 
@@ -247,9 +353,48 @@ belongs to its owners>`."
 - Tell Claude: "Clerk's development redirects hold app.jpteq.trader://sso-callback. Sign in
   with Apple is on for the App ID."
 
+**The words**
+
+- When: Claude pastes the privacy policy's and the terms' new sentences, the two pages and
+  the purpose strings, in both languages, before they are committed.
+- Tell Claude: "I approve the words." Or the changes you want.
+
+**Google's key**
+
+- When: before "Places for the clock" is seen on staging. A new service: Google shows its
+  price, and a billing account needs a card.
+- Do: console.cloud.google.com: a project `trader`; Billing, link an account; APIs &
+  Services, Library, "Geocoding API", Enable; Credentials, Create credentials, API key, API
+  restrictions, Geocoding API alone. Then Vercel, `trader-staging`, Settings, Environment
+  Variables: name `GOOGLE_MAPS_KEY`, environment Production, value copied from Credentials.
+- Tell Claude: "Google's key is on staging."
+
+**The field check**
+
+- When: when Claude asks, after "The clock by notification" is on a build.
+- Do: the walk's steps 30 to 32 alone, at one real address, on both phones.
+- Tell Claude: "The field check passed on iOS build `<n>` and Android build `<n>`." Or what
+  each phone did, and each phone's battery figure.
+
+**Play: filed early**
+
+- When: after the field check. Play shows its sign-up price. Its answer can take weeks, and
+  the release does not wait for it.
+- Do: play.google.com/console: create the app `app.jpteq.trader` and its Internal testing
+  track. Then the review build, which talks to staging:
+
+```sh
+cd ~/Documents/TRADER/apps/mobile && npx --yes eas-cli@27.10.0 build --platform android --profile review
+```
+
+- Then: upload it to Internal testing. App content, Sensitive app permissions, Location
+  permissions: the text Claude gives, a video of 30 seconds or less from the Android phone
+  as an unlisted YouTube link, the privacy policy's address and the Demo sign-in.
+- Tell Claude: "Play has the declaration." Later: "Play approved it." or what it answered.
+
 **The preview builds and the walk**
 
-- When: when Claude asks for the builds. Production waits on it.
+- When: when Claude asks for the builds, after every item of Claude's. Production waits on it.
 - Builds: delete TRADER from both phones first, then:
 
 ```sh
@@ -261,39 +406,45 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
   open: Settings, Privacy & Security, Developer Mode). Android: open the Android build's
   page, download, allow the install.
 - The walk. A is the iPhone, B the Android phone, L the laptop on staging's office
-  (`scripts/staging.sh url` prints the address). You are an admin on your own number. Quoted
+  (`scripts/staging.sh url` prints the address). You are an admin on your own number; the
+  clock is walked as two workers, Walk Painter on A and Walk Worker on B. Quoted
   words are the catalog's; Claude's request for the builds lists any a later change reworded.
 
-| #   | Do                                                                                                                                                                                                                                                                                | Expect                                                                                                                                                                                                                                                                                            |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | L: sign in with your number and the texted code                                                                                                                                                                                                                                   | Today opens                                                                                                                                                                                                                                                                                       |
-| 2   | L, within ten minutes: Today's band offers a passkey. Add one with the Mac's Touch ID. Sign out, sign in with the passkey. Settings, Passkeys: remove it                                                                                                                          | Added. In with no code. Removed                                                                                                                                                                                                                                                                   |
-| 3   | L, Settings: schedule enforcement on, the company's phone set to A's number. Jobs: two, the second with no location                                                                                                                                                               | Saved                                                                                                                                                                                                                                                                                             |
-| 4   | L, People: invite "Walk Worker" with `<an inbox of yours on staging's MAIL_ALLOWLIST>`, no number. Send by email                                                                                                                                                                  | "Not sent", then "Sent · not verified". The invitation arrives                                                                                                                                                                                                                                    |
-| 5   | L, Schedule: you on job 1 from ten minutes from now; Walk Worker on job 1 all day                                                                                                                                                                                                 | Both show                                                                                                                                                                                                                                                                                         |
-| 6   | A: allow notifications, sign in by texted code, turn on Face ID when offered, close the app                                                                                                                                                                                       | Week shows your shift, in 12-hour time                                                                                                                                                                                                                                                            |
-| 7   | A: 15 minutes before the shift's start, tap the reminder                                                                                                                                                                                                                          | It arrives with the app closed. Today opens                                                                                                                                                                                                                                                       |
-| 8   | A: sign out, sign in by Face ID. Sign out, cancel Face ID once                                                                                                                                                                                                                    | In by Face ID. After the cancel, the code signs in                                                                                                                                                                                                                                                |
-| 9   | A: clock in, airplane mode on, clock out, airplane mode off                                                                                                                                                                                                                       | "Worked today" counts the running clock. The chip reads "Saved on phone", then "Sent"                                                                                                                                                                                                             |
-| 10  | A: airplane mode on. L: move your shift's end. A: open Week, then airplane mode off                                                                                                                                                                                               | "This may be out of date. Connect to check it." Online, the new time                                                                                                                                                                                                                              |
-| 11  | B: sign in with Walk Worker's address and the emailed code, turn on fingerprint. L, a private window: the same sign-in                                                                                                                                                            | People reads Verified. The office shows Walk Worker only Me                                                                                                                                                                                                                                       |
-| 12  | B: clock in on job 1. A, Crew: move Walk Worker to job 2. B: Switch job                                                                                                                                                                                                           | "Moved." B offers job 2                                                                                                                                                                                                                                                                           |
-| 13  | A, Crew, job 2: "Set the jobsite's location here"                                                                                                                                                                                                                                 | "Location set."                                                                                                                                                                                                                                                                                   |
-| 14  | L, Hours, Walk Worker, today: void the open time                                                                                                                                                                                                                                  | Today reads them off the clock. Their shift can be edited again. B's clock ends with no "Not accepted"                                                                                                                                                                                            |
-| 15  | L, People, Walk Worker: change the email to `<a Google account of yours on MAIL_ALLOWLIST>` and add B's number                                                                                                                                                                    | It asks first, naming them. B is signed out. The panel lists both changes                                                                                                                                                                                                                         |
-| 16  | B: sign in by fingerprint                                                                                                                                                                                                                                                         | Refused: the code screen shows, and Me reads fingerprint off. The new address's code signs in                                                                                                                                                                                                     |
-| 17  | B: sign out. Sign in as yourself by texted code and turn on fingerprint. Sign out, sign in by fingerprint. Then sign out, sign in as Walk Worker by code and turn fingerprint on                                                                                                  | You are signed in, not Walk Worker: the second key replaced the first. If it refuses instead, tell Claude                                                                                                                                                                                         |
-| 18  | A, the office in Safari: People, Walk Worker, Send by WhatsApp                                                                                                                                                                                                                    | WhatsApp opens B's chat with the invitation ready                                                                                                                                                                                                                                                 |
-| 19  | A, Crew, Walk Worker's sheet: WhatsApp. L: remove Walk Worker's shifts. B, Today: the office's WhatsApp button                                                                                                                                                                    | Each opens that number's chat. Nothing dials                                                                                                                                                                                                                                                      |
-| 20  | B, then A: sign out, Continue with Google with step 15's account. A also: Continue with Apple                                                                                                                                                                                     | The sheet returns to the app. Signed in where the email is a person's; otherwise "No company has added this sign-in"                                                                                                                                                                              |
-| 21  | A, VoiceOver on: a. a wrong code at sign-in; b. rotor on Headings, each tab; c. Me's two pairs; d. Today with the clock running; e. Crew, Add a shift today, "Starts: 15 minutes later"; f. Me, Español                                                                           | a. "That code did not work. Check it, or ask for a new one." unasked; b. "Today, heading", and so for Week, "Your hours, the last two weeks", Crew, Me; c. "selected" on the chosen one; d. the job row with no symbol named, the timer as hours and minutes; e. the new time; f. a Spanish voice |
-| 22  | VoiceOver still on. L: give yourself a shift on job 2 from now. A: open Week, airplane mode on, clock in on job 2. L: remove that shift. A: airplane mode off                                                                                                                     | "Not accepted" is spoken, with an error vibration. The sheet lists the refusal                                                                                                                                                                                                                    |
-| 23  | B, TalkBack on: 21a and 21c                                                                                                                                                                                                                                                       | The same words                                                                                                                                                                                                                                                                                    |
-| 24  | The Mac, VoiceOver on (Cmd+F5), L: save a change in Settings, move a shift in Schedule                                                                                                                                                                                            | "Saved." and "Undo" are spoken. Cmd+Z undoes the move                                                                                                                                                                                                                                             |
-| 25  | L, People: deactivate Walk Worker. B: open the app, sign in by fingerprint                                                                                                                                                                                                        | B is signed out. Fingerprint is refused and the key is gone                                                                                                                                                                                                                                       |
-| 26  | A and B: the phone's largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, the slider to its end; Android: Settings, Display, Font size, its end). Open Sign in, Today, Week, Me, and Crew on A, in English then Spanish. Then the text size back | Nothing cut short, no word broken inside itself, nothing past the screen's side, every button whole and reachable by scrolling                                                                                                                                                                    |
-| 27  | A, Me: press and hold the build's number. Send Claude the first sentence below                                                                                                                                                                                                    | "Test report sent." Claude reads Sentry and Clerk back and names the report in `trader-phone`                                                                                                                                                                                                     |
-| 28  | L: read `/privacy` and `/terms` in both languages. Send the second sentence                                                                                                                                                                                                       | Claude deletes the draft band. No build                                                                                                                                                                                                                                                           |
+| #   | Do                                                                                                                                                                                                                                                                                                              | Expect                                                                                                                                                                                                                                               |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | L: sign in with your number and the texted code                                                                                                                                                                                                                                                                 | Today opens                                                                                                                                                                                                                                          |
+| 2   | L, within ten minutes: Today's band offers a passkey. Add one with the Mac's Touch ID. Sign out, sign in with the passkey. Settings, Passkeys: remove it                                                                                                                                                        | Added. In with no code. Removed                                                                                                                                                                                                                      |
+| 3   | L, Settings: schedule enforcement on, the company's phone set to A's number. Jobs: two, the first by a real address near you, the second with no location                                                                                                                                                       | Saved. Job 1 shows the address Google matched and a link to its pin                                                                                                                                                                                  |
+| 4   | L, People: invite "Walk Worker" with `<an inbox of yours on staging's MAIL_ALLOWLIST>`, no number, and "Walk Painter" with `<a second inbox on it>`. Send both by email                                                                                                                                         | "Not sent", then "Sent · not verified". The invitation arrives                                                                                                                                                                                       |
+| 5   | L, Schedule: Walk Painter on job 1 from ten minutes from now; Walk Worker on job 1 all day                                                                                                                                                                                                                      | Both show. You, an admin, are not offered                                                                                                                                                                                                            |
+| 6   | A: allow notifications, sign in as Walk Painter by emailed code, turn on Face ID when offered, close the app                                                                                                                                                                                                    | Week shows the shift, in 12-hour time                                                                                                                                                                                                                |
+| 7   | A: 15 minutes before the shift's start, tap the reminder                                                                                                                                                                                                                                                        | It arrives with the app closed. Today opens                                                                                                                                                                                                          |
+| 8   | A: sign out, sign in by Face ID. Sign out, cancel Face ID once                                                                                                                                                                                                                                                  | In by Face ID. After the cancel, the code signs in                                                                                                                                                                                                   |
+| 9   | A: clock in, airplane mode on, clock out, airplane mode off                                                                                                                                                                                                                                                     | "Worked today" counts the running clock. The chip reads "Saved on phone", then "Sent" within seconds of the signal                                                                                                                                   |
+| 10  | A: airplane mode on. L: move Walk Painter's shift's end. A: open Week, then airplane mode off                                                                                                                                                                                                                   | "This may be out of date. Connect to check it." Online, the new time                                                                                                                                                                                 |
+| 11  | B: sign in with Walk Worker's address and the emailed code, turn on fingerprint. L, a private window: the same sign-in                                                                                                                                                                                          | People reads Verified. The office shows Walk Worker their Today, Week and Me, and nothing to change                                                                                                                                                  |
+| 12  | B: clock in on job 1. A: sign out, sign in as yourself by texted code; the app opens on Today, with five tabs and no clock. Crew: move Walk Worker to job 2. B: Switch to job 2                                                                                                                                 | "Moved." B's button names job 2, and one tap switches                                                                                                                                                                                                |
+| 13  | A, Crew, job 2: "Set the jobsite's location here"                                                                                                                                                                                                                                                               | "Location set."                                                                                                                                                                                                                                      |
+| 14  | L, Hours, Walk Worker, today: void the open time                                                                                                                                                                                                                                                                | Today reads them off the clock. Their shift can be edited again. B's clock ends with no "Not accepted"                                                                                                                                               |
+| 15  | L, People, Walk Worker: change the email to `<a Google account of yours on MAIL_ALLOWLIST>` and add B's number                                                                                                                                                                                                  | It asks first, naming them. B is signed out. The panel lists both changes                                                                                                                                                                            |
+| 16  | B: sign in by fingerprint                                                                                                                                                                                                                                                                                       | Refused: the code screen shows, and Me reads fingerprint off. The new address's code signs in                                                                                                                                                        |
+| 17  | B: sign out. Sign in as yourself by texted code and turn on fingerprint. Sign out, sign in by fingerprint. Then sign out, sign in as Walk Worker by code and turn fingerprint on                                                                                                                                | You are signed in, not Walk Worker: the second key replaced the first. If it refuses instead, tell Claude                                                                                                                                            |
+| 18  | A, the office in Safari: People, Walk Worker, Send by WhatsApp                                                                                                                                                                                                                                                  | WhatsApp opens B's chat with the invitation ready                                                                                                                                                                                                    |
+| 19  | A, Crew, Walk Worker's sheet: WhatsApp. L: remove Walk Worker's shifts. B, Today: the office's WhatsApp button                                                                                                                                                                                                  | Each opens that number's chat. Nothing dials                                                                                                                                                                                                         |
+| 20  | B, then A: sign out, Continue with Google with step 15's account. A also: Continue with Apple                                                                                                                                                                                                                   | The sheet returns to the app. Signed in where the email is a person's; otherwise "No company has added this sign-in"                                                                                                                                 |
+| 21  | A, VoiceOver on: a. a wrong code at sign-in; b. rotor on Headings, each tab; c. Me's two pairs; d. Invoices, one invoice; e. Schedule, Add a shift, "Starts: 15 minutes later"; f. Me, Español                                                                                                                  | a. "That code did not work. Check it, or ask for a new one." unasked; b. "Today, heading", and so for Schedule, Invoices, Crew, Me; c. "selected" on the chosen one; d. its number, its status and what is owed; e. the new time; f. a Spanish voice |
+| 22  | B, TalkBack on. L: give Walk Worker a shift on job 2 from now. B: open Week, airplane mode on, clock in on job 2. L: remove that shift. B: airplane mode off                                                                                                                                                    | "Not accepted" is spoken, with an error vibration. The sheet lists the refusal                                                                                                                                                                       |
+| 23  | B, TalkBack still on: 21a and 21c, then Today with the clock running                                                                                                                                                                                                                                            | The same words; the job row with no symbol named, the timer as hours and minutes                                                                                                                                                                     |
+| 24  | The Mac, VoiceOver on (Cmd+F5), L: save a change in Settings, move a shift in Schedule                                                                                                                                                                                                                          | "Saved." and "Undo" are spoken. Cmd+Z undoes the move                                                                                                                                                                                                |
+| 25  | A, Schedule: add a shift for Walk Painter tomorrow, the last job offered; move it an hour; remove it; Undo                                                                                                                                                                                                      | Each change shows on L, and the shift is back after Undo                                                                                                                                                                                             |
+| 26  | A and B: the phone's largest text size (iPhone: Settings, Accessibility, Display & Text Size, Larger Text, the slider to its end; Android: Settings, Display, Font size, its end). Open Sign in and every tab, a worker's three on B and an admin's five on A, in English then Spanish. Then the text size back | Nothing cut short, no word broken inside itself, nothing past the screen's side, every button whole and reachable by scrolling                                                                                                                       |
+| 27  | A, Me: press and hold the build's number. Send Claude the first sentence below                                                                                                                                                                                                                                  | "Test report sent." Claude reads Sentry and Clerk back and names the report in `trader-phone`                                                                                                                                                        |
+| 28  | L: read `/privacy` and `/terms` in both languages. Send the second sentence                                                                                                                                                                                                                                     | Claude deletes the draft band. No build                                                                                                                                                                                                              |
+| 29  | L: issue an invoice on job 1. A, Invoices: open it, Email to customer with `<an inbox on MAIL_ALLOWLIST>`, then Record a payment                                                                                                                                                                                | Not sent on A and on L until the email goes. The amount starts at what is owed. L shows the payment                                                                                                                                                  |
+| 30  | A: sign out, sign in as Walk Painter. A and B, Me: turn on the clock by notification. L: both on job 1 from twenty minutes from now. Swipe both apps away, walk 300 m off, walk back                                                                                                                            | Each page shows before its prompt. Inside the shift's hours each phone shows the notification; a tap and Face ID or fingerprint, and Today has the clock running with nothing else asked                                                             |
+| 31  | A and B: tap the same notification again if it is still listed. Then walk 300 m off and tap what arrives                                                                                                                                                                                                        | Still one clock-in each. The offer to clock out arrives; a tap and Face ID or fingerprint end the clock. Hours on L shows one session each, with no location flag                                                                                    |
+| 32  | A and B: restart the phone, open the app once, swipe it away; B: battery saver on. L: both on job 1 again. Walk back in. That evening, each phone's battery page                                                                                                                                                | The notification arrives on both. TRADER's share of the battery, told to Claude                                                                                                                                                                      |
+| 33  | L, People: deactivate Walk Worker. B: open the app, sign in by fingerprint                                                                                                                                                                                                                                      | B is signed out. Fingerprint is refused and the key is gone                                                                                                                                                                                          |
 
 - Not walked: an expired code, too many tries and a locked sign-in rest on their tests; the
   phone's 25 s wait for the server rests on its tests.
@@ -309,7 +460,10 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
 - First: the production blocks return to `.claude/settings.json` before the `production`
   branch is created. Claude prepares them from the list in 2394dc1; you apply them.
 - Money that starts: Clerk's paid plan and each texted code; Neon's second project; Vercel's
-  second project and its firewall rule. Each vendor shows its price at the step.
+  second project and its firewall rule. Each vendor shows its price at the step. Neon's
+  compute kept awake or left to sleep is chosen here, on the first call's measured time and
+  the price read that day.
+- Google's key again: `trader-production`, Settings, Environment Variables, `GOOGLE_MAPS_KEY`.
 - Apple's export question: the app declares exempt encryption only. Check on Apple's page
   (Complying with Encryption Export Regulations) whether the year-end self-classification
   report applies to you.
@@ -343,12 +497,16 @@ shows>`." Claude puts it in `apps/mobile/eas.json` as `submit.production.ios.asc
 
 - Camera originals and a mark with no white background: block nothing. Claude swaps the files
   in before or after the release.
+- Their word, through the owner, before the crew is invited: that they want the clock by
+  notification offered to their crew; who is an admin and who a worker; a second address
+  for anyone who is both.
 
 ### Vendors'
 
 - Clerk's DNS check: blocks production's sign-ins. Vercel and GitHub go on meanwhile.
 - Apple's review of the first external build: blocks the TestFlight public link, so Get the
-  app's iPhone link and the iPhone crew's invitations.
+  app's iPhone link and the iPhone crew's invitations. It reads why the app asks for "Always".
+- Play's answer to the declaration: blocks the clock by notification on Android alone.
 - Play's link: a first release's link can take some hours. Blocks Get the app's Android link
   and the Android crew's invitations.
 
@@ -369,7 +527,10 @@ In the order it would come back. The owner reorders at will.
 - Public App Store and Play listings, with the account-deletion flow the stores require.
 - A nightly database backup outside Neon, with a restore check.
 - Push notifications.
-- Smart Clock-In, an arrival prompt by geofence, and biometric confirmation.
+- The clock by notification on an iPhone without "Always", by the system's own trigger.
+- A jobsite's address suggested while typing; a map with a pin.
+- On the admin's phone: a shift on several days, Copy last week, drafting an invoice,
+  marking one sent by hand.
 - Audit log, a sync diagnostics screen, a job's timeline.
 - Product analytics, once there is more than one crew to learn from.
 - A second contractor: self-serve onboarding, a brand of TRADER's own, each company's logo
@@ -420,5 +581,4 @@ In the order it would come back. The owner reorders at will.
   marks archived jobs and tells like names apart.
 - Sign in on the phone: say that a new code went out; the refusal sits beside the code field.
 - Phone polish: choices are spoken as choices (Me, Today); On the clock has its icon (Week).
-- Public pages and speed: Schedule's first paint on two reads; the theme test compares sizes
-  as well as colours.
+- The theme test compares sizes as well as colours.

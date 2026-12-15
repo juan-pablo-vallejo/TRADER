@@ -1,7 +1,8 @@
 # TRADER
 
-A painter sees their week and clocks in and out on their phone, with or without signal; the office
-schedules the crew, exports payroll hours and invoices the customer from the same record.
+A painter sees their week and clocks in and out on their phone, with or without signal, offered the
+clock as they reach the jobsite; the office schedules the crew, exports payroll hours and invoices
+the customer from the same record, at a desk or on an admin's phone.
 
 Not in production yet: `main` runs on staging. What it is and what is left to build:
 [docs/TASKS.md](docs/TASKS.md). How it is built and released:

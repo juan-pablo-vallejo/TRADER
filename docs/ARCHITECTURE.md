@@ -5,8 +5,9 @@ the target: where the code differs, the code is wrong.
 
 ## People and roles
 
-- Two roles: **worker** (phone) and **admin** (office web; on the phone, their own clock
-  when they work a shift, and the Crew tab).
+- Two roles: **worker** (the phone; in the office their own Today, Week and Me, read only)
+  and **admin** (the office; on the phone its Today, Schedule, Invoices and Crew). An admin
+  never clocks and is never scheduled.
 - One login per person, by office invitation, on their mobile number, their email, or both.
   Sign-in is a texted or emailed code; or Google, for a person whose invitation carries
   that address, and Apple on an iPhone; after a code, a passkey in the office and Face ID
@@ -17,13 +18,14 @@ the target: where the code differs, the code is wrong.
   the owner's to change. No passkeys in the phone app.
 - A login belongs to exactly one company. New people start as workers; making an admin is a
   deliberate act.
-- Worker can: see own week, clock in / switch / out on own shift, see own hours, and add an
+- Worker can: see own week, clock in / switch / out on own shift, be offered the clock by
+  the phone on reaching or leaving a scheduled jobsite, see own hours, and add an
   email to a login that has none, proved by a code sent to it. A worker's name and sign-in
   addresses are the office's.
 - Worker cannot: see anyone else's hours or schedule, or change a recorded entry.
 - Admin can: everything in the office, for their company only; on the phone, see today's
-  crew, message them on WhatsApp, add a shift for today, move someone to another job, set a
-  jobsite's location.
+  crew and the week, message them on WhatsApp, add, move, remove or end a shift, set a
+  jobsite's location, read an invoice, email it and record a payment.
 - Nobody, admin included, rewrites a recorded entry or an issued invoice. A fix is a new
   correcting entry; a wrong invoice is voided and reissued.
 
@@ -42,6 +44,7 @@ SQLite + outbox                       |
 Beside it:  Clerk (sign-in)
             Resend (invoice and invitation email)
             Sentry (errors: office, API, phone)
+            Google Geocoding (a jobsite's location from its address, asked by the server)
 ```
 
 **Stack**
@@ -81,7 +84,8 @@ Beside it:  Clerk (sign-in)
 
 **Sync in three lines**
 
-- A tap writes to the phone's own database first. No network on that path.
+- A tap writes to the phone's own database first. No network on that path. A notification
+  never writes: it opens the same tap.
 - Push: oldest first. The server answers each record accepted, duplicate or rejected.
 - Pull: the worker's own entries, shifts and jobs.
 

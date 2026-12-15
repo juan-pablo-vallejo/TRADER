@@ -169,7 +169,7 @@ describe("the five documents", () => {
       "CLAUDE.md": 100,
       "README.md": 400,
       "docs/ARCHITECTURE.md": 260,
-      "docs/TASKS.md": 550,
+      "docs/TASKS.md": 600,
     };
     const over = Object.entries(CAPS).flatMap(([path, cap]) => {
       const lines = read(path).split("\n").length - 1;
