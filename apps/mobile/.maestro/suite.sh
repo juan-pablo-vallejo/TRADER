@@ -39,7 +39,13 @@ expect() {
   fi
   echo "ok: $1"
 }
-trap 'api_down; text_size default' EXIT
+# Airplane mode, which reconnect.yaml turns on, never outlives a run that stopped inside it.
+signal_back() {
+  [ "$platform" = android ] || return 0
+  "${ANDROID_HOME:?set ANDROID_HOME}/platform-tools/adb" -s "$device" \
+    shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+}
+trap 'signal_back; api_down; text_size default' EXIT
 flow() { "$here/run.sh" "$platform" "$device" "$@"; }
 
 # Which sections run: one runs when it holds a flow named, and the sections those flows
@@ -416,6 +422,22 @@ case " ${SUITE_FLOWS:-} " in
     ;;
 esac
 
+fi
+
+# Only where the proof holds: an emulator can lose its network and an iPhone simulator
+# cannot, and under a cycle shorter than the app's own minute the timer would send the
+# entry whether or not the listener heard anything.
+if want reconnect; then
+minute=${EXPO_PUBLIC_CYCLE_MS:-60000}
+case $minute in '' | *[!0-9]*) minute=60000 ;; esac
+if [ "$platform" = android ] && [ "$minute" -ge 60000 ]; then
+  echo "— the network's return sends what waited for it"
+  had=$(sql "$(events_of $LUIS)")
+  flow reconnect fresh allow $LUIS
+  expect "the clock-in arrived, once" "$(events_of $LUIS)" $((had + 1))
+else
+  echo "— the network's return: not run here (Android alone, under a 60 s cycle)"
+fi
 fi
 
 maestro_prune

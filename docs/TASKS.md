@@ -185,8 +185,10 @@ here until the Markdown commit that finishes its batch, after it is seen working
 **Sync on open and on reconnect** (backend-change)
 
 - A cycle is skipped when one ended under 5 s ago. The network's return starts one.
-- Done when: each has a test in `apps/mobile/test/sync` that failed first, and
-  `offline-capture` reads "Sent" within 5 s of the signal on both phones.
+- Done when: each has a test in `apps/mobile/test/sync` that failed first; on the Android
+  emulator, under the app's own minute between cycles, `reconnect` reads "Sent" within 15 s
+  of airplane mode going off; and the walk's step 9 passes on the iPhone, which no
+  simulator can show.
 
 **The admin's phone: one kept read** (interface-change)
 

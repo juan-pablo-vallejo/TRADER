@@ -1,0 +1,34 @@
+# The network's return sends what waited for it (src/sync/network.ts), on Android alone:
+# an iPhone simulator has no airplane mode, and Maestro's command passes there without
+# effect (Maestro's setAirplaneMode page, read 2026-12-15). The emulator reaches the API
+# over its own network (src/config.ts), so airplane mode cuts it off for real. suite.sh
+# runs this only under the app's own minute between cycles: signing in starts that minute,
+# and every step here ends well inside it, so "Sent" can only be the listener's doing.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "sync-synced"
+    timeout: 30000
+- setAirplaneMode: enabled
+- tapOn:
+    id: "job-row-0"
+- tapOn:
+    id: "clock-in"
+- assertVisible:
+    id: "clock-working"
+- extendedWaitUntil:
+    visible:
+      id: "sync-pending"
+    timeout: 10000
+- takeScreenshot: today-no-signal
+- setAirplaneMode: disabled
+# The emulator's network takes a few seconds to come back; the app then has 5 s. Fifteen
+# from the switch covers both and ends long before the minute's timer.
+- extendedWaitUntil:
+    visible:
+      id: "sync-synced"
+    timeout: 15000
+- takeScreenshot: today-signal-back

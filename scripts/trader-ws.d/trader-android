@@ -113,6 +113,16 @@ if [[ $what == suite ]]; then
   boot trader
   echo "== the flows"
   apps/mobile/.maestro/suite.sh android "emulator-$(port trader)"
+  # The network's return (reconnect.yaml) is proved only under the app's own minute between
+  # cycles: at ten seconds the timer sends the entry whether or not the listener heard.
+  # Metro again, with that minute, for the one flow.
+  echo "== the reconnect flow, under a 60 s cycle"
+  kill "$metro" 2>/dev/null || true
+  ss -ltnpH "sport = :8081" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | xargs -r kill 2>/dev/null || true
+  timeout 30 bash -c 'while ss -ltnH "sport = :8081" | grep -q .; do sleep 1; done'
+  export EXPO_PUBLIC_CYCLE_MS=60000
+  metro EXPO_PUBLIC_CYCLE_MS=$EXPO_PUBLIC_CYCLE_MS
+  SUITE_FLOWS=reconnect apps/mobile/.maestro/suite.sh android "emulator-$(port trader)"
   exit
 fi
 
