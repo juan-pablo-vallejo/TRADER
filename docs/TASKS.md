@@ -213,21 +213,11 @@ here until the Markdown commit that finishes its batch, after it is seen working
 - Done when: a payment recorded on the phone shows in the office, an emailed invoice loses
   Not sent in both, and the flows are green in both languages on both phones.
 
-**Places for the clock** (backend-change)
-
-- `sync.pull` carries `place` on a shift's job and on each job. A new jobsite starts at
-  250 m; less than 100 m is refused. A scheduled jobsite with no location is marked.
-- On save the server asks Google's Geocoding, keeps the place's id (migration `0002`:
-  `place_id`, `located_at`, `location_source` on `jobs`) and reads the coordinates again at
-  25 days. The form shows the matched address, an approximate match, and the pin's link.
-- Done when: `sync.pull` keeps its budget; on staging, with "Google's key", a typed address
-  yields a location; a test holds the 30-day rule with a clock.
-
 **Location said before it is asked** (interface-change)
 
 - Two pages in both languages, each before its prompt: what a stamp is, and what the clock
   by notification reads while the app is closed. Me's switch. The purpose strings, the
-  privacy policy and the terms change with them. Waits on "The words".
+  privacy policy and the terms change with them.
 - Done when: each page is seen before its prompt on both phones, and refusing either
   leaves the manual clock as it was.
 
@@ -315,34 +305,6 @@ unset URL; pbcopy </dev/null
 ```
 
 - Tell Claude: "The leftovers are done."
-
-**Clerk's development redirect**
-
-- When: any time before the builds. The walk's Google and Apple sign-ins wait on it.
-- Do: Clerk, Trader, Development, Configure, Native applications, the allowlist of mobile SSO
-  redirects: add `app.jpteq.trader://sso-callback`. Then developer.apple.com, Certificates,
-  Identifiers & Profiles, Identifiers, `app.jpteq.trader`: Sign In with Apple is ticked; if
-  not, tick it and Save.
-- See: the list holds the new entry. After the walk passes, remove `trader://sso-callback`:
-  nothing uses it then.
-- Tell Claude: "Clerk's development redirects hold app.jpteq.trader://sso-callback. Sign in
-  with Apple is on for the App ID."
-
-**The words**
-
-- When: Claude pastes the privacy policy's and the terms' new sentences, the two pages and
-  the purpose strings, in both languages, before they are committed.
-- Tell Claude: "I approve the words." Or the changes you want.
-
-**Google's key**
-
-- When: before "Places for the clock" is seen on staging. A new service: Google shows its
-  price, and a billing account needs a card.
-- Do: console.cloud.google.com: a project `trader`; Billing, link an account; APIs &
-  Services, Library, "Geocoding API", Enable; Credentials, Create credentials, API key, API
-  restrictions, Geocoding API alone. Then Vercel, `trader-staging`, Settings, Environment
-  Variables: name `GOOGLE_MAPS_KEY`, environment Production, value copied from Credentials.
-- Tell Claude: "Google's key is on staging."
 
 **The field check**
 
