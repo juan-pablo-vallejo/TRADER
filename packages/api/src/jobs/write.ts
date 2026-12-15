@@ -59,6 +59,8 @@ export const updateInput = z.strictObject({
   radiusM: officeRadius.default(JOBSITE_RADIUS_M),
 });
 
+export type UpdateInput = z.infer<typeof updateInput>;
+
 // What a save tells the office of its lookup: null when none was asked (a location was
 // pasted or kept, or there is no address); else the address as Google wrote it, whether
 // the match is exact, and the pair for a link to check the pin; or that it was not found,
@@ -93,20 +95,12 @@ export async function lookUp(
   return { asked: true, found: await ctx.geocoder.byAddress(input.address) };
 }
 
-const lookupOf = (asked: Asked): z.infer<typeof lookup> =>
-  !asked.asked
-    ? null
-    : asked.found === null
-      ? { outcome: "not_found" }
-      : {
-          outcome: "found",
-          address: asked.found.address,
-          exact: asked.found.exact,
-          lat: asked.found.lat,
-          lng: asked.found.lng,
-        };
-
-export type UpdateInput = z.infer<typeof updateInput>;
+const lookupOf = (asked: Asked): z.infer<typeof lookup> => {
+  if (!asked.asked) return null;
+  if (asked.found === null) return { outcome: "not_found" };
+  const { address, exact, lat, lng } = asked.found;
+  return { outcome: "found", address, exact, lat, lng };
+};
 
 // The phone's own write: a jobsite's place, set where the admin stands, and nothing
 // else. job.update is a whole-record replace, so a phone sending it would write back
@@ -256,10 +250,7 @@ async function customerActive(tx: Tx, customerId: string): Promise<boolean> {
   return (await lockCustomerShare(tx, customerId)).deactivatedAt === null;
 }
 
-const refusal = <C extends string>(code: C) => ({
-  result: "rejected" as const,
-  code,
-});
+const refusal = <C extends string>(code: C) => ({ result: "rejected" as const, code });
 
 export async function createJob(
   tx: Tx,
@@ -374,6 +365,7 @@ export async function setJobLocation(
     .where(eq(jobs.id, target.id));
   return answerWith(tx, "updated" as const, target.id);
 }
+
 export async function setJobStatus(tx: Tx, user: AppUser, input: SetStatusInput) {
   const target = await lockJob(tx, input.jobId, "no key update");
   if (target.status === "archived" && input.status !== "archived") {

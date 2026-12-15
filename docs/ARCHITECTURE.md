@@ -161,7 +161,7 @@ also uses.
   wide, the Moto g04s's 720×1612 at 280 dpi, 1080×2400, and 320 points wide; each at the
   default and the largest text, in both languages, and one iPhone and one emulator at the
   text size between (`mid`). Android 7 (API 24, the app's floor) runs only when named. The
-  sweep's 34 steps run in six flows (`apps/mobile/.maestro/sweep/flows.json`), each from a
+  sweep's steps run in flows of their own (`apps/mobile/.maestro/sweep/flows.json`), each from a
   copy of one demo template, so a flow fails and is retried alone. Cells run in lanes, each
   with its own API, database and folder; a run is named by the app's fingerprint (the tree
   less the sweep's harness, the tests, `.claude/` and Markdown) and goes on where it

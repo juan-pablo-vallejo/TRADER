@@ -109,7 +109,7 @@ export function refreshAfter(ctx: Context): void {
   if (last !== undefined && now - last < ONCE_PER_MS) return;
   lastRun.set(identity.subject, now);
   const asCaller: AsCaller = (body) =>
-    inCallerTransaction(db, identity, (tx) => body(tx), ctx.waits ?? PROTECTED_TIMEOUTS);
+    inCallerTransaction(db, identity, body, ctx.waits ?? PROTECTED_TIMEOUTS);
   ctx.later(() =>
     refreshPlaces(asCaller, geocoder, new Date(now)).then(
       () => undefined,
