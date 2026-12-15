@@ -723,6 +723,9 @@ export const en = {
         : n === 1
           ? "Saved. 1 coming shift was removed."
           : `Saved. ${n} coming shifts were removed.`,
+    // Make an admin refused: the person has time not ended.
+    onTheClock:
+      "They are on the clock. End their time in Hours, or have them clock out, first.",
     makeWorker: "Make a worker",
     makeWorkerEffect: (name: string) =>
       `${name} will no longer open this office: only their own week, their hours and Me.`,

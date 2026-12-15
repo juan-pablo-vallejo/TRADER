@@ -675,6 +675,8 @@ export const es: Catalog = {
         : n === 1
           ? "Guardado. Se quitó 1 turno por delante."
           : `Guardado. Se quitaron ${n} turnos por delante.`,
+    onTheClock:
+      "Está trabajando ahora. Primero termina su tiempo en Horas o pídele que marque salida.",
     makeWorker: "Hacer trabajador",
     makeWorkerEffect: (name) =>
       `${name} ya no abrirá esta oficina: solo su propia semana, sus horas y Yo.`,

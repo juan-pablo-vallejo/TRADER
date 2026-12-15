@@ -43,6 +43,66 @@ afterAll(async () => {
 const people = (who: unknown) => appCaller(app, who).people;
 const me = (who: unknown) => appCaller(app, who).me.get();
 
+async function jobIn(company: "a" | "b" = "a") {
+  const [job] = await owner
+    .insert(jobs)
+    .values({
+      companyId: w[company].companyId,
+      customerId: w[company].customerId,
+      name: "J",
+    })
+    .returning({ id: jobs.id });
+  return job!.id;
+}
+
+// One labor event of the person's own, written by the owner, committed.
+async function clocked(
+  workerId: string,
+  jobId: string,
+  type: "started" | "paused" | "resumed" | "ended",
+  at: Date,
+) {
+  await owner.insert(entries).values({
+    id: uuidv7(),
+    companyId: w.a.companyId,
+    workerId,
+    jobId,
+    type,
+    clientTimestamp: at,
+    serverTimestamp: at,
+    clockSkewed: false,
+    clockSkewMs: 0,
+    schemaVersion: 1,
+    timeSetByUser: false,
+    capturedOffline: false,
+    initiatorUserId: workerId,
+  });
+}
+
+// The person's own start, as their phone sends it: captured offline, so the schedule's
+// setting never decides it.
+const clockIn = (who: unknown, workerId: string, jobId: string) =>
+  appCaller(app, who).sync.push({
+    protocolVersion: 1,
+    deviceNow: new Date(),
+    records: [
+      {
+        id: uuidv7(),
+        kind: "labor_event",
+        schemaVersion: 1,
+        payload: {
+          workerId,
+          jobId,
+          type: "started",
+          clientTimestamp: new Date(Date.now() - 1000),
+          location: null,
+          timeSetByUser: false,
+          capturedOffline: true,
+        },
+      },
+    ],
+  });
+
 describe("people.setLocationStamps", () => {
   it("sets a person's stamps on, off, or back to the company's, and says unchanged", async () => {
     const admin = await member(owner, w, "a", "admin");
@@ -147,6 +207,8 @@ describe("people.setRole", () => {
       .update(shifts)
       .set({ lockedAt: new Date(), lockedByEventId: eventId })
       .where(eq(shifts.id, started));
+    // And clocked out: a person on the clock is not made an admin.
+    await clocked(worker.id, job!.id, "ended", new Date(Date.now() + 1000));
 
     expect(
       await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
@@ -161,6 +223,28 @@ describe("people.setRole", () => {
     expect(
       await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
     ).toMatchObject({ result: "updated", shiftsRemoved: 0 });
+  });
+
+  it("refuses to make a person on the clock an admin, and makes them one once their time ends", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const worker = await member(owner, w, "a", "worker");
+    const job = await jobIn();
+    const t = Date.now() - 3_600_000;
+    await clocked(worker.id, job, "started", new Date(t));
+    await clocked(worker.id, job, "paused", new Date(t + 60_000));
+    const onTheClock = { result: "rejected", code: "on_the_clock" };
+    expect(await people(admin.who).setRole({ userId: worker.id, role: "admin" })).toEqual(
+      onTheClock,
+    );
+    await clocked(worker.id, job, "resumed", new Date(t + 120_000));
+    expect(await people(admin.who).setRole({ userId: worker.id, role: "admin" })).toEqual(
+      onTheClock,
+    );
+    expect(await userRow(owner, worker.id)).toMatchObject({ role: "worker" });
+    await clocked(worker.id, job, "ended", new Date(t + 180_000));
+    expect(
+      await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
+    ).toMatchObject({ result: "updated", user: { role: "admin" } });
   });
 
   it("refuses to demote the last active admin, a deactivated admin not counting", async () => {
@@ -299,6 +383,200 @@ describe("two admins racing to demote each other", () => {
     ];
     expect(roles.filter((r) => r === "admin")).toHaveLength(1);
   });
+});
+
+describe("a promotion racing the person's own clock-in", () => {
+  // The owner holds the worker's timeline lock (labor/timeline.ts) while both calls start, in
+  // the order given; each waits where the other's locks put it, users rows before the
+  // timeline lock in both. The one that reaches the users rows first wins: a clock-in first
+  // leaves a worker on the clock and the promotion `on_the_clock`; a promotion first leaves
+  // an admin and the clock-in `not_permitted`. Never an admin with a session open.
+  const settle = (call: Promise<unknown>) =>
+    call.then(
+      (v) => v,
+      (e: { code?: string }) => e.code ?? "THROWN",
+    );
+
+  async function race(first: "clockIn" | "setRole") {
+    const admin = await member(owner, w, "a", "admin");
+    const worker = await member(owner, w, "a", "worker");
+    const job = await jobIn();
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => (held = resolve));
+    const holder = owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${worker.id}::uuid::text, 0))`,
+      );
+      held();
+      await released;
+    });
+    await holding;
+    const start = () => settle(clockIn(worker.who, worker.id, job));
+    const promote = () =>
+      settle(people(admin.who).setRole({ userId: worker.id, role: "admin" }));
+    let pushed: Promise<unknown>;
+    let promoted: Promise<unknown>;
+    if (first === "clockIn") {
+      pushed = start();
+      await waitForLockWait(owner, "%pg_advisory_xact_lock%");
+      promoted = promote();
+      await waitForLockWait(owner, "select%for no key update%");
+    } else {
+      promoted = promote();
+      await waitForLockWait(owner, "%pg_advisory_xact_lock%");
+      pushed = start();
+      await waitForLockWait(owner, '%from "users"%for share%');
+    }
+    release();
+    await holder;
+    const results = await Promise.all([pushed, promoted]);
+    const role = (await userRow(owner, worker.id))!.role;
+    const events = await owner
+      .select({ type: entries.type })
+      .from(entries)
+      .where(eq(entries.workerId, worker.id));
+    return { push: results[0], setRole: results[1], role, events };
+  }
+
+  it("a clock-in first: the worker stays a worker, on the clock", async () => {
+    const r = await race("clockIn");
+    expect(r.push).toMatchObject({ results: [{ result: "accepted" }] });
+    expect(r.setRole).toEqual({ result: "rejected", code: "on_the_clock" });
+    expect(r.role).toBe("worker");
+    expect(r.events).toEqual([{ type: "started" }]);
+  });
+
+  it("a promotion first: an admin, and the clock-in refused", async () => {
+    const r = await race("setRole");
+    expect(r.setRole).toMatchObject({ result: "updated", user: { role: "admin" } });
+    expect(r.push).toMatchObject({
+      results: [{ result: "rejected", code: "not_permitted" }],
+    });
+    expect(r.role).toBe("admin");
+    expect(r.events).toEqual([]);
+  });
+});
+
+describe("a promotion racing the office's schedule", () => {
+  // The owner holds the person's users row FOR UPDATE while both calls start, in the order
+  // given, and wait on it: shift.create and shift.update take it FOR SHARE, setRole FOR NO KEY
+  // UPDATE, each before any day lock. Whichever goes first, the person ends an admin with no
+  // unstarted shift from today on.
+  const settle = (call: Promise<unknown>) =>
+    call.then(
+      (v) => v,
+      (e: { code?: string }) => e.code ?? "THROWN",
+    );
+
+  async function race(
+    personId: string,
+    calls: [() => Promise<unknown>, () => Promise<unknown>],
+  ) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => (held = resolve));
+    const holder = owner.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from users where id = ${personId} for update`);
+      held();
+      await released;
+    });
+    await holding;
+    const first = settle(calls[0]());
+    await waitForLockWait(owner, '%from "users"%for %', { n: 1 });
+    const second = settle(calls[1]());
+    await waitForLockWait(owner, '%from "users"%for %', { n: 2 });
+    release();
+    await holder;
+    return Promise.all([first, second]);
+  }
+
+  async function comingShifts(personId: string) {
+    const today = workDate(new Date(), "America/New_York");
+    const rows = await owner
+      .select({ workDate: shifts.workDate, lockedAt: shifts.lockedAt })
+      .from(shifts)
+      .where(eq(shifts.userId, personId));
+    return rows.filter((s) => s.workDate >= today && s.lockedAt === null);
+  }
+
+  for (const order of ["create first", "setRole first"] as const) {
+    it(`setRole against shift.create, ${order}: user_admin, or the shift made then removed`, async () => {
+      const admin = await member(owner, w, "a", "admin");
+      const worker = await member(owner, w, "a", "worker");
+      const job = await jobIn();
+      const day = addDays(workDate(new Date(), "America/New_York"), 2);
+      const create = () =>
+        appCaller(app, admin.who).shift.create({
+          userId: worker.id,
+          jobId: job,
+          expectedStart: "07:00",
+          expectedEnd: "15:00",
+          days: [{ id: uuidv7(), workDate: day }],
+        });
+      const promote = () =>
+        people(admin.who).setRole({ userId: worker.id, role: "admin" });
+      const [created, promoted] =
+        order === "create first"
+          ? await race(worker.id, [create, promote])
+          : (await race(worker.id, [promote, create])).reverse();
+      expect(promoted).toMatchObject({ result: "updated", user: { role: "admin" } });
+      const said = created as {
+        result: string;
+        code?: string;
+        days?: { result: string }[];
+      };
+      const legal = [
+        ["user_admin", 0],
+        ["created", 1],
+      ];
+      expect(legal).toContainEqual([
+        said.code ?? said.days?.map((d) => d.result).join(),
+        (promoted as { shiftsRemoved: number }).shiftsRemoved,
+      ]);
+      expect(await comingShifts(worker.id)).toEqual([]);
+    });
+
+    it(`setRole against shift.update moving the shift to another day, ${order === "create first" ? "update first" : "setRole first"}: the shift removed either way`, async () => {
+      const admin = await member(owner, w, "a", "admin");
+      const worker = await member(owner, w, "a", "worker");
+      const job = await jobIn();
+      const today = workDate(new Date(), "America/New_York");
+      const id = uuidv7();
+      await owner.insert(shifts).values({
+        id,
+        companyId: w.a.companyId,
+        userId: worker.id,
+        jobId: job,
+        workDate: addDays(today, 1),
+        expectedStart: "07:00",
+        expectedEnd: "15:00",
+      });
+      const move = () =>
+        appCaller(app, admin.who).shift.update({
+          shiftId: id,
+          workDate: addDays(today, 3),
+          expectedStart: "07:00",
+          expectedEnd: "15:00",
+        });
+      const promote = () =>
+        people(admin.who).setRole({ userId: worker.id, role: "admin" });
+      const [moved, promoted] =
+        order === "create first"
+          ? await race(worker.id, [move, promote])
+          : (await race(worker.id, [promote, move])).reverse();
+      expect(promoted).toMatchObject({
+        result: "updated",
+        user: { role: "admin" },
+        shiftsRemoved: 1,
+      });
+      // Moved first and then removed, or gone by the time the move reads it again.
+      expect([{ result: "updated" }, "FORBIDDEN"]).toContainEqual(moved);
+      expect(await comingShifts(worker.id)).toEqual([]);
+    });
+  }
 });
 
 describe("gates and targets", () => {

@@ -8912,7 +8912,10 @@
               },
               "code": {
                 "type": "string",
-                "const": "last_admin"
+                "enum": [
+                  "last_admin",
+                  "on_the_clock"
+                ]
               }
             },
             "required": [

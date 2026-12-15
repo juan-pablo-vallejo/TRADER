@@ -259,10 +259,13 @@ export function createSyncer<T>(
   // Whether an ask that never waits is among those the queued cycle answers.
   let queuedMust = false;
   let last: { at: number; result: T } | null = null;
-  const fresh = (): { result: T } | null =>
-    recent !== undefined && last !== null && recent.now() - last.at < RECENT_MS
-      ? last
-      : null;
+  // A clock gone back since the last cycle (a wrong time set right) makes the difference
+  // negative: that is not fresh, or every ask would get the old answer until it caught up.
+  const fresh = (): { result: T } | null => {
+    if (recent === undefined || last === null) return null;
+    const since = recent.now() - last.at;
+    return since >= 0 && since < RECENT_MS ? last : null;
+  };
   const start = (): Promise<T> => {
     const p: Promise<T> = run()
       .then(

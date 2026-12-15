@@ -619,7 +619,7 @@ describe("sync.push labor — who may push", () => {
     });
   });
 
-  it("refuses an admin's own labor not_permitted, every type, and writes nothing", async () => {
+  it("refuses an admin's own start not_permitted, and a pause, resume or end with no session open, writing nothing", async () => {
     await rolledBack(owner, async (tx) => {
       const { d } = await dayFor(tx);
       const a = await asOwner(tx, d, () => boundIn(tx, d.companyId, "admin"));
@@ -636,7 +636,12 @@ describe("sync.push labor — who may push", () => {
             capturedOffline,
             clientTimestamp: at(`2026-10-05T1${2 + i}:00:00Z`),
           });
-          expect(await push(tx, admin, r)).toEqual(notPermitted);
+          // The start is the role's to refuse; the rest, validation's: nothing is open.
+          expect(await push(tx, admin, r)).toEqual(
+            type === "started"
+              ? notPermitted
+              : { result: "rejected", code: "no_open_session" },
+          );
         }
       }
       expect(await push(tx, admin, record({ workerId: d.w1, jobId: d.J }))).toEqual(
@@ -658,6 +663,42 @@ describe("sync.push labor — who may push", () => {
         code: "not_permitted",
       });
       expect(await rowsOf(tx, d)).toEqual({ events: 0 });
+    });
+  });
+
+  it("lets a person made admin close the session they opened as a worker, and start none", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, w1 } = await dayFor(tx);
+      expect(
+        (
+          await push(
+            tx,
+            w1,
+            record({ workerId: d.w1, jobId: d.J, clientTimestamp: ago(400) }),
+          )
+        ).result,
+      ).toBe("accepted");
+      await asOwner(tx, d, () =>
+        tx.update(users).set({ role: "admin" }).where(eq(users.id, d.w1)),
+      );
+      // Captured before the promotion, pushed after it.
+      for (const [i, type] of (["paused", "resumed", "ended"] as const).entries()) {
+        const r = record({
+          workerId: d.w1,
+          jobId: d.J,
+          type,
+          clientTimestamp: ago(300 - i * 60),
+        });
+        expect((await push(tx, w1, r)).result).toBe("accepted");
+      }
+      expect(
+        await push(
+          tx,
+          w1,
+          record({ workerId: d.w1, jobId: d.J, clientTimestamp: ago(30) }),
+        ),
+      ).toEqual({ result: "rejected", code: "not_permitted" });
+      expect(await rowsOf(tx, d)).toEqual({ events: 4 });
     });
   });
 
@@ -842,10 +883,14 @@ describe("sync.push labor — a role changed after receipt", () => {
       });
       expect(await flagsOf(tx, d, theirs.id)).toEqual(flags);
       expect(await accounting(tx, d, d.w1)).toEqual(["eligible"]);
-      // A new event of theirs is refused.
-      const next = record({ workerId: d.w1, jobId: d.K, type: "ended" });
+      // A new start of theirs is refused; the session already open, they may still end.
+      const next = record({ workerId: d.w1, jobId: d.K, type: "started" });
       expect(await push(tx, { ...w1, role: "admin" }, next)).toMatchObject({
         code: "not_permitted",
+      });
+      const end = record({ workerId: d.w1, jobId: d.K, type: "ended" });
+      expect(await push(tx, { ...w1, role: "admin" }, end)).toMatchObject({
+        result: "accepted",
       });
     });
   });

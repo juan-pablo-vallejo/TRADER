@@ -558,6 +558,16 @@ describe("a cycle that just ended", () => {
     expect(runs()).toBe(2);
   });
 
+  it("runs a new cycle for an open when the phone's clock has gone back since the last one", async () => {
+    const { p, request, runs } = await synced();
+    await request("open");
+    expect(runs()).toBe(1);
+    // A wrong clock set right: an hour back, before the cycle that ended well.
+    p.advance(-3_600_000);
+    await request("open");
+    expect(runs()).toBe(2);
+  });
+
   it("never holds back a tap or a person's own ask", async () => {
     const { p, request, runs } = await synced();
     await request("open");

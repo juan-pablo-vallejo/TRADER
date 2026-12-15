@@ -184,8 +184,9 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 **Admins never clock** (backend-change)
 
-- The server refuses an entry whose worker is an admin (`not_permitted`) and a shift for an
-  admin. Making a person an admin asks first and removes their shifts not yet started.
+- The server refuses an admin's clock-in (`not_permitted`) and a shift for an admin
+  (`user_admin`). Making a person an admin asks first, removes their shifts not yet started,
+  and is refused while they are on the clock (`on_the_clock`).
 - The phone: no reminders for an admin, the app opens on Today, the rule that opened Crew goes.
 - Done when: each refusal has a test that failed first, and the admin's phone flows are
   green on both phones.
@@ -296,6 +297,20 @@ here until the Markdown commit that finishes its batch, after it is seen working
   `VALIDATE CONSTRAINT address_changes_not_own`, added NOT VALID there
   (`docs/ARCHITECTURE.md`, Migrating a live database).
 - Done when: `convalidated` is true for it on staging and in production.
+
+**Copy last week against a role change** (backend-change)
+
+- `confirmCopy` locks the caller, then the caller and the workers by id; `setRole` locks
+  every admin and the person by id. A person whose id sorts before the copying admin's can
+  deadlock the two, and Postgres aborts one.
+- Done when: a test holds one and makes the other wait, and both answer.
+
+**A correction can put an admin on the clock** (backend-change)
+
+- `labor.correct` reads the worker by id with no look at the role, so a lone `started` added
+  in Hours opens a session for an admin. A promoted person's past sessions stay correctable.
+- Done when: a set of corrections that leaves an admin's session open is refused, by a test
+  that failed first.
 
 ### The owner's
 

@@ -74,17 +74,21 @@ export async function lockPushScope(
   };
 }
 
-// A worker's own event, on a job of their company. An admin never clocks, whatever the type
-// and however it was captured: the role is the one locked now, so a person made admin since
-// resolution is refused too. A start needs a job that is not archived; whether the schedule
-// admits it is asked next (sync/labor.ts). Pause, resume and end are held to their session's
-// job by validation (job_id_mismatch): an archival never strands an open session.
+// A person's own event, on a job of their company. An admin never starts a session, however
+// it was captured: the role is the one locked now, so a person made admin since resolution is
+// refused too. Pause, resume and end are not the role's to refuse: validation refuses them
+// with no session open (no_open_session), and a person is made admin only with none open
+// (people/role.ts). So an admin opens nothing: what is left to them is a pause, a resume or
+// an end inside a session they opened as a worker, as any worker's late push. A start needs a job that is not archived; whether the
+// schedule admits it is asked next (sync/labor.ts). Pause, resume and end are held to their
+// session's job by validation (job_id_mismatch): an archival never strands an open session.
 export function mayRecordLabor(
   scope: PushScope | null,
   user: AppUser,
   workerId: string,
   type: "started" | "paused" | "resumed" | "ended",
 ): boolean {
-  if (scope === null || workerId !== user.id || scope.role === "admin") return false;
-  return type !== "started" || !scope.jobArchived;
+  if (scope === null || workerId !== user.id) return false;
+  if (type !== "started") return true;
+  return scope.role !== "admin" && !scope.jobArchived;
 }

@@ -9,6 +9,12 @@
 // company's today or later — and the answer says how many. A started shift stays: what
 // admitted a clock-in is never undone. The days are locked after the users rows, as every
 // writer of shifts takes them (shifts/day.ts), so no shift is made for them meanwhile.
+//
+// A person on the clock, with a session not ended, is `rejected` `on_the_clock`: the office
+// ends their time in Hours, or they clock out, first. Their timeline lock is taken after the
+// users rows, the order sync.push takes them in (sync/scope.ts, then sync/labor.ts), so a
+// clock-in in flight either commits first and the promotion is refused, or waits on the users
+// row and is refused `not_permitted` by the role it then reads.
 import { ROLES } from "../contract/enums";
 import { companies, shifts, users } from "@trader/db/schema";
 import { and, eq, gte, inArray, isNull } from "drizzle-orm";
@@ -16,6 +22,8 @@ import { z } from "zod";
 
 import type { Tx } from "../core/context";
 import type { AppUser } from "../core/resolve-user";
+import { openSession } from "../labor/fold";
+import { loadWorkerTimeline } from "../labor/timeline";
 import { workDate } from "../labor/work-date";
 import { lockPersonDays } from "../shifts/day";
 import { readPerson, person, type Person } from "./list";
@@ -47,13 +55,19 @@ export const setRoleOutput = z.discriminatedUnion("result", [
     shiftsRemoved: z.number().int().nonnegative(),
   }),
   z.strictObject({ result: z.literal("unchanged"), user: person }),
-  z.strictObject({ result: z.literal("rejected"), code: z.literal("last_admin") }),
+  z.strictObject({
+    result: z.literal("rejected"),
+    // `on_the_clock`: the person to be made admin has a session not ended. Nothing is written.
+    code: z.enum(["last_admin", "on_the_clock"]),
+  }),
 ]);
 
 type SetRoleResult = z.infer<typeof setRoleOutput>;
 
 // The person's shifts not yet started, from the company's today on, removed under their
-// days' locks.
+// days' locks. Knowingly left: a started shift stays, and a void of its clock-in made after
+// the promotion unlocks it, so an admin can hold an unlocked shift; the office sees it
+// marked and removes it, and a push refuses it.
 async function removeComingShifts(
   tx: Tx,
   user: AppUser,
@@ -103,6 +117,12 @@ export async function setRole(
   if (target.role === input.role) return answerWith(tx, "unchanged", target.id);
   if (isActiveAdmin(target) && otherActiveAdmins === 0) {
     return { result: "rejected", code: "last_admin" };
+  }
+  if (input.role === "admin") {
+    const timeline = await loadWorkerTimeline(tx, target.id);
+    if (openSession(timeline.events) !== null) {
+      return { result: "rejected", code: "on_the_clock" };
+    }
   }
   await tx.update(users).set({ role: input.role }).where(eq(users.id, target.id));
   const shiftsRemoved =

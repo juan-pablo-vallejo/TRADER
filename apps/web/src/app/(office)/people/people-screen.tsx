@@ -864,10 +864,13 @@ function AddressChanges({ row }: { row: Row }) {
   );
 }
 
-// What a role or an access answer says: the last admin is refused, a no-op is "No change.".
-const noteOf = (t: Catalog, answer: { result: string }) =>
+// What a role or an access answer says: the last admin is refused, and so is making an admin
+// of a person on the clock; a no-op is "No change.".
+const noteOf = (t: Catalog, answer: { result: string; code?: string }) =>
   answer.result === "rejected"
-    ? t.lastAdmin
+    ? answer.code === "on_the_clock"
+      ? t.personPanel.onTheClock
+      : t.lastAdmin
     : answer.result === "unchanged"
       ? t.unchanged
       : t.saved;
