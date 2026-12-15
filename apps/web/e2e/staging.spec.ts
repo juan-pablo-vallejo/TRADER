@@ -238,10 +238,14 @@ test("a worker signs in and is refused the office", async ({ context, page }) =>
     adminCompany,
   );
 
-  // An admin's screen, asked for by its address, is not drawn: a worker's office is Me.
+  // An admin's screen, asked for by its address, is not drawn: a worker lands on their
+  // own Today, under their three tabs.
   await page.goto("/customers");
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Office" }).getByRole("link"),
+  ).toHaveText(["Today", "Week", "Me"]);
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add customer" })).toHaveCount(0);
 
