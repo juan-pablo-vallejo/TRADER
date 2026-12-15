@@ -16,9 +16,15 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: "list",
-  timeout: 180_000,
+  // One test pictures the whole catalogue in every language at three widths. An entry
+  // staging's data cannot open (a shift's panel, with no shift) must give up and be listed
+  // as missed: with no limit on an action its click waited until the whole test ran out.
+  timeout: 1_800_000,
+  expect: { timeout: 30_000 },
   use: {
     baseURL: stagingUrl,
+    actionTimeout: 30_000,
+    navigationTimeout: 60_000,
     // No trace and no video: either would store the session beside the screenshots.
     trace: "off",
     video: "off",
