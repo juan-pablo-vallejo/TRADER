@@ -51,7 +51,15 @@
 .half,
 .tile {
   background: var(--navy-100);
+}
+/* A half of the before-and-after strip rounds its photo itself rather than cutting it, so
+   what cuts a half and its label is the strip, the scroller that shows one at a time. */
+.heroPhoto,
+.tile {
   overflow: hidden;
+}
+.half img {
+  border-radius: inherit;
 }
 .heroPhoto img,
 .half img,
@@ -119,7 +127,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--row);
+  min-width: var(--home-target);
+  min-height: var(--home-target);
   margin-right: auto;
   text-decoration: none;
 }
@@ -164,15 +173,15 @@
   font-weight: 600;
   cursor: pointer;
 }
-/* Team sign-in: outlined in white, 40 px tall with 48 px to press. */
+/* Team sign-in: outlined in white, 40 px tall with 48 px to press. The link is the 48 px
+   target; its outline and hover fill are drawn 40 tall behind its word. */
 .signIn {
   position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
-  min-height: var(--home-call);
+  min-height: var(--home-target);
   padding: 0 var(--space-3);
-  border-radius: var(--radius-card);
-  box-shadow: inset 0 0 0 var(--rule) var(--surface);
   font-size: var(--home-small);
   font-weight: 600;
   white-space: nowrap;
@@ -181,11 +190,19 @@
 .signIn::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--space-1)) 0;
+  inset: calc((var(--home-target) - var(--home-call)) / 2) 0;
+  z-index: -1;
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 var(--rule) var(--surface);
+  /* The fill eases in as every link's does (theme.css): the link's own transition does
+     not reach what is drawn behind it. */
+  transition: background-color var(--move) var(--ease);
 }
 .signIn:hover {
-  background: var(--surface);
   color: var(--navy-700);
+}
+.signIn:hover::after {
+  background: var(--surface);
 }
 .header :focus-visible,
 .footer :focus-visible,

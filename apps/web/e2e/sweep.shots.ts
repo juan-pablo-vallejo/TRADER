@@ -138,8 +138,23 @@ test("every catalogue entry, pictured and read", async ({ browser }, info) => {
           tree.faults.push(...new Set(await tabWalk(page)));
         }
         // A held or refused request is the state asked for, not a fault of the page's.
+        // So is the browser's own line for a page that answers as its entry says (a 404).
         if (entry.state === undefined)
-          tree.faults.push(...logged.map((l) => `logged: ${l}`));
+          tree.faults.push(
+            ...logged
+              .filter(
+                (l) =>
+                  entry.status === undefined ||
+                  !l.includes(`the server responded with a status of ${entry.status} `),
+              )
+              // WebKit's words for a request of this same server's that the move to this
+              // entry cut off (a link's prefetch, a read on its way): no fault of the page.
+              .filter(
+                (l) =>
+                  !/due to access control checks|Failed to fetch RSC payload/.test(l),
+              )
+              .map((l) => `logged: ${l}`),
+          );
       } catch (error) {
         await page
           .screenshot({ path: join(dir, `${entry.name}.png`) })

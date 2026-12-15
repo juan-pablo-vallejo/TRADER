@@ -29,6 +29,9 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
       const s = getComputedStyle(el);
       if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0)
         return false;
+      // Kept for a screen reader alone by a sheet's own class, clipped to nothing as
+      // `.visually-hidden` is (theme.css): the header's Search, folded to its icon.
+      if (s.clipPath === "inset(50%)") return false;
       const r = el.getBoundingClientRect();
       // Off the page on purpose, as the skip link is until it has the focus.
       if (r.bottom + scrollY <= 0 || r.right + scrollX <= 0) return false;
@@ -139,8 +142,18 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
     for (const el of document.body.querySelectorAll("*")) {
       if (!shown(el)) continue;
       const text = ownText(el);
+      // A link in the line of a sentence is as tall as the words around it, and is not
+      // measured as a target: WCAG 2.5.8's exception for a target in a sentence. Its
+      // words are read as text all the same.
+      const inSentence =
+        el instanceof HTMLAnchorElement &&
+        getComputedStyle(el).display === "inline" &&
+        el.parentElement !== null &&
+        ownText(el.parentElement) !== "";
       const control =
-        el.matches(CONTROL) && !(el as HTMLElement).hasAttribute("disabled");
+        el.matches(CONTROL) &&
+        !(el as HTMLElement).hasAttribute("disabled") &&
+        !inSentence;
       if (text === "" && !control) continue;
       // A checkbox or a radio: its line is its target.
       const target =
@@ -179,11 +192,14 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
         stateful,
         state,
         ...clipOf(el),
-        // Pinned to the screen: over whatever scrolls beneath it, by design.
+        // Pinned to the screen, or a menu laid over the page on a layer of its own (the
+        // account's, the narrow header's): over whatever lies beneath it, by design.
         pinned: (() => {
           for (let p: Element | null = el; p !== null; p = p.parentElement) {
-            const at = getComputedStyle(p).position;
+            const style = getComputedStyle(p);
+            const at = style.position;
             if (at === "fixed" || at === "sticky") return true;
+            if (at === "absolute" && Number(style.zIndex) > 0) return true;
           }
           return false;
         })(),

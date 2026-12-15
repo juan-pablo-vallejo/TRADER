@@ -130,15 +130,19 @@ export function formatters(language: Language, t: Catalog) {
 
     // An instant with its day, in a named zone: an entry is often received or corrected
     // on a later day than the one it is about.
+    // The day and the time are written apart and joined here: asked for together, Safari
+    // writes "Dec 15 at 8:56 AM" where the server writes "Dec 15, 8:56 AM", and a page
+    // that arrives with its rows then fails to take over.
     stamp(at: Date, timeZone: string): string {
-      return whole(
-        new Intl.DateTimeFormat(timeLocale, {
-          month: "short",
-          day: "numeric",
-          ...timeOfDay,
-          timeZone,
-        }).format(at),
+      const day = new Intl.DateTimeFormat(timeLocale, {
+        month: "short",
+        day: "numeric",
+        timeZone,
+      }).format(at);
+      const time = new Intl.DateTimeFormat(timeLocale, { ...timeOfDay, timeZone }).format(
+        at,
       );
+      return whole(`${day}, ${time}`);
     },
 
     // The time of day alone, in a named zone, where the day is already said beside it.

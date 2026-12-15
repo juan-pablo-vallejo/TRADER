@@ -4,6 +4,7 @@
 // its network state, and its `open` step.
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 
+import { go } from "./go";
 import { CATALOGS, EMAILS, type As, type Entry, type Lang } from "./screens";
 
 const API = "**/api/trpc/**";
@@ -19,10 +20,15 @@ export async function signedIn(
   await context.addCookies([{ name: "trader_lang", value: lang, url: origin }]);
   const page = await context.newPage();
   if (as !== null) {
-    await page.goto("/dev-signin");
+    await go(page, "/dev-signin");
     await page.locator("#email").fill(EMAILS[as]);
     await page.locator('button[type="submit"]').first().click();
     await page.waitForURL((url) => !url.pathname.startsWith("/dev-signin"));
+    // The screen sign-in lands on is let finish its reads: a move made while they are
+    // on their way cuts them off, which WebKit throws into the next entry's record.
+    await page
+      .waitForLoadState("networkidle", { timeout: 15_000 })
+      .catch(() => undefined);
   }
   return page;
 }
@@ -41,14 +47,14 @@ export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void>
     // first load and a failed load are what a move within the office meets, to a screen
     // its cache does not hold yet. So the move is made from Settings, by the menu's own
     // link, with the API held or refused from there on.
-    await page.goto("/settings");
+    await go(page, "/settings");
     await page
       .waitForLoadState("networkidle", { timeout: 15_000 })
       .catch(() => undefined);
   }
   if (entry.state === "first-load") await page.route(API, () => undefined);
   if (entry.state === "failure") await page.route(API, (route) => route.abort());
-  if (entry.state === undefined) await page.goto(entry.path);
+  if (entry.state === undefined) await go(page, entry.path);
   else {
     // A click the link takes as a person's, whether or not the narrow menu shows it.
     await page.locator(`nav a[href="${entry.path}"]`).dispatchEvent("click");

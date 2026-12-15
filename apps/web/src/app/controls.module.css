@@ -141,11 +141,15 @@ a.secondary {
   color: var(--ink-secondary);
 }
 .input,
+/* A select is drawn by the office, its mark included (theme.css, --select-mark), so it is
+   the field's height and edge in every browser. */
 .select {
+  appearance: none;
   font: inherit;
   min-height: var(--target);
-  padding: 0 var(--space-3);
-  background: var(--surface);
+  padding: 0 calc(2 * var(--space-3) + var(--select-mark-width)) 0 var(--space-3);
+  background: var(--surface) var(--select-mark) no-repeat right var(--space-3) center /
+    var(--select-mark-width) auto;
   color: var(--ink);
   border: var(--hairline) solid var(--control-border);
   border-radius: var(--radius-card);
@@ -256,8 +260,11 @@ a.secondary {
 .whole {
   flex: 1 0 100%;
 }
+/* Never wider than the row: on a narrow screen its buttons wrap rather than push the page
+   sideways (Schedule's three steps, Hours' weeks in Spanish). */
 .beside {
   flex: none;
+  max-width: 100%;
 }
 .beside .presets {
   margin: 0;

@@ -126,3 +126,14 @@ describe("a Spanish sentence that names a time", () => {
     );
   });
 });
+
+describe("an instant with its day", () => {
+  it("is the day, a comma and the time, whatever joins the two in a browser's own format", () => {
+    const at = new Date(Date.UTC(2026, 11, 15, 13, 56));
+    const zone = "America/New_York";
+    // Its spaces are ones a line does not break at; read here as plain spaces.
+    const plain = (text: string) => text.replace(/\s/g, " ");
+    expect(plain(formatters("en", en).stamp(at, zone))).toBe("Dec 15, 8:56 AM");
+    expect(plain(formatters("es", es).stamp(at, zone))).toBe("15 dic, 8:56 a. m.");
+  });
+});

@@ -8,6 +8,7 @@
 import type { Page } from "@playwright/test";
 
 import { en, type Catalog } from "../src/app/i18n/en";
+import { go } from "./go";
 import { es } from "../src/app/i18n/es";
 
 export type Lang = "en" | "es";
@@ -37,6 +38,9 @@ export type Entry = {
   path: string;
   as: As;
   state?: State;
+  // The page's own answer where it is not 200: the browser logs it, and that line is the
+  // entry's, not a fault of the page's.
+  status?: number;
   writes?: boolean;
   // Only where the layout has it: the menu button exists below 768 px alone.
   narrowOnly?: boolean;
@@ -59,7 +63,7 @@ const firstLink = async (page: Page, prefix: string) => {
     .first()
     .getAttribute("href");
   if (href === null) throw new Error(`no link under ${prefix}`);
-  await page.goto(href);
+  await go(page, href);
   await main(page).getByRole("heading", { level: 1 }).waitFor();
 };
 
@@ -86,12 +90,12 @@ const issued = new WeakMap<Page, string>();
 async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
   const known = issued.get(page);
   if (known !== undefined) {
-    await page.goto(known);
+    await go(page, known);
     await main(page).getByRole("heading", { level: 1 }).waitFor();
     return;
   }
   const s = t.invoices;
-  await page.goto("/invoices?do=invoice");
+  await go(page, "/invoices?do=invoice");
   const form = page.getByRole("form", { name: s.newDraft });
   await form.locator("select").selectOption({ index: 1 });
   await form.locator('button[type="submit"]').click();
@@ -182,7 +186,7 @@ export const SCREENS: readonly Entry[] = [
       await page.getByRole("dialog").waitFor();
     },
   },
-  { name: "shell-404", area: "office", path: "/profile", as: "admin" },
+  { name: "shell-404", area: "office", path: "/profile", as: "admin", status: 404 },
   // A worker's office: their Today, Week and Me, read only.
   { name: "worker-today", area: "office", path: "/today", as: "worker" },
   { name: "worker-week", area: "office", path: "/week", as: "worker" },

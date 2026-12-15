@@ -118,6 +118,11 @@
   --underline-offset: 3px;
   --away: -9999px;
   --chevron: 7px;
+  /* A select's mark, drawn by the office: Safari on a Mac gives a select it draws itself
+     neither the field's height nor its edge. A picture takes no variable, so its stroke
+     is the secondary ink written out. */
+  --select-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%234b5563' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+  --select-mark-width: 12px;
   --check: 24px;
   --placeholder-bar: 10px;
   --badge: 24px;
@@ -368,10 +373,12 @@ summary {
     opacity: 0;
   }
 }
+/* `*` does not reach a dialog's ::backdrop: it is named here, or the panel's dim runs. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
@@ -436,6 +443,13 @@ summary {
 
 /* Keyboard focus: one outline for every control. */
 :focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+/* Safari keeps a date or time field's focus for the parts inside it, and the field itself
+   never matches :focus-visible: it shows the ring whenever it has the focus, as a field
+   one types in does in every browser. */
+:where(input[type="date"], input[type="datetime-local"], input[type="time"]):focus {
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }

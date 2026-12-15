@@ -44,6 +44,11 @@ export default defineConfig({
     navigationTimeout: 60_000,
     reducedMotion: "reduce",
   },
+  // `next dev` has died under these four workers: on the workstation as a pass starts (a
+  // segmentation fault, or V8's "Check failed: has_exception()"), and on either machine
+  // when its heap nears its limit and it restarts itself, refusing connections meanwhile.
+  // An entry it drops is recorded "not reached" and counted done: delete that entry's
+  // `.json` in its cell and run the pass again, which pictures only what is missing.
   webServer: {
     command: "pnpm exec next dev --webpack -H 127.0.0.1 -p 3000",
     cwd: process.cwd(),
