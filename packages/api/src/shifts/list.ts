@@ -1,8 +1,9 @@
 // shift.week: the office's week, Monday to Sunday. Each shift says whether the planned
 // person could clock in on that job as things stand now, and which fact stands in the way,
 // in the order push meets them: a deactivated person cannot push at all; an admin never
-// clocks; an archived job takes no clock-in from anyone. The flag is read without locks and is true of the moment of
-// the read. It never blocks a write (write.ts). Plain reads under RLS.
+// clocks; an archived job takes no clock-in from anyone. The flag is read without locks and
+// is true of the moment of the read. It never blocks a write (write.ts). Plain reads under
+// RLS.
 import { companies, shifts, jobs, jobStatus, users } from "@trader/db/schema";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
@@ -70,9 +71,10 @@ async function plannedShifts(
 
   return rows.map((r) => {
     const active = r.workerDeactivatedAt === null;
-    const admin = r.workerRole === "admin";
-    const jobArchived = r.jobStatus === "archived";
-    const admitted = active && !admin && !jobArchived;
+    let blockedBy: (typeof BLOCKED_BY)[number] | null = null;
+    if (!active) blockedBy = "user_inactive";
+    else if (r.workerRole === "admin") blockedBy = "user_admin";
+    else if (r.jobStatus === "archived") blockedBy = "job_archived";
     return {
       id: r.id,
       workDate: r.workDate,
@@ -80,14 +82,8 @@ async function plannedShifts(
       expectedEnd: toWallTime(r.expectedEnd),
       worker: { id: r.workerId, name: r.workerName, active },
       job: { id: r.jobId, name: r.jobName, status: r.jobStatus },
-      mayClockIn: admitted,
-      blockedBy: admitted
-        ? null
-        : !active
-          ? ("user_inactive" as const)
-          : admin
-            ? ("user_admin" as const)
-            : ("job_archived" as const),
+      mayClockIn: blockedBy === null,
+      blockedBy,
     };
   });
 }

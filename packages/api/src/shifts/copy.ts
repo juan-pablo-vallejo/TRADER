@@ -8,11 +8,11 @@
 // transaction: all of it or none.
 //
 // What is left out: a shift of a deactivated person, of a person who is an admin now (never
-// scheduled), or on an archived job; the exact shift
-// already in the target week; and any shift that would overlap one already there or one
-// copied before it, or that would change what admitted a clock-in already made on that day. Within a person's
-// day, shifts are taken in start, end and id order, so of two that overlapped in the source
-// week the earlier one is copied.
+// scheduled), or on an archived job; the exact shift already in the target week; and any
+// shift that would overlap one already there or one copied before it, or that would change
+// what admitted a clock-in already made on that day. Within a person's day, shifts are taken
+// in start, end and id order, so of two that overlapped in the source week the earlier one
+// is copied.
 //
 // A copy is known by the browser's id for it, stored on every row it creates
 // (shifts.copy_id): a confirmation sent again finds its rows and creates nothing.

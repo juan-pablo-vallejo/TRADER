@@ -72,20 +72,13 @@ async function removeComingShifts(
   );
   const seen = await tx.select({ workDate: shifts.workDate }).from(shifts).where(coming);
   if (seen.length === 0) return 0;
-  await lockPersonDays(tx, userId, [...new Set(seen.map((s) => s.workDate))]);
+  const days = [...new Set(seen.map((s) => s.workDate))];
+  await lockPersonDays(tx, userId, days);
   // Again under the days' locks: a shift moved or locked meanwhile is seen as it now is,
   // and only the days held are touched.
   const removed = await tx
     .delete(shifts)
-    .where(
-      and(
-        coming,
-        inArray(
-          shifts.workDate,
-          seen.map((s) => s.workDate),
-        ),
-      ),
-    )
+    .where(and(coming, inArray(shifts.workDate, days)))
     .returning({ id: shifts.id });
   return removed.length;
 }
