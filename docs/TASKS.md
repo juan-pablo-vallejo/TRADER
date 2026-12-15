@@ -182,15 +182,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
-**Admins never clock** (backend-change)
-
-- The server refuses an admin's clock-in (`not_permitted`) and a shift for an admin
-  (`user_admin`). Making a person an admin asks first, removes their shifts not yet started,
-  and is refused while they are on the clock (`on_the_clock`).
-- The phone: no reminders for an admin, the app opens on Today, the rule that opened Crew goes.
-- Done when: each refusal has a test that failed first, and the admin's phone flows are
-  green on both phones.
-
 **Sync on open and on reconnect** (backend-change)
 
 - A cycle is skipped when one ended under 5 s ago. The network's return starts one.
@@ -248,12 +239,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 - Done when: each has a test that failed first, a flow with a set position passes on both
   phones, and "The field check" passed.
 
-**The worker's office** (interface-change)
-
-- Today, Week and Me for a worker, read only, from `sync.pull`: three tabs, the company's
-  name, and where to get the app.
-- Done when: seen at 390 and 1280 in both languages as a worker, with no admin call sent.
-
 **Office look: the top bar** (interface-change)
 
 - Each office screen's first read is made on the server and sent with the page; Today,
@@ -268,11 +253,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 - The phone's sheets: a handle and a pull-down, the router's form sheet, or as they are
   (the owner judges them on the walk).
-- A new row fades in, from tokens, still under reduced motion.
-- One name per tone in the phone's tokens and the office's, in one change to both.
-- A draft invoice's "Not saved yet" asks before the command menu leaves the page too.
-- People's panel names who holds a refused address, as the invite form does; an Hours
-  correction's refusal lands on its field.
 - The homepage's headline on an Android phone: whether Chrome finds its fitted stand-in is
   seen on a phone.
 - Done when: each line is built, or closed on the owner's word.
@@ -298,16 +278,10 @@ here until the Markdown commit that finishes its batch, after it is seen working
   (`docs/ARCHITECTURE.md`, Migrating a live database).
 - Done when: `convalidated` is true for it on staging and in production.
 
-**Copy last week against a role change** (backend-change)
+**Staging's look outruns its limit** (interface-change)
 
-- `confirmCopy` and `setRole` lock users rows in different orders and can deadlock when the
-  person's id sorts before the copying admin's. Done when: a test makes one wait, both answer.
-
-**A correction can put an admin on the clock** (backend-change)
-
-- `labor.correct` never reads the role, so a lone `started` added in Hours opens an admin's
-  session. A promoted person's past sessions stay correctable. Done when: a set that leaves
-  an admin's session open is refused, test first.
+- `scripts/staging.sh look` with no name stops at its test's 180 s, partway through the
+  catalogue's second language. Done when: the whole catalogue is pictured in one run.
 
 ### The owner's
 
@@ -344,14 +318,6 @@ unset URL; pbcopy </dev/null
 ```
 
 - Tell Claude: "The leftovers are done."
-
-**One sentence in LICENSE**
-
-- When: any time before production.
-- Tell Claude: "LICENSE: add this sentence exactly as I wrote it: `<your sentence: third-party
-material (the fonts under their own licences, Google's mark, D'Sierra's photos and marks)
-belongs to its owners>`."
-- See: Claude's commit changes `LICENSE` alone.
 
 **Clerk's development redirect**
 
