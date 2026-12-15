@@ -31,7 +31,7 @@ export async function listJobsWithHours(
   user: AppUser,
   now: Date = new Date(),
 ): Promise<z.infer<typeof listWithHoursOutput>> {
-  const rows = await listJobs(tx);
+  const rows = await listJobs(tx, now);
   const timezone = await companyZone(tx, user.companyId);
   const today = workDate(now, timezone);
   const weekStart = mondayOf(today);

@@ -2,7 +2,7 @@
 // one's keys by the compiler, so a key missing from either fails `pnpm typecheck`. Not
 // `as const`: a sentence is a string in the shape, so another language's sentence fits it.
 // The phone app's strings are its own two catalogs (apps/mobile/src/i18n).
-import { MAX_JOBSITE_RADIUS_M } from "@trader/api/contract";
+import { MAX_JOBSITE_RADIUS_M, MIN_JOBSITE_RADIUS_M } from "@trader/api/contract";
 
 export const en = {
   devSignIn: "Development sign-in",
@@ -275,6 +275,10 @@ export const en = {
     title: "Today",
     attention: "Needs attention",
     attentionClear: "Nothing needs attention.",
+    // A jobsite on this week's schedule with no location: the clock cannot find it.
+    unlocated: (job: string) => `${job} is on this week's schedule and has no location.`,
+    setLocation: "Set the location",
+    setLocationOf: (job: string) => `Set the location of ${job}`,
     stillOpen: (name: string, job: string, day: string) =>
       `${name} is still on the clock at ${job} since ${day}.`,
     correct: "Correct",
@@ -409,6 +413,8 @@ export const en = {
       void: "Void",
     },
     statusHeader: "Status",
+    // Beside the status of an invoice something is owed on that no email has gone for.
+    notSent: "Not sent",
     issuedOn: "Issued",
     due: "Due",
     dueOn: (day: string) => `Due ${day}`,
@@ -856,7 +862,7 @@ export const en = {
     notesHint: "The crew sees these on their phones, on the job's card.",
     location: "Location (optional)",
     locationHint:
-      "Paste the coordinates from a map, like 41.8240, -71.4128, or a maps address that shows them.",
+      "Left empty, the address is looked up when you save. To correct it, paste the coordinates from a map, like 41.8240, -71.4128, or a maps address that shows them.",
     locationFromCrew:
       "An admin can also set it from the phone's Crew tab, standing at the jobsite.",
     locationProblem: {
@@ -867,7 +873,14 @@ export const en = {
         "That is not a pair of coordinates or a maps address that shows them. It looks like 41.8240, -71.4128.",
       out_of_range: "Those numbers are not a place: check the coordinates.",
     },
-    badRadius: `Enter the radius in whole meters, from 1 to ${MAX_JOBSITE_RADIUS_M}.`,
+    badRadius: `Enter the radius in whole meters, from ${MIN_JOBSITE_RADIUS_M} to ${MAX_JOBSITE_RADIUS_M}.`,
+    // What a save found for the address (job.create, job.update).
+    found: (address: string) => `Found: ${address}`,
+    approximate: "Approximate",
+    approximateHint: "Google matched part of the address or its area, not the building.",
+    checkPin: "Check the pin on Google Maps",
+    notFound:
+      "The address was not found. Paste a link, or set the location from the phone at the jobsite.",
   },
   // One job's own page.
   jobPage: {
@@ -897,6 +910,13 @@ export const en = {
     noInvoices: "No invoices for this job yet. Its next step is at the top of this page.",
     location: "Location",
     locationIs: (pair: string, radius: number) => `${pair}, within ${radius} m`,
+    // Where the location came from (jobs.location_source).
+    locationFrom: {
+      google: "Found by Google from the address",
+      pasted: "Pasted in the office",
+      phone: "Set from the phone, standing at the jobsite",
+    },
+    checkPin: "Check the pin on Google Maps",
     none: "None",
     edit: "Edit the details",
     openJob: (name: string) => `${name}: where the job stands`,

@@ -1,0 +1,144 @@
+# Invoices on the admin's phone, signed in as the demo admin, in ${LANG} ("en" or "es",
+# chosen in Me first). suite.sh issues an invoice for Harbor View unit 4B first, of 520.00
+# and 36.40 tax, never emailed, so it is the list's newest row and wears Not sent.
+#
+# STEP "pay" (the default, a fresh sign-in): the list with its figures on the band; the
+# invoice opened over it; Record a payment, its amount starting at what is owed (556.40),
+# recorded as 100.00 in cash a day earlier; then Email to customer, To filled with the
+# customer's address. A local server has no mail service, so the send is recorded as failed
+# and its sentence said in the sheet; suite.sh reads both rows after.
+# STEP "sent" (resumed): suite.sh has recorded a send that went, as a mail service would;
+# the list read again no longer says Not sent.
+appId: app.jpteq.trader
+env:
+  LANG: en
+  STEP: pay
+---
+- runFlow:
+    when:
+      true: ${STEP == "pay"}
+    commands:
+      - runFlow:
+          file: parts/sign-in.yaml
+      - assertVisible:
+          id: "admin-today"
+      - runFlow:
+          when:
+            true: ${LANG == "es"}
+          commands:
+            - tapOn:
+                id: "tab-me"
+            - tapOn:
+                id: "language-es"
+      # The list: the newest invoice first, Not sent beside its status.
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "tab-invoices"
+            - extendedWaitUntil:
+                visible:
+                  id: "invoices"
+                timeout: 10000
+      - extendedWaitUntil:
+          visible:
+            id: "invoices-row-0"
+          timeout: 30000
+      - assertVisible:
+          id: "invoices-figures"
+      - assertVisible:
+          id: "invoices-row-0-not-sent"
+      - takeScreenshot: invoices-${LANG}
+      # One invoice, over the list.
+      - tapOn:
+          id: "invoices-row-0-title"
+      - extendedWaitUntil:
+          visible:
+            id: "invoice-owed"
+          timeout: 30000
+      - assertVisible:
+          id: "invoice-not-sent"
+      - takeScreenshot: invoice-${LANG}
+      # Record a payment: the amount starts at what is owed; 100.00, cash, a day earlier.
+      - tapOn:
+          id: "invoice-pay"
+      - assertVisible:
+          id: "pay-sheet"
+      - assertVisible:
+          id: "pay-amount"
+          text: "556.40"
+      - takeScreenshot: invoice-pay-${LANG}
+      - tapOn:
+          id: "pay-amount"
+      - eraseText: 10
+      - inputText: "100"
+      - hideKeyboard
+      - tapOn:
+          id: "pay-day-earlier"
+      - scrollUntilVisible:
+          element:
+            id: "pay-method-cash"
+          centerElement: true
+      - tapOn:
+          id: "pay-method-cash"
+      - scrollUntilVisible:
+          element:
+            id: "pay-save"
+      - tapOn:
+          id: "pay-save"
+      - extendedWaitUntil:
+          notVisible:
+            id: "pay-sheet"
+          timeout: 30000
+      - assertVisible:
+          id: "toast-text"
+      - takeScreenshot: invoice-paid-${LANG}
+      # What is owed is read again: partly paid now.
+      - extendedWaitUntil:
+          visible:
+            id: "invoice-payment-0"
+          timeout: 30000
+      - assertVisible:
+          id: "invoice-status"
+      # Email to customer: To is the customer's address; the local server has no mail
+      # service, so the sheet says so and the send is on record as failed.
+      - scrollUntilVisible:
+          element:
+            id: "invoice-email"
+          direction: UP
+      - tapOn:
+          id: "invoice-email"
+      - assertVisible:
+          id: "email-sheet"
+      - assertVisible:
+          id: "email-to"
+          text: "manager@harborview.invalid"
+      - tapOn:
+          id: "email-send"
+      - extendedWaitUntil:
+          visible:
+            id: "email-problem"
+          timeout: 30000
+      - takeScreenshot: invoice-email-${LANG}
+      - tapOn:
+          id: "email-cancel"
+- runFlow:
+    when:
+      true: ${STEP == "sent"}
+    commands:
+      # Back to the list, read again: Not sent has gone from the invoice that was emailed.
+      - tapOn:
+          id: "tab-invoices"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices-refresh"
+          timeout: 10000
+      - tapOn:
+          id: "invoices-refresh"
+      - extendedWaitUntil:
+          notVisible:
+            id: "invoices-row-0-not-sent"
+          timeout: 30000
+      - assertVisible:
+          id: "invoices-row-0"
+      - takeScreenshot: invoices-sent-${LANG}

@@ -850,6 +850,48 @@ describe("sync.push — a start, by the schedule switch", () => {
     });
   });
 
+  it("judges a stamp against no place where the job's google place was read more than 30 days ago: only a missing stamp is flagged", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      const DAY_MS = 24 * 60 * 60_000;
+      // In New York, far outside its radius from HERE in Providence.
+      const googleRead = (jobId: string, days: number) =>
+        asOwner(tx, d.companyId, () =>
+          tx
+            .update(jobs)
+            .set({
+              locationLat: 40.7128,
+              locationLng: -74.006,
+              locationRadiusM: 200,
+              locationSource: "google",
+              placeId: `ChIJ-${days}`,
+              locatedAt: new Date(Date.now() - days * DAY_MS),
+            })
+            .where(eq(jobs.id, jobId)),
+        );
+      await googleRead(d.J, 31);
+      await googleRead(d.K, 29);
+      expect(await one(tx, d.w.who, offline(d.w.id, d.J))).toEqual({
+        result: "accepted",
+        reasons: ["offline"],
+      });
+      expect(
+        await one(
+          tx,
+          d.w.who,
+          offline(d.w.id, d.J, {
+            type: "ended",
+            clientTimestamp: at("09:00"),
+            location: null,
+          }),
+        ),
+      ).toEqual({ result: "accepted", reasons: ["offline", "location"] });
+      expect(
+        await one(tx, d.w.who, offline(d.w.id, d.K, { clientTimestamp: at("10:00") })),
+      ).toEqual({ result: "accepted", reasons: ["offline", "location"] });
+    });
+  });
+
   it("switch on, a shift of the worker's own admits it: accepted, and the shift is locked", async () => {
     await rolledBack(owner, async (tx) => {
       const d = await world(tx);

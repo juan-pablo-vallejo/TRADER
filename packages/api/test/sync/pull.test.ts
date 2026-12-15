@@ -244,6 +244,7 @@ describe("sync.pull — reference data", () => {
         "id",
         "name",
         "notes",
+        "place",
         "status",
       ]);
     });
@@ -313,6 +314,87 @@ describe("sync.pull — reference data", () => {
       ]);
       // Another person's setting is their own.
       expect((await pull(tx, d.who)).locationStamps).toBe(true);
+    });
+  });
+});
+
+describe("sync.pull: places", () => {
+  it("carries each job's place, on the job list and on a shift's job, or null", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      await tx
+        .update(jobs)
+        .set({
+          locationLat: 41.8,
+          locationLng: -71.4,
+          locationRadiusM: 250,
+          locationSource: "google",
+          placeId: "ChIJ-pulled",
+          locatedAt: new Date(),
+        })
+        .where(eq(jobs.id, d.J));
+      await tx.insert(shifts).values({
+        companyId: d.companyId,
+        userId: d.w.id,
+        jobId: d.J,
+        workDate: workDate(new Date(), NY),
+        expectedStart: "07:00",
+        expectedEnd: "15:30",
+      });
+      await asTenant(tx, d.companyId);
+      const snap = await pull(tx, d.w.who);
+      const place = { lat: 41.8, lng: -71.4, radiusM: 250 };
+      expect(snap.jobs.find((j) => j.id === d.J)?.place).toEqual(place);
+      expect(snap.jobs.find((j) => j.id === d.K)?.place).toBeNull();
+      expect(snap.shifts.map((s) => s.job.place)).toEqual([place]);
+    });
+  });
+
+  it("omits a google place read more than 30 days ago, on the job list and on a shift's job; keeps a newer one, and a pasted or phone one of any age", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      const located = async (
+        name: string,
+        source: "google" | "pasted" | "phone",
+        days: number,
+      ) =>
+        (
+          await tx
+            .insert(jobs)
+            .values({
+              companyId: d.companyId,
+              customerId: d.customerId,
+              name,
+              locationLat: 41.8,
+              locationLng: -71.4,
+              locationRadiusM: 250,
+              locationSource: source,
+              placeId: source === "google" ? `ChIJ-${name}` : null,
+              locatedAt: new Date(Date.now() - days * DAY),
+            })
+            .returning({ id: jobs.id })
+        )[0]!.id;
+      const aged = await located("aged", "google", 31);
+      const kept = await located("kept", "google", 29);
+      const pasted = await located("pasted", "pasted", 400);
+      const phone = await located("phone", "phone", 400);
+      await tx.insert(shifts).values({
+        companyId: d.companyId,
+        userId: d.w.id,
+        jobId: aged,
+        workDate: workDate(new Date(), NY),
+        expectedStart: "07:00",
+        expectedEnd: "15:30",
+      });
+      await asTenant(tx, d.companyId);
+      const snap = await pull(tx, d.w.who);
+      const place = { lat: 41.8, lng: -71.4, radiusM: 250 };
+      const placeOf = (id: string) => snap.jobs.find((j) => j.id === id)?.place;
+      expect(placeOf(aged)).toBeNull();
+      expect(placeOf(kept)).toEqual(place);
+      expect(placeOf(pasted)).toEqual(place);
+      expect(placeOf(phone)).toEqual(place);
+      expect(snap.shifts.map((s) => s.job.place)).toEqual([null]);
     });
   });
 });

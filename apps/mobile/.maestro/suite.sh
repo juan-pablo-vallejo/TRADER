@@ -238,6 +238,87 @@ expect "the shift the admin added is on the server, today, on that jobsite" \
      and a.work_date = (now() at time zone c.timezone)::date" 1
 
 fi
+if want admin-schedule; then
+echo "— the admin's five tabs and Schedule, in English then Spanish"
+for lang in en es; do
+  # Sam's week starts empty of what a run before added; Marcus has a shift today a
+  # clock-in has started, to end early.
+  sql "delete from shifts a using users u, companies c
+       where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
+         and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
+           and date_trunc('week', now() at time zone c.timezone)::date + 6
+         and a.locked_at is null;
+       delete from shifts a using users u, companies c
+       where u.id = a.user_id and c.id = u.company_id and u.email = '$MARCUS'
+         and a.work_date = (now() at time zone c.timezone)::date and a.locked_at is null;
+       insert into shifts (id, company_id, user_id, job_id, work_date, expected_start,
+                           expected_end, locked_at)
+       select gen_random_uuid(), u.company_id, u.id,
+              (select j.id from jobs j where j.company_id = u.company_id
+                 and j.status = 'open' order by j.name limit 1),
+              (now() at time zone c.timezone)::date, '00:00', '23:59', now()
+       from users u join companies c on c.id = u.company_id
+       where u.email = '$MARCUS' and not exists (
+         select 1 from shifts a where a.user_id = u.id and a.locked_at is not null
+           and a.work_date = (now() at time zone c.timezone)::date);"
+  # Run straight, not by `flow`: an assignment before a shell function is not passed on.
+  FLOW_ENV="-e LANG=$lang" "$here/run.sh" "$platform" "$device" \
+    admin-schedule fresh allow $OFFICE admin-today
+  expect "($lang) Sam's shift was moved off today, removed, and is back on that day" \
+    "select count(*) from shifts a
+     join users u on u.id = a.user_id join companies c on c.id = u.company_id
+     join jobs j on j.id = a.job_id
+     where u.email = '$SAM' and j.name = 'Harbor View unit 4B'
+       and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
+         and date_trunc('week', now() at time zone c.timezone)::date + 6
+       and a.work_date <> (now() at time zone c.timezone)::date" 1
+  expect "($lang) Marcus's started shift now ends earlier" \
+    "select count(*) from shifts a
+     join users u on u.id = a.user_id join companies c on c.id = u.company_id
+     where u.email = '$MARCUS' and a.locked_at is not null
+       and a.work_date = (now() at time zone c.timezone)::date
+       and a.expected_end < '23:59'" 1
+done
+
+fi
+if want admin-invoices; then
+echo "— Invoices on the admin's phone, in English then Spanish"
+for lang in en es; do
+  # A new invoice each round, issued as the office issues it (the number is the series'
+  # next, so it is the list's newest row) and never emailed: Not sent.
+  sql "with i as (
+         insert into invoices (company_id, customer_id, job_id, currency, tax_cents)
+         select j.company_id, j.customer_id, j.id, 'USD', 3640 from jobs j
+         where j.name = 'Harbor View unit 4B'
+         returning id, company_id)
+       insert into invoice_line_items (company_id, invoice_id, currency, position,
+                                       description, quantity, unit, unit_price_cents,
+                                       amount_cents)
+       select company_id, id, 'USD', 1, 'Interior repaint', 8, 'h', 6500, 52000 from i;
+       update invoices set issued_at = now(),
+              issued_by_user_id = (select id from users where email = '$OFFICE')
+       where issued_at is null;"
+  FLOW_ENV="-e LANG=$lang -e STEP=pay" "$here/run.sh" "$platform" "$device" \
+    admin-invoices fresh allow $OFFICE admin-today
+  newest="(select id from invoices where number is not null order by number desc limit 1)"
+  expect "($lang) the phone's payment is the office's: 100.00 in cash, the day before today" \
+    "select count(*) from invoice_payments p join companies c on c.id = p.company_id
+     where p.invoice_id = $newest and p.amount_cents = 10000 and p.method = 'cash'
+       and p.paid_on = (now() at time zone c.timezone)::date - 1" 1
+  expect "($lang) the email is on record, failed: this server has no mail service" \
+    "select outcome || ' ' || failure || ' ' || recipient from invoice_sends
+     where invoice_id = $newest" "failed mail_not_configured manager@harborview.invalid"
+  # A send that went, as a mail service would have recorded it: Not sent goes.
+  sql "insert into invoice_sends (id, company_id, invoice_id, recipient, outcome,
+                                  provider_message_id, sent_by_user_id)
+       select uuidv7(), i.company_id, i.id, 'manager@harborview.invalid', 'sent',
+              'e2e', (select id from users where email = '$OFFICE')
+       from invoices i where i.id = $newest;"
+  FLOW_ENV="-e LANG=$lang -e STEP=sent" "$here/run.sh" "$platform" "$device" \
+    admin-invoices resume
+done
+
+fi
 if want biometric biometric-largest-text social biometric-key-set biometric-key-refused; then
 echo "— Face ID or fingerprint, Google and Apple"
 flow biometric fresh allow $LUIS

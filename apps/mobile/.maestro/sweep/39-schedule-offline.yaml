@@ -1,0 +1,23 @@
+# Schedule with no connection: the week it kept, under a card that says when it was read.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-schedule"
+      - extendedWaitUntil:
+          visible:
+            id: "schedule"
+          timeout: 10000
+# The kept week is read again on Check now, which fails and puts the card up.
+- scrollUntilVisible:
+    element:
+      id: "schedule-refresh"
+    direction: UP
+- tapOn:
+    id: "schedule-refresh"
+- extendedWaitUntil:
+    visible:
+      id: "schedule-offline"
+    timeout: 60000

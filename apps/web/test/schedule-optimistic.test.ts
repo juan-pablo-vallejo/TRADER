@@ -23,7 +23,7 @@ const shift = (n: number, workDate: string, start: string, end: string): WeekShi
   expectedStart: start,
   expectedEnd: end,
   worker: { id: id(1), name: "Ana", active: true },
-  job: { id: id(11), name: "Kitchen", status: "open" },
+  job: { id: id(11), name: "Kitchen", status: "open", located: true },
   mayClockIn: true,
   blockedBy: null,
   locked: false,

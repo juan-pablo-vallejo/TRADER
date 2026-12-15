@@ -14,6 +14,7 @@ import { assertReadCommitted, loadWorkerTimeline } from "../labor/timeline";
 import { validateEvent, type RejectionCode } from "../labor/validate";
 import type { AppUser } from "../core/resolve-user";
 import type { LaborPayload, laborAck } from "../contract/labor";
+import { servedPlace } from "../contract/places";
 import {
   capturedOfflineIn,
   judgeEventTime,
@@ -185,7 +186,9 @@ export async function pushLaborEvent(
   }
 
   // 7. The entry's flags, written with it. Where this person's stamps are off, a location
-  // the phone sent all the same is not kept, and its absence is no flag.
+  // the phone sent all the same is not kept, and its absence is no flag. The job's place is
+  // the one it may be used at receipt: a `google` one read more than 30 days before is
+  // none, so only a missing stamp is flagged.
   const stamp = scope!.stamps ? p.location : null;
   const flags: EntryFlag[] = laborReasons({
     type: p.type,
@@ -194,7 +197,7 @@ export async function pushLaborEvent(
     timeSetByUser: p.timeSetByUser,
     stamped: scope!.stamps,
     stamp,
-    job: scope!.place,
+    job: servedPlace(scope!.place, timeline.receivedAt),
     clockSkewed,
     unscheduled,
   });

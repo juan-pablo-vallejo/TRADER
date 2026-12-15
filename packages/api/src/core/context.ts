@@ -8,6 +8,7 @@ import {
   type IdentityDirectory,
   type VerifiedIdentity,
 } from "./identity";
+import { type Geocoder, noGeocoder } from "../jobs/places";
 import { type Mailer, unconfiguredMailer } from "./mailer";
 import { ignoreCalls, type CallObserver } from "./observe";
 import type { ErrorReporter } from "./report";
@@ -65,8 +66,16 @@ export type Context = {
   requestId: string;
   // Where each call's timing line goes (observe.ts). A host that names none drops them.
   observe: CallObserver;
+  // Google's Geocoding as job.create, job.update and the refresh of a place see it
+  // (jobs/places.ts). A host that names none finds nothing and asks nothing.
+  geocoder: Geocoder;
+  // Work for after the response has gone (the host's `after`, Next's): a refresh of
+  // places (jobs/refresh.ts) that never slows an answer. A host that names none drops it.
+  later: (work: () => Promise<void>) => void;
   waits?: CallerWaits;
 };
+
+const dropLater = () => {};
 
 // How long a caller transaction waits for a lock and on a statement (trpc.ts). A handler
 // leaves `waits` unset and gets the defaults. `inherit` writes neither setting: for a caller
@@ -89,6 +98,8 @@ export function createContext(opts: {
   reporter: ErrorReporter;
   requestId: string;
   observe?: CallObserver;
+  geocoder?: Geocoder;
+  later?: (work: () => Promise<void>) => void;
   waits?: CallerWaits;
 }): Context {
   const parsed = verifiedIdentitySchema.safeParse(opts.identity);
@@ -104,6 +115,8 @@ export function createContext(opts: {
     reporter: opts.reporter,
     requestId: opts.requestId,
     observe: opts.observe ?? ignoreCalls,
+    geocoder: opts.geocoder ?? noGeocoder,
+    later: opts.later ?? dropLater,
     ...(opts.waits !== undefined && { waits: opts.waits }),
   };
 }

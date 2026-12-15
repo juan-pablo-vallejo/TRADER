@@ -313,7 +313,7 @@ describe("the schedule's offer", () => {
     workDate,
     start,
     end,
-    job: { id: J, name: "Elm St", address: null, notes: null },
+    job: { id: J, name: "Elm St", address: null, notes: null, place: null },
     locked: false,
   });
   const morning = shift("s1", "07:00", "11:00");

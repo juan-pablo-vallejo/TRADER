@@ -31,6 +31,12 @@ const SAME = new Set([
   "me.spanish",
   "biometric.names.faceId",
   "biometric.names.touchId",
+  // An invoice's words that Spanish shares, and the ones built of figures and names alone.
+  "invoices.subtotal",
+  "invoices.total",
+  "invoices.lineOf",
+  "invoices.paymentLine",
+  "invoices.rowSpoken",
 ]);
 
 describe("the catalogs", () => {

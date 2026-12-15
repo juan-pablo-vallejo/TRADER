@@ -1,66 +1,36 @@
 // An admin's Today: no clock-in, but what needs attention, as the office's Today shows it.
 // Needs attention (sessions left open from an earlier day, people late for a shift, each by
 // the shared rule, contract/crew.ts), who is on the clock now, who is expected, and money.
-// It reads `overview.today`, the answer Crew reads, again each cycle while it is in front.
-// A late person has WhatsApp beside them; a session left open is corrected in the office.
+// It reads `overview.today` through the answer Crew shares (admin/kept.ts), again each
+// cycle while it is in front; with no connection the last answer stays under a card that
+// says when it was read. A late person has WhatsApp beside them; a session left open is
+// corrected in the office.
 import { attention, crewStatus, wallClock, whatsAppLink } from "@trader/api/contract";
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 
-import { createApi } from "../api";
-import { apiUrl } from "../config";
+import { READS } from "../admin/kept";
+import { useKept } from "../admin/kept-provider";
 import { dayName, money, timeOfDay, wallTime } from "../format";
 import { useStrings } from "../i18n";
-import { headersFor, useSession } from "../session";
-import type { Crew } from "../sync/crew";
 import { CYCLE_MS } from "../sync/clock";
 import { useSync } from "../sync/provider";
-import { border, color, icon, size, space } from "../theme";
+import { color, size, space } from "../theme";
 import { Button, Screen, text } from "./controls";
 import { Band } from "./band";
+import { KeptOffline } from "./kept-offline";
 import { SyncChip } from "./sync-chip";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
 
-type Load = { phase: "loading" } | { phase: "offline" } | { phase: "ready"; today: Crew };
-
 export function AdminToday() {
   const { t, language } = useStrings();
   const a = t.adminToday;
-  const { session } = useSession();
   const { snapshot } = useSync();
-  const [load, setLoad] = useState<Load>({ phase: "loading" });
-  const api = useMemo(
-    () => (apiUrl === null ? null : createApi(apiUrl, () => headersFor(session))),
-    [session],
-  );
-  // The newest request's answer is the one shown: an older one that lands late is dropped.
-  const asked = useRef(0);
-  const [busy, setBusy] = useState(false);
-  const refresh = useCallback(async () => {
-    if (api === null) return setLoad({ phase: "offline" });
-    const mine = ++asked.current;
-    setBusy(true);
-    try {
-      const today = await api.overview.today.query();
-      if (mine === asked.current) setLoad({ phase: "ready", today });
-    } catch {
-      if (mine === asked.current) setLoad({ phase: "offline" });
-    } finally {
-      if (mine === asked.current) setBusy(false);
-    }
-  }, [api]);
-  useFocusEffect(
-    useCallback(() => {
-      void refresh();
-      const timer = setInterval(() => void refresh(), CYCLE_MS);
-      return () => clearInterval(timer);
-    }, [refresh]),
-  );
+  const kept = useKept(READS.today, (api) => api.overview.today.query(), {
+    every: CYCLE_MS,
+  });
 
-  const today = load.phase === "ready" ? load.today : null;
+  const today = kept.value;
   const zone = today?.timezone ?? snapshot?.data.company.timezone ?? "UTC";
   const minute = wallClock(new Date(), zone).minute;
   const jobName = new Map<string, string>([
@@ -81,26 +51,22 @@ export function AdminToday() {
       band={<Band title={t.today.title} beside={<SyncChip />} />}
     >
       <ScrollView contentContainerStyle={styles.page}>
-        {/* No connection, said as Crew says it: a card with the cloud mark in calm ink, never
-            the error's red, and Check now to ask again. */}
-        {load.phase === "offline" && (
+        {/* No connection, said as Crew says it, with the last answer kept under it and
+            Check now to ask again. */}
+        {kept.failed && (
           <>
-            <View testID="admin-today-offline" style={styles.card}>
-              <Ionicons
-                name="cloud-offline-outline"
-                size={icon.large}
-                color={color.inkSecondary}
-              />
-              <Text style={text.body} accessibilityRole="alert">
-                {a.offline}
-              </Text>
-            </View>
+            <KeptOffline
+              testID="admin-today-offline"
+              at={kept.at}
+              timeZone={zone}
+              nothing={a.offline}
+            />
             <Button
               testID="admin-today-refresh"
               kind="secondary"
-              label={busy ? t.sync.checking : t.crew.refresh}
-              disabled={busy}
-              onPress={() => void refresh()}
+              label={kept.reading ? t.sync.checking : t.crew.refresh}
+              disabled={kept.reading}
+              onPress={() => void kept.refresh()}
             />
           </>
         )}
@@ -245,15 +211,6 @@ export function AdminToday() {
 
 const styles = StyleSheet.create({
   page: { gap: space[3], paddingBottom: space[6] },
-  // Crew's card for no connection (app/(tabs)/crew.tsx).
-  card: {
-    gap: space[2],
-    padding: space[4],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-  },
   list: { gap: space[2] },
   row: {
     gap: space[1],

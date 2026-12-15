@@ -1,0 +1,233 @@
+// Schedule on the admin's phone: the week's days, a day's shifts, the job a new shift is
+// offered, its hours, ending a started shift early, and a removed shift planned again.
+import { describe, expect, it, vi } from "vitest";
+
+// React Native's own module does not load in a test; the strip's classes need none of it.
+vi.mock("react-native", () => ({ useWindowDimensions: () => ({}) }));
+
+import {
+  endEarlyOffered,
+  endEarlyProblem,
+  lastJob,
+  offeredJob,
+  offeredTimes,
+  restoreOf,
+  shiftsOn,
+  stripColumns,
+  weekDays,
+  writeRefusal,
+  type Week,
+  type WeekShift,
+} from "../../src/admin/schedule";
+
+const ANA = "01900000-0000-7000-8000-000000000001";
+const LUIS = "01900000-0000-7000-8000-000000000002";
+const J = "01900000-0000-7000-8000-00000000000a";
+const K = "01900000-0000-7000-8000-00000000000b";
+
+let n = 0;
+const shift = (
+  who: { id: string; name: string },
+  jobId: string,
+  workDate: string,
+  start: string,
+  end: string,
+  extra: Partial<WeekShift> = {},
+): WeekShift => ({
+  id: `01900000-0000-7000-8000-${String((n += 1)).padStart(12, "0")}`,
+  workDate,
+  expectedStart: start,
+  expectedEnd: end,
+  worker: { ...who, active: true },
+  job: {
+    id: jobId,
+    name: jobId === J ? "Elm St" : "Oak Ave",
+    status: "open",
+    located: true,
+  },
+  mayClockIn: true,
+  blockedBy: null,
+  locked: false,
+  copyId: null,
+  ...extra,
+});
+const ana = { id: ANA, name: "Ana Ruiz" };
+const luis = { id: LUIS, name: "Luis Herrera" };
+const week = (weekStart: string, shifts: WeekShift[]): Week => ({
+  weekStart,
+  timezone: "America/New_York",
+  days: weekDays(weekStart),
+  shifts,
+});
+
+describe("the week", () => {
+  it("is Monday to Sunday", () => {
+    expect(weekDays("2026-12-14")).toEqual([
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+    ]);
+    // Across a month's end.
+    expect(weekDays("2026-12-28").at(-1)).toBe("2027-01-03");
+  });
+
+  it("shows a day's shifts by start, then end, then name", () => {
+    const w = week("2026-12-14", [
+      shift(luis, J, "2026-12-15", "07:00", "15:30"),
+      shift(ana, K, "2026-12-15", "07:00", "15:30"),
+      shift(ana, J, "2026-12-15", "06:00", "07:00"),
+      shift(ana, J, "2026-12-16", "05:00", "06:00"),
+    ]);
+    expect(
+      shiftsOn(w, "2026-12-15").map((s) => [s.worker.name, s.expectedStart]),
+    ).toEqual([
+      ["Ana Ruiz", "06:00"],
+      ["Ana Ruiz", "07:00"],
+      ["Luis Herrera", "07:00"],
+    ]);
+    expect(shiftsOn(w, "2026-12-17")).toEqual([]);
+  });
+});
+
+describe("the week's strip", () => {
+  it("holds all seven days in a row only where each is a whole target", () => {
+    // 16 pt of page on each side; seven 48 pt days need 336 pt between them.
+    expect(stripColumns(390, 1)).toBe(7);
+    expect(stripColumns(375, 1)).toBe(7);
+    expect(stripColumns(360, 1)).toBe(4);
+    expect(stripColumns(320, 1)).toBe(4);
+  });
+
+  it("goes to four a row at a large text, and two at the largest", () => {
+    expect(stripColumns(430, 1.3)).toBe(4);
+    expect(stripColumns(430, 1.8)).toBe(2);
+    expect(stripColumns(320, 3)).toBe(2);
+  });
+});
+
+describe("the job a new shift offers", () => {
+  it("is the job of the person's latest shift in the weeks kept", () => {
+    const before = week("2026-12-07", [shift(ana, K, "2026-12-11", "07:00", "15:30")]);
+    const now = week("2026-12-14", [
+      shift(ana, J, "2026-12-14", "07:00", "12:00"),
+      shift(ana, K, "2026-12-14", "12:00", "15:30"),
+      shift(luis, J, "2026-12-16", "07:00", "15:30"),
+    ]);
+    expect(lastJob([before, now], ANA)).toBe(K);
+    expect(lastJob([now, before, null], LUIS)).toBe(J);
+    expect(lastJob([before], LUIS)).toBeNull();
+  });
+
+  it("is offered only while that job is open", () => {
+    expect(offeredJob(K, [J, K])).toBe(K);
+    expect(offeredJob(K, [J])).toBeNull();
+    expect(offeredJob(null, [J])).toBeNull();
+  });
+});
+
+describe("the hours a new shift offers", () => {
+  it("are the usual day on any other day", () => {
+    expect(offeredTimes("2026-12-15", { day: "2026-12-14", minute: "10:10" })).toEqual({
+      start: "07:00",
+      end: "15:30",
+    });
+  });
+
+  it("are Crew's today: from the next quarter hour", () => {
+    expect(offeredTimes("2026-12-14", { day: "2026-12-14", minute: "10:10" })).toEqual({
+      start: "10:15",
+      end: "15:30",
+    });
+    expect(offeredTimes("2026-12-14", { day: "2026-12-14", minute: "16:00" })).toEqual({
+      start: "16:00",
+      end: "18:00",
+    });
+  });
+});
+
+describe("ending a started shift early", () => {
+  const started = shift(ana, J, "2026-12-14", "07:00", "15:30", { locked: true });
+
+  it("offers the time now while it is under way, else a quarter before its end", () => {
+    expect(endEarlyOffered(started, { day: "2026-12-14", minute: "11:40" })).toBe(
+      "11:40",
+    );
+    expect(endEarlyOffered(started, { day: "2026-12-14", minute: "16:00" })).toBe(
+      "15:15",
+    );
+    expect(endEarlyOffered(started, { day: "2026-12-15", minute: "08:00" })).toBe(
+      "15:15",
+    );
+  });
+
+  it("refuses an end that is not earlier, or not after the start", () => {
+    expect(endEarlyProblem(started, "15:30")).toBe("not_earlier");
+    expect(endEarlyProblem(started, "16:00")).toBe("not_earlier");
+    expect(endEarlyProblem(started, "07:00")).toBe("not_after_start");
+    expect(endEarlyProblem(started, "12:00")).toBeNull();
+  });
+});
+
+describe("a removed shift planned again", () => {
+  it("is the same person, job, day and hours, under its own id", () => {
+    const removed = shift(ana, K, "2026-12-16", "08:00", "12:00");
+    expect(restoreOf(removed, () => "minted")).toEqual({
+      userId: ANA,
+      jobId: K,
+      expectedStart: "08:00",
+      expectedEnd: "12:00",
+      days: [{ id: removed.id, workDate: "2026-12-16" }],
+    });
+  });
+
+  it("takes a new id where its own is not one the server plans under", () => {
+    const old = shift(ana, K, "2026-12-16", "08:00", "12:00", {
+      id: "6f1c8a10-2b3d-4c5e-8f60-718293a4b5c6",
+    });
+    expect(restoreOf(old, () => "minted").days[0]!.id).toBe("minted");
+  });
+});
+
+describe("a schedule write's refusal", () => {
+  it("is the server's own code, in the tab's words", () => {
+    expect(writeRefusal({ result: "updated" })).toBeNull();
+    expect(writeRefusal({ result: "unchanged" })).toBeNull();
+    expect(writeRefusal({ result: "rejected", code: "locked" })).toBe("locked");
+    expect(writeRefusal({ result: "rejected", code: "stale" })).toBe("stale");
+    expect(writeRefusal({ result: "rejected", code: "not_earlier" })).toBe("not_earlier");
+    expect(writeRefusal({ result: "rejected", code: "user_admin" })).toBe("user_admin");
+    expect(writeRefusal({ result: "rejected", code: "schedule" })).toBe("schedule");
+    // A shift someone clocked in on that day: not Crew's move's sentence.
+    expect(writeRefusal({ result: "rejected", code: "started" })).toBe("clocked");
+    // The id taken meanwhile: the week changed, read it again.
+    expect(writeRefusal({ result: "rejected", code: "id_conflict" })).toBe("stale");
+    expect(writeRefusal({ result: "rejected", code: "new_code" })).toBe("failed");
+  });
+
+  it("reads a planned day's own answer", () => {
+    const id = "01900000-0000-7000-8000-000000000099";
+    expect(
+      writeRefusal({
+        result: "planned",
+        days: [{ id, workDate: "2026-12-14", result: "created" }],
+      }),
+    ).toBeNull();
+    expect(
+      writeRefusal({
+        result: "planned",
+        days: [{ id, workDate: "2026-12-14", result: "duplicate" }],
+      }),
+    ).toBeNull();
+    expect(
+      writeRefusal({
+        result: "planned",
+        days: [{ id, workDate: "2026-12-14", result: "rejected", code: "schedule" }],
+      }),
+    ).toBe("schedule");
+    expect(writeRefusal({ result: "planned", days: [] })).toBe("failed");
+  });
+});

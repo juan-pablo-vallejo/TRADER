@@ -1,0 +1,16 @@
+# One invoice, over the list: what is owed, its lines, payments and emails, and its three
+# actions.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- scrollUntilVisible:
+    element:
+      id: "invoices-row-0-title"
+    centerElement: true
+- tapOn:
+    id: "invoices-row-0-title"
+- extendedWaitUntil:
+    visible:
+      id: "invoice-owed"
+    timeout: 30000

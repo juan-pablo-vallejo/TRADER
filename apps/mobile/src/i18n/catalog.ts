@@ -73,7 +73,171 @@ export type Catalog = {
     off: string;
     meHelp: string;
   };
-  tabs: { today: string; week: string; crew: string; me: string };
+  // A worker's tabs are Today, Week and Me; an admin's Today, Schedule, Invoices, Crew, Me.
+  tabs: {
+    today: string;
+    week: string;
+    schedule: string;
+    invoices: string;
+    crew: string;
+    me: string;
+  };
+  // An admin's screen with no connection, showing the last answer it kept and its time
+  // (admin/kept.ts): with the day too when that answer is not today's.
+  kept: {
+    asOf: (time: string) => string;
+    asOfDay: (day: string, time: string) => string;
+  };
+  // Schedule, admins only: the crew's week a day at a time (app/(tabs)/schedule.tsx). A
+  // change is said in a toast with Undo, in the office's words (apps/web's schedule).
+  schedule: {
+    title: string;
+    offline: string;
+    previousWeek: string;
+    nextWeek: string;
+    // A day in the strip, as a screen reader says it.
+    daySpoken: (day: string, shifts: number) => string;
+    todaySpoken: (day: string, shifts: number) => string;
+    today: string;
+    // An empty day: what it is, and the next step.
+    empty: (day: string) => string;
+    add: string;
+    addOn: (day: string) => string;
+    started: string;
+    shiftOf: (name: string) => string;
+    day: string;
+    save: string;
+    remove: string;
+    close: string;
+    lockedExplain: string;
+    endEarlyAt: string;
+    endEarly: string;
+    endedEarly: string;
+    notAfterStart: string;
+    unchanged: string;
+    did: {
+      added: (name: string, day: string) => string;
+      moved: (name: string, day: string) => string;
+      changed: (name: string, hours: string) => string;
+      removed: (name: string, day: string) => string;
+    };
+    undo: string;
+    undoing: string;
+    undoneChange: string;
+    undoneAdd: string;
+    notUndone: (why: string) => string;
+  };
+  // Invoices, admins only: the list, one invoice, Email to customer and Record a payment
+  // (app/(tabs)/invoices.tsx, app/invoice/[id].tsx), in the office's words (apps/web's
+  // invoices). What an invoice itself says (its lines) is the office's English.
+  invoices: {
+    title: string;
+    // The band's fact: the office's figures above its list.
+    outstanding: (amount: string) => string;
+    overdue: (amount: string) => string;
+    nothingOwed: string;
+    offline: string;
+    // None yet: where invoices come from.
+    empty: string;
+    truncated: (shown: number) => string;
+    number: (n: number) => string;
+    status: {
+      draft: string;
+      issued: string;
+      partly_paid: string;
+      paid: string;
+      overdue: string;
+      void: string;
+    };
+    notSent: string;
+    // A row's figure: what is owed, or what a draft comes to.
+    owes: (amount: string) => string;
+    comesTo: (amount: string) => string;
+    // A row as a screen reader says it.
+    rowSpoken: (
+      title: string,
+      customer: string,
+      status: string,
+      figure: string,
+    ) => string;
+    // One invoice.
+    back: string;
+    invoiceOffline: string;
+    draftHere: string;
+    voidHere: string;
+    customer: string;
+    job: string;
+    issuedOn: (day: string) => string;
+    dueOn: (day: string) => string;
+    lines: string;
+    lineOf: (quantity: string, price: string) => string;
+    subtotal: string;
+    tax: string;
+    total: string;
+    owed: (amount: string) => string;
+    paidInFull: string;
+    payments: string;
+    noPayments: string;
+    paymentLine: (amount: string, day: string, method: string) => string;
+    reversal: string;
+    reversed: string;
+    sends: string;
+    noSends: string;
+    neverSent: string;
+    sentTo: (to: string, day: string, time: string) => string;
+    failedTo: (to: string, day: string, time: string) => string;
+    pdf: string;
+    pdfOpening: string;
+    pdfFailed: string;
+    // Email to customer.
+    email: string;
+    emailOf: (n: number) => string;
+    emailExplain: string;
+    sendTo: string;
+    send: string;
+    sending: string;
+    sent: (to: string) => string;
+    badAddress: string;
+    sendProblem: {
+      mail_not_configured: string;
+      recipient_not_allowed: string;
+      provider_refused: string;
+      provider_unreachable: string;
+      not_issued: string;
+      void: string;
+      id_conflict: string;
+      failed: string;
+    };
+    // Record a payment.
+    pay: string;
+    payOf: (n: number) => string;
+    payExplain: string;
+    amount: string;
+    paidOn: string;
+    earlierDay: string;
+    laterDay: string;
+    method: string;
+    methods: {
+      check: string;
+      cash: string;
+      card: string;
+      bank_transfer: string;
+      other: string;
+    };
+    note: string;
+    record: string;
+    recording: string;
+    recorded: (amount: string, n: number) => string;
+    payProblem: {
+      bad_amount: string;
+      overpaid: (owed: string) => string;
+      not_issued: string;
+      void: string;
+      id_conflict: string;
+      failed: string;
+    };
+    cancel: string;
+  };
   today: {
     title: string;
     jobs: string;
@@ -264,7 +428,12 @@ export type Catalog = {
       cancel: string;
       pickPerson: string;
       pickJob: string;
+      // Under the job offered first: the job of the person's latest shift.
+      lastJob: string;
+      // The people could not be read: nobody to choose.
+      noPeople: string;
     };
+    // Keyed by the server's codes (sync/crew.ts, Refusal); `clocked` is Schedule's.
     refusal: {
       schedule: string;
       user_inactive: string;
@@ -272,6 +441,10 @@ export type Catalog = {
       job_archived: string;
       same_job: string;
       started: string;
+      clocked: string;
+      locked: string;
+      stale: string;
+      not_earlier: string;
       failed: string;
     };
     job: {

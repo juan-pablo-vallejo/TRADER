@@ -5,6 +5,7 @@ import { assertRuntimeRole, metered } from "@trader/db";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import superjson from "superjson";
+import type { z } from "zod";
 
 import type { Db } from "@trader/db";
 
@@ -155,32 +156,45 @@ export const PROTECTED_TIMEOUTS: CallerTimeouts = {
   statementTimeout: "20s",
 };
 
-export const protectedProcedure = measuredProcedure.use(async ({ ctx, next }) => {
+// The protected sequence around a procedure's `next`: one caller transaction, in which
+// `enter` runs it with the transaction and the caller. Shared by every gate below.
+function inProtected<R extends { ok: boolean }>(
+  ctx: Pick<Context, "db" | "identity" | "waits">,
+  enter: (tx: Tx, user: AppUser) => Promise<R>,
+): Promise<R> {
   const { db, identity, waits } = ctx;
   if (identity === null) throw unauthorized();
   const run = async (tx: Tx, user: AppUser) => {
-    // tRPC merges this into the existing context ({ ...ctx, ...this }), so the pool and the
-    // identity are removed by value here, not only by type: a procedure has `tx` and nothing
-    // that could open a connection outside this transaction.
-    const result = await next({
-      ctx: {
-        db: undefined,
-        identity: undefined,
-        waits: undefined,
-        // The Demo sign-in's door and its code are for a caller with no session
-        // (routers/demo.ts): a signed-in procedure holds neither.
-        demo: undefined,
-        tx,
-        user,
-      },
-    });
+    const result = await enter(tx, user);
     // A failed procedure comes back as { ok: false }, not a throw; returning it would let
     // Drizzle commit whatever the procedure wrote before it failed.
-    if (!result.ok) throw result.error;
+    if (!result.ok) throw (result as unknown as { error: unknown }).error;
     return result;
   };
   return inCallerTransaction(db, identity, run, waits ?? PROTECTED_TIMEOUTS);
+}
+
+// tRPC merges this into the existing context ({ ...ctx, ...this }), so the pool and the
+// identity are removed by value here, not only by type: a procedure has `tx` and nothing
+// that could open a connection outside this transaction. The Demo sign-in's door and its
+// code are for a caller with no session (routers/demo.ts): a signed-in procedure holds
+// neither. Google and the work for after the answer are the gates' (preparedRoleProcedure,
+// roleProcedureThen), outside the transaction: a procedure can ask Google nothing while it
+// holds a lock.
+const insideOnly = (tx: Tx, user: AppUser) => ({
+  db: undefined,
+  identity: undefined,
+  waits: undefined,
+  demo: undefined,
+  geocoder: undefined,
+  later: undefined,
+  tx,
+  user,
 });
+
+export const protectedProcedure = measuredProcedure.use(({ ctx, next }) =>
+  inProtected(ctx, (tx, user) => next({ ctx: insideOnly(tx, user) })),
+);
 
 // sync.push's procedure: no transaction of its own. The call gets `runRecord`, which opens one
 // caller transaction per record, and neither the pool nor the identity, removed by value as
@@ -213,7 +227,9 @@ export const syncProcedure = measuredProcedure.use(({ ctx, next }) => {
 // database inside the protected transaction. An allowlist, not a rank, so a role added to the
 // enum later is admitted nowhere until a procedure names it. It checks entry only. A
 // denial is a failed call, so the protected procedure rolls its transaction back.
-export const roleProcedure = (...allowed: [AppUser["role"], ...AppUser["role"][]]) => {
+type Roles = [AppUser["role"], ...AppUser["role"][]];
+
+export const roleProcedure = (...allowed: Roles) => {
   const admitted = new Set(allowed);
   return protectedProcedure.use(({ ctx, next }) => {
     if (!admitted.has(ctx.user.role)) {
@@ -221,4 +237,76 @@ export const roleProcedure = (...allowed: [AppUser["role"], ...AppUser["role"][]
     }
     return next();
   });
+};
+
+// A role gate with work for after the answer: once the call has succeeded and its
+// transaction has committed, `then` is handed the request's context (the pool, the
+// identity, the host's `later`) to schedule what it will. It runs nothing itself.
+export const roleProcedureThen = (then: (ctx: Context) => void, ...allowed: Roles) => {
+  const admitted = new Set(allowed);
+  return measuredProcedure
+    .use(async ({ ctx, next }) => {
+      const result = await next();
+      if (result.ok) {
+        try {
+          then(ctx);
+        } catch {
+          // Scheduling never changes an answer.
+        }
+      }
+      return result;
+    })
+    .use(({ ctx, next }) =>
+      inProtected(ctx, (tx, user) => next({ ctx: insideOnly(tx, user) })),
+    )
+    .use(({ ctx, next }) => {
+      if (!admitted.has(ctx.user.role)) throw forbidden();
+      return next();
+    });
+};
+
+// A role gate whose call first asks something slow outside the database (Google, for
+// job.create and job.update), so no transaction is open and no lock is held while it
+// waits. `prepare` gets the parsed input, the context, and `admitted`: a caller transaction
+// of its own that resolves the caller and refuses one outside `allowed`, for a question
+// that costs money and must not be asked for anyone else. What `prepare` answers is the
+// procedure's `prepared`; then the call runs as roleProcedure's would. The gates still
+// answer before the input is judged: `prepare` sees the input only when it parses (it is
+// skipped, with `null`, otherwise), and the procedure's own parse follows the gates.
+export const preparedRoleProcedure = <S extends z.ZodType, P>(
+  input: S,
+  prepare: (
+    input: z.output<S>,
+    ctx: Context,
+    admitted: () => Promise<void>,
+  ) => Promise<P>,
+  ...allowed: Roles
+) => {
+  const admitted = new Set(allowed);
+  return measuredProcedure
+    .use(async ({ ctx, getRawInput, next }) => {
+      const { db, identity, waits } = ctx;
+      if (identity === null) throw unauthorized();
+      const parsed = input.safeParse(await getRawInput());
+      if (!parsed.success) return next({ ctx: { prepared: null } });
+      const check = () =>
+        inCallerTransaction(
+          db,
+          identity,
+          async (_tx, user) => {
+            if (!admitted.has(user.role)) throw forbidden();
+          },
+          waits ?? PROTECTED_TIMEOUTS,
+        );
+      const prepared: P | null = await prepare(parsed.data, ctx, check);
+      return next({ ctx: { prepared } });
+    })
+    .use(({ ctx, next }) =>
+      inProtected(ctx, (tx, user) => next({ ctx: insideOnly(tx, user) })),
+    )
+    .use(({ ctx, next }) => {
+      if (!admitted.has(ctx.user.role)) throw forbidden();
+      return next();
+    })
+    .input(input);
 };

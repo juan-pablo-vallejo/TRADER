@@ -24,7 +24,7 @@ apps/mobile/src/format.ts                smoke,clock                  all
 # The app's frame, the session and the API.
 apps/mobile/src/app/_layout.tsx          smoke,not-found              all
 apps/mobile/src/app/index.tsx            smoke,sign-in-codes          00-start,01-sign-in
-apps/mobile/src/app/(tabs)/_layout.tsx   smoke,crew                   all
+apps/mobile/src/app/(tabs)/_layout.tsx   smoke,crew,admin-schedule    all
 apps/mobile/src/session.tsx              smoke,sign-in-codes,biometric -
 apps/mobile/src/token.ts                 smoke,sign-in-codes,biometric -
 apps/mobile/src/api.ts                   smoke,clock,deliver,offline-capture -
@@ -48,7 +48,7 @@ apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedul
 apps/mobile/src/ui/job-sheet.tsx         clock                        06-job-sheet
 apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew           12-today-no-shift,15-crew
 apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-stale-capture,schedule-stale-review 08-sync-sheet
-apps/mobile/src/sync/crew.ts             crew                         -
+apps/mobile/src/sync/crew.ts             crew,admin-schedule          -
 apps/mobile/src/sync/week.ts             schedule,schedule-none       -
 apps/mobile/src/sync/today.ts            clock,schedule-offered,schedule-none,earlier-day -
 apps/mobile/src/sync/reminders.ts        clock                        -
@@ -60,15 +60,25 @@ apps/mobile/src/location.ts              clock,location-denied,stamps-off -
 apps/mobile/src/app/(tabs)/week.tsx      schedule,schedule-none       10-week
 apps/mobile/src/app/(tabs)/me.tsx        add-email,biometric,sign-in-spanish 11-me,13-add-email,18-me-admin
 apps/mobile/src/ui/add-email.tsx         add-email                    13-add-email
-apps/mobile/src/ui/admin-today.tsx       crew                         14-admin-today
-apps/mobile/src/app/(tabs)/crew.tsx      crew                         15-crew,16-crew-person,17-crew-add
+apps/mobile/src/ui/admin-today.tsx       crew,admin-schedule          14-admin-today,24-admin-today-offline
+apps/mobile/src/app/(tabs)/crew.tsx      crew                         15-crew,16-crew-person,17-crew-add,23-crew-move,25-crew-offline
+apps/mobile/src/admin/invoices.ts        admin-invoices               38-invoices,40-invoices-list,41-invoice,42-invoice-pay
+apps/mobile/src/admin/*                  crew,admin-schedule,admin-invoices 14-admin-today,15-crew,17-crew-add,24-admin-today-offline,25-crew-offline,35-schedule,37-schedule-add,38-invoices,39-schedule-offline,40-invoices-list,41-invoice,42-invoice-pay
+apps/mobile/src/app/(tabs)/schedule.tsx  admin-schedule               35-schedule,36-schedule-shift,37-schedule-add,39-schedule-offline
+apps/mobile/src/app/(tabs)/invoices/*    admin-invoices,admin-schedule 38-invoices,40-invoices-list,41-invoice,42-invoice-pay
+apps/mobile/src/ui/invoice-status.tsx    admin-invoices               40-invoices-list,41-invoice
+apps/mobile/src/ui/add-shift.tsx         crew,admin-schedule          17-crew-add,37-schedule-add
+apps/mobile/src/ui/choice.tsx            crew,admin-schedule,admin-invoices 15-crew,17-crew-add,23-crew-move,35-schedule,36-schedule-shift,37-schedule-add,40-invoices-list,41-invoice,42-invoice-pay
+apps/mobile/src/ui/kept-offline.tsx      crew,admin-schedule,admin-invoices 24-admin-today-offline,25-crew-offline,39-schedule-offline
+apps/mobile/src/ui/toast.tsx             admin-schedule,admin-invoices -
 apps/mobile/src/app/+not-found.tsx       not-found                    19-not-found
 
 # The server's side of what the phone does.
 packages/api/src/contract/*              smoke,clock,deliver,crew     -
 packages/api/src/sync/*                  clock,deliver,offline-capture,schedule-refused,schedule-stale-review -
 packages/api/src/labor/*                 clock,deliver,earlier-day,stamps-off -
-packages/api/src/shifts/*                schedule,schedule-offered,schedule-refused,crew -
+packages/api/src/shifts/*                schedule,schedule-offered,schedule-refused,crew,admin-schedule -
+packages/api/src/invoices/*              admin-invoices               -
 packages/api/src/me/*                    add-email,sign-in-number     -
 packages/api/src/core/dev-identity.ts    sign-in-refused,sign-in-codes -
 

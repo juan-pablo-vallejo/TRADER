@@ -22,3 +22,23 @@
     grid-column: 1 / -1;
   }
 }
+
+/* A job's street and, when it has no location, the mark beside it. */
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+/* What a save found for the address: under the form's note. */
+.lookup p {
+  margin: var(--space-1) 0 0;
+}
+.approximate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

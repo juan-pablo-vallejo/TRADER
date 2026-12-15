@@ -1,0 +1,171 @@
+// The shift forms' pieces, shared by Crew and Schedule: one of a few as a radio button
+// reads, a time of day stepped by quarter hours, and a tone's pill.
+import { Ionicons } from "@expo/vector-icons";
+import { StyleSheet, View } from "react-native";
+
+import { announce } from "../feedback";
+import { wallTime } from "../format";
+import { useSpeech } from "../i18n";
+import { stepTime } from "../sync/crew";
+import { border, color, icon, size, space } from "../theme";
+import { text } from "./controls";
+import { Press } from "./press";
+import { Text } from "./text";
+
+// One of a few: a row that is chosen or not, as a radio button reads.
+export function Choice({
+  label,
+  chosen,
+  testID,
+  onPress,
+}: {
+  label: string;
+  chosen: boolean;
+  testID: string;
+  onPress: () => void;
+}) {
+  const speech = useSpeech();
+  return (
+    <Press
+      testID={testID}
+      accessibilityRole="radio"
+      accessibilityLanguage={speech}
+      // The label alone: the icon is a glyph, and would be read out as one.
+      accessibilityLabel={label}
+      accessibilityState={{ selected: chosen }}
+      onPress={onPress}
+      style={[styles.choice, chosen && styles.chosen]}
+    >
+      <Ionicons
+        name={chosen ? "radio-button-on" : "radio-button-off"}
+        size={icon.row}
+        color={chosen ? color.action : color.controlBorder}
+      />
+      <Text style={[text.body, styles.fill]}>{label}</Text>
+    </Press>
+  );
+}
+
+// A time of day moved a quarter hour at a tap: no keyboard, and nothing to mistype with
+// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move.
+export function TimeStepper({
+  label,
+  value,
+  language,
+  testID,
+  earlier,
+  later,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  language: string;
+  testID: string;
+  earlier: string;
+  later: string;
+  onChange: (next: string) => void;
+}) {
+  const speech = useSpeech();
+  const step = (quarters: number) => {
+    const next = stepTime(value, quarters);
+    onChange(next);
+    announce(`${label}: ${wallTime(next, language)}`);
+  };
+  return (
+    <View style={styles.stepper}>
+      <Text style={text.label}>{label}</Text>
+      <View style={styles.stepperRow}>
+        <Press
+          testID={`${testID}-earlier`}
+          accessibilityRole="button"
+          accessibilityLanguage={speech}
+          accessibilityLabel={earlier}
+          onPress={() => step(-1)}
+          style={styles.step}
+        >
+          <Ionicons name="remove" size={icon.control} color={color.ink} />
+        </Press>
+        <Text
+          testID={testID}
+          style={[text.heading, styles.time]}
+          accessibilityLabel={`${label}: ${wallTime(value, language)}`}
+        >
+          {wallTime(value, language)}
+        </Text>
+        <Press
+          testID={`${testID}-later`}
+          accessibilityRole="button"
+          accessibilityLanguage={speech}
+          accessibilityLabel={later}
+          onPress={() => step(1)}
+          style={styles.step}
+        >
+          <Ionicons name="add" size={icon.control} color={color.ink} />
+        </Press>
+      </View>
+    </View>
+  );
+}
+
+// A status in its tone: an icon and a word, never colour alone.
+export function Pill({
+  ink,
+  tint,
+  name,
+  label,
+  testID,
+}: {
+  ink: string;
+  tint: string;
+  name: keyof typeof Ionicons.glyphMap;
+  label: string;
+  testID: string;
+}) {
+  return (
+    <View testID={testID} style={[styles.pill, { backgroundColor: tint }]}>
+      <Ionicons name={name} size={icon.status} color={ink} />
+      <Text style={[text.secondary, styles.pillText, { color: ink }]}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  choice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[2],
+    minHeight: size.target,
+    paddingHorizontal: space[3],
+    paddingVertical: space[2],
+    borderRadius: size.radiusCard,
+    backgroundColor: color.surface,
+    borderWidth: border.hairline,
+    borderColor: color.controlBorder,
+  },
+  chosen: { borderColor: color.action, backgroundColor: color.actionTint },
+  stepper: { gap: space[1] },
+  stepperRow: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  step: {
+    width: size.primary,
+    height: size.target,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: size.radiusPrimary,
+    backgroundColor: color.surface,
+    borderWidth: border.hairline,
+    borderColor: color.controlBorder,
+  },
+  time: { flex: 1, textAlign: "center", fontVariant: ["tabular-nums"] },
+  // A pill never runs past the screen: at the largest text its words wrap inside it.
+  pill: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[1],
+    paddingHorizontal: space[2],
+    paddingVertical: space[1],
+    borderRadius: size.radiusPill,
+  },
+  pillText: { fontWeight: "600", flexShrink: 1 },
+});

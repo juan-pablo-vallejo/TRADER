@@ -70,7 +70,7 @@ export async function readJobPage(
   input: z.infer<typeof readInput>,
   now: Date = new Date(),
 ): Promise<z.infer<typeof readOutput>> {
-  const found = await readJob(tx, input.jobId);
+  const found = await readJob(tx, input.jobId, now);
   // Missing, or another tenant's and so invisible: one answer.
   if (found === undefined) throw forbidden();
 

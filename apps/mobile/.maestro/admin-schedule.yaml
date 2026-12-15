@@ -1,0 +1,181 @@
+# The admin's five tabs, and Schedule, signed in as the demo admin, in ${LANG} ("en" or
+# "es", chosen in Me first). The admin has Today, Schedule, Invoices, Crew and Me, and no
+# Week; Invoices opens on its list. On Schedule the admin adds a shift today for Sam
+# Carter on Harbor View unit 4B, moves it to another day of the week, removes it there and
+# brings it back with Undo; then ends Marcus Bell's started shift early (suite.sh gives him
+# one a clock-in has locked). People and jobsites are chosen by their names, the same in
+# both languages; everything else by id. suite.sh reads the server's tables after.
+appId: app.jpteq.trader
+env:
+  LANG: en
+---
+- runFlow:
+    file: parts/sign-in.yaml
+- assertVisible:
+    id: "admin-today"
+- assertVisible:
+    id: "tab-schedule"
+- assertVisible:
+    id: "tab-invoices"
+- assertVisible:
+    id: "tab-crew"
+- assertVisible:
+    id: "tab-me"
+- assertNotVisible:
+    id: "tab-week"
+- takeScreenshot: admin-tabs-${LANG}
+- runFlow:
+    when:
+      true: ${LANG == "es"}
+    commands:
+      - tapOn:
+          id: "tab-me"
+      - tapOn:
+          id: "language-es"
+# Invoices: the tab opens on its list (admin-invoices.yaml works it).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-invoices"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices"
+          timeout: 10000
+- assertVisible:
+    id: "invoices-age"
+# Schedule, on today.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-schedule"
+      - extendedWaitUntil:
+          visible:
+            id: "schedule"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "schedule-age"
+    timeout: 30000
+- takeScreenshot: schedule-${LANG}
+# The week's day after today, or the day before on a Sunday: where the shift is moved.
+- evalScript: "${output.today = (new Date().getDay() + 6) % 7}"
+- evalScript: "${output.other = output.today === 6 ? 5 : output.today + 1}"
+# Add: Sam Carter, Harbor View unit 4B, the hours offered.
+- scrollUntilVisible:
+    element:
+      id: "schedule-add"
+    centerElement: true
+- tapOn:
+    id: "schedule-add"
+- assertVisible:
+    id: "add-sheet"
+- scrollUntilVisible:
+    element: "Sam Carter"
+    centerElement: true
+- tapOn: "Sam Carter"
+- scrollUntilVisible:
+    element: "Harbor View unit 4B"
+    centerElement: true
+- tapOn: "Harbor View unit 4B"
+- scrollUntilVisible:
+    element:
+      id: "form-save"
+- takeScreenshot: schedule-add-${LANG}
+- tapOn:
+    id: "form-save"
+- extendedWaitUntil:
+    visible:
+      id: "toast-undo"
+    timeout: 30000
+- takeScreenshot: schedule-added-${LANG}
+# Move: the row opens its sheet, another day is chosen, saved.
+- scrollUntilVisible:
+    element: "Sam Carter, Harbor View unit 4B, .*"
+    centerElement: true
+- tapOn: "Sam Carter, Harbor View unit 4B, .*"
+- assertVisible:
+    id: "shift-sheet"
+- scrollUntilVisible:
+    element:
+      id: '${"shift-day-" + output.other}'
+    centerElement: true
+- tapOn:
+    id: '${"shift-day-" + output.other}'
+- scrollUntilVisible:
+    element:
+      id: "shift-save"
+- tapOn:
+    id: "shift-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "shift-sheet"
+    timeout: 30000
+- assertVisible:
+    id: "toast-undo"
+- takeScreenshot: schedule-moved-${LANG}
+# The move's toast gone by itself, so the Undo looked for next is the removal's.
+- extendedWaitUntil:
+    notVisible:
+      id: "toast"
+    timeout: 15000
+# Remove, on the day it was moved to: no question, a toast with Undo.
+- scrollUntilVisible:
+    element:
+      id: '${"schedule-day-" + output.other}'
+    direction: UP
+- tapOn:
+    id: '${"schedule-day-" + output.other}'
+- scrollUntilVisible:
+    element: "Sam Carter, Harbor View unit 4B, .*"
+    centerElement: true
+- tapOn: "Sam Carter, Harbor View unit 4B, .*"
+- scrollUntilVisible:
+    element:
+      id: "shift-remove"
+- tapOn:
+    id: "shift-remove"
+- extendedWaitUntil:
+    visible:
+      id: "toast-undo"
+    timeout: 30000
+- takeScreenshot: schedule-removed-${LANG}
+# Undo: the shift is planned again, and its row is back.
+- tapOn:
+    id: "toast-undo"
+- extendedWaitUntil:
+    notVisible:
+      id: "toast-undo"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Sam Carter, Harbor View unit 4B, .*"
+    centerElement: true
+    timeout: 30000
+- takeScreenshot: schedule-undone-${LANG}
+# End early: Marcus Bell's started shift, today.
+- scrollUntilVisible:
+    element:
+      id: '${"schedule-day-" + output.today}'
+    direction: UP
+- tapOn:
+    id: '${"schedule-day-" + output.today}'
+- scrollUntilVisible:
+    element: "Marcus Bell, .*"
+    centerElement: true
+- tapOn: "Marcus Bell, .*"
+- assertVisible:
+    id: "shift-started"
+- scrollUntilVisible:
+    element:
+      id: "end-early-save"
+- takeScreenshot: schedule-end-early-${LANG}
+- tapOn:
+    id: "end-early-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "shift-sheet"
+    timeout: 30000
+- assertVisible:
+    id: "toast-text"
+- takeScreenshot: schedule-ended-early-${LANG}

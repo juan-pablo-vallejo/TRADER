@@ -3,14 +3,16 @@
 // WhatsApp, add a shift for today or move them to another jobsite; a jobsite's sheet to see
 // who is there and to set its location to where the admin stands.
 //
-// Online only. It is other people's day, read from the server when the tab is in front
-// and every minute after, and never kept on the phone: when the server cannot be reached
-// the tab says so and shows nothing, because an hour-old "on the clock" read as current
-// is worse than no answer. Every write here is the office's own procedure
-// (`shift.create`, `shift.moveToday`, `job.setLocation`), made with a connection.
+// It is other people's day, read from the server when the tab is in front and every minute
+// after, through the answer Today reads too (admin/kept.ts): kept only while the app runs,
+// with its time. When the server cannot be reached the last answer stays under a card that
+// says how old it is, never as current; with none, the card says the tab needs a
+// connection. Every write here is the office's own procedure (`shift.create` through
+// Schedule's add form, `shift.moveToday`, `job.setLocation`), made with a connection, and
+// reads again what it changed.
 //
 // A status is named by the one function the office shares (`@trader/api/contract`,
-// crewStatus). The forms always carry an end time: `shift.moveToday` answers
+// crewStatus). The move form always carries an end time: `shift.moveToday` answers
 // `end_required` without one when no shift covers the minute.
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -24,18 +26,17 @@ import {
   whatsAppLink,
 } from "@trader/api/contract";
 import * as Crypto from "expo-crypto";
-import { Redirect, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Redirect } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 
-import { createApi } from "../../api";
-import { apiUrl } from "../../config";
+import { READS, type Write } from "../../admin/kept";
+import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import { announce, felt } from "../../feedback";
 import { age, dayName, duration, timeOfDay, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { currentFix } from "../../location";
-import { headersFor, useSession } from "../../session";
 import {
   byJob,
   coveringShift,
@@ -44,19 +45,18 @@ import {
   type HeldWrite,
   nextSend,
   offeredEnd,
-  quarterAfter,
   refusalOf,
-  schedulable,
-  stepTime,
-  type Crew,
   type CrewPerson,
   type Refusal,
 } from "../../sync/crew";
 import { CYCLE_MS } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import { mapsLink } from "../../sync/today";
-import { border, color, icon, size, space } from "../../theme";
+import { border, color, size, space, icon } from "../../theme";
+import { AddShiftForm } from "../../ui/add-shift";
+import { Choice, Pill, TimeStepper } from "../../ui/choice";
 import { Button, Pair, Screen, Side, text } from "../../ui/controls";
+import { KeptOffline } from "../../ui/kept-offline";
 import { Sheet } from "../../ui/sheet";
 import { Band } from "../../ui/band";
 import { SyncChip } from "../../ui/sync-chip";
@@ -69,8 +69,6 @@ import { WhatsAppButton } from "../../ui/whatsapp-button";
 const SET_RADIUS_M = JOBSITE_RADIUS_M;
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
-
-type Load = { phase: "loading" } | { phase: "offline" } | { phase: "ready"; crew: Crew };
 
 type Open =
   | null
@@ -111,105 +109,13 @@ function StatusPill({
 }) {
   const tone = TONE[status];
   return (
-    <View testID={testID} style={[styles.pill, { backgroundColor: tone.tint }]}>
-      <Ionicons name={tone.icon} size={icon.status} color={tone.ink} />
-      <Text style={[text.secondary, styles.pillText, { color: tone.ink }]}>{label}</Text>
-    </View>
-  );
-}
-
-// One of a few: a row that is chosen or not, as a radio button reads.
-function Choice({
-  label,
-  chosen,
-  testID,
-  onPress,
-}: {
-  label: string;
-  chosen: boolean;
-  testID: string;
-  onPress: () => void;
-}) {
-  const speech = useSpeech();
-  return (
-    <Press
+    <Pill
+      ink={tone.ink}
+      tint={tone.tint}
+      name={tone.icon}
+      label={label}
       testID={testID}
-      accessibilityRole="radio"
-      accessibilityLanguage={speech}
-      // The label alone: the icon is a glyph, and would be read out as one.
-      accessibilityLabel={label}
-      accessibilityState={{ selected: chosen }}
-      onPress={onPress}
-      style={[styles.choice, chosen && styles.chosen]}
-    >
-      <Ionicons
-        name={chosen ? "radio-button-on" : "radio-button-off"}
-        size={icon.row}
-        color={chosen ? color.action : color.controlBorder}
-      />
-      <Text style={[text.body, styles.fill]}>{label}</Text>
-    </Press>
-  );
-}
-
-// A time of day moved a quarter hour at a tap: no keyboard, and nothing to mistype with
-// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move.
-function TimeStepper({
-  label,
-  value,
-  language,
-  testID,
-  earlier,
-  later,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  language: string;
-  testID: string;
-  earlier: string;
-  later: string;
-  onChange: (next: string) => void;
-}) {
-  const speech = useSpeech();
-  const step = (quarters: number) => {
-    const next = stepTime(value, quarters);
-    onChange(next);
-    announce(`${label}: ${wallTime(next, language)}`);
-  };
-  return (
-    <View style={styles.stepper}>
-      <Text style={text.label}>{label}</Text>
-      <View style={styles.stepperRow}>
-        <Press
-          testID={`${testID}-earlier`}
-          accessibilityRole="button"
-          accessibilityLanguage={speech}
-          accessibilityLabel={earlier}
-          onPress={() => step(-1)}
-          style={styles.step}
-        >
-          <Ionicons name="remove" size={icon.control} color={color.ink} />
-        </Press>
-        <Text
-          testID={testID}
-          style={[text.heading, styles.time]}
-          accessibilityLabel={`${label}: ${wallTime(value, language)}`}
-        >
-          {wallTime(value, language)}
-        </Text>
-        <Press
-          testID={`${testID}-later`}
-          accessibilityRole="button"
-          accessibilityLanguage={speech}
-          accessibilityLabel={later}
-          onPress={() => step(1)}
-          style={styles.step}
-        >
-          <Ionicons name="add" size={icon.control} color={color.ink} />
-        </Press>
-      </View>
-    </View>
+    />
   );
 }
 
@@ -225,62 +131,27 @@ export default function CrewTab() {
   // name: the catalog's one range, which breaks only between its two times.
   const timeRange = (start: string, end: string): string =>
     t.today.shiftHours(wallTime(start, language), wallTime(end, language));
-  const { session } = useSession();
   const { snapshot } = useSync();
-  const [load, setLoad] = useState<Load>({ phase: "loading" });
-  const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"person" | "job">("person");
   const [open, setOpen] = useState<Open>(null);
   const [now, setNow] = useState(() => Date.now());
   const [note, setNote] = useState<string | null>(null);
-  // The forms' fields. One form is open at a time, so one set serves both.
-  const [personId, setPersonId] = useState<string | null>(null);
+  // The move form's fields; adding a shift is Schedule's form (ui/add-shift.tsx).
   const [jobId, setJobId] = useState<string | null>(null);
-  const [start, setStart] = useState("07:00");
   const [end, setEnd] = useState("15:30");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
-  const [candidates, setCandidates] = useState<{ id: string; name: string }[] | null>(
-    null,
-  );
   // The open sheet's write: its id, minted as the sheet opens, kept across tries with what
   // it sent (sync/crew.ts, nextSend).
   const held = useRef<HeldWrite | null>(null);
 
-  const api = useMemo(
-    () => (apiUrl === null ? null : createApi(apiUrl, () => headersFor(session))),
-    [session],
-  );
+  const api = useAdminApi();
+  const wrote = useWrote();
   const admin = snapshot?.data.me.role === "admin";
-
-  // The newest request's answer is the one shown: an older one that lands late is dropped.
-  const asked = useRef(0);
-  const refresh = useCallback(async () => {
-    if (api === null) return setLoad({ phase: "offline" });
-    const mine = ++asked.current;
-    setBusy(true);
-    try {
-      const crew = await api.overview.today.query();
-      if (mine === asked.current) setLoad({ phase: "ready", crew });
-    } catch {
-      // Nothing old is left standing as current, a note about the list included.
-      if (mine === asked.current) {
-        setLoad({ phase: "offline" });
-        setNote(null);
-      }
-    } finally {
-      if (mine === asked.current) setBusy(false);
-    }
-  }, [api]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!admin) return undefined;
-      void refresh();
-      const timer = setInterval(() => void refresh(), CYCLE_MS);
-      return () => clearInterval(timer);
-    }, [admin, refresh]),
-  );
+  // Today's answer, the one Today shows too, read again every minute while Crew is in front.
+  const kept = useKept(admin ? READS.today : null, (a) => a.overview.today.query(), {
+    every: CYCLE_MS,
+  });
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -288,9 +159,11 @@ export default function CrewTab() {
 
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
-  const crew = load.phase === "ready" ? load.crew : null;
+  const crew = kept.value;
   const zone = crew?.timezone ?? snapshot?.data.company.timezone ?? "UTC";
-  const minute = wallClock(new Date(now), zone).minute;
+  const wall = wallClock(new Date(now), zone);
+  const minute = wall.minute;
+  const today = crew?.today ?? wall.day;
   const counts = crew === null ? null : crewCounts(crew.people, minute);
   const jobName = new Map<string, string>([
     ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
@@ -338,22 +211,9 @@ export default function CrewTab() {
       : 0);
 
   const openAdd = (forPerson: string | null) => {
-    const from = quarterAfter(minute);
-    setPersonId(forPerson);
-    setJobId(null);
-    setStart(from);
-    setEnd(offeredEnd(from));
     setProblem(null);
     setNote(null);
-    held.current = heldWrite(mint(Date.now()));
     setOpen({ kind: "add", personId: forPerson });
-    if (forPerson === null && api !== null) {
-      setCandidates(null);
-      void api.people.list
-        .query()
-        .then((all) => setCandidates(schedulable(all)))
-        .catch(() => refuse("failed"));
-    }
   };
   const openMove = (person: CrewPerson) => {
     setJobId(null);
@@ -364,46 +224,15 @@ export default function CrewTab() {
     setOpen({ kind: "move", personId: person.person.id });
   };
 
-  const written = async (said: string) => {
+  // A write's verdict, seen, felt and said; then what it changed is read again (the add
+  // form marks its own).
+  const written = async (said: string, write: Write | null) => {
     setOpen(null);
     setProblem(null);
     setNote(said);
     felt("success");
     announce(said);
-    await refresh();
-  };
-
-  const saveAdd = async () => {
-    if (api === null || crew === null) return refuse("failed");
-    if (personId === null) return refuse("pickPerson");
-    if (jobId === null) return refuse("pickJob");
-    const send = nextSend(
-      held.current ?? heldWrite(mint(Date.now())),
-      [personId, jobId, start, end, crew.today],
-      minute,
-      () => mint(Date.now()),
-    );
-    held.current = send;
-    setSaving(true);
-    try {
-      const answer = await api.shift.create.mutate({
-        userId: personId,
-        jobId,
-        expectedStart: start,
-        expectedEnd: end,
-        days: [{ id: send.id, workDate: crew.today }],
-      });
-      const refusal = refusalOf(answer.result === "planned" ? answer.days[0] : answer);
-      if (refusal !== null) {
-        held.current = answered(send, true, () => mint(Date.now()));
-        return refuse(refusal);
-      }
-      await written(t.crew.form.added);
-    } catch {
-      refuse("failed");
-    } finally {
-      setSaving(false);
-    }
+    if (write !== null) await wrote(write);
   };
 
   const saveMove = async () => {
@@ -434,7 +263,7 @@ export default function CrewTab() {
         held.current = answered(send, true, () => mint(Date.now()));
         return refuse(refusal);
       }
-      await written(t.crew.form.moved);
+      await written(t.crew.form.moved, "move");
     } catch {
       refuse("failed");
     } finally {
@@ -455,7 +284,7 @@ export default function CrewTab() {
         location: { ...fix, radiusM: SET_RADIUS_M },
       });
       if (answer.result !== "updated") return refuse("failed");
-      await written(t.crew.job.set);
+      await written(t.crew.job.set, "locate");
     } catch {
       refuse("failed");
     } finally {
@@ -584,33 +413,29 @@ export default function CrewTab() {
         )}
         {/* At the largest text the button goes under its line, as on Week (layout.ts). */}
         <View style={huge ? styles.ageStack : styles.age}>
-          {/* With no connection the card below says it all: nothing old is called fresh. */}
+          {/* With no connection the card below says how old the answer kept is. */}
           <Text testID="crew-age" style={[text.secondary, !huge && styles.fill]}>
             {crew !== null
               ? t.week.updated(age(Math.max(0, now - crew.asOf.getTime()), t.age))
-              : load.phase === "loading"
-                ? t.loading
-                : ""}
+              : kept.failed
+                ? ""
+                : t.loading}
           </Text>
           <Button
             testID="crew-refresh"
             kind="secondary"
-            label={busy ? t.sync.checking : t.crew.refresh}
-            disabled={busy}
-            onPress={() => void refresh()}
+            label={kept.reading ? t.sync.checking : t.crew.refresh}
+            disabled={kept.reading}
+            onPress={() => void kept.refresh()}
           />
         </View>
-        {load.phase === "offline" && (
-          <View testID="crew-offline" style={styles.card}>
-            <Ionicons
-              name="cloud-offline-outline"
-              size={icon.large}
-              color={color.inkSecondary}
-            />
-            <Text style={text.body} accessibilityRole="alert">
-              {t.crew.offline}
-            </Text>
-          </View>
+        {kept.failed && (
+          <KeptOffline
+            testID="crew-offline"
+            at={kept.at}
+            timeZone={zone}
+            nothing={t.crew.offline}
+          />
         )}
         {note !== null && (
           <Text
@@ -827,73 +652,24 @@ export default function CrewTab() {
           </>
         )}
         {open?.kind === "add" && (
-          <>
-            {open?.kind === "add" && (
-              <>
-                {open.personId === null ? (
-                  <>
-                    <Text style={text.label}>{t.crew.form.who}</Text>
-                    {candidates === null ? (
-                      <Text style={text.secondary}>{t.loading}</Text>
-                    ) : (
-                      <View accessibilityRole="radiogroup" style={styles.choices}>
-                        {candidates.map((u, i) => (
-                          <Choice
-                            key={u.id}
-                            testID={`form-person-${i}`}
-                            label={u.name}
-                            chosen={personId === u.id}
-                            onPress={() => setPersonId(u.id)}
-                          />
-                        ))}
-                      </View>
-                    )}
-                  </>
-                ) : (
-                  <Text testID="form-for" style={text.bodyStrong}>
-                    {crew?.people.find((p) => p.person.id === open.personId)?.person
-                      .name ?? ""}
-                  </Text>
-                )}
-                <Text style={text.label}>{t.crew.form.job}</Text>
-                {jobChoices}
-                <TimeStepper
-                  testID="form-start"
-                  label={t.crew.form.start}
-                  value={start}
-                  language={language}
-                  earlier={t.crew.form.earlier(t.crew.form.start)}
-                  later={t.crew.form.later(t.crew.form.start)}
-                  onChange={(next) => {
-                    setStart(next);
-                    if (end <= next) setEnd(offeredEnd(next));
-                  }}
-                />
-                <TimeStepper
-                  testID="form-end"
-                  label={t.crew.form.end}
-                  value={end}
-                  language={language}
-                  earlier={t.crew.form.earlier(t.crew.form.end)}
-                  later={t.crew.form.later(t.crew.form.end)}
-                  onChange={(next) => setEnd(next > start ? next : end)}
-                />
-                {said}
-                <Button
-                  testID="form-save"
-                  label={saving ? t.saving : t.crew.form.addSave}
-                  disabled={saving}
-                  onPress={() => void saveAdd()}
-                />
-              </>
-            )}
-            <Button
-              testID="form-cancel"
-              kind="secondary"
-              label={t.crew.form.cancel}
-              onPress={close}
-            />
-          </>
+          // Schedule's own form, for today (ui/add-shift.tsx).
+          <AddShiftForm
+            day={today}
+            now={{ day: today, minute }}
+            person={
+              open.personId === null
+                ? null
+                : {
+                    id: open.personId,
+                    name:
+                      crew?.people.find((p) => p.person.id === open.personId)?.person
+                        .name ?? "",
+                  }
+            }
+            jobs={openJobs}
+            onAdded={() => void written(t.crew.form.added, null)}
+            onCancel={close}
+          />
         )}
         {open?.kind === "move" && (
           <>

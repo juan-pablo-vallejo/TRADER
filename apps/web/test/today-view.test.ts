@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attention,
+  attentionShown,
   ATTENTION_ROWS,
   bands,
   fixHref,
@@ -55,6 +56,7 @@ const today = (people: Person[], earlier: Today["earlier"] = []): Today => ({
   earlier,
   jobs: [],
   money: { owed: [], overdue: [], drafts: 0, completeJobsNotInvoiced: 0 },
+  unlocated: [],
 });
 const left = (n: number, name: string, sinceDay: string): Today["earlier"][number] => ({
   person: { id: id(n), name, phone: null },
@@ -153,5 +155,30 @@ describe("who stands under which heading", () => {
       ),
     ).toMatchObject({ jobId: K, start: "11:00" });
     expect(nextShift(person(1, "Ana", [[J, "07:00", true]]))).toBeNull();
+  });
+});
+
+describe("jobsites with no location", () => {
+  const unlocated = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: id(200 + i), name: `Site ${i}` }));
+
+  it("follow the rows that need a person, and share their ten", () => {
+    const late = Array.from({ length: 8 }, (_, n) =>
+      person(n + 1, `Late ${n}`, [[J, "07:00", false]]),
+    );
+    const day = { ...today(late), unlocated: unlocated(4) };
+    const shown = attentionShown(day, "10:00");
+    expect(shown.rows).toHaveLength(8);
+    expect(shown.places.map((p) => p.name)).toEqual(["Site 0", "Site 1"]);
+    expect(shown.more).toBe(2);
+    expect(shown.moreHref).toBe("/jobs");
+  });
+
+  it("are all there is when nobody needs anything, and lead to Jobs past ten", () => {
+    const shown = attentionShown({ ...today([]), unlocated: unlocated(12) }, "10:00");
+    expect(shown.rows).toEqual([]);
+    expect(shown.places).toHaveLength(10);
+    expect(shown.more).toBe(2);
+    expect(shown.moreHref).toBe("/jobs");
   });
 });

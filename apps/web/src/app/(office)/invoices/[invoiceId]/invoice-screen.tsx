@@ -30,6 +30,7 @@ import { SidePanel } from "../../../side-panel";
 import { StatusBadge } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
 import { STATUS_TONES } from "../invoices-screen";
+import { payingFrom } from "../invoices-view";
 import styles from "../invoices.module.css";
 import { WriteButton } from "../../../write-button";
 
@@ -708,6 +709,8 @@ function Payments({ invoice }: { invoice: Invoice }) {
           className={controls.primary}
           onClick={() => {
             setNote(null);
+            // The amount starts at what is owed: the usual payment is the whole of it.
+            setPaid(payingFrom(invoice.owedCents));
             setPaying(true);
           }}
         >

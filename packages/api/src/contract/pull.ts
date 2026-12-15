@@ -13,6 +13,13 @@ export const pullInput = z.strictObject({
 // A time of day on the company's wall clock, `HH:MM`.
 const wallTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
+// Where a jobsite is: its center and the radius a stamp is judged by (the same one decides
+// the `location` flag, sync/flags.ts). Null when it has none: Google found nothing, nobody
+// pasted one, or Google's coordinates passed 30 days unrefreshed (jobs/refresh.ts).
+const place = z
+  .strictObject({ lat: z.number(), lng: z.number(), radiusM: z.number().int() })
+  .nullable();
+
 export const pullOutput = z.strictObject({
   serverNow: z.date(),
   me: z.strictObject({
@@ -47,17 +54,19 @@ export const pullOutput = z.strictObject({
         address: z.string().nullable(),
         // The office's notes for the crew.
         notes: z.string().nullable(),
+        place,
       }),
       locked: z.boolean(),
     }),
   ),
-  // Every job a start may name: no place, no customer.
+  // Every job a start may name, with its place; no customer.
   jobs: z.array(
     z.strictObject({
       id: z.uuid(),
       name: z.string(),
       address: z.string().nullable(),
       notes: z.string().nullable(),
+      place,
       status: z.enum(JOB_STATUSES),
     }),
   ),

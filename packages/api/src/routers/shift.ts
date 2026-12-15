@@ -31,10 +31,12 @@ import {
   updateInput,
   updateOutput,
 } from "../shifts/write";
-import { roleProcedure, router } from "../core/trpc";
+import { roleProcedure, roleProcedureThen, router } from "../core/trpc";
+import { refreshAfter } from "../jobs/refresh";
 
 export const shiftRouter = router({
-  week: roleProcedure("admin")
+  // Google's places are refreshed after the week answers (jobs/refresh.ts).
+  week: roleProcedureThen(refreshAfter, "admin")
     .input(weekInput)
     .output(weekOutput)
     .query(({ ctx, input }) => weekShifts(ctx.tx, input)),

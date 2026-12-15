@@ -84,7 +84,8 @@ export type JobPlace = { lat: number; lng: number; radiusM: number } | null;
 // Its location stamp is missing or outside the job's radius. Stamps are taken at
 // clock-in, clock-out and job switch — `started` and `ended` — so a pause or resume is never
 // flagged. Accuracy is not subtracted: an imprecise fix errs toward the flag. A job with no
-// place can only flag a missing stamp (jobs.ts).
+// place can only flag a missing stamp (jobs.ts); a `google` place read more than 30 days
+// ago reaches here as no place (servedPlace, contract/places.ts).
 export function locationFlagged(
   type: "started" | "paused" | "resumed" | "ended",
   stamp: Point | null,

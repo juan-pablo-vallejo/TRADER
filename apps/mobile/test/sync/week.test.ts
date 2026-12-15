@@ -72,7 +72,7 @@ const shift = (
   workDate: day,
   start,
   end,
-  job: { id: J, name: "Elm St", address: null, notes: null },
+  job: { id: J, name: "Elm St", address: null, notes: null, place: null },
   locked: false,
 });
 

@@ -1,0 +1,19 @@
+# Invoices with one issued and never emailed (the flow's fixture): the figures on the band,
+# its row with its status and Not sent.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-invoices"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "invoices-row-0-not-sent"
+    timeout: 30000

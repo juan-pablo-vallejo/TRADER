@@ -5,7 +5,7 @@
 // at all (it is only a redirect), so it is refused by name, and the screen says how to
 // copy the pair instead: nothing here ever follows a link, the office's browser loads no
 // other host.
-import { MAX_JOBSITE_RADIUS_M } from "@trader/api/contract";
+import { MAX_JOBSITE_RADIUS_M, MIN_JOBSITE_RADIUS_M } from "@trader/api/contract";
 
 export type ParsedLocation =
   | { ok: true; lat: number; lng: number }
@@ -75,10 +75,31 @@ export function parseLocation(text: string): ParsedLocation {
 export const locationText = (location: { lat: number; lng: number } | null): string =>
   location === null ? "" : `${location.lat}, ${location.lng}`;
 
-// The radius as typed: a whole number of meters from 1 to the contract's ceiling, or null.
+// The radius as typed: a whole number of meters from the contract's floor to its ceiling,
+// or null.
 export function parseRadius(text: string): number | null {
   const typed = text.trim();
   if (!/^\d{1,6}$/.test(typed)) return null;
   const meters = Number(typed);
-  return meters >= 1 && meters <= MAX_JOBSITE_RADIUS_M ? meters : null;
+  return meters >= MIN_JOBSITE_RADIUS_M && meters <= MAX_JOBSITE_RADIUS_M ? meters : null;
+}
+
+// A location Google found belongs to the address it was found for: when the address is
+// changed and the field still shows that location, the save sends none, and the server
+// looks the new address up. A location the office pasted, or one set from the phone, is
+// the office's own and is kept whatever the address says.
+export function lookUpAgain(
+  stored: {
+    address: string | null;
+    location: { lat: number; lng: number } | null;
+    locationSource: "google" | "pasted" | "phone" | null;
+  },
+  typed: { address: string; location: string },
+): boolean {
+  return (
+    stored.locationSource === "google" &&
+    stored.location !== null &&
+    typed.address.trim() !== (stored.address ?? "") &&
+    typed.location.trim() === locationText(stored.location)
+  );
 }

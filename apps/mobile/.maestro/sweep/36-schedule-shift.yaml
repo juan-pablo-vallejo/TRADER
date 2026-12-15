@@ -1,0 +1,13 @@
+# A started shift's sheet: what it is, and End early.
+appId: app.jpteq.trader
+---
+- scrollUntilVisible:
+    element:
+      id: "schedule-shift-0-name"
+    centerElement: true
+- tapOn:
+    id: "schedule-shift-0-name"
+- extendedWaitUntil:
+    visible:
+      id: "shift-sheet"
+    timeout: 10000

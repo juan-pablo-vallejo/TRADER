@@ -105,6 +105,8 @@ function ShiftCard({
         {`, ${view === "employee" ? shift.worker.name : shift.job.name}, ${f.weekDay(shift.workDate)}`}
       </span>
       {shift.locked && <StatusBadge tone="active" label={s.locked} />}
+      {/* A jobsite with no location: the clock cannot find it. */}
+      {!shift.job.located && <StatusBadge tone="attention" label={t.noLocation} />}
     </button>
   );
 }

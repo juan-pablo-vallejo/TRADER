@@ -29,8 +29,8 @@ const F = formatters("en", en);
 const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const ana = { id: id(1), name: "Ana", active: true, role: "worker" as const };
 const tom = { id: id(2), name: "Tom", active: true, role: "worker" as const };
-const kitchen = { id: id(11), name: "Kitchen", status: "open" as const };
-const porch = { id: id(12), name: "Porch", status: "open" as const };
+const kitchen = { id: id(11), name: "Kitchen", status: "open" as const, located: true };
+const porch = { id: id(12), name: "Porch", status: "open" as const, located: true };
 
 const shift = (
   n: number,

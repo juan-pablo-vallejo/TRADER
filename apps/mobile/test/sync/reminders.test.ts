@@ -31,6 +31,7 @@ const shift = (
     name: o.jobId === K ? "Harbor" : "Elm St",
     address: null,
     notes: null,
+    place: null,
   },
   locked: o.locked ?? false,
 });

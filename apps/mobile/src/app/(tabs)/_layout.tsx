@@ -1,11 +1,15 @@
-// The signed-in app: Today, the person's own week, Crew for an admin, and Me, over the sync
-// layer they all read. It opens on Today for everyone. Nobody signed in is sent to sign in.
+// The signed-in app over the sync layer they all read, and an admin's kept reads
+// (admin/kept-provider.tsx). A worker's tabs are Today, Week and Me; an admin's are Today,
+// Schedule, Invoices, Crew and Me. Which exist is the last pull's to say: before it, a
+// person is shown a worker's. It opens on Today for everyone. Nobody signed in is sent to
+// sign in.
 import { Ionicons } from "@expo/vector-icons";
 import { type ErrorBoundaryProps, Redirect, Tabs } from "expo-router";
 import { useEffect } from "react";
 import { type ColorValue, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { KeptProvider } from "../../admin/kept-provider";
 import { useStrings } from "../../i18n";
 import { reportScreenFailure } from "../../report";
 import { Fallback } from "../../ui/fallback";
@@ -33,7 +37,9 @@ export default function TabsLayout() {
   return (
     <SyncProvider>
       <RemindersProvider>
-        <AppTabs />
+        <KeptProvider>
+          <AppTabs />
+        </KeptProvider>
       </RemindersProvider>
     </SyncProvider>
   );
@@ -62,9 +68,11 @@ function AppTabs() {
         tabBarStyle: {
           height: size.primary + type.label.lineHeight * (grown - 1) + insets.bottom,
         },
-        // The word, in the app's Text, on one line that shrinks to the tab's width: with
-        // four tabs at the largest text, "Semana" and "Equipo" no longer fit a quarter of a
-        // small phone, and the library's own label would end them in "...".
+        // The word, in the app's Text, on one line that shrinks to the tab's width: with an
+        // admin's five tabs on a 320 pt phone each has 64 pt, which "Schedule", "Invoices" and
+        // "Facturas" just fill at the default size and no longer fill at the largest; the
+        // library's own label would end them in "...". The bar's height still grows by the
+        // line's growth, so a word fitted down is never cut under its icon.
         tabBarLabel: ({ color: ink, children }) => (
           <Text
             numberOfLines={1}
@@ -91,6 +99,26 @@ function AppTabs() {
           title: t.tabs.week,
           tabBarButtonTestID: "tab-week",
           tabBarIcon: icon("calendar-outline"),
+          // A worker's own week: an admin is never scheduled, and has Schedule.
+          href: admin ? null : "/week",
+        }}
+      />
+      <Tabs.Screen
+        name="schedule"
+        options={{
+          title: t.tabs.schedule,
+          tabBarButtonTestID: "tab-schedule",
+          tabBarIcon: icon("calendar-outline"),
+          href: admin ? "/schedule" : null,
+        }}
+      />
+      <Tabs.Screen
+        name="invoices"
+        options={{
+          title: t.tabs.invoices,
+          tabBarButtonTestID: "tab-invoices",
+          tabBarIcon: icon("document-text-outline"),
+          href: admin ? "/invoices" : null,
         }}
       />
       <Tabs.Screen

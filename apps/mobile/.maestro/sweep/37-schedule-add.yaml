@@ -1,0 +1,17 @@
+# Schedule's add form: who, the job, the hours.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- scrollUntilVisible:
+    element:
+      id: "schedule-add"
+    centerElement: true
+    timeout: 60000
+    speed: 70
+- tapOn:
+    id: "schedule-add"
+- extendedWaitUntil:
+    visible:
+      id: "add-sheet"
+    timeout: 10000

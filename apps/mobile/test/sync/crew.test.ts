@@ -55,6 +55,7 @@ const job = (id: string, name: string): Crew["jobs"][number] => ({
   address: null,
   notes: null,
   location: null,
+  locationSource: null,
   status: "open",
   customer: { id: "00000000-0000-7000-8000-0000000000c1", name: "C" },
 });
@@ -122,6 +123,7 @@ describe("the crew by job", () => {
       earlier: [],
       jobs: [job(J, "J"), job(K, "K")],
       money: NO_MONEY,
+      unlocated: [],
     };
     const groups = byJob(crew, "09:00");
     expect(
@@ -145,6 +147,7 @@ describe("the crew by job", () => {
       earlier: [],
       jobs: [job(J, "J")],
       money: NO_MONEY,
+      unlocated: [],
     };
     expect(byJob(crew, "09:00")).toEqual([]);
   });

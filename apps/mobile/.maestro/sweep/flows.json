@@ -1,5 +1,5 @@
 {
-  "about": "The sweep's steps in six flows (scripts/sweep/phone.mjs runs them). Each flow starts from a copy of the demo's template plus its own fixture (phone.mjs, FIXTURES), from the sign-in screen, and rests on no other flow's writes; its steps run in order, a picture and a view tree after each. A flow's `opening` signs a person in before its first step; `look` comes first, as 04-key-offer is the worker's first sign-in on a cleared app; `number` comes last, as it leaves its refused address in the sign-in field, which a flow after it would type into. A step's `leaves` is the sheet it leaves open (the next step's SHEET, and where a scroll drags); `signsIn` the person it signs in, who is offered Face ID once (OFFER); `before` what the runner changes behind the phone first: the API cut off or back (a proxy in front of it, so the API stays warm), the API started paused, or a statement.",
+  "about": "The sweep's steps in seven flows (scripts/sweep/phone.mjs runs them). Each flow starts from a copy of the demo's template plus its own fixture (phone.mjs, FIXTURES), from the sign-in screen, and rests on no other flow's writes; its steps run in order, a picture and a view tree after each. A flow's `opening` signs a person in before its first step; `look` comes first, as 04-key-offer is the worker's first sign-in on a cleared app; `number` comes last, as it leaves its refused address in the sign-in field, which a flow after it would type into. A step's `leaves` is the sheet it leaves open (the next step's SHEET, and where a scroll drags); `signsIn` the person it signs in, who is offered Face ID once (OFFER); `before` what the runner changes behind the phone first: the API cut off or back (a proxy in front of it, so the API stays warm), the API started paused, or a statement.",
   "sheets": {
     "job-sheet": "job-close",
     "sync-sheet": "sync-close",
@@ -9,7 +9,10 @@
     "clock-out-sheet": "clock-out-cancel",
     "move-sheet": "form-cancel",
     "crew-job-sheet": "crew-job-close",
-    "locate-sheet": "locate-cancel"
+    "locate-sheet": "locate-cancel",
+    "shift-sheet": "shift-close",
+    "pay-sheet": "pay-cancel",
+    "email-sheet": "email-cancel"
   },
   "flows": [
     {
@@ -102,6 +105,20 @@
           "step": "14-admin-today"
         },
         {
+          "step": "35-schedule"
+        },
+        {
+          "step": "36-schedule-shift",
+          "leaves": "shift-sheet"
+        },
+        {
+          "step": "37-schedule-add",
+          "leaves": "add-sheet"
+        },
+        {
+          "step": "38-invoices"
+        },
+        {
           "step": "15-crew"
         },
         {
@@ -139,6 +156,29 @@
         },
         {
           "step": "25-crew-offline"
+        },
+        {
+          "step": "39-schedule-offline"
+        }
+      ]
+    },
+    {
+      "name": "invoices",
+      "fixture": ["invoice-issued"],
+      "opening": {
+        "address": "OFFICE",
+        "lands": "admin-today"
+      },
+      "steps": [
+        {
+          "step": "40-invoices-list"
+        },
+        {
+          "step": "41-invoice"
+        },
+        {
+          "step": "42-invoice-pay",
+          "leaves": "pay-sheet"
         }
       ]
     },

@@ -85,8 +85,10 @@ export function byJob(crew: Crew, minute: string): JobGroup[] {
     .filter((g) => g.here.length > 0 || g.scheduled.length > 0);
 }
 
-// Why a shift was not written: the server's own code, which names the tab's sentence.
-// Anything else is `failed`.
+// Why a shift was not written: the server's own code, which names the sentence said.
+// Anything else is `failed`. `locked`, `stale` and `not_earlier` are Schedule's writes'
+// (shift.update, remove, endEarly); `clocked` is Schedule's word for `started`, which there
+// means a clock-in that day stands in the way, not a move's (admin/schedule.ts).
 const REFUSALS = [
   "schedule",
   "user_inactive",
@@ -94,8 +96,11 @@ const REFUSALS = [
   "job_archived",
   "same_job",
   "started",
+  "locked",
+  "stale",
+  "not_earlier",
 ] as const;
-export type Refusal = (typeof REFUSALS)[number] | "failed";
+export type Refusal = (typeof REFUSALS)[number] | "clocked" | "failed";
 
 type Answer =
   { result: string; code?: string; issues?: readonly { code: string }[] } | undefined;

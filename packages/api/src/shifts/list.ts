@@ -12,6 +12,7 @@ import type { Tx } from "../core/context";
 import { toWallTime, wallTime, workDay } from "./write";
 import { byName } from "../core/order";
 import { addDays, isMonday } from "../contract/calendar";
+import { servedPlace } from "../contract/places";
 
 // A bound, not a page: a week of a 30-person company on two jobs a day is far under it.
 const LIST_LIMIT = 2000;
@@ -30,6 +31,9 @@ const planned = z.strictObject({
     id: z.uuid(),
     name: z.string(),
     status: z.enum(jobStatus.enumValues),
+    // Whether the jobsite has a location: without one the clock cannot find it, and the
+    // schedule marks it.
+    located: z.boolean(),
   }),
   // Whether a clock-in by this person on this job would be admitted now.
   mayClockIn: z.boolean(),
@@ -37,11 +41,13 @@ const planned = z.strictObject({
   blockedBy: z.enum(BLOCKED_BY).nullable(),
 });
 
-// Every shift of the days from `from` to `to`, inclusive, as the week shows them.
+// Every shift of the days from `from` to `to`, inclusive, as the week shows them; a
+// jobsite's location as it may be used at `now` (servedPlace, contract/places.ts).
 async function plannedShifts(
   tx: Tx,
   from: string,
   to: string,
+  now: Date,
 ): Promise<z.infer<typeof planned>[]> {
   const rows = await tx
     .select({
@@ -56,6 +62,11 @@ async function plannedShifts(
       jobId: jobs.id,
       jobName: jobs.name,
       jobStatus: jobs.status,
+      lat: jobs.locationLat,
+      lng: jobs.locationLng,
+      radiusM: jobs.locationRadiusM,
+      locationSource: jobs.locationSource,
+      locatedAt: jobs.locatedAt,
     })
     .from(shifts)
     .innerJoin(users, eq(users.id, shifts.userId))
@@ -81,7 +92,12 @@ async function plannedShifts(
       expectedStart: toWallTime(r.expectedStart),
       expectedEnd: toWallTime(r.expectedEnd),
       worker: { id: r.workerId, name: r.workerName, active },
-      job: { id: r.jobId, name: r.jobName, status: r.jobStatus },
+      job: {
+        id: r.jobId,
+        name: r.jobName,
+        status: r.jobStatus,
+        located: servedPlace(r, now) !== null,
+      },
       mayClockIn: blockedBy === null,
       blockedBy,
     };
@@ -111,11 +127,12 @@ export const weekOutput = z.strictObject({
 export async function weekShifts(
   tx: Tx,
   input: z.infer<typeof weekInput>,
+  now: Date = new Date(),
 ): Promise<z.infer<typeof weekOutput>> {
   const days = Array.from({ length: 7 }, (_, n) => addDays(input.weekStart, n));
   const from = days[0]!;
   const to = days[6]!;
-  const rows = await plannedShifts(tx, from, to);
+  const rows = await plannedShifts(tx, from, to, now);
   const marks = await tx
     .select({
       id: shifts.id,

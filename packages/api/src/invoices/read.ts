@@ -62,7 +62,14 @@ const header = {
 };
 
 export const LIST_LIMIT = 500;
-export const listOutput = z.array(z.strictObject(header));
+export const listOutput = z.array(
+  z.strictObject({
+    ...header,
+    // When the latest send that went left; null while none has. The list's Not sent is an
+    // issued invoice with none, on the phone and in the office alike.
+    lastSentAt: z.date().nullable(),
+  }),
+);
 // invoice.list: the newest LIST_LIMIT, and whether there are more than it shows. The
 // office says so above the list; a job's own invoices are read whole (jobInvoices).
 export const invoiceListOutput = z.strictObject({
@@ -194,6 +201,12 @@ const PAID = sql<number>`coalesce((
     and not exists (select 1 from invoice_payments r where r.reverses_payment_id = p.id)
 ), 0)::int`;
 
+// The time of an invoice's latest send that went, in the list's one statement.
+const LAST_SENT = sql<Date | null>`(
+  select max(s.created_at) from invoice_sends s
+  where s.invoice_id = ${invoices.id} and s.outcome = 'sent'
+)`.mapWith((v: string | Date | null) => (v === null ? null : new Date(v)));
+
 // The company's today, which an invoice's status is read against. Under RLS the one
 // company visible is the caller's.
 async function invoiceToday(tx: Tx, now: Date = new Date()): Promise<string> {
@@ -258,6 +271,7 @@ async function invoiceRows(
         select sum(l.amount_cents) from invoice_line_items l where l.invoice_id = ${invoices.id}
       ), 0)::int`,
       paidCents: PAID,
+      lastSentAt: LAST_SENT,
     })
     .from(invoices)
     .innerJoin(customers, eq(customers.id, invoices.customerId))
@@ -270,7 +284,10 @@ async function invoiceRows(
     )
     .$dynamic();
   const rows = await ("limit" in scope ? query.limit(scope.limit) : query);
-  return rows.map((r) => headerOf(r, r.subtotalCents, r.paidCents, today));
+  return rows.map((r) => ({
+    ...headerOf(r, r.subtotalCents, r.paidCents, today),
+    lastSentAt: r.lastSentAt,
+  }));
 }
 
 // invoice.totals: the three figures above the list, each per currency and never added

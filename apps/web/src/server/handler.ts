@@ -13,6 +13,7 @@ import {
   type ClosedCompany,
   type DemoDoor,
   type ErrorReporter,
+  type Geocoder,
   type IdentityAdapter,
   type IdentityDirectory,
   type Mailer,
@@ -43,6 +44,11 @@ type HandlerDependencies = {
   demo?: () => DemoDoor | null;
   // The company that reaches nobody outside, read per request. Absent, there is none.
   closed?: () => ClosedCompany | null;
+  // Google's Geocoding for job.create, job.update and the refresh of places (places.ts).
+  // Absent, nothing is asked and nothing is found.
+  geocoder?: Geocoder;
+  // Work for after the response has gone: Next's `after` on the route. Absent, dropped.
+  later?: (work: () => Promise<void>) => void;
   reporter: ErrorReporter;
   // What stands in front of the route (edge.ts). Absent, nothing is refused there: a test
   // of something else hands the handler none.
@@ -106,6 +112,8 @@ export function createTrpcHandler(deps: HandlerDependencies) {
           ...(deps.getAppUrl !== undefined && { getAppUrl: deps.getAppUrl() }),
           ...(deps.demo !== undefined && { demo: deps.demo() }),
           ...(deps.closed !== undefined && { closed: deps.closed() }),
+          ...(deps.geocoder !== undefined && { geocoder: deps.geocoder }),
+          ...(deps.later !== undefined && { later: deps.later }),
           reporter: deps.reporter,
           requestId,
           observe: (line) => {

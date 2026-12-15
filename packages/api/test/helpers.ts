@@ -248,6 +248,8 @@ const probe = router({
       dbIsUndefined: ctx.db === undefined,
       identityIsUndefined: ctx.identity === undefined,
       demoIsUndefined: ctx.demo === undefined,
+      geocoderIsUndefined: ctx.geocoder === undefined,
+      laterIsUndefined: ctx.later === undefined,
     };
   }),
   customer: protectedProcedure

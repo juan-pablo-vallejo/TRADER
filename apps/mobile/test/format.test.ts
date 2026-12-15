@@ -1,7 +1,7 @@
 // How the phone writes a time of day and a day: as the office does, in both languages.
 import { describe, expect, it } from "vitest";
 
-import { dayName, timeOfDay, wallTime } from "../src/format";
+import { dayName, dayParts, timeOfDay, wallTime } from "../src/format";
 import { es } from "../src/i18n/es";
 
 // Intl writes a no-break space before "PM" and inside "p. m."; compared as plain spaces.
@@ -18,6 +18,11 @@ describe("a time of day and a day on the phone", () => {
 
   it("reads a day worked as the office does", () => {
     expect(dayName("2026-11-16", "en")).toBe("Mon, Nov 16");
+  });
+
+  it("splits a day into its weekday and its date, for the week's strip", () => {
+    expect(dayParts("2026-12-14", "en")).toEqual({ weekday: "Mon", date: "14" });
+    expect(dayParts("2026-12-20", "es")).toEqual({ weekday: "dom", date: "20" });
   });
 });
 

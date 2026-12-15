@@ -14,6 +14,7 @@ export * from "./labor";
 export * from "./limits";
 export * from "./order";
 export * from "./phone";
+export * from "./places";
 export * from "./protocol";
 export * from "./pull";
 export * from "./rejections";

@@ -11,7 +11,7 @@
 // that dials, a link to their week in Hours), the job's invoices with their state, and
 // the details: customer, address, notes, location, status, with the way to edit them.
 // Every figure is the server's.
-import { whatsAppLink } from "@trader/api/contract";
+import { pinUrl, whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -300,9 +300,28 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
           <dd className={styles.notes}>{job.notes ?? s.none}</dd>
           <dt>{s.location}</dt>
           <dd>
-            {job.location === null
-              ? s.none
-              : s.locationIs(locationText(job.location), job.location.radiusM)}
+            {job.location === null ? (
+              s.none
+            ) : (
+              <>
+                {s.locationIs(locationText(job.location), job.location.radiusM)}
+                {/* Where it came from, and the pin on Google's own map, opened by the
+                    person: the office loads nothing of Google's. */}
+                {job.locationSource !== null && (
+                  <span className={`secondary ${styles.source}`}>
+                    {s.locationFrom[job.locationSource]}
+                  </span>
+                )}
+                <a
+                  className={`${controls.linkTarget} ${styles.source}`}
+                  href={pinUrl(job.location.lat, job.location.lng)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {s.checkPin}
+                </a>
+              </>
+            )}
           </dd>
           <dt>{t.status}</dt>
           <dd>{t.jobStatus[job.status]}</dd>

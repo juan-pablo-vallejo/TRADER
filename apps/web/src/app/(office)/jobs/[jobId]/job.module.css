@@ -88,3 +88,8 @@
     margin-bottom: var(--space-2);
   }
 }
+
+/* Under the location: where it came from, then the link to its pin, each on its own line. */
+.details .source {
+  display: flex;
+}

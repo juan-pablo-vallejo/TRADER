@@ -23,6 +23,23 @@ const minutes = (wall: string) =>
 // What needs attention: the shared rule (contract/crew.ts), the phone's admin Today's too.
 export const attention = (today: Today, minute: string) => sharedAttention(today, minute);
 
+// The band as shown: the rows that need a person first, then the jobsites on this week's
+// schedule with no location (the clock cannot find them), ten in all; how many more, and
+// where they are: Hours for an open session, Jobs for a place, else the schedule.
+export function attentionShown(today: Today, minute: string) {
+  const all = attention(today, minute);
+  const rows = all.slice(0, ATTENTION_ROWS);
+  const places = today.unlocated.slice(0, ATTENTION_ROWS - rows.length);
+  const hiddenRows = all.slice(rows.length);
+  const more = all.length + today.unlocated.length - rows.length - places.length;
+  const moreHref = hiddenRows.some((r) => r.kind === "open")
+    ? "/hours"
+    : hiddenRows.length > 0
+      ? "/schedule"
+      : "/jobs";
+  return { rows, places, more, moreHref };
+}
+
 type Bands = {
   // On the clock or on a break, in the server's order (by name).
   working: Person[];

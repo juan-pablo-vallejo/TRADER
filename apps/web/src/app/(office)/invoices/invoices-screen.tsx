@@ -2,7 +2,9 @@
 
 // The invoice list, on the shared table: number, customer, job, the day issued, the day
 // due, the balance and the status as a badge (contract/invoice-status.ts names it; the
-// server answers it). Drafts, Outstanding, Overdue and Paid are presets in the address.
+// server answers it), with Not sent beside it, neutral, where something is owed and no email
+// has gone (invoices-view.ts). Drafts, Outstanding, Overdue and Paid are presets in the
+// address.
 // Above it one line of three figures, the server's. Issued ones by number, newest first,
 // each number a link to the invoice. The header's action starts a
 // draft for a jobsite — its customer is the jobsite's — under an id minted here, so a start
@@ -27,6 +29,7 @@ import { StatusBadge, type Tone } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./invoices.module.css";
+import { notSent } from "./invoices-view";
 import { WriteButton } from "../../write-button";
 import table from "../../table.module.css";
 
@@ -237,7 +240,10 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       key: "status",
       header: s.statusHeader,
       cell: (i) => (
-        <StatusBadge tone={STATUS_TONES[i.status]} label={s.status[i.status]} />
+        <span className={styles.marks}>
+          <StatusBadge tone={STATUS_TONES[i.status]} label={s.status[i.status]} />
+          {notSent(i) && <StatusBadge tone="neutral" label={s.notSent} />}
+        </span>
       ),
     },
   ];

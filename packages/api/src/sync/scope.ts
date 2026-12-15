@@ -12,14 +12,16 @@ import type { Tx } from "../core/context";
 import type { Role } from "../contract/enums";
 import type { AppUser } from "../core/resolve-user";
 import { unauthorized } from "../core/trpc";
-import type { JobPlace } from "./flags";
+import type { StoredPlace } from "../contract/places";
 
 type PushScope = {
   // The caller's role as locked now, never the resolved one: a change committed since the
   // record's resolution is seen.
   role: Role;
   jobArchived: boolean;
-  place: JobPlace;
+  // The job's place as stored: whether it may still be used is judged at the record's
+  // receipt (servedPlace, contract/places.ts), in sync/labor.ts.
+  place: StoredPlace;
   // Off: the event is stored with no location even if one was sent, and never flagged for it.
   stamps: boolean;
 };
@@ -39,6 +41,8 @@ export async function lockPushScope(
       lat: jobs.locationLat,
       lng: jobs.locationLng,
       radiusM: jobs.locationRadiusM,
+      locationSource: jobs.locationSource,
+      locatedAt: jobs.locatedAt,
     })
     .from(jobs)
     .where(eq(jobs.id, jobId))
@@ -62,13 +66,10 @@ export async function lockPushScope(
     .from(companies)
     .where(eq(companies.id, user.companyId));
   if (company === undefined) throw new Error("the caller's company is not visible");
-  const place =
-    job.lat !== null && job.lng !== null && job.radiusM !== null
-      ? { lat: job.lat, lng: job.lng, radiusM: job.radiusM }
-      : null;
+  const { status, ...place } = job;
   return {
     role: self.role,
-    jobArchived: job.status === "archived",
+    jobArchived: status === "archived",
     place,
     stamps: stampsOn(self.locationStamps, company.locationStamps),
   };

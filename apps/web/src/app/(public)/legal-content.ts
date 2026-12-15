@@ -12,7 +12,10 @@
 // packages/api/src/sync/scope.ts), error reports to Sentry (apps/web/src/server/reporter.ts
 // and, for the phone, apps/mobile/src/report.ts), sign-in by Clerk (a code, or Google: (auth)/sign-in), invoice and invitation email by
 // Resend (packages/api, invoices/send.ts and people/invitation.ts),
-// reminders that never leave the phone (apps/mobile/src/reminders.tsx), no analytics.
+// reminders that never leave the phone (apps/mobile/src/reminders.tsx), the clock by
+// notification that the phone alone watches for and that writes nothing until its tap
+// (apps/mobile/src/sync/arrival.ts), a jobsite's address looked up at Google by the server
+// (packages/api/src/jobs/places.ts), no analytics.
 // The city on a phone's report is Sentry's own doing: it looks up the connection's
 // address as the report arrives and stores the place, not the address (a Sentry report,
 // read 2026-11-22).
@@ -20,7 +23,7 @@ import type { Language } from "../i18n/language";
 
 export const APPROVED = false;
 // The day the words below last changed.
-export const LAST_CHANGED = "2026-11-26";
+export const LAST_CHANGED = "2026-12-14";
 
 // The legal name of whoever operates TRADER, and where a person writes about privacy.
 export const OPERATOR: string | null = "JPTEQ LLC";
@@ -54,16 +57,17 @@ export const PRIVACY: Record<Language, Document> = {
       {
         heading: "Location",
         paragraphs: [
-          "At the moment you tap to clock in, clock out, switch jobsite, or start or end a break, the app records where the phone is: one position, with how accurate it is. That is the only time. The app reads a location only while it is open on your screen, never in the background, and it does not follow you between taps.",
+          "At the moment you tap to clock in, clock out, switch jobsite, or start or end a break, the app records where the phone is: one position, with how accurate it is. The app does not follow you between taps, and nothing about where you are is sent anywhere except with an entry you make.",
+          "The clock by notification is off until you turn it on in the app, and it needs Face ID or fingerprint sign-in. With it on, your phone itself watches for the jobsites of your shifts of today and tomorrow, also while the app is closed. When you reach one in your shift's hours, or leave it while on the clock, the phone shows you a notification. Arriving and leaving are not recorded and are not sent to your office or to anyone: nothing leaves the phone until you tap the notification and confirm with Face ID or your fingerprint, and then it is one entry with its one position, like any other tap. You can turn it off in the app or in the phone's settings at any time, and the clock works without it.",
           "The position is kept with the entry so the office can tell whether a tap was at the jobsite. The office sees a mark on an entry that had no location or was away from the jobsite; it is not shown a map of where you were.",
-          "Your office can switch location off for the whole company or for you alone, and the app then neither asks for a location nor records one. You can also refuse the phone's location permission: the clock still works, and your entries are marked as having no location.",
+          "Your office can switch location off for the whole company or for you alone, and the app then neither asks for a location nor records one, and the clock by notification is off. You can also refuse the phone's location permission: the clock still works, and your entries are marked as having no location.",
           "An admin can also set a jobsite's location from where their own phone is. That position is saved as the jobsite's place, not as a record about the admin.",
         ],
       },
       {
         heading: "Reminders",
         paragraphs: [
-          "If you turn reminders on, your phone reminds you when a shift starts and when it ends. The phone sets these for itself from your schedule. They are not sent from a server and never leave the phone.",
+          "If you turn reminders on, your phone reminds you when a shift starts and when it ends and, with the clock by notification on, when you reach or leave the jobsite. The phone sets these for itself from your schedule. They are not sent from a server and never leave the phone.",
         ],
       },
       {
@@ -75,6 +79,7 @@ export const PRIVACY: Record<Language, Document> = {
           "If you choose to sign in with Google or with Apple, that company confirms your email address to Clerk, and learns that you signed in to TRADER, under its own terms.",
           "Vercel runs the office's website and the system the app talks to, and Neon holds the database where the records are kept.",
           "Resend delivers an invoice by email when the office sends one, and an invitation when the office emails one: it receives the address and the message.",
+          "Google finds a jobsite's place on the map from its address when the office saves one: it receives the address the office typed, and nothing about you.",
           "Sentry receives error reports when something in the office or the app fails, so it can be fixed. A report describes the failure and the version of the software. It is built to carry no name, phone number, position or entry. When a report comes from the app, Sentry sees the internet address it arrives from, as any service does, and keeps the city that address suggests, not the address.",
           "The app itself reaches your phone through Apple's or Google's store, under their own terms.",
         ],
@@ -118,16 +123,17 @@ export const PRIVACY: Record<Language, Document> = {
       {
         heading: "Ubicación",
         paragraphs: [
-          "En el momento en que tocas para marcar entrada, marcar salida, cambiar de obra, o empezar o terminar un descanso, la aplicación anota dónde está el teléfono: una sola posición, con qué tan exacta es. Ese es el único momento. La aplicación lee la ubicación solo mientras está abierta en tu pantalla, nunca en segundo plano, y no te sigue entre un toque y otro.",
+          "En el momento en que tocas para marcar entrada, marcar salida, cambiar de obra, o empezar o terminar un descanso, la aplicación anota dónde está el teléfono: una sola posición, con qué tan exacta es. La aplicación no te sigue entre un toque y otro, y nada sobre dónde estás se envía a ningún lado si no es con un registro que tú haces.",
+          "El reloj por notificación está apagado hasta que lo activas en la aplicación, y necesita el inicio de sesión con Face ID o huella. Con él activado, tu propio teléfono vigila las obras de tus turnos de hoy y de mañana, también con la aplicación cerrada. Cuando llegas a una dentro del horario de tu turno, o te vas de ella con el reloj corriendo, el teléfono te muestra una notificación. Llegar e irte no se registran ni se envían a tu oficina ni a nadie: nada sale del teléfono hasta que tocas la notificación y confirmas con Face ID o tu huella, y entonces es un registro con su única posición, como cualquier otro toque. Puedes apagarlo en la aplicación o en los ajustes del teléfono cuando quieras, y el reloj funciona sin él.",
           "La posición se guarda con el registro para que la oficina sepa si marcaste en la obra. La oficina ve una señal en un registro que no tuvo ubicación o que fue lejos de la obra; no se le muestra un mapa de dónde estuviste.",
-          "Tu oficina puede desactivar la ubicación para toda la empresa o solo para ti, y entonces la aplicación ni pide la ubicación ni la anota. También puedes negar el permiso de ubicación del teléfono: el reloj sigue funcionando, y tus registros quedan señalados como sin ubicación.",
+          "Tu oficina puede desactivar la ubicación para toda la empresa o solo para ti, y entonces la aplicación ni pide la ubicación ni la anota, y el reloj por notificación queda apagado. También puedes negar el permiso de ubicación del teléfono: el reloj sigue funcionando, y tus registros quedan señalados como sin ubicación.",
           "Un administrador también puede fijar la ubicación de una obra desde donde está su propio teléfono. Esa posición se guarda como el lugar de la obra, no como un registro sobre el administrador.",
         ],
       },
       {
         heading: "Recordatorios",
         paragraphs: [
-          "Si activas los recordatorios, tu teléfono te avisa cuando un turno empieza y cuando termina. El teléfono los programa por sí mismo a partir de tu horario. No se envían desde un servidor y nunca salen del teléfono.",
+          "Si activas los recordatorios, tu teléfono te avisa cuando un turno empieza y cuando termina y, con el reloj por notificación activado, cuando llegas a la obra o te vas. El teléfono los programa por sí mismo a partir de tu horario. No se envían desde un servidor y nunca salen del teléfono.",
         ],
       },
       {
@@ -139,6 +145,7 @@ export const PRIVACY: Record<Language, Document> = {
           "Si eliges iniciar sesión con Google o con Apple, esa empresa confirma tu correo a Clerk, y se entera de que iniciaste sesión en TRADER, bajo sus propios términos.",
           "Vercel ejecuta el sitio de la oficina y el sistema con el que habla la aplicación, y Neon tiene la base de datos donde se guardan los registros.",
           "Resend entrega una factura por correo cuando la oficina la envía, y una invitación cuando la oficina la manda por correo: recibe la dirección y el mensaje.",
+          "Google ubica una obra en el mapa a partir de su dirección cuando la oficina la guarda: recibe la dirección que la oficina escribió, y nada sobre ti.",
           "Sentry recibe informes de error cuando algo falla en la oficina o en la aplicación, para poder arreglarlo. Un informe describe la falla y la versión del programa. Está hecho para no llevar ningún nombre, número de teléfono, posición ni registro. Cuando un informe viene de la aplicación, Sentry ve la dirección de internet de la que llega, como cualquier servicio, y guarda la ciudad que esa dirección sugiere, no la dirección.",
           "La aplicación llega a tu teléfono por la tienda de Apple o de Google, bajo sus propios términos.",
         ],
@@ -197,6 +204,12 @@ export const TERMS: Record<Language, Document> = {
         ],
       },
       {
+        heading: "The clock by notification",
+        paragraphs: [
+          "A notification that offers to clock you in or out is only an offer. The entry is your own confirmed tap, at the time you tap, and it is yours like any other. Nothing requires you to turn it on, and the clock in the app is always there.",
+        ],
+      },
+      {
         heading: "When things go wrong",
         paragraphs: [
           "The app keeps working without a signal and sends your entries when it has one. Even so, a phone can be lost, a battery can die, and the service can be unavailable for a time. If something you recorded does not appear, tell your office, who can add the hours.",
@@ -243,6 +256,12 @@ export const TERMS: Record<Language, Document> = {
         heading: "Los registros son de la empresa",
         paragraphs: [
           "Todo lo que una empresa y su equipo anotan es de esa empresa. La política de privacidad dice qué se anota y quién lo maneja.",
+        ],
+      },
+      {
+        heading: "El reloj por notificación",
+        paragraphs: [
+          "Una notificación que te ofrece marcar entrada o salida es solo una oferta. El registro es tu propio toque confirmado, a la hora en que tocas, y es tuyo como cualquier otro. Nada te obliga a activarla, y el reloj de la aplicación siempre está ahí.",
         ],
       },
       {

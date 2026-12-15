@@ -146,3 +146,10 @@
 .said:focus {
   outline: none;
 }
+/* The list's status cell: the status, and Not sent beside it, wrapping under it when the
+   column is narrow. */
+.marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

@@ -19,8 +19,14 @@ export const CALL_DEADLINE_MS = 25_000;
 export const CLOCK_SKEW_TOLERANCE_MS = 5 * 60_000;
 
 // A jobsite's radius when its location is first set, unless the office types another; a
-// location set from the phone takes it. The server takes any radius up to the ceiling below.
-export const JOBSITE_RADIUS_M = 200;
+// location set from the phone takes it.
+export const JOBSITE_RADIUS_M = 250;
+
+// The smallest radius the office may type (job.create, job.update): a phone's position is
+// rarely better than tens of meters, so a smaller circle flags a worker standing on the
+// site. job.setLocation keeps the floor it shipped with, since a phone's input never
+// narrows; the phone sends JOBSITE_RADIUS_M.
+export const MIN_JOBSITE_RADIUS_M = 100;
 
 // The largest radius a jobsite takes: 100 km is already no jobsite, and the column is a
 // 32-bit integer.

@@ -5,8 +5,18 @@
 // test/contract/wire.json pins every procedure's schemas.
 export const PHONE_PROCEDURES = [
   "shift.create",
+  "shift.endEarly",
   "shift.moveToday",
+  "shift.remove",
+  "shift.update",
+  "shift.week",
   "demo.signIn",
+  "invoice.list",
+  "invoice.pdf",
+  "invoice.read",
+  "invoice.recordPayment",
+  "invoice.send",
+  "invoice.totals",
   "job.setLocation",
   "me.addEmail",
   "me.get",

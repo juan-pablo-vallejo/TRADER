@@ -3,7 +3,8 @@
 // Today, where the office opens. Three bands in a fixed order, rows and counts, no charts.
 //
 // Needs attention: sessions left open from an earlier day, each with Fix, which opens that
-// day's panel in Hours; and people late for a shift, each with Call. Ten rows at most,
+// day's panel in Hours; and people late for a shift, each with Call. Then jobsites on this
+// week's schedule with no location, each with the way to set one. Ten rows at most,
 // then how many more. Only a thing with an action is here, and nothing to show is a good
 // state that says so in one line.
 //
@@ -31,8 +32,7 @@ import { useClerkOn } from "../../providers";
 import { StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import {
-  attention,
-  ATTENTION_ROWS,
+  attentionShown,
   bands,
   fixHref,
   nextShift,
@@ -115,8 +115,8 @@ function Shown({ today, now }: { today: Today; now: number }) {
   const job = (id: string) => jobName.get(id) ?? "";
   // A sentence that names a job, with the name a link to the job's page. The catalog's
   // sentence is kept whole, in either language: the name is found in it and only it links.
-  const withJob = (sentence: string, id: string) => {
-    const name = job(id);
+  const withJob = (sentence: string, id: string) => withName(sentence, job(id), id);
+  const withName = (sentence: string, name: string, id: string) => {
     const at = name === "" ? -1 : sentence.indexOf(name);
     if (at < 0) return sentence;
     return (
@@ -127,9 +127,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
       </>
     );
   };
-  const rows = attention(today, minute);
-  const shown = rows.slice(0, ATTENTION_ROWS);
-  const more = rows.length - shown.length;
+  const { rows: shown, places, more, moreHref } = attentionShown(today, minute);
   const { working, expected, done } = bands(today, minute);
 
   const person = (p: Person, line: ReactNode) => (
@@ -168,7 +166,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
         <h2 id="today-attention" className="heading">
           {s.attention}
         </h2>
-        {rows.length === 0 ? (
+        {shown.length + places.length === 0 ? (
           <p className={`body ${styles.clear}`} data-clear>
             <StatusBadge tone="done" label={s.attentionClear} />
           </p>
@@ -221,19 +219,26 @@ function Shown({ today, now }: { today: Today; now: number }) {
                 </li>
               ),
             )}
+            {places.map((place) => (
+              <li key={`unlocated-${place.id}`} data-kind="unlocated">
+                <StatusBadge tone="attention" label={t.noLocation} />
+                <span className={`body ${styles.grow}`}>
+                  {withName(s.unlocated(place.name), place.name, place.id)}
+                </span>
+                <Link
+                  className={controls.secondary}
+                  href={`/jobs?status=all&job=${place.id}`}
+                  aria-label={s.setLocationOf(place.name)}
+                >
+                  {s.setLocation}
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
         {more > 0 && (
           <p className={styles.more}>
-            <Link
-              href={
-                rows.slice(ATTENTION_ROWS).some((r) => r.kind === "open")
-                  ? "/hours"
-                  : "/schedule"
-              }
-            >
-              {s.more(more)}
-            </Link>
+            <Link href={moreHref}>{s.more(more)}</Link>
           </p>
         )}
       </section>

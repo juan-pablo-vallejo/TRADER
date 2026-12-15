@@ -1375,6 +1375,16 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "lastSentAt": {
+                  "anyOf": [
+                    {
+                      "x-type": "date"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -1393,7 +1403,8 @@
                 "taxCents",
                 "totalCents",
                 "paidCents",
-                "owedCents"
+                "owedCents",
+                "lastSentAt"
               ],
               "additionalProperties": false
             }
@@ -2632,7 +2643,7 @@
                     },
                     "radiusM": {
                       "type": "integer",
-                      "minimum": 1,
+                      "minimum": 100,
                       "maximum": 100000
                     }
                   },
@@ -2647,6 +2658,12 @@
                   "type": "null"
                 }
               ]
+            },
+            "radiusM": {
+              "default": 250,
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 100000
             }
           },
           "required": [
@@ -2722,6 +2739,21 @@
                       }
                     ]
                   },
+                  "locationSource": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "google",
+                          "pasted",
+                          "phone"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -2755,15 +2787,70 @@
                   "address",
                   "notes",
                   "location",
+                  "locationSource",
                   "status",
                   "customer"
                 ],
                 "additionalProperties": false
+              },
+              "lookup": {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "const": "found"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "exact": {
+                            "type": "boolean"
+                          },
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lng": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "outcome",
+                          "address",
+                          "exact",
+                          "lat",
+                          "lng"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "const": "not_found"
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "result",
-              "job"
+              "job",
+              "lookup"
             ],
             "additionalProperties": false
           },
@@ -2830,6 +2917,21 @@
                       }
                     ]
                   },
+                  "locationSource": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "google",
+                          "pasted",
+                          "phone"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -2863,6 +2965,7 @@
                   "address",
                   "notes",
                   "location",
+                  "locationSource",
                   "status",
                   "customer"
                 ],
@@ -2960,6 +3063,21 @@
                 }
               ]
             },
+            "locationSource": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "google",
+                    "pasted",
+                    "phone"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "status": {
               "type": "string",
               "enum": [
@@ -3013,6 +3131,7 @@
             "address",
             "notes",
             "location",
+            "locationSource",
             "status",
             "customer",
             "hours"
@@ -3098,6 +3217,21 @@
                   }
                 ]
               },
+              "locationSource": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "google",
+                      "pasted",
+                      "phone"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "status": {
                 "type": "string",
                 "enum": [
@@ -3131,6 +3265,7 @@
               "address",
               "notes",
               "location",
+              "locationSource",
               "status",
               "customer"
             ],
@@ -3398,6 +3533,16 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "lastSentAt": {
+                  "anyOf": [
+                    {
+                      "x-type": "date"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -3416,7 +3561,8 @@
                 "taxCents",
                 "totalCents",
                 "paidCents",
-                "owedCents"
+                "owedCents",
+                "lastSentAt"
               ],
               "additionalProperties": false
             }
@@ -3543,6 +3689,21 @@
                   }
                 ]
               },
+              "locationSource": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "google",
+                      "pasted",
+                      "phone"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "status": {
                 "type": "string",
                 "enum": [
@@ -3576,6 +3737,7 @@
               "address",
               "notes",
               "location",
+              "locationSource",
               "status",
               "customer"
             ],
@@ -3681,6 +3843,21 @@
                       }
                     ]
                   },
+                  "locationSource": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "google",
+                          "pasted",
+                          "phone"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -3714,6 +3891,7 @@
                   "address",
                   "notes",
                   "location",
+                  "locationSource",
                   "status",
                   "customer"
                 ],
@@ -3789,6 +3967,21 @@
                       }
                     ]
                   },
+                  "locationSource": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "google",
+                          "pasted",
+                          "phone"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -3822,6 +4015,7 @@
                   "address",
                   "notes",
                   "location",
+                  "locationSource",
                   "status",
                   "customer"
                 ],
@@ -3916,7 +4110,7 @@
                     },
                     "radiusM": {
                       "type": "integer",
-                      "minimum": 1,
+                      "minimum": 100,
                       "maximum": 100000
                     }
                   },
@@ -3931,6 +4125,12 @@
                   "type": "null"
                 }
               ]
+            },
+            "radiusM": {
+              "default": 250,
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 100000
             }
           },
           "required": [
@@ -4006,6 +4206,21 @@
                       }
                     ]
                   },
+                  "locationSource": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "google",
+                          "pasted",
+                          "phone"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -4039,15 +4254,70 @@
                   "address",
                   "notes",
                   "location",
+                  "locationSource",
                   "status",
                   "customer"
                 ],
                 "additionalProperties": false
+              },
+              "lookup": {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "const": "found"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "exact": {
+                            "type": "boolean"
+                          },
+                          "lat": {
+                            "type": "number"
+                          },
+                          "lng": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "outcome",
+                          "address",
+                          "exact",
+                          "lat",
+                          "lng"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "const": "not_found"
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "result",
-              "job"
+              "job",
+              "lookup"
             ],
             "additionalProperties": false
           },
@@ -5664,6 +5934,21 @@
                     }
                   ]
                 },
+                "locationSource": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "google",
+                        "pasted",
+                        "phone"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -5697,6 +5982,7 @@
                 "address",
                 "notes",
                 "location",
+                "locationSource",
                 "status",
                 "customer"
               ],
@@ -5778,6 +6064,27 @@
               "completeJobsNotInvoiced"
             ],
             "additionalProperties": false
+          },
+          "unlocated": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -5787,7 +6094,8 @@
           "people",
           "earlier",
           "jobs",
-          "money"
+          "money",
+          "unlocated"
         ],
         "additionalProperties": false
       }
@@ -11704,12 +12012,16 @@
                         "complete",
                         "archived"
                       ]
+                    },
+                    "located": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "status"
+                    "status",
+                    "located"
                   ],
                   "additionalProperties": false
                 },
@@ -11950,13 +12262,43 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "place": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "lat": {
+                              "type": "number"
+                            },
+                            "lng": {
+                              "type": "number"
+                            },
+                            "radiusM": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "lat",
+                            "lng",
+                            "radiusM"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "id",
                     "name",
                     "address",
-                    "notes"
+                    "notes",
+                    "place"
                   ],
                   "additionalProperties": false
                 },
@@ -12000,6 +12342,35 @@
                     "null"
                   ]
                 },
+                "place": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "lat": {
+                          "type": "number"
+                        },
+                        "lng": {
+                          "type": "number"
+                        },
+                        "radiusM": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "lat",
+                        "lng",
+                        "radiusM"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -12014,6 +12385,7 @@
                 "name",
                 "address",
                 "notes",
+                "place",
                 "status"
               ],
               "additionalProperties": false
@@ -12519,8 +12891,18 @@
     ],
     "PHONE_PROCEDURES": [
       "shift.create",
+      "shift.endEarly",
       "shift.moveToday",
+      "shift.remove",
+      "shift.update",
+      "shift.week",
       "demo.signIn",
+      "invoice.list",
+      "invoice.pdf",
+      "invoice.read",
+      "invoice.recordPayment",
+      "invoice.send",
+      "invoice.totals",
       "job.setLocation",
       "me.addEmail",
       "me.get",

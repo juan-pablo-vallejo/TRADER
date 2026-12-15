@@ -300,17 +300,13 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 **Copy last week against a role change** (backend-change)
 
-- `confirmCopy` locks the caller, then the caller and the workers by id; `setRole` locks
-  every admin and the person by id. A person whose id sorts before the copying admin's can
-  deadlock the two, and Postgres aborts one.
-- Done when: a test holds one and makes the other wait, and both answer.
+- `confirmCopy` and `setRole` lock users rows in different orders and can deadlock when the
+  person's id sorts before the copying admin's. Done when: a test makes one wait, both answer.
 
 **A correction can put an admin on the clock** (backend-change)
 
-- `labor.correct` reads the worker by id with no look at the role, so a lone `started` added
-  in Hours opens a session for an admin. A promoted person's past sessions stay correctable.
-- Done when: a set of corrections that leaves an admin's session open is refused, by a test
-  that failed first.
+- `labor.correct` never reads the role, so a lone `started` added in Hours opens an admin's
+  session. Done when: a set that leaves an admin's session open is refused, test first.
 
 ### The owner's
 
@@ -383,6 +379,9 @@ belongs to its owners>`."
   restrictions, Geocoding API alone. Then Vercel, `trader-staging`, Settings, Environment
   Variables: name `GOOGLE_MAPS_KEY`, environment Production, value copied from Credentials.
 - Tell Claude: "Google's key is on staging."
+- To decide, blocking nothing: coordinates are read again when an admin opens the office.
+  A daily run for every company would need a database function that reads across the
+  company wall (company ids alone). Tell Claude "Build the daily run" or "Leave it".
 
 **The field check**
 

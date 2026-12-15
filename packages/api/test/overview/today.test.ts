@@ -89,6 +89,7 @@ describe("overview.today", () => {
         earlier: [],
         jobs: [],
         money: { owed: [], overdue: [], drafts: 0, completeJobsNotInvoiced: 0 },
+        unlocated: [],
       });
       // The date is the company's, not UTC's: at 23:30 in New York, UTC is already tomorrow.
       expect((await w.read("23:30")).today).toBe(DAY);
@@ -403,6 +404,7 @@ describe("overview.today", () => {
           address: "1 Main St",
           notes: "Side door",
           location: { lat: 41.8, lng: -71.4, radiusM: 200 },
+          locationSource: null,
           status: "open",
           customer: { id: w.customerId, name: "Customer" },
         },
@@ -544,6 +546,76 @@ describe("overview.today", () => {
         { currency: "CAD", cents: 40_000, invoices: 1 },
         { currency: "USD", cents: 78_000 + 20_000, invoices: 2 },
       ]);
+    });
+  });
+
+  it("names the jobsites scheduled from today to Sunday that have no location", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      const job = async (name: string, located: boolean) =>
+        (
+          await tx
+            .insert(jobs)
+            .values({
+              companyId: w.companyId,
+              customerId: w.customerId,
+              name,
+              ...(located && {
+                locationLat: 41.8,
+                locationLng: -71.4,
+                locationRadiusM: 250,
+              }),
+            })
+            .returning({ id: jobs.id })
+        )[0]!.id;
+      const located = await job("Located", true);
+      const nextWeek = await job("Next week", false);
+      const lastWeek = await job("Last week", false);
+      const friday = await job("Friday", false);
+      await w.shift(w.w1, w.J, "07:00", "15:00");
+      await w.shift(w.w2, w.J, "07:00", "15:00");
+      await w.shift(w.w1, located, "07:00", "15:00", "2026-11-18");
+      await w.shift(w.w1, friday, "07:00", "15:00", "2026-11-20");
+      await w.shift(w.w1, nextWeek, "07:00", "15:00", "2026-11-23");
+      await w.shift(w.w1, lastWeek, "07:00", "15:00", EVE);
+      expect((await w.read("09:00")).unlocated).toEqual([
+        { id: friday, name: "Friday" },
+        { id: w.J, name: "J" },
+      ]);
+    });
+  });
+
+  it("counts a google place read more than 30 days before its read as no location; a newer one and a pasted one of any age as located", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      const now = new Date(at("09:00"));
+      const job = async (name: string, source: "google" | "pasted", days: number) =>
+        (
+          await tx
+            .insert(jobs)
+            .values({
+              companyId: w.companyId,
+              customerId: w.customerId,
+              name,
+              locationLat: 41.8,
+              locationLng: -71.4,
+              locationRadiusM: 250,
+              locationSource: source,
+              placeId: source === "google" ? `ChIJ-${name}` : null,
+              locatedAt: new Date(now.getTime() - days * 24 * 60 * 60_000),
+            })
+            .returning({ id: jobs.id })
+        )[0]!.id;
+      const aged = await job("Aged", "google", 31);
+      const kept = await job("Kept", "google", 29);
+      const pasted = await job("Pasted", "pasted", 400);
+      for (const id of [aged, kept, pasted]) await w.shift(w.w1, id, "07:00", "15:00");
+      const answer = await w.read("09:00");
+      expect(answer.unlocated).toEqual([{ id: aged, name: "Aged" }]);
+      const locationOf = (id: string) => answer.jobs.find((j) => j.id === id)?.location;
+      expect(locationOf(aged)).toBeNull();
+      expect(locationOf(kept)).toEqual({ lat: 41.8, lng: -71.4, radiusM: 250 });
+      expect(locationOf(pasted)).toEqual({ lat: 41.8, lng: -71.4, radiusM: 250 });
     });
   });
 

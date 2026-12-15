@@ -9,11 +9,14 @@
 //
 // The create form picks a customer or adds one in place: the customer is made first, then
 // the job under it. A job's notes are one field, said to be what the crew sees on their
-// phones. Its location is one field that takes a pasted pair of coordinates or a maps
-// address that carries them (location.ts), with the radius beside it; an admin can also
-// set it from the phone's Crew tab, standing at the jobsite. A `rejected` answer reads
+// phones. Its location, left empty, is found from the address by the server when the job
+// is saved, and the save says what Google matched, whether only approximately, with a link
+// to check the pin, or that nothing was found. The field takes the correction: a pasted
+// pair of coordinates or a maps address that carries them (location.ts), with the radius
+// beside it, 100 m at least; an admin can also set it from the phone's Crew tab, standing
+// at the jobsite. A job with no location is marked in the list. A `rejected` answer reads
 // beneath the control it came from.
-import { JOBSITE_RADIUS_M } from "@trader/api/contract";
+import { JOBSITE_RADIUS_M, pinUrl } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,12 +40,13 @@ import {
 } from "../../page-header";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
-import { StatusBadge, type Tone } from "../../status-badge";
+import { StatusBadge, ToneIcon, type Tone } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./jobs.module.css";
 import {
   locationText,
+  lookUpAgain,
   parseLocation,
   parseRadius,
   type ParsedLocation,
@@ -88,7 +92,7 @@ const EMPTY: Facts = {
   location: "",
   radiusM: String(JOBSITE_RADIUS_M),
 };
-const factsOf = (row: Row): Facts => ({
+const factsOf = (row: Omit<Row, "hours">): Facts => ({
   customerId: row.customer.id,
   newCustomer: "",
   name: row.name,
@@ -100,21 +104,71 @@ const factsOf = (row: Row): Facts => ({
 
 type LocationProblem = Exclude<ParsedLocation, { ok: true }>["problem"] | "radius";
 
-// The location field and its radius to the API's shape: none when the field is empty.
-function locationOf(
-  f: Facts,
-):
-  | { ok: true; location: { lat: number; lng: number; radiusM: number } | null }
+// The location field and its radius to the API's shape: none when the field is empty, and
+// then the radius is the one a location Google finds for the address is given. The radius
+// is judged either way.
+function locationOf(f: Facts):
+  | {
+      ok: true;
+      location: { lat: number; lng: number; radiusM: number } | null;
+      radiusM: number;
+    }
   | { ok: false; problem: LocationProblem } {
   const parsed = parseLocation(f.location);
-  if (!parsed.ok) {
-    return parsed.problem === "empty"
-      ? { ok: true, location: null }
-      : { ok: false, problem: parsed.problem };
-  }
+  if (!parsed.ok && parsed.problem !== "empty")
+    return { ok: false, problem: parsed.problem };
   const radiusM = parseRadius(f.radiusM);
   if (radiusM === null) return { ok: false, problem: "radius" };
-  return { ok: true, location: { lat: parsed.lat, lng: parsed.lng, radiusM } };
+  return {
+    ok: true,
+    location: parsed.ok ? { lat: parsed.lat, lng: parsed.lng, radiusM } : null,
+    radiusM,
+  };
+}
+
+// What a save says of its lookup (api jobs/write.ts): null when none was asked.
+type Lookup =
+  | { outcome: "found"; address: string; exact: boolean; lat: number; lng: number }
+  | { outcome: "not_found" }
+  | null;
+
+// The address Google matched, "Approximate" when it is, and a link to see the pin on
+// Google's own map (opened by the person: the office loads nothing of Google's); or that
+// the address was not found, and the two ways to place it. In a status region that is on
+// the page before its words.
+function LookupResult({ lookup }: { lookup: Lookup }) {
+  const { t } = useStrings();
+  return (
+    <div role="status" className={styles.lookup}>
+      {lookup?.outcome === "found" && (
+        <>
+          <p className="body">{t.jobForm.found(lookup.address)}</p>
+          {!lookup.exact && (
+            <p className={styles.approximate}>
+              <StatusBadge tone="attention" label={t.jobForm.approximate} />
+              <span className="secondary">{t.jobForm.approximateHint}</span>
+            </p>
+          )}
+          <p>
+            <a
+              className={controls.linkTarget}
+              href={pinUrl(lookup.lat, lookup.lng)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t.jobForm.checkPin}
+            </a>
+          </p>
+        </>
+      )}
+      {lookup?.outcome === "not_found" && (
+        <p className={`secondary ${controls.note} ${controls.error}`}>
+          <ToneIcon tone="attention" />
+          {t.jobForm.notFound}
+        </p>
+      )}
+    </div>
+  );
 }
 
 const locationProblem = (t: Catalog, problem: LocationProblem): string =>
@@ -145,10 +199,13 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   const [asked, clearAsked] = useAsked("job");
   const adding = addingHere || asked;
   const [note, setNote] = useState<string | null>(null);
+  // What the last added job's lookup found, said under the note.
+  const [added, setAdded] = useState<Lookup>(null);
   const failed = blocking([list, customers]);
   const ready = list.data !== undefined && customers.data !== undefined;
   const toggleAdding = () => {
     setNote(null);
+    setAdded(null);
     setAdding(!adding);
     clearAsked();
   };
@@ -178,18 +235,20 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       {adding && customers.data !== undefined && list.data !== undefined && (
         <CreateForm
           customers={customers.data}
-          onDone={(name) => {
+          onDone={(name, lookup) => {
             setAdding(false);
             clearAsked();
             // A new job is open: under a filter that hides open jobs the list changes to
             // the one that shows it, so what was just added is on screen.
             if (shown !== "open" && shown !== "all") setFilters({ status: "open" });
             setNote(t.jobForm.added(name));
+            setAdded(lookup);
             focusCreateAction();
           }}
         />
       )}
       <Note text={note} tone="saved" />
+      <LookupResult lookup={added} />
       {/* The filters stand from the first load on: the table comes in under them. */}
       <div className={controls.presets} role="group" aria-label={t.show}>
         {[...STATUSES, "all" as const].map((s) => (
@@ -321,9 +380,15 @@ function JobsTable({
     {
       key: "address",
       header: t.address,
-      empty: (row) => row.address === null,
+      empty: (row) => row.address === null && row.location !== null,
       // Its street, on one line: the whole address is in the job's panel and on its page.
-      cell: (row) => <span className={table.oneLine}>{streetOf(row.address ?? "")}</span>,
+      // A job with no location is marked: the clock cannot find it.
+      cell: (row) => (
+        <span className={styles.address}>
+          <span className={table.oneLine}>{streetOf(row.address ?? "")}</span>
+          {row.location === null && <StatusBadge tone="attention" label={t.noLocation} />}
+        </span>
+      ),
     },
     {
       key: "edit",
@@ -512,7 +577,7 @@ function CreateForm({
   onDone,
 }: {
   customers: Customers;
-  onDone: (name: string) => void;
+  onDone: (name: string, lookup: Lookup) => void;
 }) {
   const { t } = useStrings();
   const trpc = useTRPC();
@@ -576,6 +641,7 @@ function CreateForm({
         address: facts.address,
         notes: facts.notes,
         location: located.location,
+        radiusM: located.radiusM,
       };
       const answer = await create.mutateAsync({ id: idFor("job", sent), ...sent });
       if (answer.result === "rejected") {
@@ -585,7 +651,7 @@ function CreateForm({
       minted.current.job = null;
       await queryClient.invalidateQueries(trpc.job.pathFilter());
       setFacts(EMPTY);
-      onDone(answer.job.name);
+      onDone(answer.job.name, answer.result === "created" ? answer.lookup : null);
     } catch {
       setNote(t.requestFailed);
     }
@@ -624,6 +690,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   const [facts, setFacts] = useState<Facts>(factsOf(row));
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
+  const [found, setFound] = useState<Lookup>(null);
   const save = useMutation(
     trpc.job.update.mutationOptions({
       onSuccess: async (answer) => {
@@ -632,6 +699,9 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
           return;
         }
         setNote(t.saved);
+        setFound(answer.lookup);
+        // The form shows what was saved: a location Google found is now the field's.
+        setFacts(factsOf(answer.job));
         await refresh();
       },
       onError: () => setNote(t.requestFailed),
@@ -644,6 +714,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
     setRefused(located.ok ? null : located.problem);
     if (!form.checkValidity() || !located.ok) return focusFirstRefused(form);
     setNote(null);
+    setFound(null);
     save.mutate({
       jobId: row.id,
       customerId: facts.customerId,
@@ -652,7 +723,10 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
       // Sent with every save: `job.update` replaces the record whole, and a save without
       // them would clear what the crew reads on their phones.
       notes: facts.notes,
-      location: located.location,
+      // A location Google found for another address is sent as none, so the new address
+      // is looked up (location.ts).
+      location: lookUpAgain(row, facts) ? null : located.location,
+      radiusM: located.radiusM,
     });
   };
   return (
@@ -673,6 +747,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
         {t.saveDetails}
       </WriteButton>
       <Note text={note} />
+      <LookupResult lookup={found} />
     </form>
   );
 }

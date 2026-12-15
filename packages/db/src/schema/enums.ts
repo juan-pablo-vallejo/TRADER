@@ -12,6 +12,12 @@ export const userRole = pgEnum("user_role", ["admin", "worker"]);
 // referencing it.
 export const jobStatus = pgEnum("job_status", ["open", "complete", "archived"]);
 
+// Where a jobsite's location came from: Google's Geocoding from its address, asked by the
+// server (`google`, with the place's id, its coordinates read again before 30 days); a
+// link or a pair the office pasted (`pasted`); an admin standing there with the phone
+// (`phone`). The office's own two are never expired.
+export const locationSource = pgEnum("location_source", ["google", "pasted", "phone"]);
+
 // Clock in and out, pause and resume. A job switch is `ended` on the old job then `started`
 // on the new one, two events that sync independently, so "one open session" stays a property
 // of the fold. `voided` is an appended event that nullifies a whole session; it names that

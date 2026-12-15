@@ -2,7 +2,7 @@
 // trade's words are the phone's (apps/mobile/src/i18n/es.ts): a shift is a "turno", a
 // job an "obra", a clock-in "entrada", a break "descanso", People "Personal".
 // What a customer receives (the invoice, its PDF, its email) is not here: it is English.
-import { MAX_JOBSITE_RADIUS_M } from "@trader/api/contract";
+import { MAX_JOBSITE_RADIUS_M, MIN_JOBSITE_RADIUS_M } from "@trader/api/contract";
 
 import type { Catalog } from "./en";
 
@@ -252,6 +252,9 @@ export const es: Catalog = {
     title: "Hoy",
     attention: "Requiere atención",
     attentionClear: "Nada requiere atención.",
+    unlocated: (job) => `${job} está en el horario de esta semana y no tiene ubicación.`,
+    setLocation: "Fijar la ubicación",
+    setLocationOf: (job) => `Fijar la ubicación de ${job}`,
     stillOpen: (name, job, day) => `${name} sigue trabajando en ${job} desde el ${day}.`,
     correct: "Corregir",
     correctOf: (name) => `Corregir en Horas el tiempo de ${name}`,
@@ -380,6 +383,7 @@ export const es: Catalog = {
       void: "Anulada",
     },
     statusHeader: "Estado",
+    notSent: "Sin enviar",
     issuedOn: "Emitida",
     due: "Vence",
     dueOn: (day) => `Vence el ${day}`,
@@ -798,7 +802,7 @@ export const es: Catalog = {
     notesHint: "El equipo las ve en su teléfono, en la tarjeta de la obra.",
     location: "Ubicación (opcional)",
     locationHint:
-      "Pega las coordenadas de un mapa, como 41.8240, -71.4128, o una dirección de mapas que las muestre.",
+      "Si la dejas vacía, la dirección se busca al guardar. Para corregirla, pega las coordenadas de un mapa, como 41.8240, -71.4128, o una dirección de mapas que las muestre.",
     locationFromCrew:
       "Un administrador también puede fijarla desde la pestaña Equipo del teléfono, estando en la obra.",
     locationProblem: {
@@ -809,7 +813,13 @@ export const es: Catalog = {
         "Eso no es un par de coordenadas ni una dirección de mapas que las muestre. Se ve así: 41.8240, -71.4128.",
       out_of_range: "Esos números no son un lugar: revisa las coordenadas.",
     },
-    badRadius: `Escribe el radio en metros enteros, de 1 a ${MAX_JOBSITE_RADIUS_M}.`,
+    badRadius: `Escribe el radio en metros enteros, de ${MIN_JOBSITE_RADIUS_M} a ${MAX_JOBSITE_RADIUS_M}.`,
+    found: (address) => `Encontrada: ${address}`,
+    approximate: "Aproximada",
+    approximateHint: "Google encontró parte de la dirección o su zona, no el edificio.",
+    checkPin: "Revisa el pin en Google Maps",
+    notFound:
+      "No se encontró la dirección. Pega un enlace, o fija la ubicación desde el teléfono en la obra.",
   },
   jobPage: {
     back: "Todas las obras",
@@ -839,6 +849,12 @@ export const es: Catalog = {
       "Todavía no hay facturas de esta obra. Su siguiente paso está arriba en esta página.",
     location: "Ubicación",
     locationIs: (pair, radius) => `${pair}, a menos de ${radius} m`,
+    locationFrom: {
+      google: "Encontrada por Google a partir de la dirección",
+      pasted: "Pegada en la oficina",
+      phone: "Fijada desde el teléfono, estando en la obra",
+    },
+    checkPin: "Revisa el pin en Google Maps",
     none: "Ninguna",
     edit: "Editar los datos",
     openJob: (name) => `${name}: cómo va la obra`,

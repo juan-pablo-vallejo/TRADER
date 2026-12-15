@@ -23,10 +23,12 @@ import type { Tx } from "../core/context";
 import { groupBy } from "../core/group";
 import type { AppUser } from "../core/resolve-user";
 import { job, listJobs } from "../jobs/list";
+import { daysBefore, KEEP_DAYS } from "../contract/places";
 import { sessionAccounting } from "../labor/accounting";
 import { companyZone } from "../labor/day-hours";
 import { workDate } from "../labor/work-date";
 import { compareNames } from "../contract/order";
+import { addDays, mondayOf } from "../contract/calendar";
 
 const wallTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -116,6 +118,9 @@ export const todayOutput = z.strictObject({
     // was not voided.
     completeJobsNotInvoiced: z.number().int().nonnegative(),
   }),
+  // Jobsites with a shift from today to Sunday and no location: the clock cannot find
+  // them, so the office's Today asks for one. By name, then id.
+  unlocated: z.array(z.strictObject({ id: z.uuid(), name: z.string() })),
 });
 
 type TodayOutput = z.infer<typeof todayOutput>;
@@ -267,7 +272,7 @@ export async function overviewToday(
   }
   for (const e of earlier) jobIds.add(e.jobId);
   const listed =
-    jobIds.size === 0 ? [] : (await listJobs(tx)).filter((j) => jobIds.has(j.id));
+    jobIds.size === 0 ? [] : (await listJobs(tx, now)).filter((j) => jobIds.has(j.id));
   if (listed.length !== jobIds.size) throw new Error("a referenced job is not visible");
 
   // Money. What is owed is derived as the invoice list derives it (invoices/read.ts): the
@@ -298,13 +303,30 @@ export async function overviewToday(
     group by x.currency
     order by x.currency
   `);
-  const counts = await tx.execute<{ drafts: number; uninvoiced: number }>(sql`
+  // The counts, and the jobsites that need attention before the clock can find them: a
+  // shift on them from today to the week's Sunday, and no location: none stored, or a
+  // `google` one read more than 30 days before `now` (contract/places.ts, as servedPlace).
+  // In this one statement, so the read keeps its budget.
+  const sunday = addDays(mondayOf(today), 6);
+  const keptSince = daysBefore(now, KEEP_DAYS).toISOString();
+  const counts = await tx.execute<{
+    drafts: number;
+    uninvoiced: number;
+    unlocated: { id: string; name: string }[];
+  }>(sql`
     select
       (select count(*)::int from invoices i where i.number is null) as drafts,
       (select count(*)::int from jobs j
         where j.status = 'complete'
           and not exists (select 1 from invoices i
-            where i.job_id = j.id and i.voided_at is null)) as uninvoiced
+            where i.job_id = j.id and i.voided_at is null)) as uninvoiced,
+      (select coalesce(json_agg(json_build_object('id', j.id, 'name', j.name)), '[]')
+        from jobs j
+        where (j.location_lat is null
+            or (j.location_source = 'google'
+              and (j.located_at is null or j.located_at < ${keptSince}::timestamptz)))
+          and exists (select 1 from shifts s where s.job_id = j.id
+            and s.work_date between ${today}::date and ${sunday}::date)) as unlocated
   `);
 
   return {
@@ -340,5 +362,8 @@ export async function overviewToday(
       drafts: counts.rows[0]?.drafts ?? 0,
       completeJobsNotInvoiced: counts.rows[0]?.uninvoiced ?? 0,
     },
+    unlocated: (counts.rows[0]?.unlocated ?? []).sort(
+      (a, b) => compareNames(a.name, b.name) || compare(a.id, b.id),
+    ),
   };
 }

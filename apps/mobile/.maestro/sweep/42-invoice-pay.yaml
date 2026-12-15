@@ -1,0 +1,15 @@
+# Record a payment's sheet: the amount at what is owed, the day paid, the method, a note.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- scrollUntilVisible:
+    element:
+      id: "invoice-pay"
+    direction: UP
+- tapOn:
+    id: "invoice-pay"
+- extendedWaitUntil:
+    visible:
+      id: "pay-sheet"
+    timeout: 10000

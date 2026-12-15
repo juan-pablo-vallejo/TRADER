@@ -250,6 +250,31 @@ describe("invoice.send", () => {
     });
   });
 
+  it("gives the list the time of the latest send that went, and nothing for one that failed", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      await o.bill.issue({ invoiceId: o.invoiceId });
+      const listed = async () =>
+        (await o.bill.list()).items.find((i) => i.id === o.invoiceId)!.lastSentAt;
+      expect(await listed()).toBeNull();
+      const down = recordingMailer({ ok: false, failure: "provider_unreachable" });
+      await o
+        .as(o.admin.who, down.mailer)
+        .send({ id: uuidv7(), invoiceId: o.invoiceId, to: TO });
+      expect(await listed()).toBeNull();
+      const up = recordingMailer();
+      await o
+        .as(o.admin.who, up.mailer)
+        .send({ id: uuidv7(), invoiceId: o.invoiceId, to: TO });
+      await o
+        .as(o.admin.who, down.mailer)
+        .send({ id: uuidv7(), invoiceId: o.invoiceId, to: TO });
+      const sends = (await o.bill.read({ invoiceId: o.invoiceId })).sends;
+      const went = sends.find((x) => x.outcome === "sent")!;
+      expect(await listed()).toEqual(went.sentAt);
+    });
+  });
+
   it("sends nothing for a draft or a void invoice, and records nothing", async () => {
     await rolledBack(owner, async (tx) => {
       const o = await office(tx);

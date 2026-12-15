@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   locationText,
   parseLocation,
+  lookUpAgain,
   parseRadius,
 } from "../src/app/(office)/jobs/location";
 
@@ -86,12 +87,52 @@ describe("a job's location, pasted", () => {
     expect(locationText(null)).toBe("");
   });
 
-  it("takes a radius in whole meters, the contract's unless changed, up to its ceiling", () => {
+  it("takes a radius in whole meters, the contract's unless changed, from its floor to its ceiling", () => {
     expect(parseRadius(String(JOBSITE_RADIUS_M))).toBe(JOBSITE_RADIUS_M);
-    expect(parseRadius(" 50 ")).toBe(50);
+    expect(parseRadius(" 100 ")).toBe(100);
     expect(parseRadius(String(MAX_JOBSITE_RADIUS_M))).toBe(MAX_JOBSITE_RADIUS_M);
-    for (const bad of ["", "0", String(MAX_JOBSITE_RADIUS_M + 1), "12.5", "-5", "wide"]) {
+    for (const bad of [
+      "",
+      "0",
+      "50",
+      "99",
+      String(MAX_JOBSITE_RADIUS_M + 1),
+      "12.5",
+      "-5",
+      "wide",
+    ]) {
       expect([bad, parseRadius(bad)]).toEqual([bad, null]);
+    }
+  });
+});
+
+describe("a location Google found, on an edit", () => {
+  const stored = {
+    address: "1 Main St",
+    location: { lat: 41.824, lng: -71.4128, radiusM: 250 },
+    locationSource: "google" as const,
+  };
+  const shown = locationText(stored.location);
+
+  it("is looked up again when the address changes and the field still shows it", () => {
+    expect(lookUpAgain(stored, { address: "2 Elm St", location: shown })).toBe(true);
+  });
+
+  it("is kept when the address is the same, or the office typed another location", () => {
+    expect(lookUpAgain(stored, { address: " 1 Main St ", location: shown })).toBe(false);
+    expect(lookUpAgain(stored, { address: "2 Elm St", location: "41.9, -71.4" })).toBe(
+      false,
+    );
+  });
+
+  it("never touches the office's own or the phone's", () => {
+    for (const locationSource of ["pasted", "phone", null] as const) {
+      expect(
+        lookUpAgain(
+          { ...stored, locationSource },
+          { address: "2 Elm St", location: shown },
+        ),
+      ).toBe(false);
     }
   });
 });

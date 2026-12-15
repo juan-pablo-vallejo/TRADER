@@ -98,11 +98,44 @@ describe("job.list", () => {
       address: null,
       notes: null,
       location: { lat: 41.8, lng: -71.4, radiusM: 150 },
+      locationSource: null,
       status: "open",
       customer: { id: w.a.customerId, name: "Customer a" },
       hours: { week: 0, toDate: 0 },
     });
     expect(rows[1]).toMatchObject({ status: "complete", location: null });
+  });
+
+  it("reports a google place read more than 30 days ago as no location, in job.list and job.read; a newer one and a pasted one of any age as located", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const DAY = 24 * 60 * 60_000;
+    const located = async (name: string, source: "google" | "pasted", days: number) => {
+      const id = await jobIn("a", { name });
+      await owner
+        .update(jobs)
+        .set({
+          locationLat: 41.8,
+          locationLng: -71.4,
+          locationRadiusM: 150,
+          locationSource: source,
+          placeId: source === "google" ? `ChIJ-${name}` : null,
+          locatedAt: new Date(Date.now() - days * DAY),
+        })
+        .where(eq(jobs.id, id));
+      return id;
+    };
+    const aged = await located("aged", "google", 31);
+    const kept = await located("kept", "google", 29);
+    const pasted = await located("pasted", "pasted", 400);
+    const place = { lat: 41.8, lng: -71.4, radiusM: 150 };
+    const rows = await job(admin.who).list();
+    const locationOf = (id: string) => rows.find((r) => r.id === id)?.location;
+    expect(locationOf(aged)).toBeNull();
+    expect(rows.find((r) => r.id === aged)?.locationSource).toBe("google");
+    expect(locationOf(kept)).toEqual(place);
+    expect(locationOf(pasted)).toEqual(place);
+    expect((await job(admin.who).read({ jobId: aged })).job.location).toBeNull();
+    expect((await job(admin.who).read({ jobId: kept })).job.location).toEqual(place);
   });
 
   it("answers 401, 403 and 200 over HTTP", async () => {
@@ -265,14 +298,14 @@ describe("job.update", () => {
       customerId: other!.id,
       name: "New",
       address: "2 Main St",
-      location: { lat: 1, lng: 2, radiusM: 3 },
+      location: { lat: 1, lng: 2, radiusM: 100 },
     });
     expect(answer).toMatchObject({
       result: "updated",
       job: {
         name: "New",
         address: "2 Main St",
-        location: { lat: 1, lng: 2, radiusM: 3 },
+        location: { lat: 1, lng: 2, radiusM: 100 },
         customer: { id: other!.id, name: "Other" },
       },
     });

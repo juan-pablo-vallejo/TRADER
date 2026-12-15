@@ -7,13 +7,14 @@ import {
   integer,
   pgTable,
   text,
+  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
 import { companies } from "./companies";
 import { customers } from "./customers";
-import { jobStatus } from "./enums";
+import { jobStatus, locationSource } from "./enums";
 import { createdAt, id, updatedAt } from "./shared";
 
 // A unit of work at a location. Jobs belong to a customer. Never deleted: labor and invoices
@@ -33,6 +34,13 @@ export const jobs = pgTable(
     locationLat: doublePrecision("location_lat"),
     locationLng: doublePrecision("location_lng"),
     locationRadiusM: integer("location_radius_m"),
+    // Where the location came from, when it was read, and Google's id for the place. A
+    // `google` location's coordinates are kept 30 days at most, its place id indefinitely
+    // (api jobs/places.ts): past 30 days unrefreshed, the three above are cleared and these
+    // stay, located_at cleared with them.
+    locationSource: locationSource("location_source"),
+    locatedAt: timestamp("located_at", { withTimezone: true }),
+    placeId: text("place_id"),
     // The office's notes for the crew: the phone shows them on the job, from the last pull.
     notes: text("notes"),
     status: jobStatus("status").notNull().default("open"),

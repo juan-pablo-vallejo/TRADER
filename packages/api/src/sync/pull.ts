@@ -3,6 +3,7 @@
 // statement reads its own committed state, so the snapshot may combine moments, and the next
 // pull converges.
 import { PULL_WINDOW_DAYS } from "../contract/limits";
+import { servedPlace, type StoredPlace } from "../contract/places";
 import { companies, jobs, users, entries } from "@trader/db/schema";
 import { asc, eq, inArray, ne } from "drizzle-orm";
 
@@ -24,6 +25,30 @@ export { pullInput, pullOutput, type PullOutput } from "../contract/pull";
 // The caller's shifts are read from the Monday of the current week for this many days: this
 // week whole, and the next, so Sunday evening already shows Monday.
 const SHIFT_DAYS = 14;
+
+// A job as the phone reads it, its place included: the stored one, judged in the mapping
+// below (no statement of its own).
+const JOB_COLUMNS = {
+  id: jobs.id,
+  name: jobs.name,
+  address: jobs.address,
+  notes: jobs.notes,
+  lat: jobs.locationLat,
+  lng: jobs.locationLng,
+  radiusM: jobs.locationRadiusM,
+  locationSource: jobs.locationSource,
+  locatedAt: jobs.locatedAt,
+};
+
+// The job with the place it may be served at `now`: all three or none (jobs.ts), and none
+// for a `google` one read more than 30 days ago (contract/places.ts).
+function withPlace<J extends StoredPlace>(row: J, now: Date) {
+  const { lat, lng, radiusM, locationSource, locatedAt, ...job } = row;
+  return {
+    ...job,
+    place: servedPlace({ lat, lng, radiusM, locationSource, locatedAt }, now),
+  };
+}
 
 export async function pullSnapshot(tx: Tx, user: AppUser): Promise<PullOutput> {
   const serverNow = new Date();
@@ -48,17 +73,13 @@ export async function pullSnapshot(tx: Tx, user: AppUser): Promise<PullOutput> {
 
   // Every job a start may name: not archived. Under the schedule the phone offers the
   // shift's own job; without it, the person picks from these.
-  const jobRows = await tx
-    .select({
-      id: jobs.id,
-      name: jobs.name,
-      address: jobs.address,
-      notes: jobs.notes,
-      status: jobs.status,
-    })
-    .from(jobs)
-    .where(ne(jobs.status, "archived"))
-    .orderBy(asc(jobs.id));
+  const jobRows = (
+    await tx
+      .select({ ...JOB_COLUMNS, status: jobs.status })
+      .from(jobs)
+      .where(ne(jobs.status, "archived"))
+      .orderBy(asc(jobs.id))
+  ).map((row) => withPlace(row, serverNow));
 
   // The caller's labor, folded whole (the fold needs the whole ledger), then windowed.
   const ledger = await readWorkerEvents(tx, user.id);
@@ -103,16 +124,10 @@ export async function pullSnapshot(tx: Tx, user: AppUser): Promise<PullOutput> {
   const shiftJobs =
     shiftJobIds.length === 0
       ? []
-      : await tx
-          .select({
-            id: jobs.id,
-            name: jobs.name,
-            address: jobs.address,
-            notes: jobs.notes,
-          })
-          .from(jobs)
-          .where(inArray(jobs.id, shiftJobIds));
-  const shiftJob = new Map(shiftJobs.map((j) => [j.id, j]));
+      : await tx.select(JOB_COLUMNS).from(jobs).where(inArray(jobs.id, shiftJobIds));
+  const shiftJob = new Map(
+    shiftJobs.map((row) => [row.id, withPlace(row, serverNow)] as const),
+  );
   const ownShifts = [...ownDays.values()]
     .flatMap((day) => {
       return day.shifts.map((s) => {

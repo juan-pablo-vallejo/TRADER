@@ -76,7 +76,173 @@ export const es: Catalog = {
     off: "Desactivado",
     meHelp: "Solo en este teléfono. Cerrar sesión lo conserva.",
   },
-  tabs: { today: "Hoy", week: "Semana", crew: "Equipo", me: "Yo" },
+  tabs: {
+    today: "Hoy",
+    week: "Semana",
+    schedule: "Horario",
+    invoices: "Facturas",
+    crew: "Equipo",
+    me: "Yo",
+  },
+  kept: {
+    asOf: (time) =>
+      `Sin conexión. Así estaba a ${las(time)} ${nb(time)}. Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+    asOfDay: (day, time) =>
+      `Sin conexión. Así estaba el ${day} a ${las(time)} ${nb(time)}. Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+  },
+  schedule: {
+    title: "Horario",
+    offline:
+      "El horario necesita conexión. No se muestra nada hasta que este teléfono llegue a la oficina.",
+    previousWeek: "Semana anterior",
+    nextWeek: "Semana siguiente",
+    daySpoken: (day, shifts) =>
+      `${day}, ${shifts === 1 ? "1 turno" : `${shifts} turnos`}`,
+    todaySpoken: (day, shifts) =>
+      `Hoy, ${day}, ${shifts === 1 ? "1 turno" : `${shifts} turnos`}`,
+    today: "Hoy",
+    empty: (day) => `Nadie tiene turno el ${day}. Agrega uno con el botón de abajo.`,
+    add: "Agregar un turno",
+    addOn: (day) => `Agregar un turno el ${day}`,
+    started: "Empezado",
+    shiftOf: (name) => `Turno de ${name}`,
+    day: "Día",
+    save: "Guardar el turno",
+    remove: "Quitar el turno",
+    close: "Cerrar",
+    lockedExplain:
+      "Alguien marcó entrada en este turno, así que su obra, su día y su inicio quedan fijos. Puede terminar antes. Las horas registradas no cambian: marca salida en su propio teléfono.",
+    endEarlyAt: "Termina a las",
+    endEarly: "Terminar antes",
+    endedEarly: "El turno ahora termina antes.",
+    notAfterStart: "Elige una hora posterior al inicio del turno.",
+    unchanged: "No cambió nada.",
+    did: {
+      added: (name, day) => `Turno agregado para ${name} el ${day}.`,
+      moved: (name, day) => `El turno de ${name} se movió al ${day}.`,
+      changed: (name, hours) => end(`El turno de ${name} cambió a ${hours}`),
+      removed: (name, day) => `Se quitó el turno de ${name} del ${day}.`,
+    },
+    undo: "Deshacer",
+    undoing: "Deshaciendo…",
+    undoneChange: "Deshecho: el turno quedó como estaba.",
+    undoneAdd: "Deshecho: no se agregó nada.",
+    notUndone: (why) => `No se pudo deshacer. ${why}`,
+  },
+  invoices: {
+    title: "Facturas",
+    outstanding: (amount) => `${amount} por cobrar`,
+    overdue: (amount) => `${amount} vencido`,
+    nothingOwed: "Nada por cobrar.",
+    offline:
+      "Las facturas necesitan conexión. No se muestra nada hasta que este teléfono llegue a la oficina.",
+    empty:
+      "Todavía no hay facturas. Se preparan y se emiten en la oficina, y aparecen aquí cuando lo están.",
+    truncated: (shown) =>
+      `Se muestran las ${shown} más recientes. La oficina tiene las demás, en la página de cada obra.`,
+    number: (n) => `Factura ${n}`,
+    status: {
+      draft: "Borrador",
+      issued: "Emitida",
+      partly_paid: "Pagada en parte",
+      paid: "Pagada",
+      overdue: "Vencida",
+      void: "Anulada",
+    },
+    notSent: "Sin enviar",
+    owes: (amount) => `${amount} por cobrar`,
+    comesTo: (amount) => `Suma ${amount}`,
+    rowSpoken: (title, customer, status, figure) =>
+      `${title}, ${customer}, ${status}, ${figure}`,
+    back: "Facturas",
+    invoiceOffline:
+      "Esta factura necesita conexión. No se muestra nada hasta que este teléfono llegue a la oficina.",
+    draftHere:
+      "Un borrador se escribe y se emite en la oficina. Aquí solo se puede leer.",
+    voidHere: "Esta factura está anulada. Conserva su número y ya no se envía.",
+    customer: "Cliente",
+    job: "Obra",
+    issuedOn: (day) => `Emitida el ${day}`,
+    dueOn: (day) => `Vence el ${day}`,
+    lines: "Líneas",
+    lineOf: (quantity, price) => `${quantity} × ${price}`,
+    subtotal: "Subtotal",
+    tax: "Impuesto",
+    total: "Total",
+    owed: (amount) => `${amount} por cobrar`,
+    paidInFull: "Pagada por completo",
+    payments: "Pagos",
+    noPayments: "Todavía no se ha anotado ningún pago.",
+    paymentLine: (amount, day, method) => `${amount} · ${day} · ${method}`,
+    reversal: "Anulación de pago",
+    reversed: "Pago anulado",
+    sends: "Correos",
+    noSends: "Todavía no se ha enviado.",
+    neverSent: "Nunca se envió.",
+    sentTo: (to, day, time) =>
+      end(`Enviada a ${to} el ${day} a ${las(time)} ${nb(time)}`),
+    failedTo: (to, day, time) =>
+      end(`Falló: no se envió a ${to} el ${day} a ${las(time)} ${nb(time)}`),
+    pdf: "Ver el PDF",
+    pdfOpening: "Abriendo el PDF…",
+    pdfFailed: "No se pudo abrir el PDF. Inténtalo de nuevo, o descárgalo en la oficina.",
+    email: "Enviar por correo al cliente",
+    emailOf: (n) => `Enviar la factura ${n} por correo`,
+    emailExplain:
+      "Envía esta factura como PDF. Cada envío queda anotado aquí, haya salido o no.",
+    sendTo: "Enviar a",
+    send: "Enviar factura",
+    sending: "Enviando…",
+    sent: (to) => `Enviada a ${to}.`,
+    badAddress: "Escribe una dirección de correo, como nombre@ejemplo.com.",
+    sendProblem: {
+      mail_not_configured:
+        "El correo todavía no está configurado para esta oficina. No se envió nada.",
+      recipient_not_allowed:
+        "Este sistema no puede enviar a esa dirección. No se envió nada.",
+      provider_refused:
+        "El servicio de correo rechazó el mensaje. Revisa la dirección y envíala de nuevo.",
+      provider_unreachable:
+        "No se pudo llegar al servicio de correo. Envíala de nuevo en un momento.",
+      not_issued:
+        "Esta factura es un borrador, así que no hay nada que enviar. Emítela en la oficina.",
+      void: "Esta factura está anulada, así que no se envía.",
+      id_conflict: "No se pudo completar. Envíala de nuevo.",
+      failed:
+        "No se pudo completar. Revisa la conexión de este teléfono y envíala de nuevo.",
+    },
+    pay: "Anotar un pago",
+    payOf: (n) => `Anotar un pago en la factura ${n}`,
+    payExplain:
+      "Una nota del dinero que pagó el cliente. TRADER no cobra ni mueve dinero.",
+    amount: "Importe",
+    paidOn: "Pagado el",
+    earlierDay: "Un día antes",
+    laterDay: "Un día después",
+    method: "Forma de pago",
+    methods: {
+      check: "Cheque",
+      cash: "Efectivo",
+      card: "Tarjeta",
+      bank_transfer: "Transferencia bancaria",
+      other: "Otro",
+    },
+    note: "Nota (opcional)",
+    record: "Anotar pago",
+    recording: "Anotando…",
+    recorded: (amount, n) => `Pago de ${amount} anotado en la factura ${n}.`,
+    payProblem: {
+      bad_amount: "Escribe el importe pagado, mayor que cero.",
+      overpaid: (owed) => `Eso es más que los ${owed} que quedan por cobrar.`,
+      not_issued:
+        "Esta factura es un borrador, así que todavía no se le puede anotar un pago.",
+      void: "Esta factura está anulada, así que no se le anota ningún pago.",
+      id_conflict: "No se pudo completar. No se guardó nada. Inténtalo de nuevo.",
+      failed:
+        "No se pudo completar. No se guardó nada. Revisa la conexión de este teléfono e inténtalo de nuevo.",
+    },
+    cancel: "Cancelar",
+  },
   today: {
     title: "Hoy",
     jobs: "Tus obras",
@@ -274,6 +440,8 @@ export const es: Catalog = {
       cancel: "Cancelar",
       pickPerson: "Elige una persona.",
       pickJob: "Elige una obra.",
+      lastJob: "Está elegida su última obra. Elige otra para cambiarla.",
+      noPeople: "No se pudo leer el equipo. Revisa tu conexión e inténtalo de nuevo.",
     },
     refusal: {
       schedule: "Ya tiene un turno a esa hora.",
@@ -282,6 +450,11 @@ export const es: Catalog = {
       job_archived: "Esta obra está archivada.",
       same_job: "Ya está en esa obra.",
       started: "Marcó entrada en ese turno después de la hora que elegiste.",
+      clocked: "Alguien ya marcó entrada ese día, y esto cambiaría lo que lo permitió.",
+      locked:
+        "Alguien marcó entrada en este turno, así que no puede cambiar. Corrige sus horas en Horas, en la oficina.",
+      stale: "Este turno cambió mientras tanto. Cierra esto e inténtalo de nuevo.",
+      not_earlier: "Elige una hora anterior al final que el turno tiene ahora.",
       failed: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo.",
     },
     job: {

@@ -8,6 +8,7 @@
 // pull counting the running clock (sync/week.ts).
 import { wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
+import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 
@@ -39,6 +40,9 @@ export default function Week() {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  // A worker's own week: an admin is never scheduled, and has the crew's in Schedule.
+  if (snapshot?.data.me.role === "admin") return <Redirect href="/schedule" />;
 
   const data = snapshot?.data ?? null;
   const old = snapshot === null ? null : now - snapshot.pulledAt;

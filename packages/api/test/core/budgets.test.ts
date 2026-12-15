@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   companies,
   customers,
+  invoiceCounters,
   invoiceLineItems,
   invoices,
   shifts,
@@ -24,6 +25,7 @@ import {
 import { PHONE_PROCEDURES } from "../../src/contract";
 import { createContext, type Tx } from "../../src/core/context";
 import type { DemoDoor } from "../../src/core/context";
+import type { Mailer } from "../../src/core/mailer";
 import { localDirectory } from "../../src/core/identity";
 import type { CallLine } from "../../src/core/observe";
 import { createCallerFactory, runtimeRoleChecked } from "../../src/core/trpc";
@@ -64,6 +66,9 @@ const READS = {
   "customer.list": 7,
   "invoice.list": 8,
   "invoice.totals": 9,
+  // An issued invoice, read and drawn on the admin's phone as in the office.
+  "invoice.read": 12,
+  "invoice.pdf": 13,
   "labor.hours": 11,
   "labor.ledger": 11,
   "shift.week": 9,
@@ -77,6 +82,11 @@ const WRITES = {
   "job.setLocation": 10,
   "shift.create": 12,
   "shift.moveToday": 14,
+  "shift.update": 12,
+  "shift.endEarly": 12,
+  "shift.remove": 12,
+  "invoice.send": 23,
+  "invoice.recordPayment": 12,
   "sync.push": 18,
   // Each further record adds 16: a push is one transaction per record, by design (sync/push.ts).
   "sync.push, two records": 34,
@@ -92,6 +102,7 @@ function counter(
   who: unknown,
   demo: DemoDoor | null = null,
   emailCode: string | null = null,
+  mailer?: Mailer,
 ) {
   const lines: CallLine[] = [];
   const api: Api = callerOf(
@@ -105,6 +116,7 @@ function counter(
       observe: (line) => lines.push(line),
       demo,
       emailCode,
+      mailer,
     }),
   );
   // The statements of one call, which must succeed; `answer`, when given, is what it must
@@ -122,10 +134,12 @@ type World = WorkDay & {
   admin: Awaited<ReturnType<typeof boundIn>>;
   worker: Awaited<ReturnType<typeof boundIn>>;
   today: string;
+  // An invoice of 10.00, issued by `issued` once the caller is counted.
+  invoice: string;
 };
 
-// A company with an admin, a worker on today's shift, two jobs, a draft invoice and a day of
-// history.
+// A company with an admin, a worker on today's shift, two jobs, an invoice and a day of
+// history, and the number series the invoice is issued in.
 async function world(tx: Tx): Promise<World> {
   const d = await workDayIn(tx);
   const admin = await boundIn(tx, d.companyId, "admin");
@@ -133,9 +147,20 @@ async function world(tx: Tx): Promise<World> {
   const today = workDate(new Date(), NY);
   await shift(tx, d.companyId, worker.id, d.J, today);
   await history(tx, d, [worker.id, d.w1], 1);
-  await invoiceIn(tx, d.companyId, d.customerId, d.J, 1);
-  return { ...d, admin, worker, today };
+  const invoice = await invoiceIn(tx, d.companyId, d.customerId, d.J, 1);
+  await tx
+    .insert(invoiceCounters)
+    .values({ companyId: d.companyId, nextInvoiceNumber: 1 });
+  return { ...d, admin, worker, today, invoice };
 }
+
+// The world's invoice issued, as the office issues it: what the phone reads, emails and
+// records a payment against. Not counted.
+const issued = (w: World, asAdmin: ReturnType<typeof counter>) =>
+  asAdmin((api) => api.invoice.issue({ invoiceId: w.invoice }), { result: "issued" });
+
+// A mail service that takes every message: invoice.send down the path that sends.
+const taking: Mailer = { send: () => Promise.resolve({ ok: true, messageId: "msg_1" }) };
 
 const shift = (tx: Tx, companyId: string, userId: string, jobId: string, day: string) =>
   tx.insert(shifts).values({
@@ -184,6 +209,7 @@ async function invoiceIn(
       amountCents: 1000,
     });
   }
+  return row!.id;
 }
 
 // More of everything each read walks: workers on today's shifts and their history, the
@@ -223,6 +249,12 @@ const reads = (w: World): Record<keyof typeof READS, (api: Api) => Promise<unkno
   "customer.list": (api) => api.customer.list(),
   "invoice.list": (api) => api.invoice.list(),
   "invoice.totals": (api) => api.invoice.totals(),
+  "invoice.read": (api) => api.invoice.read({ invoiceId: w.invoice }),
+  "invoice.pdf": async (api) => {
+    const page = await api.invoice.pdf({ invoiceId: w.invoice });
+    expect(page.result).toBe("rendered");
+    return page;
+  },
   "labor.hours": (api) => api.labor.hours({ from: daysAgo(2), to: w.today }),
   "labor.ledger": (api) =>
     api.labor.ledger({ workerId: w.worker.id, from: daysAgo(2), to: w.today }),
@@ -252,6 +284,7 @@ describe("statement budgets", () => {
       await runtimeRoleChecked(txAsDb(tx));
       const asWorker = counter(tx, w.worker.who);
       const asAdmin = counter(tx, w.admin.who);
+      await issued(w, asAdmin);
       const measure = async () => {
         const out: Record<string, number> = {};
         for (const [path, call] of Object.entries(reads(w))) {
@@ -275,6 +308,36 @@ describe("statement budgets", () => {
       const asWorker = counter(tx, w.worker.who);
       const asAdmin = counter(tx, w.admin.who);
       const out: Record<string, number> = {};
+      // Invoices on the admin's phone: the issued invoice emailed, and a payment recorded
+      // against it, each down the path that writes.
+      await issued(w, asAdmin);
+      out["invoice.send"] = await counter(
+        tx,
+        w.admin.who,
+        null,
+        null,
+        taking,
+      )(
+        (api) =>
+          api.invoice.send({
+            id: uuidv7(),
+            invoiceId: w.invoice,
+            to: "billing@customer.test",
+          }),
+        { result: "sent" },
+      );
+      out["invoice.recordPayment"] = await asAdmin(
+        (api) =>
+          api.invoice.recordPayment({
+            id: uuidv7(),
+            invoiceId: w.invoice,
+            amountCents: 500,
+            paidOn: w.today,
+            method: "check",
+            note: null,
+          }),
+        { result: "recorded" },
+      );
       // A worker's name is the office's: the admin's own.
       out["me.update"] = await asAdmin((api) =>
         api.me.update({ name: "Renamed", phone: null }),
@@ -288,14 +351,35 @@ describe("statement budgets", () => {
           location: { lat: 41.8, lng: -71.4, radiusM: 150 },
         }),
       );
+      const planned = uuidv7();
       out["shift.create"] = await asAdmin((api) =>
         api.shift.create({
           userId: w.w1,
           jobId: w.K,
           expectedStart: "07:00",
           expectedEnd: "15:00",
-          days: [{ id: uuidv7(), workDate: w.today }],
+          days: [{ id: planned, workDate: w.today }],
         }),
+      );
+      // Schedule on the admin's phone: the shift just planned, edited, ended early and
+      // removed, each down the path that writes.
+      out["shift.update"] = await asAdmin(
+        (api) =>
+          api.shift.update({
+            shiftId: planned,
+            workDate: w.today,
+            expectedStart: "08:00",
+            expectedEnd: "15:00",
+          }),
+        { result: "updated" },
+      );
+      out["shift.endEarly"] = await asAdmin(
+        (api) => api.shift.endEarly({ shiftId: planned, expectedEnd: "14:00" }),
+        { result: "updated" },
+      );
+      out["shift.remove"] = await asAdmin(
+        (api) => api.shift.remove({ shiftId: planned }),
+        { result: "removed" },
       );
       out["shift.moveToday"] = await asAdmin((api) =>
         api.shift.moveToday({

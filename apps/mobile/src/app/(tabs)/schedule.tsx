@@ -1,0 +1,676 @@
+// Schedule, admins only: the crew's week a day at a time, as the office's Schedule keeps it.
+// A strip of the week's days, Monday to Sunday on the company's clock, today marked, with
+// the weeks before and after; the chosen day's shifts as rows; "Add a shift", the screen's
+// one main button. A row opens its sheet: a shift nobody has started is edited (its day in
+// the week and its hours; its person and job are fixed, as the office's are) or removed with
+// no question; a started one can only end early. Every change is said in a toast with Undo,
+// as the office's is: Undo sends the opposite change, the removed shift planned again under
+// its own id (admin/schedule.ts, restoreOf).
+//
+// The week is a kept read (admin/kept.ts): shown at once when this phone has it, read again
+// behind it, and with no connection kept under a card that says when it was read. Every
+// write is the office's own procedure, made with a connection: with none it fails and says
+// so. The server judges every write; its refusal is said in the sheet from its own code.
+import { addDays, compareNames, mondayOf, wallClock } from "@trader/api/contract";
+import { Ionicons } from "@expo/vector-icons";
+import { Redirect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+
+import { READS } from "../../admin/kept";
+import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
+import {
+  endEarlyOffered,
+  endEarlyProblem,
+  restoreOf,
+  shiftsOn,
+  stripColumns,
+  weekDays,
+  writeRefusal,
+  type Week,
+  type WeekShift,
+} from "../../admin/schedule";
+import { announce, felt } from "../../feedback";
+import { age, dayName, dayParts, wallTime } from "../../format";
+import { useSpeech, useStrings } from "../../i18n";
+import { createMinter } from "../../ids";
+import { useLayout } from "../../layout";
+import { CYCLE_MS } from "../../sync/clock";
+import { offeredEnd, type Refusal } from "../../sync/crew";
+import { useSync } from "../../sync/provider";
+import { border, color, icon, size, space } from "../../theme";
+import { AddShiftForm } from "../../ui/add-shift";
+import { Band } from "../../ui/band";
+import { Choice, Pill, TimeStepper } from "../../ui/choice";
+import { Button, Screen, text } from "../../ui/controls";
+import { KeptOffline } from "../../ui/kept-offline";
+import { Press } from "../../ui/press";
+import { Sheet } from "../../ui/sheet";
+import { SyncChip } from "../../ui/sync-chip";
+import { Text } from "../../ui/text";
+import { Toast, type ToastState } from "../../ui/toast";
+import * as Crypto from "expo-crypto";
+
+const mint = createMinter((count) => Crypto.getRandomBytes(count));
+
+type Open = null | { kind: "add" } | { kind: "shift"; id: string };
+type Problem = Refusal | "not_after_start";
+type Answer = {
+  result: string;
+  code?: string;
+  days?: { result: string; code?: string }[];
+};
+
+export default function Schedule() {
+  const { t, language } = useStrings();
+  const s = t.schedule;
+  const speech = useSpeech();
+  const { width, fontScale } = useWindowDimensions();
+  const huge = useLayout().text === "huge";
+  const { snapshot } = useSync();
+  const api = useAdminApi();
+  const wrote = useWrote();
+  const admin = snapshot?.data.me.role === "admin";
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const zone = snapshot?.data.company.timezone ?? "UTC";
+  const wall = wallClock(new Date(now), zone);
+  const today = wall.day;
+  const thisWeek = mondayOf(today);
+
+  // Where the admin is: kept while the tab is mounted, so a tab change comes back to it.
+  const [asked, setAsked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const weekStart = asked ?? thisWeek;
+  const days = weekDays(weekStart);
+  const day =
+    picked !== null && days.includes(picked)
+      ? picked
+      : days.includes(today)
+        ? today
+        : weekStart;
+
+  const kept = useKept<Week>(
+    admin ? READS.week(weekStart) : null,
+    (a) => a.shift.week.query({ weekStart }),
+    { every: CYCLE_MS },
+  );
+  const week = kept.value;
+
+  const [open, setOpen] = useState<Open>(null);
+  const [workDate, setWorkDate] = useState(day);
+  const [start, setStart] = useState("07:00");
+  const [end, setEnd] = useState("15:30");
+  const [endAt, setEndAt] = useState("15:30");
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toasts = useRef(0);
+  const dismiss = useCallback(() => setToast(null), []);
+
+  if (snapshot !== null && !admin) return <Redirect href="/today" />;
+
+  const openJobs = (snapshot?.data.jobs ?? [])
+    .filter((j) => j.status === "open")
+    .sort((a, b) => compareNames(a.name, b.name));
+  const rows = week === null ? [] : shiftsOn(week, day);
+  const count = (d: string) => week?.shifts.filter((x) => x.workDate === d).length ?? 0;
+  const hours = (x: { expectedStart: string; expectedEnd: string }) =>
+    t.today.shiftHours(
+      wallTime(x.expectedStart, language),
+      wallTime(x.expectedEnd, language),
+    );
+  const opened =
+    open?.kind === "shift" ? (week?.shifts.find((x) => x.id === open.id) ?? null) : null;
+
+  const close = () => {
+    setOpen(null);
+    setProblem(null);
+  };
+  const problemText = (p: Problem) =>
+    p === "not_after_start" ? s.notAfterStart : t.crew.refusal[p];
+  const refuse = (p: Problem) => {
+    setProblem(p);
+    felt("error");
+    announce(problemText(p));
+  };
+  // A verdict the server gave: seen in the toast, felt and said. Nothing written (no
+  // change to send) is seen and said, and not felt: the success haptic is a write's.
+  const say = (next: Omit<ToastState, "id">, verdict: "success" | null) => {
+    const id = (toasts.current += 1);
+    setToast({ id, ...next });
+    if (verdict !== null) felt(verdict);
+    announce(next.text);
+    return id;
+  };
+  // Undo: the opposite write, its outcome said where the toast was.
+  const undoing =
+    (
+      id: number,
+      back: () => Promise<Answer>,
+      done: string,
+      write: "add" | "edit" | "remove",
+    ) =>
+    () => {
+      setToast((was) => (was?.id === id ? { ...was, busy: true } : was));
+      void back()
+        .then((answer) => writeRefusal(answer))
+        .catch((): Refusal => "failed")
+        .then((refusal) => {
+          // Said where its toast was, unless a newer one has taken its place.
+          const put = (next: ToastState) =>
+            setToast((was) => (was?.id === id ? next : was));
+          if (refusal === null) {
+            put({ id, text: done });
+            felt("success");
+            announce(done);
+            void wrote(write);
+          } else {
+            const text = s.notUndone(t.crew.refusal[refusal]);
+            put({ id, text, stays: true });
+            felt("error");
+            announce(text);
+          }
+        });
+    };
+
+  const openShift = (x: WeekShift) => {
+    setWorkDate(x.workDate);
+    setStart(x.expectedStart);
+    setEnd(x.expectedEnd);
+    setEndAt(endEarlyOffered(x, wall));
+    setProblem(null);
+    setOpen({ kind: "shift", id: x.id });
+  };
+
+  const saveEdit = async (x: WeekShift) => {
+    if (api === null) return refuse("failed");
+    const to = { workDate, expectedStart: start, expectedEnd: end };
+    if (
+      to.workDate === x.workDate &&
+      to.expectedStart === x.expectedStart &&
+      to.expectedEnd === x.expectedEnd
+    ) {
+      close();
+      say({ text: s.unchanged }, null);
+      return;
+    }
+    setSaving(true);
+    try {
+      const refusal = writeRefusal(
+        await api.shift.update.mutate({ shiftId: x.id, ...to }),
+      );
+      if (refusal !== null) return refuse(refusal);
+      close();
+      void wrote("edit");
+      const id = toasts.current + 1;
+      say(
+        {
+          text:
+            to.workDate !== x.workDate
+              ? s.did.moved(x.worker.name, dayName(to.workDate, language))
+              : s.did.changed(x.worker.name, hours(to)),
+          undo: undoing(
+            id,
+            () =>
+              api.shift.update.mutate({
+                shiftId: x.id,
+                workDate: x.workDate,
+                expectedStart: x.expectedStart,
+                expectedEnd: x.expectedEnd,
+              }),
+            s.undoneChange,
+            "edit",
+          ),
+        },
+        "success",
+      );
+    } catch {
+      refuse("failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // One press, no question: the toast's Undo is the way back, as in the office.
+  const remove = async (x: WeekShift) => {
+    if (api === null) return refuse("failed");
+    setSaving(true);
+    try {
+      const refusal = writeRefusal(await api.shift.remove.mutate({ shiftId: x.id }));
+      if (refusal !== null) return refuse(refusal);
+      close();
+      void wrote("remove");
+      const id = toasts.current + 1;
+      const again = restoreOf(x, () => mint(Date.now()));
+      say(
+        {
+          text: s.did.removed(x.worker.name, dayName(x.workDate, language)),
+          undo: undoing(id, () => api.shift.create.mutate(again), s.undoneChange, "add"),
+        },
+        "success",
+      );
+    } catch {
+      refuse("failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const endEarly = async (x: WeekShift) => {
+    const before = endEarlyProblem(x, endAt);
+    if (before !== null) return refuse(before);
+    if (api === null) return refuse("failed");
+    setSaving(true);
+    try {
+      const answer = await api.shift.endEarly.mutate({
+        shiftId: x.id,
+        expectedEnd: endAt,
+      });
+      const refusal = writeRefusal(answer);
+      if (refusal !== null) return refuse(refusal);
+      close();
+      void wrote("endEarly");
+      say(
+        { text: answer.result === "unchanged" ? s.unchanged : s.endedEarly },
+        "success",
+      );
+    } catch {
+      refuse("failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const columns = stripColumns(width, fontScale);
+  const strip: (string | null)[][] = [];
+  for (let i = 0; i < days.length; i += columns) {
+    const row: (string | null)[] = days.slice(i, i + columns);
+    // A short last row keeps the grid: each day the width of the ones above it.
+    while (row.length < columns) row.push(null);
+    strip.push(row);
+  }
+
+  const said = problem !== null && (
+    <Text testID="schedule-problem" style={text.attention} accessibilityRole="alert">
+      {problemText(problem)}
+    </Text>
+  );
+  const sheetTitle =
+    open?.kind === "add"
+      ? day === today
+        ? t.crew.form.addTitle
+        : s.addOn(dayName(day, language))
+      : opened !== null
+        ? s.shiftOf(opened.worker.name)
+        : "";
+
+  return (
+    <Screen testID="schedule" band={<Band title={s.title} beside={<SyncChip />} />}>
+      <ScrollView contentContainerStyle={styles.page}>
+        {/* The week, with the ones before and after. */}
+        <View style={styles.weekHead}>
+          <Press
+            testID="schedule-week-previous"
+            accessibilityRole="button"
+            accessibilityLanguage={speech}
+            accessibilityLabel={s.previousWeek}
+            onPress={() => {
+              setAsked(addDays(weekStart, -7));
+              setPicked(null);
+            }}
+            style={styles.arrow}
+          >
+            <Ionicons name="chevron-back" size={icon.control} color={color.action} />
+          </Press>
+          <Text
+            testID="schedule-week"
+            style={[text.bodyStrong, styles.weekName]}
+            accessibilityRole="header"
+          >
+            {`${dayName(days[0]!, language)} – ${dayName(days[6]!, language)}`}
+          </Text>
+          <Press
+            testID="schedule-week-next"
+            accessibilityRole="button"
+            accessibilityLanguage={speech}
+            accessibilityLabel={s.nextWeek}
+            onPress={() => {
+              setAsked(addDays(weekStart, 7));
+              setPicked(null);
+            }}
+            style={styles.arrow}
+          >
+            <Ionicons name="chevron-forward" size={icon.control} color={color.action} />
+          </Press>
+        </View>
+
+        {/* The days: a radio group, the chosen day in their navy, today ringed. */}
+        <View accessibilityRole="radiogroup" style={styles.strip}>
+          {strip.map((row, r) => (
+            <View key={r} style={styles.stripRow}>
+              {row.map((d, c) => {
+                if (d === null) return <View key={`gap-${c}`} style={styles.fill} />;
+                const chosen = d === day;
+                const parts = dayParts(d, language);
+                const shifts = count(d);
+                return (
+                  <Press
+                    key={d}
+                    testID={`schedule-day-${days.indexOf(d)}`}
+                    accessibilityRole="radio"
+                    accessibilityLanguage={speech}
+                    accessibilityLabel={(d === today ? s.todaySpoken : s.daySpoken)(
+                      dayName(d, language),
+                      shifts,
+                    )}
+                    accessibilityState={{ selected: chosen }}
+                    onPress={() => setPicked(d)}
+                    style={[
+                      styles.day,
+                      d === today && styles.today,
+                      chosen && styles.chosen,
+                    ]}
+                  >
+                    <Text
+                      style={[text.secondary, chosen && styles.onChosen]}
+                      numberOfLines={huge ? undefined : 1}
+                    >
+                      {parts.weekday}
+                    </Text>
+                    <Text style={[text.bodyStrong, chosen && styles.onChosen]}>
+                      {parts.date}
+                    </Text>
+                  </Press>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+
+        {/* How fresh the week is, with Check now beside it, as Crew has. */}
+        <View style={huge ? styles.ageStack : styles.age}>
+          <Text testID="schedule-age" style={[text.secondary, !huge && styles.fill]}>
+            {kept.at !== null
+              ? t.week.updated(age(Math.max(0, now - kept.at), t.age))
+              : kept.failed
+                ? ""
+                : t.loading}
+          </Text>
+          <Button
+            testID="schedule-refresh"
+            kind="secondary"
+            label={kept.reading ? t.sync.checking : t.crew.refresh}
+            disabled={kept.reading}
+            onPress={() => void kept.refresh()}
+          />
+        </View>
+        {kept.failed && (
+          <KeptOffline
+            testID="schedule-offline"
+            at={kept.at}
+            timeZone={zone}
+            nothing={s.offline}
+          />
+        )}
+
+        <Text testID="schedule-day" style={text.heading} accessibilityRole="header">
+          {day === today ? `${s.today} · ` : ""}
+          {dayName(day, language)}
+        </Text>
+        {week !== null && rows.length === 0 && (
+          <Text testID="schedule-empty" style={text.body}>
+            {s.empty(dayName(day, language))}
+          </Text>
+        )}
+        {rows.length > 0 && (
+          <View style={styles.list}>
+            {rows.map((x, i) => (
+              <Press
+                key={x.id}
+                testID={`schedule-shift-${i}`}
+                accessibilityRole="button"
+                accessibilityLanguage={speech}
+                accessibilityLabel={[
+                  x.worker.name,
+                  x.job.name,
+                  hours(x),
+                  ...(x.locked ? [s.started] : []),
+                ].join(", ")}
+                onPress={() => openShift(x)}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  {/* The name's own id: a flow taps it, never a tall row's middle. */}
+                  <Text testID={`schedule-shift-${i}-name`} style={text.bodyStrong}>
+                    {x.worker.name}
+                  </Text>
+                  <Text style={text.body}>{x.job.name}</Text>
+                  <Text style={[text.secondary, styles.figures]}>{hours(x)}</Text>
+                  {x.locked && (
+                    <View style={styles.mark}>
+                      <Pill
+                        testID={`schedule-shift-${i}-started`}
+                        ink={color.activeInk}
+                        tint={color.activeTint}
+                        name="time"
+                        label={s.started}
+                      />
+                    </View>
+                  )}
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={icon.line}
+                  color={color.inkSecondary}
+                />
+              </Press>
+            ))}
+          </View>
+        )}
+        <Button
+          testID="schedule-add"
+          label={s.add}
+          onPress={() => {
+            setProblem(null);
+            setOpen({ kind: "add" });
+          }}
+        />
+      </ScrollView>
+      <Toast toast={toast} onClose={dismiss} />
+
+      {/* One sheet, whose content changes: two modals trading places do not both show. */}
+      <Sheet
+        visible={open?.kind === "add" || opened !== null}
+        onClose={close}
+        title={sheetTitle}
+        testID={open?.kind === "add" ? "add-sheet" : "shift-sheet"}
+      >
+        {open?.kind === "add" && (
+          <AddShiftForm
+            day={day}
+            now={wall}
+            person={null}
+            jobs={openJobs}
+            onAdded={(added) => {
+              close();
+              const id = toasts.current + 1;
+              say(
+                {
+                  text: s.did.added(added.personName, dayName(added.workDate, language)),
+                  undo:
+                    api === null
+                      ? undefined
+                      : undoing(
+                          id,
+                          () => api.shift.remove.mutate({ shiftId: added.shiftId }),
+                          s.undoneAdd,
+                          "remove",
+                        ),
+                },
+                "success",
+              );
+            }}
+            onCancel={close}
+          />
+        )}
+        {opened !== null && (
+          <>
+            <Text testID="shift-job" style={text.bodyStrong}>
+              {opened.job.name}
+            </Text>
+            {opened.locked ? (
+              <>
+                <Text style={[text.body, styles.figures]}>
+                  {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
+                </Text>
+                <View style={styles.mark}>
+                  <Pill
+                    testID="shift-started"
+                    ink={color.activeInk}
+                    tint={color.activeTint}
+                    name="time"
+                    label={s.started}
+                  />
+                </View>
+                <Text style={text.secondary}>{s.lockedExplain}</Text>
+                <TimeStepper
+                  testID="end-early-at"
+                  label={s.endEarlyAt}
+                  value={endAt}
+                  language={language}
+                  earlier={t.crew.form.earlier(s.endEarlyAt)}
+                  later={t.crew.form.later(s.endEarlyAt)}
+                  onChange={setEndAt}
+                />
+                {said}
+                <Button
+                  testID="end-early-save"
+                  label={saving ? t.saving : s.endEarly}
+                  disabled={saving}
+                  onPress={() => void endEarly(opened)}
+                />
+                <Button
+                  testID="shift-close"
+                  kind="secondary"
+                  label={s.close}
+                  onPress={close}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={text.label}>{s.day}</Text>
+                <View accessibilityRole="radiogroup" style={styles.choices}>
+                  {days.map((d, i) => (
+                    <Choice
+                      key={d}
+                      testID={`shift-day-${i}`}
+                      label={dayName(d, language)}
+                      chosen={workDate === d}
+                      onPress={() => setWorkDate(d)}
+                    />
+                  ))}
+                </View>
+                <TimeStepper
+                  testID="shift-start"
+                  label={t.crew.form.start}
+                  value={start}
+                  language={language}
+                  earlier={t.crew.form.earlier(t.crew.form.start)}
+                  later={t.crew.form.later(t.crew.form.start)}
+                  onChange={(next) => {
+                    setStart(next);
+                    if (end <= next) setEnd(offeredEnd(next));
+                  }}
+                />
+                <TimeStepper
+                  testID="shift-end"
+                  label={t.crew.form.end}
+                  value={end}
+                  language={language}
+                  earlier={t.crew.form.earlier(t.crew.form.end)}
+                  later={t.crew.form.later(t.crew.form.end)}
+                  onChange={(next) => setEnd(next > start ? next : end)}
+                />
+                {said}
+                <Button
+                  testID="shift-save"
+                  label={saving ? t.saving : s.save}
+                  disabled={saving}
+                  onPress={() => void saveEdit(opened)}
+                />
+                <Button
+                  testID="shift-remove"
+                  kind="secondary"
+                  label={s.remove}
+                  disabled={saving}
+                  onPress={() => void remove(opened)}
+                />
+                <Button
+                  // The sheet's one way out, started or not: the sweep closes it by this id.
+                  testID="shift-close"
+                  kind="secondary"
+                  label={t.crew.form.cancel}
+                  onPress={close}
+                />
+              </>
+            )}
+          </>
+        )}
+      </Sheet>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  page: { gap: space[4], paddingBottom: space[6] },
+  weekHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  weekName: { flex: 1, textAlign: "center" },
+  arrow: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: size.radiusPrimary,
+    borderWidth: border.hairline,
+    borderColor: color.controlBorder,
+    backgroundColor: color.surface,
+  },
+  strip: { gap: space[2] },
+  stripRow: { flexDirection: "row", gap: space[2] },
+  day: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: space[1],
+    borderRadius: size.radiusCard,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  // Today: a navy ring, as wide as a focus ring; chosen: their navy, as a chosen side is.
+  today: { borderWidth: border.focus, borderColor: color.action },
+  chosen: { backgroundColor: color.action, borderColor: color.action },
+  onChosen: { color: color.onAction },
+  age: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  ageStack: { gap: space[3] },
+  list: { gap: space[2] },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[2],
+    minHeight: size.primary,
+    padding: space[3],
+    borderRadius: size.radiusCard,
+    backgroundColor: color.surface,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+  },
+  figures: { fontVariant: ["tabular-nums"] },
+  // A pill its own width, under the words it belongs to.
+  mark: { flexDirection: "row", paddingTop: space[1] },
+  choices: { gap: space[2] },
+});

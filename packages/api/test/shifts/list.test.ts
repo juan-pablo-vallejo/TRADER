@@ -87,6 +87,53 @@ describe("shift.week", () => {
     });
   });
 
+  it("marks a shift whose jobsite has no location", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, admin, ana, put } = await office(tx);
+      await tx
+        .update(jobs)
+        .set({ locationLat: 41.8, locationLng: -71.4, locationRadiusM: 250 })
+        .where(eq(jobs.id, day.K));
+      await put(day.companyId, ana.id, day.J, "2026-11-16");
+      await put(day.companyId, ana.id, day.K, "2026-11-17");
+      await becomeApp(tx);
+      const rows = (
+        await appCallerIn(tx, admin.who).shift.week({ weekStart: "2026-11-16" })
+      ).shifts;
+      expect(rows.map((r) => [r.job.id, r.job.located])).toEqual([
+        [day.J, false],
+        [day.K, true],
+      ]);
+    });
+  });
+
+  it("marks a jobsite whose google place was read more than 30 days ago as having no location", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, admin, ana, put } = await office(tx);
+      const DAY_MS = 24 * 60 * 60_000;
+      const google = (days: number) => ({
+        locationLat: 41.8,
+        locationLng: -71.4,
+        locationRadiusM: 250,
+        locationSource: "google" as const,
+        placeId: `ChIJ-${days}`,
+        locatedAt: new Date(Date.now() - days * DAY_MS),
+      });
+      await tx.update(jobs).set(google(31)).where(eq(jobs.id, day.J));
+      await tx.update(jobs).set(google(29)).where(eq(jobs.id, day.K));
+      await put(day.companyId, ana.id, day.J, "2026-11-16");
+      await put(day.companyId, ana.id, day.K, "2026-11-17");
+      await becomeApp(tx);
+      const rows = (
+        await appCallerIn(tx, admin.who).shift.week({ weekStart: "2026-11-16" })
+      ).shifts;
+      expect(rows.map((r) => [r.job.id, r.job.located])).toEqual([
+        [day.J, false],
+        [day.K, true],
+      ]);
+    });
+  });
+
   it("is the office's alone: a worker is FORBIDDEN", async () => {
     await rolledBack(owner, async (tx) => {
       const { day, ana } = await office(tx);
