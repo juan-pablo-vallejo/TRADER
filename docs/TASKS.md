@@ -278,11 +278,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   (`docs/ARCHITECTURE.md`, Migrating a live database).
 - Done when: `convalidated` is true for it on staging and in production.
 
-**Staging's look outruns its limit** (interface-change)
-
-- `scripts/staging.sh look` with no name stops at its test's 180 s, partway through the
-  catalogue's second language. Done when: the whole catalogue is pictured in one run.
-
 ### The owner's
 
 `<angle brackets>` mark a value only the owner holds.
