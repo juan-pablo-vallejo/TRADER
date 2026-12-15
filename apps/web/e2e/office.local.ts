@@ -1415,3 +1415,134 @@ test("dates typed into Hours before the page takes over are kept", async ({ page
   await expect(page.locator("#hours-from")).toHaveValue("2026-01-05");
   await expect(page.locator("#hours-to")).toHaveValue("2026-01-11");
 });
+
+test("a row just added fades in and no other; a draft asks the command menu too; a taken address names who has it; a refused clock-in is said under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Every row ever marked as just added, by its text: the mark is taken off once it has
+  // played, so it is caught as it is set.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { fresh: string[] }).fresh = seen;
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        const row = change.target as HTMLElement;
+        if (row.hasAttribute("data-fresh")) seen.push(row.textContent ?? "");
+      }
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-fresh"],
+    });
+  });
+  const fresh = () =>
+    page.evaluate(() => (window as unknown as { fresh: string[] }).fresh);
+  await signIn(page, ADMIN);
+
+  // A list as it first arrives fades nothing; the customer added to it fades in, alone.
+  await page.goto("/customers");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  expect(await fresh()).toEqual([]);
+  const added = "Fresh Row Customer";
+  await page.getByRole("button", { name: "Add customer" }).click();
+  const form = page.getByRole("form", { name: "Add customer" });
+  await form.getByLabel("Name").fill(added);
+  await form.getByRole("button", { name: "Add customer" }).click();
+  await expect(page.getByRole("row").filter({ hasText: added })).toHaveCount(1);
+  await expect.poll(fresh).toHaveLength(1);
+  expect((await fresh())[0]).toContain(added);
+  // Read again, the same rows are no news.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("row").filter({ hasText: added })).toHaveCount(1);
+  expect(await fresh()).toEqual([]);
+
+  // A draft with a line not saved: the command menu asks before it leaves, as a link does.
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "New invoice" }).click();
+  const invoice = page.getByRole("form", { name: "New invoice" });
+  await invoice.locator("#invoice-job").selectOption({ index: 1 });
+  await invoice.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname), {
+    timeout: 90_000,
+  });
+  await page.waitForLoadState("networkidle");
+  const draft = page.url();
+  await page.getByRole("button", { name: "Add a line" }).click();
+  // The line the person added fades in, once. (The draft's own row faded into the list
+  // behind this page as it was made, on the same document.)
+  const lines = async () => (await fresh()).filter((row) => row.includes("Remove line"));
+  await expect.poll(lines).toHaveLength(1);
+  const leave = async (agree: boolean) => {
+    const asked: string[] = [];
+    page.once("dialog", (dialog) => {
+      asked.push(dialog.message());
+      void (agree ? dialog.accept() : dialog.dismiss());
+    });
+    await page.keyboard.press("Control+k");
+    const menu = page.locator("dialog[data-command]");
+    await menu.getByRole("combobox").fill("customers");
+    await expect(menu.getByRole("listbox").getByRole("option").first()).toHaveText(
+      /Customers$/,
+    );
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeHidden();
+    expect(asked).toEqual([
+      "This draft has changes that are not saved. Leave without saving them?",
+    ]);
+  };
+  await leave(false);
+  expect(page.url()).toBe(draft);
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
+  await leave(true);
+  await expect(page).toHaveURL(/\/customers$/);
+  // The draft is deleted, so the screens' sweep after this meets the invoices it expects.
+  await page.goto(draft);
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await page.getByRole("button", { name: "Delete draft" }).last().click();
+  await page.waitForURL((url) => url.pathname === "/invoices");
+
+  // An email another person signs in with: the refusal under the field names them.
+  await page.goto("/people");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Open Tom Nguyen", exact: true })
+    .click();
+  const person = page.getByRole("dialog");
+  const email = person.locator('input[type="email"]');
+  await email.fill("luis.herrera@demo.invalid");
+  await person.getByRole("button", { name: "Change the email" }).click();
+  await person
+    .getByRole("group", { name: "Change the email" })
+    .getByRole("button", { name: "Change the email" })
+    .click();
+  await expect(
+    person.getByText("Luis Herrera already has that email. Nothing was changed."),
+  ).toBeVisible();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+
+  // Missing hours that start while the person is on the clock: the server names the
+  // clock-in, and its sentence stands under that field, which takes the focus.
+  await page.goto("/hours?range=last");
+  await page.getByRole("main").getByRole("table").getByRole("button").first().click();
+  const day = page.getByRole("dialog");
+  await day
+    .getByRole("button", { name: /^Correct / })
+    .first()
+    .click();
+  const began = await day.locator('input[type="datetime-local"]').first().inputValue();
+  const inside = new Date(new Date(`${began}:00Z`).getTime() + 60_000)
+    .toISOString()
+    .slice(0, 16);
+  await day.getByRole("button", { name: "Add missing hours" }).click();
+  await day.locator("#missing-job").selectOption({ index: 1 });
+  await day.locator("#missing-start").fill(inside);
+  await day.getByRole("button", { name: "Add hours" }).click();
+  await expect(day.locator("#missing-start-refusal")).toHaveText(
+    "They are already on the clock at that time. End or correct that time first.",
+  );
+  await expect(day.locator("#missing-start")).toBeFocused();
+});

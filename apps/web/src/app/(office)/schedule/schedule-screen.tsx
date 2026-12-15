@@ -29,6 +29,7 @@ import { StatusBadge } from "../../status-badge";
 import { Toast } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
+import { useFreshRows } from "../../use-fresh-rows";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { CopyWeek } from "./copy-dialog";
 import styles from "./schedule.module.css";
@@ -85,6 +86,7 @@ function ShiftCard({
       type="button"
       className={styles.card}
       data-shift={shift.id}
+      data-row={shift.id}
       aria-current={chosen || undefined}
       disabled={busy}
       onClick={onOpen}
@@ -131,9 +133,18 @@ function Grid({
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
+  // A shift the person just added, or brought back by Undo, fades in. The week before,
+  // shown while the next loads, is not the list drawn: the next week's first paint fades
+  // nothing.
+  const grid = useRef<HTMLTableElement>(null);
+  useFreshRows(
+    grid,
+    busy ? null : rows.flatMap((row) => [...row.days.values()].flat().map((x) => x.id)),
+  );
   return (
     // `data-keys`: the keys move through the grid's cards and cells (keyboard-rows.tsx).
     <table
+      ref={grid}
       className={busy ? `${styles.grid} ${styles.stale}` : styles.grid}
       data-keys
       aria-busy={busy || undefined}

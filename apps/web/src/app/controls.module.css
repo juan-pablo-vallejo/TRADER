@@ -86,7 +86,7 @@ a.secondary {
   background: var(--border);
 }
 .destructive:active:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--problem-tint) 70%, var(--attention));
+  background: color-mix(in srgb, var(--problem-tint) 70%, var(--problem-ink));
 }
 .textAction:active:not(:disabled, [aria-disabled="true"]) {
   color: color-mix(in srgb, currentColor 75%, var(--ink));
@@ -97,8 +97,8 @@ a.secondary {
   min-height: var(--target);
   padding: 0 var(--space-4);
   background: var(--surface);
-  color: var(--attention);
-  border: var(--hairline) solid var(--attention);
+  color: var(--problem-ink);
+  border: var(--hairline) solid var(--problem-ink);
   width: auto;
 }
 
@@ -114,7 +114,7 @@ a.secondary {
 /* The same shape in attention: removing one item from a list, never a bordered button. */
 .quiet {
   composes: textAction;
-  color: var(--attention);
+  color: var(--problem-ink);
 }
 @media (min-width: 768px) {
   /* Office, wide: the primary is a control's height and as wide as its label. */
@@ -157,7 +157,7 @@ a.secondary {
   background: var(--canvas);
 }
 .error {
-  color: var(--attention);
+  color: var(--problem-ink);
 }
 /* A checkbox with its sentence: the whole line is the 48 pt target, the box sits on the
    sentence's first line. */
@@ -384,7 +384,7 @@ a.secondary {
   vertical-align: middle;
 }
 .saved {
-  color: var(--synced);
+  color: var(--done-ink);
 }
 .neutral {
   color: var(--ink-secondary);

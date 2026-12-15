@@ -829,6 +829,12 @@ export const en = {
     addressChanged: "Changed. They are signed out, and sign in with it from now on.",
     addressMatched: "Their sign-in now matches this.",
     emailInvalid: "Enter an email address, or leave it empty to take it away.",
+    // The invite form's emailTakenBy, without its "Their row is below": here the list is
+    // behind the panel.
+    emailTakenBy: (name: string) =>
+      `${name} already has that email. Nothing was changed.`,
+    phoneTakenBy: (name: string) =>
+      `${name} already has that mobile number. Nothing was changed.`,
     addressRefused: {
       admin:
         "An admin's sign-in addresses are not changed here. Ask TRADER support: support@jpteq.app",

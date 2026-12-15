@@ -240,9 +240,19 @@ expect "the shift the admin added is on the server, today, on that jobsite" \
 fi
 if want admin-schedule; then
 echo "— the admin's five tabs and Schedule, in English then Spanish"
+# Marcus is the demo's second admin, and admins never clock: a worker for this section, as
+# for stamps-off, so it stands alone too.
+sql "update users set role = 'worker' where email = '$MARCUS';"
 for lang in en es; do
-  # Sam's week starts empty of what a run before added; Marcus has a shift today a
-  # clock-in has started, to end early.
+  # Each round its own job, so the flow finds this round's shift by it: a shift a clock-in
+  # has locked is never removed, so the round before's stays on today, ended early.
+  # The flow is given its name's first word: FLOW_ENV is split on spaces.
+  case $lang in
+    en) job='Greenfield hallway repaint' ;;
+    *) job='Harbor View unit 4B' ;;
+  esac
+  first=${job%% *}
+  # Sam's week starts empty of what a run before added.
   sql "delete from shifts a using users u, companies c
        where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
          and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
@@ -250,19 +260,46 @@ for lang in en es; do
          and a.locked_at is null;
        delete from shifts a using users u, companies c
        where u.id = a.user_id and c.id = u.company_id and u.email = '$MARCUS'
-         and a.work_date = (now() at time zone c.timezone)::date and a.locked_at is null;
+         and a.work_date = (now() at time zone c.timezone)::date and a.locked_at is null;"
+  # Marcus clocked in on a shift of today's from this minute to two hours on, as a phone's
+  # clock-in locks it: the shift is created unlocked, the start is stored, and the lock
+  # names it. A session still open from the round before is closed first. Under way, so
+  # the sheet offers to end it now, a minute or more after the clock-in.
+  shift=$(sql "select uuidv7()")
+  start=$(sql "select uuidv7()")
+  sql "insert into entries
+         (id, company_id, worker_id, job_id, type, client_timestamp, server_timestamp,
+          clock_skewed, clock_skew_ms, schema_version, time_set_by_user, captured_offline,
+          initiator_user_id)
+       select uuidv7(), l.company_id, l.worker_id, l.job_id, 'ended',
+              now() - interval '1 second', now() - interval '1 second', false, 0, 1, false,
+              false, l.worker_id
+       from (select e.* from entries e join users u on u.id = e.worker_id
+             where u.email = '$MARCUS' and e.type <> 'voided'
+             order by e.client_timestamp desc, e.id desc limit 1) l
+       where l.type in ('started', 'resumed', 'paused');
        insert into shifts (id, company_id, user_id, job_id, work_date, expected_start,
-                           expected_end, locked_at)
-       select gen_random_uuid(), u.company_id, u.id,
-              (select j.id from jobs j where j.company_id = u.company_id
-                 and j.status = 'open' order by j.name limit 1),
-              (now() at time zone c.timezone)::date, '00:00', '23:59', now()
-       from users u join companies c on c.id = u.company_id
-       where u.email = '$MARCUS' and not exists (
-         select 1 from shifts a where a.user_id = u.id and a.locked_at is not null
-           and a.work_date = (now() at time zone c.timezone)::date);"
+                           expected_end)
+       select '$shift', u.company_id, u.id, j.id, l.t::date, l.t::time,
+              case when l.t::time >= time '21:59' then time '23:59'
+                   else (l.t + interval '2 hours')::time end
+       from users u
+       join companies c on c.id = u.company_id
+       join jobs j on j.company_id = c.id and j.name = '$job'
+       cross join lateral (select date_trunc('minute', now() at time zone c.timezone) as t) l
+       where u.email = '$MARCUS';
+       insert into entries
+         (id, company_id, worker_id, job_id, type, client_timestamp, server_timestamp,
+          clock_skewed, clock_skew_ms, schema_version, time_set_by_user, captured_offline,
+          initiator_user_id)
+       select '$start', a.company_id, a.user_id, a.job_id, 'started', now(), now(), false,
+              0, 1, false, false, a.user_id
+       from shifts a where a.id = '$shift';
+       update shifts set locked_at = now(), locked_by_event_id = '$start'
+       where id = '$shift';"
+  planned=$(sql "select expected_end from shifts where id = '$shift'")
   # Run straight, not by `flow`: an assignment before a shell function is not passed on.
-  FLOW_ENV="-e LANG=$lang" "$here/run.sh" "$platform" "$device" \
+  FLOW_ENV="-e LANG=$lang -e JOB=$first" "$here/run.sh" "$platform" "$device" \
     admin-schedule fresh allow $OFFICE admin-today
   expect "($lang) Sam's shift was moved off today, removed, and is back on that day" \
     "select count(*) from shifts a
@@ -272,12 +309,10 @@ for lang in en es; do
        and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
          and date_trunc('week', now() at time zone c.timezone)::date + 6
        and a.work_date <> (now() at time zone c.timezone)::date" 1
-  expect "($lang) Marcus's started shift now ends earlier" \
-    "select count(*) from shifts a
-     join users u on u.id = a.user_id join companies c on c.id = u.company_id
-     where u.email = '$MARCUS' and a.locked_at is not null
-       and a.work_date = (now() at time zone c.timezone)::date
-       and a.expected_end < '23:59'" 1
+  expect "($lang) Marcus's started shift now ends earlier, still locked by his clock-in" \
+    "select count(*) from shifts
+     where id = '$shift' and locked_by_event_id = '$start'
+       and expected_end < '$planned'" 1
 done
 
 fi

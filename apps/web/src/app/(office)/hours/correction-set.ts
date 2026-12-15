@@ -179,6 +179,32 @@ export const missingPreview = (
       : [{ type: "ended" as const, at: wallToInstant(draft.end, timeZone) }]),
   ]);
 
+// The control a refusal is about, by the operation the server names (its `eventId`), so
+// the sentence stands under that control: an entry's time by the entry's id, `job` for a
+// start whose job alone moved, `added-N` for the Nth added entry, and `start` or `end` in
+// the missing hours' form (`session` null). A void's set, an operation the set does not
+// hold, or a refusal about none is about no one control: null.
+export function refusedField(
+  input: CorrectionInput,
+  eventId: string | undefined,
+  session: LedgerSession | null,
+): string | null {
+  const at = input.operations.findIndex((op) => op.id === eventId);
+  const op = input.operations[at];
+  if (op === undefined || input.operations.some((o) => o.kind === "void")) return null;
+  if (op.kind === "void") return null;
+  if (session === null) return op.type === "started" ? "start" : "end";
+  if (op.kind === "correct") {
+    const shown = inEffect(session).find((e) => e.id === op.replacesEventId);
+    return shown !== undefined &&
+      shown.clientTimestamp.getTime() === op.clientTimestamp.getTime()
+      ? "job"
+      : op.replacesEventId;
+  }
+  const appended = input.operations.slice(0, at).filter((o) => o.kind === "append");
+  return `added-${appended.length}`;
+}
+
 // A void names the session's root. An open session is ended first, in the same set: the
 // server refuses a void that leaves its session open (labor/correct.ts), since its
 // worker would stay clocked in. The end is a minute before this browser's now, so a clock up

@@ -46,10 +46,6 @@
   --attention-tint: #fbefd9;
   --problem-ink: #991b1b;
   --problem-tint: #fbe6e6;
-  /* The same tones by the names some screens use: saved, waiting, wrong. */
-  --synced: var(--done-ink);
-  --pending: var(--attention-ink);
-  --attention: var(--problem-ink);
 
   /* Type: Inter, served by the app itself (layout.tsx, fonts/): the content security
      policy admits no font host. The phone keeps the system font. */
@@ -72,7 +68,8 @@
 
   /* The office's own, with no counterpart on the phone: what lies over the page. */
   /* What comes over the page (a side panel, a toast) arrives in this long, from this near,
-     so the eye sees where it came from; not at all under reduced motion (below). */
+     so the eye sees where it came from; a row the person just added to a list fades in
+     as long (below); neither moves under reduced motion. */
   --enter: 200ms;
   --enter-from: 24px;
   /* A draft invoice's line: the least width at which its four fields share a row, and the
@@ -359,6 +356,17 @@ summary {
     border-color var(--move) var(--ease),
     color var(--move) var(--ease),
     box-shadow var(--move) var(--ease);
+}
+/* A row the person's own act just added to a list fades in, so the eye finds it
+   (use-fresh-rows.ts). Opacity only: a table row does not take a transform in every
+   engine. */
+[data-fresh] {
+  animation: arrive var(--enter) var(--ease) both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

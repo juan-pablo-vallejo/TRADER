@@ -40,6 +40,7 @@ import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { uuidv7 } from "../../uuidv7";
+import { holderOf } from "./address-holder";
 import { invitationText } from "./invitation";
 import styles from "./people.module.css";
 import { WriteButton } from "../../write-button";
@@ -226,17 +227,10 @@ function InviteForm({
       role,
     };
     // Who on the list already has each address, should the server refuse it as taken: the
-    // refusal then names them. Digits alone are compared, the last ten.
-    const digits = (value: string | null) => (value ?? "").replace(/\D/g, "").slice(-10);
+    // refusal then names them.
     const holder = {
-      phone:
-        typedPhone === ""
-          ? undefined
-          : people.find((p) => digits(p.signInPhone) === digits(typedPhone))?.name,
-      email:
-        typedEmail === ""
-          ? undefined
-          : people.find((p) => p.email?.toLowerCase() === typedEmail.toLowerCase())?.name,
+      phone: holderOf(people, "phone", typedPhone),
+      email: holderOf(people, "email", typedEmail),
     };
     const key = JSON.stringify(invitation);
     if (minted.current?.key !== key) minted.current = { key, id: uuidv7() };
@@ -745,9 +739,30 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
   type Answer =
     | { result: "changed" | "unchanged" | "matched"; user: Row }
     | { result: "rejected"; code: keyof typeof p.addressRefused };
-  const answered = async (answer: Answer) => {
+  // Who on the list holds the address sent, should the server refuse it as taken: the
+  // refusal names them, as the invite form's does.
+  const people = usePeople();
+  const answered = async (
+    answer: Answer,
+    asked: { email?: string | null; phone?: string | null },
+  ) => {
     if (answer.result === "rejected") {
-      refuse(p.addressRefused[answer.code]);
+      const holder =
+        answer.code === "email_taken" || answer.code === "phone_taken"
+          ? holderOf(
+              people.data ?? [],
+              kind === "email" ? "email" : "phone",
+              asked.email ?? asked.phone ?? "",
+              row.id,
+            )
+          : undefined;
+      refuse(
+        holder === undefined
+          ? p.addressRefused[answer.code]
+          : kind === "email"
+            ? p.emailTakenBy(holder)
+            : p.phoneTakenBy(holder),
+      );
       return;
     }
     setTyped(shown(kind === "email" ? answer.user.email : answer.user.signInPhone));

@@ -4,11 +4,13 @@
 // `<table>`, so a screen reader reads rows and columns, and still table.module.css, whose
 // container query stacks a row into a card when the column is narrow: a cell's
 // `data-label` is what names it there.
-import type { ReactNode } from "react";
+// A row the person's own write just added fades in (use-fresh-rows.ts).
+import { useRef, type ReactNode } from "react";
 
 import { EmptyState } from "./empty-state";
 import { LoadingRows } from "./loading-rows";
 import table from "./table.module.css";
+import { useFreshRows } from "./use-fresh-rows";
 
 // The control that opens a row's record, by the row's key: where a panel opened by its
 // address hands the focus back (side-panel.tsx).
@@ -73,6 +75,9 @@ export function DataTable<Row>({
   // A screen's own class on the table: its stacked rows' lines (job-screen.tsx).
   className?: string;
 }) {
+  const list = useRef<HTMLTableElement>(null);
+  // The empty state is a drawn list with no rows: the first row added to it is new.
+  useFreshRows(list, failed !== undefined || loading ? null : rows.map(rowKey));
   if (failed !== undefined) return <>{failed}</>;
   if (loading) return <LoadingRows />;
   if (rows.length === 0) return <EmptyState text={empty} action={emptyAction} />;
@@ -94,6 +99,7 @@ export function DataTable<Row>({
   const drawn = (
     // `data-keys`: the arrow keys and J and K move through these rows (keyboard-rows.tsx).
     <table
+      ref={list}
       className={[table.table, lines ? table.lines : "", className ?? ""]
         .join(" ")
         .trim()}
@@ -123,7 +129,7 @@ export function DataTable<Row>({
             </tr>
           )}
           {group.rows.map((row) => (
-            <tr key={rowKey(row)}>
+            <tr key={rowKey(row)} data-row={rowKey(row)}>
               {columns.map((c, index) => {
                 const opens = c.open?.(row) ?? null;
                 const content = c.cell(row);

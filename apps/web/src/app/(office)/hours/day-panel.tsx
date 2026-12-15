@@ -19,7 +19,7 @@
 // can be linked.
 import { instantToWall } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -28,7 +28,7 @@ import controls from "../../controls.module.css";
 import { jobOption, zoneName } from "../../format";
 import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../failure";
 import { LoadingRows } from "../../loading-rows";
-import { Field } from "../../field";
+import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { useStrings } from "../../i18n";
@@ -42,6 +42,7 @@ import {
   inEffect,
   missingHours,
   missingPreview,
+  refusedField,
   sessionOperations,
   sessionPreview,
   voidOperation,
@@ -65,8 +66,8 @@ type CorrectionCode = Extract<
 // Held to the catalog: `correctionRejected` must have a sentence for each.
 type Rejected = Record<CorrectionCode, string>;
 
-// The server's refusal of a correction: it names the entries, not one field, so the
-// sentence itself takes the focus (read at once, scrolled to), and the focus stays in the
+// The server's refusal of a correction that is about no one control (one about a control
+// stands under it, useCorrection): beside Save, and the sentence itself takes the focus (read at once, scrolled to), and the focus stays in the
 // editor rather than falling to the page.
 function Refusal({ text }: { text: string | null }) {
   const at = useRef<HTMLDivElement>(null);
@@ -399,17 +400,30 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
 
 // Sends one correction set and sorts its answer. `accepted` and `duplicate` are both the set as
 // written; `correction_stale` is a ledger that moved, and the screen reads it again; any other
-// refusal wrote nothing and is said in the editor, which stays as the office left it. The
-// set keeps its ids for as long as it is unchanged (correction-set.ts), so sending again after
-// no answer cannot record it twice.
-function useCorrection(workerId: string, onDone: (outcome: Outcome) => void) {
+// refusal wrote nothing and is said in the editor, which stays as the office left it: under
+// the control it is about when the server names one operation that came from one control
+// (refusedField), else beside Save. The set keeps its ids for as long as it is unchanged
+// (correction-set.ts), so sending again after no answer cannot record it twice.
+function useCorrection(
+  workerId: string,
+  // The session the editor corrects; null for the missing hours' form.
+  session: LedgerSession | null,
+  form: RefObject<HTMLFormElement | null>,
+  onDone: (outcome: Outcome) => void,
+) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const correct = useMutation(trpc.labor.correct.mutationOptions());
   const minter = useRef(createMinter());
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ text: string; field: string | null } | null>(null);
+  // A refusal under a control takes the focus to that control, as every form's does.
+  useEffect(() => {
+    if (said?.field != null) focusFirstRefused(form.current);
+  }, [said, form]);
+  const setRefusal = (text: string | null) =>
+    setSaid(text === null ? null : { text, field: null });
   const send = (operations: Unminted[]) => {
-    setRefusal(null);
+    setSaid(null);
     const input: CorrectionInput = minter.current(workerId, operations);
     correct.mutate(input, {
       onSuccess: (answer) => {
@@ -417,13 +431,24 @@ function useCorrection(workerId: string, onDone: (outcome: Outcome) => void) {
         if (answer.code === "correction_stale") return onDone("changed");
         // The ids are taken: the same set goes again under new ones.
         if (answer.code === "id_conflict") minter.current = createMinter();
-        setRefusal((t.correctionRejected satisfies Rejected)[answer.code]);
+        setSaid({
+          text: (t.correctionRejected satisfies Rejected)[answer.code],
+          field: refusedField(input, answer.eventId, session),
+        });
       },
       onError: (error) =>
         setRefusal(codeOf(error) === "FORBIDDEN" ? t.notPermitted : t.correctionUnsent),
     });
   };
-  return { send, sending: correct.isPending, refusal, setRefusal };
+  return {
+    send,
+    sending: correct.isPending,
+    // Beside Save: a refusal about no one control.
+    refusal: said !== null && said.field === null ? said.text : null,
+    // Under a control: the server's refusal of what it holds.
+    refusalOf: (field: string) => (said?.field === field ? said.text : null),
+    setRefusal,
+  };
 }
 
 // An editor as it opens: brought into view inside the panel, which at phone width opens it
@@ -449,6 +474,7 @@ function TimeField({
   value,
   required,
   bad,
+  refused = null,
   onChange,
 }: {
   id: string;
@@ -456,11 +482,13 @@ function TimeField({
   value: string;
   required: boolean;
   bad: boolean;
+  // The server's refusal of this time.
+  refused?: string | null;
   onChange: (value: string) => void;
 }) {
   const { t } = useStrings();
   return (
-    <Field id={id} label={label} error={bad ? t.correctionBadTime : null}>
+    <Field id={id} label={label} error={bad ? t.correctionBadTime : refused}>
       <input
         id={id}
         className={controls.input}
@@ -477,16 +505,19 @@ function JobSelect({
   id,
   value,
   jobs,
+  refused = null,
   onChange,
 }: {
   id: string;
   value: string;
   jobs: JobOption[];
+  // The server's refusal of this job.
+  refused?: string | null;
   onChange: (value: string) => void;
 }) {
   const { t } = useStrings();
   return (
-    <Field id={id} label={t.job}>
+    <Field id={id} label={t.job} error={refused}>
       <select
         id={id}
         className={controls.select}
@@ -528,8 +559,13 @@ function SessionCorrection({
   const id = session.rootEventId;
   const [draft, setDraft] = useState<SessionDraft>(() => draftOf(session, zone));
   const [badField, setBadField] = useState<string | null>(null);
-  const { send, sending, refusal, setRefusal } = useCorrection(workerId, onDone);
   const revealed = useRevealed();
+  const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
+    workerId,
+    session,
+    revealed,
+    onDone,
+  );
   const voided = session.events.some((e) => e.effect === "void");
   // The session's own job is always offered, listed or not.
   const options = jobs.some((j) => j.id === session.job.id)
@@ -582,6 +618,7 @@ function SessionCorrection({
               value={draft.times[e.id] ?? ""}
               required
               bad={badField === e.id}
+              refused={refusalOf(e.id)}
               onChange={(at) =>
                 change({ ...draft, times: { ...draft.times, [e.id]: at } })
               }
@@ -591,6 +628,7 @@ function SessionCorrection({
             id={`correct-${id}-job`}
             value={draft.jobId}
             jobs={options}
+            refused={refusalOf("job")}
             onChange={(jobId) => change({ ...draft, jobId })}
           />
         </div>
@@ -626,6 +664,7 @@ function SessionCorrection({
                 value={added.at}
                 required
                 bad={badField === `added-${i}`}
+                refused={refusalOf(`added-${i}`)}
                 onChange={(at) => set({ at })}
               />
               <button
@@ -686,8 +725,13 @@ function MissingHours({
   const { t } = useStrings();
   const [draft, setDraft] = useState({ jobId: "", start: "", end: "" });
   const [badField, setBadField] = useState<string | null>(null);
-  const { send, sending, refusal, setRefusal } = useCorrection(workerId, onDone);
   const revealed = useRevealed();
+  const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
+    workerId,
+    null,
+    revealed,
+    onDone,
+  );
   const change = (patch: Partial<typeof draft>) => {
     setBadField(null);
     setRefusal(null);
@@ -727,6 +771,7 @@ function MissingHours({
           value={draft.start}
           required
           bad={badField === "start"}
+          refused={refusalOf("start")}
           onChange={(start) => change({ start })}
         />
         <TimeField
@@ -735,6 +780,7 @@ function MissingHours({
           value={draft.end}
           required={false}
           bad={badField === "end"}
+          refused={refusalOf("end")}
           onChange={(end) => change({ end })}
         />
       </div>

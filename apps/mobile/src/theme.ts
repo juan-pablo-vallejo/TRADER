@@ -42,10 +42,6 @@ export const color = {
   attentionTint: "#FBEFD9",
   problemInk: "#991B1B",
   problemTint: "#FBE6E6",
-  // The same tones by the names some screens use: sent, waiting, wrong.
-  synced: "#166534",
-  pending: "#92400E",
-  attention: "#991B1B",
 } as const;
 
 // A card lifted off the page by a faint shadow of their navy.

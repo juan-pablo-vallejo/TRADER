@@ -3,11 +3,12 @@
 # Week; Invoices opens on its list. On Schedule the admin adds a shift today for Sam
 # Carter on Harbor View unit 4B, moves it to another day of the week, removes it there and
 # brings it back with Undo; then ends Marcus Bell's started shift early (suite.sh gives him
-# one a clock-in has locked). People and jobsites are chosen by their names, the same in
-# both languages; everything else by id. suite.sh reads the server's tables after.
+# one a clock-in has locked, on the job whose name starts with ${JOB}: each round its own,
+# as the round before's stays on today). People and jobsites are chosen by their names, the
+# same in both languages; everything else by id. suite.sh reads the server's tables after.
+# LANG and JOB come from suite.sh, always: a flow's own `env:` would win over `-e` (Maestro
+# 2.12.1), and every round would run in English on the first job.
 appId: app.jpteq.trader
-env:
-  LANG: en
 ---
 - runFlow:
     file: parts/sign-in.yaml
@@ -71,17 +72,32 @@ env:
     id: "schedule-add"
 - assertVisible:
     id: "add-sheet"
+# A tap while the sheet still slides in lands where the name was: chosen is checked.
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element: "Sam Carter"
     centerElement: true
-- tapOn: "Sam Carter"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Sam Carter"
+      - assertVisible:
+          text: "Sam Carter"
+          selected: true
 - scrollUntilVisible:
     element: "Harbor View unit 4B"
     centerElement: true
-- tapOn: "Harbor View unit 4B"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Harbor View unit 4B"
+      - assertVisible:
+          text: "Harbor View unit 4B"
+          selected: true
 - scrollUntilVisible:
     element:
       id: "form-save"
+    centerElement: true
 - takeScreenshot: schedule-add-${LANG}
 - tapOn:
     id: "form-save"
@@ -101,11 +117,20 @@ env:
     element:
       id: '${"shift-day-" + output.other}'
     centerElement: true
-- tapOn:
-    id: '${"shift-day-" + output.other}'
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: '${"shift-day-" + output.other}'
+      - assertVisible:
+          id: '${"shift-day-" + output.other}'
+          selected: true
 - scrollUntilVisible:
     element:
       id: "shift-save"
+    # Centred: the sheet ends above the screen's foot, and a button Maestro counts as on
+    # screen at the foot is under the sheet's edge, where a tap does nothing.
+    centerElement: true
 - tapOn:
     id: "shift-save"
 - extendedWaitUntil:
@@ -121,12 +146,24 @@ env:
       id: "toast"
     timeout: 15000
 # Remove, on the day it was moved to: no question, a toast with Undo.
-- scrollUntilVisible:
-    element:
-      id: '${"schedule-day-" + output.other}'
-    direction: UP
-- tapOn:
-    id: '${"schedule-day-" + output.other}'
+# Back to the top of the page: a scroll up until the day shows stops with the strip under
+# the band, which Maestro counts as on screen and where a tap does nothing.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 85%
+- waitForAnimationToEnd
+# A tap while the page still settles from the scroll can miss: chosen is checked.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: '${"schedule-day-" + output.other}'
+      - assertVisible:
+          id: '${"schedule-day-" + output.other}'
+          selected: true
 - scrollUntilVisible:
     element: "Sam Carter, Harbor View unit 4B, .*"
     centerElement: true
@@ -134,6 +171,7 @@ env:
 - scrollUntilVisible:
     element:
       id: "shift-remove"
+    centerElement: true
 - tapOn:
     id: "shift-remove"
 - extendedWaitUntil:
@@ -154,21 +192,31 @@ env:
     timeout: 30000
 - takeScreenshot: schedule-undone-${LANG}
 # End early: Marcus Bell's started shift, today.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 85%
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: '${"schedule-day-" + output.today}'
+      - assertVisible:
+          id: '${"schedule-day-" + output.today}'
+          selected: true
 - scrollUntilVisible:
-    element:
-      id: '${"schedule-day-" + output.today}'
-    direction: UP
-- tapOn:
-    id: '${"schedule-day-" + output.today}'
-- scrollUntilVisible:
-    element: "Marcus Bell, .*"
+    element: "Marcus Bell, ${JOB}.*"
     centerElement: true
-- tapOn: "Marcus Bell, .*"
+- tapOn: "Marcus Bell, ${JOB}.*"
 - assertVisible:
     id: "shift-started"
 - scrollUntilVisible:
     element:
       id: "end-early-save"
+    centerElement: true
 - takeScreenshot: schedule-end-early-${LANG}
 - tapOn:
     id: "end-early-save"

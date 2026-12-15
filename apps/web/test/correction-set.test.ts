@@ -14,6 +14,7 @@ import {
   type LedgerSession,
   missingPreview,
   previewOf,
+  refusedField,
 } from "../src/app/(office)/hours/correction-set";
 
 const NY = "America/New_York";
@@ -363,5 +364,59 @@ describe("the hours a draft would give, as the times are typed", () => {
     expect(
       missingPreview({ start: "2026-03-08T02:30", end: "2026-03-08T10:00" }, NY),
     ).toBeNull();
+  });
+});
+
+describe("the control a refusal is about", () => {
+  const mint = () => {
+    let n = 0;
+    return createMinter(
+      () => `op-${n++}`,
+      () => 0,
+    );
+  };
+
+  it("is the time field of the entry a correction replaced, or the job when only the job moved", () => {
+    const s = session();
+    const draft = draftOf(s, NY);
+    draft.jobId = J2;
+    draft.times["end-c2"] = "2026-07-01T16:00";
+    draft.added = [{ type: "paused", at: "2026-07-01T12:00" }];
+    const built = sessionOperations(s, draft, NY);
+    if (!built.ok) throw new Error("fixture");
+    const input = mint()("w", built.operations);
+    expect(refusedField(input, "op-0", s)).toBe("job");
+    expect(refusedField(input, "op-1", s)).toBe("end-c2");
+    expect(refusedField(input, "op-2", s)).toBe("added-0");
+  });
+
+  it("is the start's time when its time moved, whatever its job", () => {
+    const s = session();
+    const draft = draftOf(s, NY);
+    draft.jobId = J2;
+    draft.times.start = "2026-07-01T06:45";
+    const built = sessionOperations(s, draft, NY);
+    if (!built.ok) throw new Error("fixture");
+    expect(refusedField(mint()("w", built.operations), "op-0", s)).toBe("start");
+  });
+
+  it("is missing hours' clock in or clock out", () => {
+    const built = missingHours(
+      { jobId: J1, start: "2026-07-01T07:00", end: "2026-07-01T15:30" },
+      NY,
+    );
+    if (!built.ok) throw new Error("fixture");
+    const input = mint()("w", built.operations);
+    expect(refusedField(input, "op-0", null)).toBe("start");
+    expect(refusedField(input, "op-1", null)).toBe("end");
+  });
+
+  it("is none for a void, an unknown operation or a refusal about none", () => {
+    const s = session();
+    const input = mint()("w", voidOperation(s, NOW));
+    expect(refusedField(input, "op-0", s)).toBeNull();
+    expect(refusedField(input, "op-1", s)).toBeNull();
+    expect(refusedField(input, "elsewhere", s)).toBeNull();
+    expect(refusedField(input, undefined, s)).toBeNull();
   });
 });

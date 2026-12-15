@@ -29,6 +29,8 @@ import { DataTable } from "../../../data-table";
 import { SidePanel } from "../../../side-panel";
 import { StatusBadge } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
+import { useFreshRows } from "../../../use-fresh-rows";
+import { guardLeaving } from "../../../leave-guard";
 import { STATUS_TONES } from "../invoices-screen";
 import { paymentOpened } from "../invoices-view";
 import styles from "../invoices.module.css";
@@ -225,6 +227,14 @@ function DraftEditor({
     focusLine((rest[at] ?? rest[at - 1])?.id);
   };
 
+  // A line the person adds fades in: only they add lines here, with no write behind it.
+  const lineList = useRef<HTMLElement>(null);
+  useFreshRows(
+    lineList,
+    lines.map((l) => l.id),
+    true,
+  );
+
   const taxCents = cents(tax);
   // What the screen holds, as one string: a save clears "not saved yet" only when what it
   // sent (its onMutate context) is what the screen holds when it answers, so an edit typed
@@ -254,9 +264,12 @@ function DraftEditor({
     };
     window.addEventListener("beforeunload", ask);
     document.addEventListener("click", askLink, true);
+    // The command menu leaves in code, with no link: it asks the same question here.
+    const lift = guardLeaving(() => window.confirm(leaveQuestion));
     return () => {
       window.removeEventListener("beforeunload", ask);
       document.removeEventListener("click", askLink, true);
+      lift();
     };
   }, [dirty, leaveQuestion]);
   const subtotal = lines.reduce((n, l) => {
@@ -358,7 +371,7 @@ function DraftEditor({
 
   return (
     <>
-      <section className={styles.section} aria-label={s.lines}>
+      <section ref={lineList} className={styles.section} aria-label={s.lines}>
         <h2 className="heading">{s.lines}</h2>
         {lines.length === 0 && <p className="body">{s.noLines}</p>}
         {lines.map((line, i) => {
@@ -368,6 +381,7 @@ function DraftEditor({
           return (
             <div
               key={line.id}
+              data-row={line.id}
               className={styles.line}
               role="group"
               aria-label={s.lineOf(n, line.description)}

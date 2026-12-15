@@ -768,6 +768,8 @@ export const es: Catalog = {
       "Cambiado. Su sesión se cerró, y de ahora en adelante inicia sesión con esa dirección.",
     addressMatched: "Su acceso ya coincide con esto.",
     emailInvalid: "Escribe un correo, o déjalo vacío para quitarlo.",
+    emailTakenBy: (name) => `${name} ya tiene ese correo. No se cambió nada.`,
+    phoneTakenBy: (name) => `${name} ya tiene ese número de celular. No se cambió nada.`,
     addressRefused: {
       admin:
         "Las direcciones de acceso de un administrador no se cambian aquí. Pide ayuda al soporte de TRADER: support@jpteq.app",

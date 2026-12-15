@@ -2,17 +2,16 @@
 # chosen in Me first). suite.sh issues an invoice for Harbor View unit 4B first, of 520.00
 # and 36.40 tax, never emailed, so it is the list's newest row and wears Not sent.
 #
-# STEP "pay" (the default, a fresh sign-in): the list with its figures on the band; the
+# STEP "pay" (a fresh sign-in): the list with its figures on the band; the
 # invoice opened over it; Record a payment, its amount starting at what is owed (556.40),
 # recorded as 100.00 in cash a day earlier; then Email to customer, To filled with the
 # customer's address. A local server has no mail service, so the send is recorded as failed
 # and its sentence said in the sheet; suite.sh reads both rows after.
 # STEP "sent" (resumed): suite.sh has recorded a send that went, as a mail service would;
 # the list read again no longer says Not sent.
+# LANG and STEP come from suite.sh, always: a flow's own `env:` would win over `-e` (Maestro
+# 2.12.1), and every round would be the first.
 appId: app.jpteq.trader
-env:
-  LANG: en
-  STEP: pay
 ---
 - runFlow:
     when:
@@ -73,8 +72,17 @@ env:
       - eraseText: 10
       - inputText: "100"
       - hideKeyboard
-      - tapOn:
-          id: "pay-day-earlier"
+      - waitForAnimationToEnd
+      # A tap while the keyboard still slides away can miss: a day earlier than today is
+      # the one that lets the later step press.
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "pay-day-earlier"
+            - assertVisible:
+                id: "pay-day-later"
+                enabled: true
       - scrollUntilVisible:
           element:
             id: "pay-method-cash"
@@ -94,18 +102,23 @@ env:
           id: "toast-text"
       - takeScreenshot: invoice-paid-${LANG}
       # What is owed is read again: partly paid now.
-      - extendedWaitUntil:
-          visible:
+      # Below the lines and the totals.
+      - scrollUntilVisible:
+          element:
             id: "invoice-payment-0"
+          centerElement: true
           timeout: 30000
-      - assertVisible:
-          id: "invoice-status"
       # Email to customer: To is the customer's address; the local server has no mail
       # service, so the sheet says so and the send is on record as failed.
       - scrollUntilVisible:
           element:
             id: "invoice-email"
           direction: UP
+      - scrollUntilVisible:
+          element:
+            id: "invoice-status"
+          direction: UP
+      - waitForAnimationToEnd
       - tapOn:
           id: "invoice-email"
       - assertVisible:

@@ -168,7 +168,7 @@ export const text = StyleSheet.create({
   bodyStrong: { ...(type.bodyStrong as TextStyle), color: color.ink },
   secondary: { ...(type.secondary as TextStyle), color: color.inkSecondary },
   label: { ...(type.label as TextStyle), color: color.brandNavy },
-  attention: { ...(type.secondary as TextStyle), color: color.attention },
+  attention: { ...(type.secondary as TextStyle), color: color.problemInk },
 });
 
 const styles = StyleSheet.create({

@@ -24,6 +24,7 @@ import { itemsOf, search, stepped, type Item } from "./command-items";
 import styles from "./command-menu.module.css";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
+import { mayLeave } from "./leave-guard";
 import { LoadingRows } from "./loading-rows";
 import { useChord } from "./mod-key";
 import { useTRPC } from "./trpc";
@@ -78,8 +79,11 @@ function Menu({ onClose }: { onClose: () => void }) {
 
   const run = (item: Item | undefined) => {
     if (item === undefined) return;
+    // A page with something not saved asks first (leave-guard.ts). Kept there, the menu
+    // closes all the same and the focus goes back where it was before the menu opened.
+    const leave = mayLeave(item.href, window.location.href);
     onClose();
-    router.push(item.href);
+    if (leave) router.push(item.href);
   };
   const optionId = (item: Item) => `${listId}-${item.id}`;
   const current = found[Math.min(active, found.length - 1)];

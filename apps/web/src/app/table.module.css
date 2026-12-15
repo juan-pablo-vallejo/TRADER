@@ -51,7 +51,7 @@
   color: var(--ink-secondary);
 }
 .attention {
-  color: var(--attention);
+  color: var(--problem-ink);
 }
 
 /* A row's name as a link to that record's own page: the whole row height is its target.
