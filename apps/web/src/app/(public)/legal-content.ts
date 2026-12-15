@@ -1,8 +1,8 @@
 // The privacy policy and the terms, as content: the words in English and Spanish, in one
 // file, so the pages' code never changes when the words do.
 //
-// A DRAFT until the owner approves it. While `APPROVED` is false both pages say so at the
-// top. Three things are the owner's and are not invented here: who operates TRADER (the
+// Approved by the owner. A change to the words is a draft again until he approves it:
+// while `APPROVED` is false both pages say so at the top. Three things are the owner's and are not invented here: who operates TRADER (the
 // legal name), how to reach them about privacy, and any clause a lawyer wants (liability,
 // governing law), of which there is none. A part left null draws a line saying it is
 // still to come, on the draft only.
@@ -21,7 +21,7 @@
 // read 2026-11-22).
 import type { Language } from "../i18n/language";
 
-export const APPROVED = false;
+export const APPROVED = true;
 // The day the words below last changed.
 export const LAST_CHANGED = "2026-12-14";
 

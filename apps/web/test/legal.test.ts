@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import {
   APPROVED,
   LAST_CHANGED,
+  OPERATOR,
   PRIVACY,
+  PRIVACY_CONTACT,
   TERMS,
 } from "../src/app/(public)/legal-content";
 
@@ -58,9 +60,11 @@ describe("the privacy policy and the terms", () => {
     }
   });
 
-  it("is a draft until the owner approves it, and dated", () => {
-    // Flipped by the owner's approval, with the operator's name and a contact supplied.
-    expect(APPROVED).toBe(false);
+  it("is approved by the owner, names who operates it and where to write, and is dated", () => {
+    // The owner's approval, with the operator's name and a contact supplied. A change to
+    // the words sets it back to false until he approves them.
+    expect(APPROVED).toBe(true);
+    expect([OPERATOR, PRIVACY_CONTACT]).not.toContain(null);
     expect(LAST_CHANGED).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
