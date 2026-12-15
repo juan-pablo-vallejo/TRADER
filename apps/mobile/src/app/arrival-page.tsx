@@ -1,0 +1,162 @@
+// Page 2, "The clock by notification": shown when a worker turns the switch on in Me, before
+// anything is asked. Its button then asks, in order, for what is missing: notifications;
+// location while in use, through page 1 when the phone was never asked; then location all
+// the time ("Always" on an iPhone; on Android 11 and later the system's settings page opens,
+// and the button says so: Expo's Location page, read 2026-12-14, "On Android 11 or higher:
+// this method will open the system settings page"). Precise location is needed too: a
+// geofence cannot work on an approximate one. Stopped anywhere, the switch stays off and
+// nothing is registered; the page says so and can be tried again. On Android's settings page
+// the request's answer may come before the person has chosen: what is allowed is read again
+// when the app comes back to the front, and only then does the switch turn on or stay off;
+// an answer that came without the app leaving at all is settled at once (sync/arrival.ts,
+// settingsStep).
+import * as Location from "expo-location";
+import * as Notifications from "expo-notifications";
+import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
+
+import { arrivalChanged } from "../arrival";
+import { backgroundAllowed } from "../arrival-task";
+import { useStrings } from "../i18n";
+import { askLocation } from "../location";
+import { deviceStore } from "../store/device";
+import { settingsStep, switchKey } from "../sync/arrival";
+import { readSnapshot } from "../sync/engine";
+import { Disclosure } from "../ui/disclosure";
+
+const opensSettings =
+  Platform.OS === "android" &&
+  typeof Platform.Version === "number" &&
+  Platform.Version >= 30;
+
+export default function ArrivalPage() {
+  const { t } = useStrings();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState(false);
+  // Page 1 comes inside this one when the phone was never asked for location.
+  const [first, setFirst] = useState(false);
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/me"));
+
+  // Whether the app has left for the settings page since the request, and whether it is
+  // waiting to come back from it.
+  const away = useRef(false);
+  const awaiting = useRef(false);
+
+  // What is allowed now decides: on, off, or wait for the settings page.
+  const settle = async (left: boolean, back: boolean): Promise<"on" | "wait" | "off"> => {
+    const me = (await readSnapshot(deviceStore))?.data.me.id;
+    if (me === undefined) return "off";
+    const next = settingsStep({
+      allowed: await backgroundAllowed(),
+      opensSettings,
+      left,
+      back,
+    });
+    if (next === "on") {
+      await deviceStore.write(switchKey(me), "on");
+      arrivalChanged();
+    }
+    return next;
+  };
+
+  const always = async (): Promise<"on" | "wait" | "off"> => {
+    const fore = await Location.getForegroundPermissionsAsync();
+    if (fore.ios?.accuracy === "reduced" || fore.android?.accuracy === "coarse") {
+      return "off";
+    }
+    away.current = false;
+    await Location.requestBackgroundPermissionsAsync().catch(() => undefined);
+    return settle(away.current, away.current && AppState.currentState === "active");
+  };
+
+  const finish = (next: boolean | "on" | "wait" | "off") => {
+    if (next === "wait") {
+      awaiting.current = true;
+      return;
+    }
+    setBusy(false);
+    if (next === true || next === "on") leave();
+    else setRefused(true);
+  };
+
+  useEffect(() => {
+    const change = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        away.current = true;
+        return;
+      }
+      if (!awaiting.current) return;
+      awaiting.current = false;
+      void settle(true, true)
+        .catch(() => "off" as const)
+        .then(finish);
+    });
+    return () => change.remove();
+    // Once: settle and finish read refs, the store and the router, never a stale value.
+  }, []);
+
+  const go = async () => {
+    setBusy(true);
+    setRefused(false);
+    try {
+      let told = await Notifications.getPermissionsAsync();
+      if (!told.granted && told.canAskAgain) {
+        told = await Notifications.requestPermissionsAsync({
+          ios: { allowAlert: true, allowSound: true, allowBadge: false },
+        });
+      }
+      if (!told.granted) return finish(false);
+      const fore = await Location.getForegroundPermissionsAsync();
+      if (fore.status === "undetermined" && fore.canAskAgain) {
+        setBusy(false);
+        setFirst(true);
+        return;
+      }
+      if (!fore.granted) return finish(false);
+      finish(await always());
+    } catch {
+      finish(false);
+    }
+  };
+
+  if (first) {
+    return (
+      <Disclosure
+        testID="location-page"
+        title={t.locationPage.title}
+        body={t.locationPage.body}
+        busy={busy}
+        action={{
+          label: t.locationPage.continue,
+          onPress: () => {
+            setBusy(true);
+            void (async () => {
+              const granted = await askLocation();
+              setFirst(false);
+              finish(granted && (await always().catch(() => false)));
+            })();
+          },
+        }}
+        other={{ label: t.biometric.notNow, onPress: leave }}
+        refused={null}
+      />
+    );
+  }
+
+  return (
+    <Disclosure
+      testID="arrival-page"
+      title={t.arrival.title}
+      body={t.arrival.body}
+      busy={busy}
+      action={{
+        label: opensSettings ? t.arrival.toSettings : t.arrival.continue,
+        onPress: () => void go(),
+      }}
+      other={{ label: t.biometric.notNow, onPress: leave }}
+      refused={refused ? t.arrival.refused : null}
+    />
+  );
+}

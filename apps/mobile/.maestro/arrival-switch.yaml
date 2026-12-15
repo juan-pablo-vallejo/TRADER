@@ -1,0 +1,85 @@
+# The clock by notification turned on in Me (src/arrival.tsx, app/arrival-page.tsx): greyed
+# until Face ID or fingerprint sign-in is on (the development stand-in's key here,
+# src/biometrics.ts); then its page, before anything is asked; then the system's own
+# questions, answered here by their words since they are the system's: notifications
+# (launch.yaml grants them already), and location all the time ("Change to Always Allow" on
+# an iPhone, "Allow all the time" on Android's settings page). The switch reads on after.
+# Run with the location allowed while in use (run.sh `allow`), so page 1 does not come in
+# between: parts/landed.yaml answers page 1 on its own.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/sign-in.yaml
+- tapOn:
+    id: "tab-me"
+# Greyed with its reason while the key is off.
+- scrollUntilVisible:
+    element:
+      id: "arrival-me-why-key"
+    centerElement: true
+- takeScreenshot: arrival-me-greyed
+- scrollUntilVisible:
+    element:
+      id: "biometric-me-on"
+    centerElement: true
+- tapOn:
+    id: "biometric-me-on"
+- scrollUntilVisible:
+    element:
+      id: "arrival-me-help"
+    centerElement: true
+- takeScreenshot: arrival-me-off
+- tapOn:
+    id: "arrival-me-on"
+- extendedWaitUntil:
+    visible:
+      id: "arrival-page"
+    timeout: 10000
+- takeScreenshot: arrival-page
+- tapOn:
+    id: "arrival-page-continue"
+# Page 1 inside page 2, when the phone was never asked for location.
+- runFlow:
+    when:
+      visible:
+        id: "location-page"
+    commands:
+      - takeScreenshot: arrival-location-page
+      - tapOn:
+          id: "location-page-continue"
+      - runFlow:
+          file: parts/location.yaml
+          env:
+            LOCATION: allow
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Change to Always Allow|Allow all the time"
+    timeout: 10000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Change to Always Allow"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Allow all the time"
+      - back
+- extendedWaitUntil:
+    visible:
+      id: "me"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "arrival-me-on"
+    centerElement: true
+- assertVisible:
+    id: "arrival-me-help"
+- assertNotVisible:
+    id: "arrival-me-warning-permission"
+- takeScreenshot: arrival-me-on

@@ -42,6 +42,14 @@ export const BUILD = Number.isSafeInteger(native) && native > 0 ? native : 1;
 const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
 export const sentryDsn: string | null = dsn !== undefined && dsn !== "" ? dsn : null;
 
+// Whether this build carries the clock by notification. An Android build made with
+// EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID=off has no background location permission at all
+// (app.config.ts leaves it out), so Me shows the switch greyed there: Play's review of that
+// permission can take weeks, and an Android release may have to go out without it. The
+// same variable is read when the app's config is made and when its code is bundled.
+export const arrivalBuild: boolean =
+  Platform.OS !== "android" || process.env.EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID !== "off";
+
 // Which TRADER environment this build talks to, named on an error report: `staging` for a
 // preview build and `production` for a store build, stated in eas.json. Blank on a
 // development machine.

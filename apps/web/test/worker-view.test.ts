@@ -1,0 +1,267 @@
+// A worker's office, read from their pull as their phone reads it (worker-view.ts): the
+// clock as it stands, the job and shift Today shows, the day's hours with the running clock
+// counted, and Week's shifts from today on and hours by day with their flags. The phone's
+// own rules (apps/mobile src/sync today.ts, week.ts, clock.ts) are the model; these hold
+// the office to the same answers with no entries waiting on a phone.
+import type { PullOutput } from "@trader/api/contract";
+import { describe, expect, it } from "vitest";
+
+import {
+  clockOf,
+  hoursByDay,
+  liveSessions,
+  shiftDays,
+  todayOf,
+} from "../src/app/(office)/week/worker-view";
+
+const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const ZONE = "America/New_York";
+// Tuesday 17 November 2026, noon in New York.
+const NOON = Date.parse("2026-11-17T17:00:00Z");
+const at = (iso: string) => new Date(iso);
+
+const job = (n: number, name: string) => ({
+  id: id(n),
+  name,
+  address: n === 1 ? "12 Elm St, Providence" : null,
+  notes: n === 1 ? "Gate code 4411" : null,
+  place: null,
+});
+const ELM = job(1, "Elm house");
+const OAK = job(2, "Oak school");
+
+const shift = (n: number, day: string, start: string, end: string, j = ELM) => ({
+  id: id(100 + n),
+  workDate: day,
+  start,
+  end,
+  job: j,
+  locked: false,
+});
+
+type Session = PullOutput["sessions"][number];
+const session = (over: Partial<Session> & Pick<Session, "rootEventId">): Session => ({
+  jobId: ELM.id,
+  workDate: "2026-11-17",
+  startedAt: at("2026-11-17T12:00:00Z"),
+  endedAt: null,
+  state: "working",
+  workedMs: 0,
+  breakMs: 0,
+  voided: false,
+  ...over,
+});
+
+type Event = PullOutput["events"][number];
+const event = (
+  n: number,
+  type: Event["type"],
+  iso: string,
+  over: Partial<Event> = {},
+): Event => ({
+  id: id(n),
+  type,
+  jobId: ELM.id,
+  clientTimestamp: at(iso),
+  serverTimestamp: at(iso),
+  clockSkewed: false,
+  correctsEventId: null,
+  voidsEventId: null,
+  flags: [],
+  ...over,
+});
+
+const pull = (over: Partial<PullOutput> = {}): PullOutput => ({
+  serverNow: new Date(NOON),
+  me: { id: id(50), role: "worker", name: "Luis Herrera" },
+  company: { name: "D'Sierra Painting", timezone: ZONE, phone: "+14015550100" },
+  scheduleEnforced: true,
+  locationStamps: true,
+  shifts: [],
+  jobs: [
+    { ...ELM, status: "open" },
+    { ...OAK, status: "open" },
+  ],
+  sessions: [],
+  events: [],
+  ...over,
+});
+
+describe("the clock as the pull shows it", () => {
+  it("is off with no open session", () => {
+    expect(clockOf(pull())).toEqual({ status: "off" });
+    const closed = session({
+      rootEventId: id(1),
+      endedAt: at("2026-11-17T13:00:00Z"),
+      state: "ended",
+    });
+    expect(clockOf(pull({ sessions: [closed] }))).toEqual({ status: "off" });
+  });
+
+  it("is on the clock or on a break, on the open session's job, since its clock-in", () => {
+    const open = session({ rootEventId: id(1), jobId: OAK.id, state: "paused" });
+    expect(clockOf(pull({ sessions: [open] }))).toEqual({
+      status: "paused",
+      jobId: OAK.id,
+      since: open.startedAt,
+    });
+  });
+});
+
+describe("the open session's hours", () => {
+  it("counts the running clock to now, breaks left out", () => {
+    const open = session({ rootEventId: id(1) });
+    const data = pull({
+      sessions: [open],
+      events: [
+        event(1, "started", "2026-11-17T12:00:00Z"),
+        event(2, "paused", "2026-11-17T14:00:00Z"),
+        event(3, "resumed", "2026-11-17T14:30:00Z"),
+      ],
+    });
+    const [live] = liveSessions(data, NOON);
+    // 12:00 to 14:00, then 14:30 to 17:00: four and a half hours, half an hour's break.
+    expect(live).toMatchObject({ workedMs: 4.5 * 3_600_000, breakMs: 1_800_000 });
+    expect(live?.state).toBe("working");
+  });
+
+  it("leaves out a break the office replaced, and counts a voided session as nothing", () => {
+    const open = session({ rootEventId: id(1) });
+    const replaced = pull({
+      sessions: [open],
+      events: [
+        event(1, "started", "2026-11-17T12:00:00Z"),
+        event(2, "paused", "2026-11-17T14:00:00Z"),
+        event(4, "paused", "2026-11-17T16:00:00Z", { correctsEventId: id(2) }),
+      ],
+    });
+    expect(liveSessions(replaced, NOON)[0]?.workedMs).toBe(4 * 3_600_000);
+    const voided = pull({ sessions: [{ ...open, voided: true }] });
+    expect(liveSessions(voided, NOON)[0]?.workedMs).toBe(0);
+  });
+});
+
+describe("Today", () => {
+  it("shows the job the clock is on, with the hours worked today", () => {
+    const closed = session({
+      rootEventId: id(1),
+      startedAt: at("2026-11-17T11:00:00Z"),
+      endedAt: at("2026-11-17T12:00:00Z"),
+      state: "ended",
+      workedMs: 3_600_000,
+    });
+    const open = session({
+      rootEventId: id(2),
+      jobId: OAK.id,
+      startedAt: at("2026-11-17T16:00:00Z"),
+    });
+    const data = pull({
+      sessions: [closed, open],
+      shifts: [shift(1, "2026-11-17", "07:00", "15:30")],
+      events: [event(5, "started", "2026-11-17T16:00:00Z", { jobId: OAK.id })],
+    });
+    const today = todayOf(data, NOON);
+    expect(today.day).toBe("2026-11-17");
+    expect(today.card?.job.id).toBe(OAK.id);
+    // The clock is on another job than the shift's: no shift hours on its card.
+    expect(today.card?.shift).toBeNull();
+    expect(today.workedMs).toBe(2 * 3_600_000);
+    expect(today.earlier).toBe(false);
+    expect(today.line).toBeNull();
+  });
+
+  it("off the clock, shows the shift on now, or the next one today", () => {
+    const now = shift(1, "2026-11-17", "07:00", "15:30");
+    const later = shift(2, "2026-11-17", "14:00", "18:00", OAK);
+    expect(todayOf(pull({ shifts: [now] }), NOON).card).toEqual({ job: ELM, shift: now });
+    const next = todayOf(pull({ shifts: [later] }), NOON);
+    expect(next.card).toEqual({ job: OAK, shift: later });
+    expect(next.line).toEqual({ kind: "later", start: "14:00" });
+  });
+
+  it("says when there is no shift today, or none left", () => {
+    expect(todayOf(pull(), NOON)).toMatchObject({ card: null, line: { kind: "none" } });
+    // Tomorrow's shift is Week's, not Today's.
+    const tomorrow = shift(1, "2026-11-18", "07:00", "15:30");
+    expect(todayOf(pull({ shifts: [tomorrow] }), NOON).line).toEqual({ kind: "none" });
+    const over = shift(2, "2026-11-17", "06:00", "10:00");
+    expect(todayOf(pull({ shifts: [over] }), NOON)).toMatchObject({
+      card: null,
+      line: { kind: "over" },
+    });
+  });
+
+  it("says a session left open from an earlier day", () => {
+    const open = session({
+      rootEventId: id(1),
+      workDate: "2026-11-16",
+      startedAt: at("2026-11-16T12:00:00Z"),
+    });
+    const today = todayOf(pull({ sessions: [open] }), NOON);
+    expect(today.earlier).toBe(true);
+    expect(today.card?.job.id).toBe(ELM.id);
+    // Its hours are the day it began on.
+    expect(today.workedMs).toBe(0);
+  });
+});
+
+describe("Week", () => {
+  it("lists the shifts from today on, by day, each day's in time order", () => {
+    const data = pull({
+      shifts: [
+        shift(1, "2026-11-18", "13:00", "17:00", OAK),
+        shift(2, "2026-11-16", "07:00", "15:30"),
+        shift(3, "2026-11-18", "07:00", "11:00"),
+        shift(4, "2026-11-17", "07:00", "15:30"),
+      ],
+    });
+    expect(
+      shiftDays(data, "2026-11-17").map((d) => [d.day, d.shifts.map((s) => s.start)]),
+    ).toEqual([
+      ["2026-11-17", ["07:00"]],
+      ["2026-11-18", ["07:00", "13:00"]],
+    ]);
+    expect(shiftDays(pull(), "2026-11-17")).toEqual([]);
+  });
+
+  it("gives the hours by day, newest first, each session with its flags in order", () => {
+    const monday = session({
+      rootEventId: id(1),
+      workDate: "2026-11-16",
+      startedAt: at("2026-11-16T12:00:00Z"),
+      endedAt: at("2026-11-16T20:00:00Z"),
+      state: "ended",
+      workedMs: 8 * 3_600_000,
+    });
+    const voided = session({
+      rootEventId: id(2),
+      workDate: "2026-11-16",
+      startedAt: at("2026-11-16T21:00:00Z"),
+      endedAt: at("2026-11-16T22:00:00Z"),
+      state: "ended",
+      workedMs: 3_600_000,
+      voided: true,
+    });
+    const data = pull({
+      sessions: [voided, monday],
+      events: [
+        event(1, "started", "2026-11-16T12:00:00Z", {
+          flags: ["unscheduled", "offline"],
+        }),
+        event(2, "ended", "2026-11-16T20:00:00Z", { flags: ["offline", "location"] }),
+        // Another job's entry inside the same hours is not this session's.
+        event(3, "started", "2026-11-16T13:00:00Z", {
+          jobId: OAK.id,
+          flags: ["user_timed"],
+        }),
+      ],
+    });
+    const days = hoursByDay(data, NOON);
+    expect(days).toHaveLength(1);
+    expect(days[0]).toMatchObject({ day: "2026-11-16", workedMs: 8 * 3_600_000 });
+    expect(days[0]?.sessions.map((s) => [s.session.rootEventId, s.flags])).toEqual([
+      [id(1), ["offline", "location", "unscheduled"]],
+    ]);
+    expect(hoursByDay(pull(), NOON)).toEqual([]);
+  });
+});

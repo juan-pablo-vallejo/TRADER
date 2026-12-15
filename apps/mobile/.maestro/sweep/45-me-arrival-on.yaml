@@ -1,0 +1,35 @@
+# Page 2's button: the system's own questions, answered by their words since they are the
+# system's (notifications, then location all the time), then Me with the switch on.
+appId: app.jpteq.trader
+---
+- tapOn:
+    id: "arrival-page-continue"
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Change to Always Allow|Allow all the time"
+    timeout: 10000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Change to Always Allow"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Allow all the time"
+      - back
+- extendedWaitUntil:
+    visible:
+      id: "me"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "arrival-me-on"
+    centerElement: true
+- assertVisible:
+    id: "arrival-me-help"

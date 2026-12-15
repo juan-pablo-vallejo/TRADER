@@ -210,6 +210,8 @@ export const es: Catalog = {
       id_conflict: "No se pudo completar. Envíala de nuevo.",
       failed:
         "No se pudo completar. Revisa la conexión de este teléfono y envíala de nuevo.",
+      unsure:
+        "Puede que el correo anterior se haya enviado. Revisa los correos de la factura antes de enviarla otra vez.",
     },
     pay: "Anotar un pago",
     payOf: (n) => `Anotar un pago en la factura ${n}`,
@@ -239,7 +241,9 @@ export const es: Catalog = {
       void: "Esta factura está anulada, así que no se le anota ningún pago.",
       id_conflict: "No se pudo completar. No se guardó nada. Inténtalo de nuevo.",
       failed:
-        "No se pudo completar. No se guardó nada. Revisa la conexión de este teléfono e inténtalo de nuevo.",
+        "No llegó respuesta. Revisa la conexión de este teléfono e inténtalo de nuevo: el mismo pago nunca se anota dos veces.",
+      unsure:
+        "Puede que el pago anterior se haya anotado. Revisa los pagos antes de anotarlo otra vez.",
     },
     cancel: "Cancelar",
   },
@@ -389,6 +393,55 @@ export const es: Catalog = {
       `${end(`Empieza a ${las(time)} ${time}`)} Marca entrada cuando llegues.`,
     endTitle: (job) => `Tu turno en ${job} terminó`,
     endBody: (time) => `Terminó a ${las(time)} ${time} y sigues trabajando.`,
+  },
+  locationPage: {
+    title: "La ubicación al marcar",
+    body: "Cuando tocas para marcar entrada o salida, cambiar de obra, o empezar o terminar un descanso, TRADER anota dónde está el teléfono en ese momento: una sola posición. Tu oficina ve si el toque fue en la obra. No ve un mapa, y la aplicación no te sigue entre un toque y otro. Puedes negarte: el reloj sigue funcionando, y tus registros quedan señalados como sin ubicación.",
+    continue: "Continuar",
+    meHelp:
+      "Cerraste esta página, así que tus registros no llevan ubicación. Puedes abrirla de nuevo.",
+    meOpen: "Abrir",
+  },
+  arrival: {
+    title: "El reloj por notificación",
+    body: "TRADER recopila datos de ubicación para ofrecerte marcar entrada y salida cuando llegas a una obra programada o te vas de ella, incluso con la aplicación cerrada o sin usar. Tu teléfono es el que vigila, para las obras de tus turnos de hoy y de mañana. Llegar e irte no se registran, y nada se envía a tu oficina hasta que tocas la notificación y confirmas con Face ID o tu huella. En la siguiente pantalla elige Siempre (iPhone) o Permitir todo el tiempo (Android). Puedes apagarlo en Yo cuando quieras.",
+    continue: "Continuar",
+    toSettings: "Continuar a los ajustes",
+    help: "Donde tienes un turno, dentro de su horario, el teléfono te ofrece el reloj. No se anota nada hasta que tocas y confirmas.",
+    needsKey: (name) => `Primero activa el inicio de sesión con ${name}.`,
+    locationOff: "La oficina tiene la ubicación apagada.",
+    buildOff: "Esta versión de TRADER todavía no lo tiene.",
+    weakOff:
+      "El desbloqueo facial de este teléfono no es lo bastante seguro para confirmar el reloj. Usa una huella.",
+    needsAlways: (platform) =>
+      platform === "ios"
+        ? "No puede llegar ninguna notificación: la ubicación no está en Siempre con Ubicación exacta activada. Cámbialo en los ajustes del teléfono."
+        : "No puede llegar ninguna notificación: la ubicación no está en Permitir todo el tiempo con la ubicación precisa activada. Cámbialo en los ajustes del teléfono.",
+    needsNotifications:
+      "No puede llegar ninguna notificación: este teléfono no deja que TRADER las envíe. Permítelas en los ajustes del teléfono.",
+    refused:
+      "Se queda apagado: el teléfono no permitió lo que necesita. Puedes intentarlo de nuevo, o permitirlo en los ajustes del teléfono.",
+    channel: "Reloj por notificación",
+    inTitle: (job) => `Estás en ${job}`,
+    inBody: "Toca para marcar entrada.",
+    outTitle: (job) => `Te fuiste de ${job}`,
+    outBody: "Toca para marcar salida.",
+    endBody: (time) =>
+      `${end(`Terminó a ${las(time)} ${nb(time)}`)} Toca para marcar salida.`,
+    promptIn: (job) => `Marcar entrada en ${job}`,
+    promptOut: (job) => `Marcar salida de ${job}`,
+    cancel: "Cancelar",
+    nothing: {
+      off: "No se anotó nada: el reloj por notificación está apagado.",
+      used: "No se anotó nada: esa notificación ya se usó.",
+      started: "No se anotó nada: ya marcaste entrada en ese turno.",
+      gone: "No se anotó nada: ese turno ya no está en tu horario.",
+      closed: "No se anotó nada: ese turno no está abierto para marcar entrada ahora.",
+      onClock: "No se anotó nada: ya estás trabajando.",
+      offClock: "No se anotó nada: no estás trabajando en esa obra.",
+      unconfirmed: "No se anotó nada: no se confirmó.",
+      error: "No se anotó nada: algo falló en el teléfono.",
+    },
   },
   crew: {
     title: "Equipo",

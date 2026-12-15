@@ -1,4 +1,4 @@
-// Whose office is drawn: an admin's, or a worker's, which is Me alone. The API decides what
+// Whose office is drawn: an admin's, or a worker's (destinations.ts). The API decides what
 // each may do (packages/api); this module only keeps the office from asking it for what it
 // would refuse, and from drawing a menu of screens that would each say so. No React and no
 // server code: the layout, the providers and the menu all read it.
@@ -15,12 +15,13 @@ export const roleFrom = (value: string | null | undefined): Role | null =>
 export const ROLE_COOKIE = "trader_role";
 export const ROLE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 
-// Where a worker's office is: Settings, which shows them Me and nothing of the company's.
-export const WORKER_HOME = "/settings";
+// Where a worker's office opens: their own Today.
+export const WORKER_HOME = "/today";
 
-// What every role may ask: its own row, and the deployment's status.
+// What every role may ask: its own row, its own snapshot (what a worker's office reads, as
+// their phone does), and the deployment's status.
 export const openToEveryone = (path: string) =>
-  path.startsWith("me.") || path === "status.get";
+  path.startsWith("me.") || path === "sync.pull" || path === "status.get";
 
 // What a call does, from what is known when it is made. `answered` is what `me.get` said
 // on this page (null: nobody is signed in; undefined: not yet); `hint` is the cookie's.

@@ -15,12 +15,19 @@ describe("a role read from a cookie", () => {
 
 describe("what a call does", () => {
   it("always sends what every role may ask", () => {
-    for (const path of ["me.get", "me.update", "status.get"]) {
+    // A worker's office reads their own snapshot, as their phone does.
+    for (const path of ["me.get", "me.update", "sync.pull", "status.get"]) {
       expect(openToEveryone(path)).toBe(true);
       expect(verdict(path, "worker", "worker")).toBe("send");
       expect(verdict(path, undefined, null)).toBe("send");
     }
-    for (const path of ["people.list", "company.get", "status.other", "meet.get"])
+    for (const path of [
+      "people.list",
+      "company.get",
+      "sync.push",
+      "status.other",
+      "meet.get",
+    ])
       expect(openToEveryone(path)).toBe(false);
   });
 

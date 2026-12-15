@@ -1,20 +1,11 @@
-/* The office shell below the header. Narrow:
-   one column, the navigation above the content. Wide (768 px and up): the navigation on the
-   left, the content in a column capped at the 1280 target. */
+/* The office shell below the header: the screen in one column the full width, at most the
+   1280 target and centred, its side padding 16 below 768 and 32 from it (--gutter), as the
+   header's row is, so the header, the title row and the page line up. */
 .shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* The page under the band is their navy's palest tint, as the phone's is. */
+  /* The page under the title row is their navy's palest tint, as the phone's is. */
   --canvas: var(--brand-navy-tint);
   background: var(--canvas);
   min-height: calc(100dvh - var(--header));
-}
-/* Narrow, a page shorter than the screen leaves its spare height under the screen, not in
-   the menu's row. */
-@media (width < 768px) {
-  .shell {
-    align-content: start;
-  }
 }
 /* The skip link: out of sight until it has the focus, then above the header's left edge. */
 .skip {
@@ -40,19 +31,18 @@
   outline: none;
 }
 .main {
-  padding: var(--space-4);
+  padding: var(--space-4) var(--gutter);
   max-width: var(--wide);
   box-sizing: border-box;
   width: 100%;
-  /* The data table reads this column's width, not the viewport's (table.module.css). */
+  margin: 0 auto;
+  /* The data table and Today's board read this column's width, not the viewport's
+     (table.module.css, today.module.css). */
   container-type: inline-size;
 }
 @media (min-width: 768px) {
-  .shell {
-    grid-template-columns: var(--nav) minmax(0, 1fr);
-  }
   .main {
-    padding: var(--space-6);
+    padding: var(--space-6) var(--gutter);
   }
 }
 

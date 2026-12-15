@@ -1,15 +1,40 @@
-import { HoursScreen } from "./hours-screen";
+import { FirstRead, requestInstant } from "../../../server/first-read";
 import { signInPath } from "../../../server/identity-mode";
+import { paramsOf, readFilters } from "../../url-filters";
+import { HoursScreen } from "./hours-screen";
+import { HOURS_FILTERS, rangeOf } from "./hours-view";
 import { titled } from "../../i18n/server";
 
 // Hours: a week of every person's hours, and a person's day in a side panel, with the
-// correcting-entry editor inside it. A dynamic server page rendering client components, which
-// call the API through the route handler.
+// correcting-entry editor inside it. Client components, which call the API through the
+// route handler; the hours for the range the address names are read on the server first
+// and come with the page. A day's panel reads its own when it is opened.
 export const dynamic = "force-dynamic";
 
 export const generateMetadata = () => titled((t) => t.nav.hours);
 
-export default function HoursPage() {
-  const signInHref = signInPath(process.env);
-  return <HoursScreen signInHref={signInHref} />;
+export default async function HoursPage(props: PageProps<"/hours">) {
+  const filters = readFilters(HOURS_FILTERS, paramsOf(await props.searchParams));
+  // The day the browser's first render opens on too (first-read.tsx, now.tsx).
+  const range = rangeOf(filters, requestInstant().day);
+  // As the screen asks (hours-screen.tsx): flagged entries alone, one person alone.
+  const person = /^[0-9a-f-]{36}$/.test(filters.person) ? filters.person : null;
+  return (
+    <FirstRead
+      path="/hours"
+      reads={(trpc) =>
+        range === null
+          ? []
+          : [
+              trpc.labor.hours.queryOptions({
+                ...range,
+                ...(filters.flagged === "1" && { flagged: true }),
+                ...(person !== null && { workerId: person }),
+              }),
+            ]
+      }
+    >
+      <HoursScreen signInHref={signInPath(process.env)} />
+    </FirstRead>
+  );
 }

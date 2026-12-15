@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { ADMIN_DESTINATIONS } from "../src/app/destinations";
 import { addressFor, getAppUrl, listedOrigins } from "../src/server/addresses";
 import { isPublicPath, OFFICE_HOME, PUBLIC_PATHS } from "../src/server/sign-in-paths";
 
@@ -86,9 +87,11 @@ describe("the three layouts", () => {
   it("gives the office and sign-in the session frame, and only the office its menu", () => {
     const office = read("(office)/layout.tsx");
     const auth = read("(auth)/layout.tsx");
-    for (const layout of [office, auth]) expect(layout).toContain("<SessionFrame>");
-    expect(office).toContain("<Nav />");
+    for (const layout of [office, auth]) expect(layout).toMatch(/<SessionFrame[ >]/);
+    // The office's screens are tabs in its header: no column of their own beside the page.
     expect(office).toContain("<Header />");
+    expect(office).not.toContain("<Nav");
+    expect(read("header.tsx")).toContain("<Nav />");
     expect(auth).not.toMatch(/<Nav|<Header/);
     // Nor anything of sign-in's own page: this layout is also around the not-found screen
     // /sign-in answers under the development identity, which must not wear its frame.
@@ -162,8 +165,9 @@ describe("the three layouts", () => {
   });
 
   it("opens the menu on Today, then as a week is worked, with Customers beside Jobs", () => {
-    const nav = read("nav.tsx");
-    const order = [...nav.matchAll(/\{ href: "(\/[a-z]+)"/g)].map((m) => m[1]);
+    // The menu draws the one list of destinations (destinations.ts).
+    expect(read("nav.tsx")).toContain("destinationsOf(");
+    const order = ADMIN_DESTINATIONS.map((d) => d.href);
     expect(order).toEqual([
       "/today",
       "/schedule",
@@ -172,7 +176,7 @@ describe("the three layouts", () => {
       "/invoices",
       "/people",
     ]);
-    expect(nav).toContain('also: ["/customers"]');
+    expect(ADMIN_DESTINATIONS[3]?.also).toEqual(["/customers"]);
   });
 });
 

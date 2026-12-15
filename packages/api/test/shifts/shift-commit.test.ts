@@ -3,7 +3,7 @@
 // connections must see the same rows, and the lock-wait probe reads every backend of its
 // database. Each test holds a row from the owner's transaction, lets the calls queue on it,
 // and releases them by committing.
-import { shifts } from "@trader/db/schema";
+import { shifts, users } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -14,6 +14,7 @@ import { createCallerFactory } from "../../src/core/trpc";
 import { appRouter } from "../../src/router";
 import {
   boundIn,
+  identity,
   workDayIn,
   disposableDb,
   outcome,
@@ -34,7 +35,7 @@ afterAll(async () => {
   await D.drop();
 });
 
-const plan = (who: VerifiedIdentity) =>
+const call = (who: VerifiedIdentity) =>
   createCallerFactory(appRouter)(
     createContext({
       directory: localDirectory,
@@ -43,7 +44,8 @@ const plan = (who: VerifiedIdentity) =>
       reporter: quietReporter,
       requestId: REQUEST_ID,
     }),
-  ).shift;
+  );
+const plan = (who: VerifiedIdentity) => call(who).shift;
 
 const HOURS = { expectedStart: "07:00", expectedEnd: "15:30" };
 const DAY = "2026-11-16";
@@ -359,6 +361,103 @@ describe("Copy Last Week on real commits", () => {
     });
     expect((await calls).map((a) => a.result).sort()).toEqual(["copied", "duplicate"]);
     expect(await thisWeek(d.companyId)).toHaveLength(3);
+  });
+
+  // A confirmation and people.setRole making the copied person an admin, both taking users
+  // rows: the copy waits on the job's row, which the owner holds, while the promotion runs to
+  // its end or waits on a row the copy holds. Whichever order the person's and the copying
+  // admin's ids sort in, the two take users rows in one order, id order, and both answer: the
+  // promotion `updated`, the copy either made or the plan as it now is.
+  describe.each([
+    ["before", "0", "f"],
+    ["after", "f", "0"],
+  ])("against a promotion, the person's id sorting %s the admin's", (_, low, high) => {
+    it("both answer and neither waits on the other forever", async () => {
+      const d = await world();
+      const personId = low + uuidv7().slice(1);
+      const adminTag = `admin-${uuidv7()}`;
+      const adminId = high + uuidv7().slice(1);
+      await D.owner.transaction(async (tx) => {
+        await tx.insert(users).values([
+          {
+            id: personId,
+            companyId: d.companyId,
+            email: `p-${personId}@co.test`,
+            name: "P",
+          },
+          {
+            id: adminId,
+            companyId: d.companyId,
+            email: `${adminTag}@co.test`,
+            name: adminTag,
+            role: "admin",
+            identitySubject: `sub-${adminTag}`,
+          },
+        ]);
+        await tx.insert(shifts).values({
+          companyId: d.companyId,
+          userId: personId,
+          jobId: d.J,
+          workDate: LAST[0]!,
+          ...HOURS,
+        });
+      });
+      const copier = identity(`sub-${adminTag}`, `${adminTag}@co.test`);
+      const preview = await plan(copier).copyPreview({ weekStart: THIS });
+      expect(preview.create).toHaveLength(1);
+
+      const settle = (p: Promise<unknown>) =>
+        p.then(
+          (v) => v,
+          (e: { code?: string }) => e.code ?? "THROWN",
+        );
+      let copied!: Promise<unknown>;
+      let promoted!: Promise<unknown>;
+      await D.owner.transaction(async (tx) => {
+        await tx.execute(sql`select 1 from jobs where id = ${d.J} for update`);
+        copied = settle(
+          plan(copier).copyConfirm({
+            copyId: uuidv7(),
+            weekStart: THIS,
+            fingerprint: preview.fingerprint,
+          }),
+        );
+        await waitForLockWait(D.owner, '%from "jobs"%for share%');
+        promoted = settle(
+          call(d.second.who).people.setRole({ userId: personId, role: "admin" }),
+        );
+        // The promotion is done, or waits on a users row the copy holds.
+        let done = false;
+        void promoted.then(() => (done = true));
+        for (let i = 0; !done && i < 200; i++) {
+          const { rows } = await D.owner.execute<{ n: number }>(sql`
+            select count(*)::int as n from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'
+              and query ilike '%from "users"%for no key update%'
+          `);
+          if ((rows[0]?.n ?? 0) > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+      });
+      const [copy, role] = await Promise.all([copied, promoted]);
+      // The week copied is past, so the promotion removes none of it.
+      expect(role).toMatchObject({ result: "updated", shiftsRemoved: 0 });
+      // The copy first: its one shift made. The promotion first: the person left out.
+      const legal = [
+        { result: "copied", created: 1 },
+        {
+          result: "stale",
+          preview: expect.objectContaining({
+            create: [],
+            leftOut: [expect.objectContaining({ reason: "user_admin" })],
+          }),
+        },
+      ];
+      expect(legal).toContainEqual(copy);
+      expect(await thisWeek(d.companyId)).toHaveLength(
+        (copy as { result: string }).result === "copied" ? 1 : 0,
+      );
+    });
   });
 
   it("a failure part-way writes nothing", async () => {

@@ -1,18 +1,33 @@
-/* The office header: 56 pt on their navy, as the phone's band is, the mark and the
-   wordmark on the left, the signed-in person on the right. One row at every width. */
+/* The office header: the top row of the office's navy block, 56 pt, as the phone's band is.
+   The mark and the company's name at the left, the role's tabs, then the search and the
+   signed-in person at the right. One row at every width, its content held to the page's
+   1280 and its side padding, so it lines up with the title row and the page under it. A
+   hairline of white at low opacity parts it from the title row. */
 .header {
+  position: relative;
+  background: var(--brand-navy);
+  color: var(--on-action);
+  border-bottom: var(--hairline) solid var(--on-navy-line);
+}
+.row {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--header);
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
   box-sizing: border-box;
-  padding: 0 var(--space-4);
-  background: var(--brand-navy);
-  color: var(--on-action);
 }
-/* On the navy the focus ring is white: a navy ring would not be seen. The header's own
-   controls only: the account's menu opens white, and keeps the navy ring. */
-.header > :focus-visible,
+/* Until the row is measured (header-row.tsx) it clips what it cannot hold, so the page
+   never scrolls sideways before the page is the browser's. */
+.row:not([data-fit]) {
+  overflow: clip;
+}
+/* On the navy the focus ring is white: a navy ring would not be seen. The row's own
+   controls only: the account's menu and the narrow menu open white, and keep the navy
+   ring. */
+.row > :focus-visible,
 .header summary:focus-visible {
   outline-color: var(--on-action);
 }
@@ -24,17 +39,25 @@
   background: var(--surface);
   border-radius: var(--radius-card);
 }
-/* The company's name gives way before the person's first name and the search: it shortens
-   with an ellipsis. */
+/* The company's name, at most so wide, shortening with an ellipsis. Once the row is
+   measured it keeps its width, and goes whole when the row is short of room. */
 .wordmark {
+  flex: 0 1 auto;
+  max-width: var(--company-name);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--on-action);
 }
-/* Below 768 the header keeps the mark, the search and the person: the company's name
-   would be cut to a few letters there. */
+.row[data-fit] .wordmark {
+  flex-shrink: 0;
+}
+.row[data-name="hidden"] .wordmark {
+  display: none;
+}
+/* Below 768 the row keeps the menu, the mark, the search and the person: the company's
+   name would be cut to a few letters there. */
 @media (width < 768px) {
   .wordmark {
     display: none;

@@ -4618,7 +4618,8 @@
                   "id_conflict",
                   "time_in_future",
                   "correction_stale",
-                  "void_leaves_session_open"
+                  "void_leaves_session_open",
+                  "admin_session_open"
                 ]
               },
               "eventId": {

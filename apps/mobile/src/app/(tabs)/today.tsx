@@ -5,8 +5,11 @@
 // Off the clock: a card with the job, its address and the shift's hours, and one Clock in
 // button at the foot of the screen. Under the weekly schedule the card is the shift the
 // schedule makes eligible now and there is nothing to pick; with no such shift there is no
-// button, the reason, and WhatsApp, a chat with the office. Without the schedule the person
-// picks a jobsite first. On the clock: the job, a running timer, Start break and Switch job,
+// button, the reason, and WhatsApp, a chat with the office. Without the schedule the shift's
+// job is offered, else the jobsite the phone stands in, and the person may pick another.
+// Under the schedule a switch with one place to go is one tap, "Switch to" its job. A tap on
+// a notification's offer (arrival.tsx) lands here answered as a tap on the button is, or
+// with one line on why nothing was recorded. On the clock: the job, a running timer, Start break and Switch job,
 // and Clock out as the main button under them, in the same place on a break, where End
 // break stands above it. Clock out asks once; nothing else asks. A
 // session left open from an earlier day says so first. The server decides what counts either way, and an
@@ -19,14 +22,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, type TextStyle, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useArrival } from "../../arrival";
 import { announce, felt } from "../../feedback";
 import { dayName, duration, timeOfDay, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
+import { lastReading } from "../../location";
+import type { Captured } from "../../sync/capture";
 import { offerAt, type Tap } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import {
   fromEarlierDay,
+  jobToStart,
   nothingLoaded,
+  oneTapSwitch,
   sessionWorkedMs,
   spokenTimer,
   timer,
@@ -78,6 +86,44 @@ export default function Today() {
     },
     [],
   );
+
+  // What a capture answered: "Saved on this phone", a short haptic and the same words
+  // spoken; or the store's refusal, said, felt as an error and spoken. A tap here and a tap
+  // on an offer (arrival.tsx) are answered alike.
+  const after = (done: Captured) => {
+    setNotSaved(done === "failed");
+    if (done === "failed") {
+      setCaptured(false);
+      felt("error");
+      announce(t.today.notSaved);
+      return;
+    }
+    if (done !== "saved") return;
+    setCaptured(true);
+    if (capturedTimer.current !== null) clearTimeout(capturedTimer.current);
+    capturedTimer.current = setTimeout(() => setCaptured(false), CAPTURED_MS);
+    felt("success");
+    // Spoken on both phones: a live region alone is Android's, and the iPhone stayed quiet.
+    announce(t.today.captured);
+  };
+  // A tap on an offer: the same answer as the button's, or one line on why nothing was
+  // recorded, said until the next tap.
+  const arrival = useArrival();
+  const [nothingWhy, setNothingWhy] = useState<string | null>(null);
+  const note = arrival.note;
+  useEffect(() => {
+    if (note === null) return;
+    arrival.clearNote();
+    if (note.kind === "nothing") {
+      const said = t.arrival.nothing[note.reason];
+      setNothingWhy(said);
+      announce(said);
+      return;
+    }
+    setNothingWhy(null);
+    after(note.kind === "saved" ? "saved" : "failed");
+    // `after` and `t` are read as they are when the note lands.
+  }, [note]);
 
   const data = snapshot?.data ?? null;
   const zone = data?.company.timezone ?? "UTC";
@@ -145,16 +191,27 @@ export default function Today() {
   // the picked jobsite without it (the only one, when there is only one).
   const current = clock.status === "off" ? null : clock.jobId;
   const choices = jobs.filter((job) => job.id !== current);
+  // Without the schedule a clock-in names the shift's job, else the jobsite the phone stands
+  // in, else the only one (today.ts, jobToStart); the person can still pick another.
   const target =
     offer !== null
       ? offer.kind === "eligible" && offer.shift.job.id !== current
         ? offer.shift.job.id
         : null
-      : (choices.find((job) => job.id === picked)?.id ??
-        (choices.length === 1 && clock.status === "off" ? choices[0]!.id : null));
-  // Under the schedule a switch has one place to go; without it, the person chooses.
+      : jobToStart({
+          choices,
+          shifts: data.shifts,
+          day: at.day,
+          minute: at.minute,
+          picked,
+          reading: clock.status === "off" ? lastReading(now) : null,
+          clockOff: clock.status === "off",
+        });
+  // Under the schedule a switch has one place to go, and one tap names it and makes it;
+  // without it, the person chooses.
   const switchTo: string[] =
     offer !== null ? (target === null ? [] : [target]) : choices.map((job) => job.id);
+  const switchOne = oneTapSwitch(switchTo, offer !== null);
 
   // The day's hours count the running clock from the same marks as the timer (today.ts).
   const workedToday = workedOn(data, records, at.day, now);
@@ -167,21 +224,8 @@ export default function Today() {
   // Neither waits on the network, and a phone with no haptics simply stays quiet. A write
   // the store refused is said, felt as an error and spoken; it was reported (capture.ts).
   const capture = async (what: Tap) => {
-    const done = await tap(what);
-    setNotSaved(done === "failed");
-    if (done === "failed") {
-      setCaptured(false);
-      felt("error");
-      announce(t.today.notSaved);
-      return;
-    }
-    if (done !== "saved") return;
-    setCaptured(true);
-    if (capturedTimer.current !== null) clearTimeout(capturedTimer.current);
-    capturedTimer.current = setTimeout(() => setCaptured(false), CAPTURED_MS);
-    felt("success");
-    // Spoken on both phones: a live region alone is Android's, and the iPhone stayed quiet.
-    announce(t.today.captured);
+    setNothingWhy(null);
+    after(await tap(what));
   };
 
   // The card's job: the one the clock is on; else the one a start would go to.
@@ -280,6 +324,11 @@ export default function Today() {
           {t.today.notSaved}
         </Text>
       )}
+      {nothingWhy !== null && (
+        <Text testID="arrival-nothing" style={text.attention} accessibilityRole="alert">
+          {nothingWhy}
+        </Text>
+      )}
     </View>
   );
 
@@ -327,8 +376,16 @@ export default function Today() {
               <Button
                 testID="clock-switch"
                 kind="secondary"
-                label={t.today.switchJob}
-                onPress={() => setAsking("switch")}
+                label={
+                  switchOne === null
+                    ? t.today.switchJob
+                    : t.today.switchTo(nameOf(switchOne))
+                }
+                onPress={() =>
+                  switchOne === null
+                    ? setAsking("switch")
+                    : void capture({ action: "switch", jobId: switchOne })
+                }
               />
             </Side>
           )}

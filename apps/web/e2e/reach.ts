@@ -36,9 +36,24 @@ export const viewportOf = (width: number) => ({
 // `release`.
 export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void> {
   const t = CATALOGS[lang];
+  if (entry.state !== undefined) {
+    // A page opened in the browser comes with its first read (server/first-read.tsx): a
+    // first load and a failed load are what a move within the office meets, to a screen
+    // its cache does not hold yet. So the move is made from Settings, by the menu's own
+    // link, with the API held or refused from there on.
+    await page.goto("/settings");
+    await page
+      .waitForLoadState("networkidle", { timeout: 15_000 })
+      .catch(() => undefined);
+  }
   if (entry.state === "first-load") await page.route(API, () => undefined);
   if (entry.state === "failure") await page.route(API, (route) => route.abort());
-  await page.goto(entry.path);
+  if (entry.state === undefined) await page.goto(entry.path);
+  else {
+    // A click the link takes as a person's, whether or not the narrow menu shows it.
+    await page.locator(`nav a[href="${entry.path}"]`).dispatchEvent("click");
+    await page.waitForURL((url) => url.pathname === entry.path);
+  }
   if (entry.state === "first-load") {
     await page.waitForTimeout(1_500);
   } else if (entry.state === "failure") {

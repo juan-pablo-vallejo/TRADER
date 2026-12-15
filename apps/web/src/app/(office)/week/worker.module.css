@@ -1,0 +1,123 @@
+/* A worker's Today and Week: short lists on the surface, as Today's bands are. */
+.part {
+  margin: 0 0 var(--space-6);
+}
+.part h2 {
+  margin: 0 0 var(--space-2);
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+.status p {
+  margin: 0;
+  flex: 1 1 var(--line-min);
+}
+.earlier {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--attention-tint);
+  color: var(--attention-ink);
+}
+.earlier p {
+  margin: 0;
+}
+.job h2 {
+  margin: 0 0 var(--space-1);
+  overflow-wrap: anywhere;
+}
+.shift {
+  margin: 0 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.facts {
+  margin: 0;
+}
+.facts dt {
+  margin: var(--space-3) 0 0;
+}
+.facts dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.line {
+  margin: 0 0 var(--space-4);
+}
+.line a,
+.phone a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+/* The sentence, then its link a full target tall, beside it or beneath it. */
+.phone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
+  margin: 0;
+  color: var(--ink-secondary);
+}
+.list {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  background: var(--surface);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+}
+.list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--row);
+  padding: var(--space-2) var(--space-3);
+}
+.list > li + li {
+  border-top: var(--hairline) solid var(--border);
+}
+/* A day's heading over its list: its name, and its total. */
+.day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.grow {
+  flex: 1 1 var(--line-min);
+  overflow-wrap: anywhere;
+}
+/* A row's name with its address beneath it. */
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+.figures {
+  font-variant-numeric: tabular-nums;
+}
+.flags {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--attention-ink);
+}
+.flags li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.flags svg {
+  flex: none;
+  margin-top: var(--space-1);
+}

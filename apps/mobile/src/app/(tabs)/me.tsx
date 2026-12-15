@@ -1,5 +1,7 @@
 // Me: the language, the person's name and sign-in addresses, Face ID or fingerprint sign-in
-// on this phone, the build they are on, and the way out. A worker's name and addresses are
+// on this phone, the way back to "Location at the clock" for a worker who closed it, a
+// worker's switch for the clock by notification (arrival.tsx), the build
+// they are on, and the way out. A worker's name and addresses are
 // the office's, shown greyed; an admin writes their own name (`me.update`). A person whose
 // login has no email may add one, proved by a code mailed to it (ui/add-email.tsx). The contact phone comes from the server alone: asked as Me comes into focus and as
 // the app comes back, until it has answered once (me.ts); not loaded, it says why and
@@ -22,6 +24,7 @@ import {
 } from "react-native";
 
 import { createApi } from "../../api";
+import { useArrival } from "../../arrival";
 import { keySwitch } from "../../biometric-rules";
 import { KEY_FOR, KEY_MADE_AT, useBiometrics } from "../../biometrics";
 import { apiUrl, BUILD } from "../../config";
@@ -30,9 +33,11 @@ import { useSpeech, useStrings } from "../../i18n";
 import { contactLoader, mePairs, signInRows, type SignInRow } from "../../me";
 import { useReminders } from "../../reminders";
 import { reportOnPurpose, reportsOnPurpose } from "../../report";
+import { showsLocationRow } from "../../location";
 import { headersFor, useSession } from "../../session";
 import { deviceStore } from "../../store/device";
 import { useSync } from "../../sync/provider";
+import { stampsOn } from "../../sync/today";
 import { border, color, grows, size, space, type } from "../../theme";
 import { Band } from "../../ui/band";
 import { Button, Pair, Screen, Side, text } from "../../ui/controls";
@@ -68,6 +73,25 @@ export default function Me() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<"saved" | "failed" | null>(null);
   const reminders = useReminders();
+  const arrival = useArrival();
+  // The way back to "Location at the clock" for a worker who closed it unasked
+  // (location-rules.ts, locationRow), read as Me comes into focus and as the app comes back.
+  const [locationRowShown, setLocationRowShown] = useState(false);
+  const role = snapshot?.data.me.role ?? null;
+  const stamps = snapshot !== null && stampsOn(snapshot.data);
+  useFocusEffect(
+    useCallback(() => {
+      const read = () => {
+        if (role === null) return;
+        void showsLocationRow({ role, stamps }).then(setLocationRowShown);
+      };
+      read();
+      const forward = AppState.addEventListener("change", (state) => {
+        if (state === "active") read();
+      });
+      return () => forward.remove();
+    }, [role, stamps]),
+  );
   const [reported, setReported] = useState(false);
   // The phone's key: on for this person's, off for none or another's, absent where none can
   // be (biometric-rules.ts). Sign out leaves it where it is.
@@ -107,6 +131,9 @@ export default function Me() {
       await deviceStore.write(KEY_MADE_AT, null);
     }
     await readKey();
+    // The clock by notification needs the key: it reads it again, and with the key off it
+    // watches nothing.
+    arrival.refresh();
     setKeyBusy(false);
   };
 
@@ -357,6 +384,78 @@ export default function Me() {
               {keyFailed && (
                 <Text testID="biometric-me-failed" style={text.attention}>
                   {t.biometric.failed}
+                </Text>
+              )}
+            </>
+          )}
+
+          {locationRowShown && (
+            <>
+              <Text style={text.label}>{t.locationPage.title}</Text>
+              <Text testID="location-me-help" style={text.secondary}>
+                {t.locationPage.meHelp}
+              </Text>
+              <Button
+                testID="location-me-open"
+                kind="secondary"
+                label={t.locationPage.meOpen}
+                onPress={() => router.push("/location-page")}
+              />
+            </>
+          )}
+
+          {/* The clock by notification: a worker's only. Greyed with its reason where it
+              cannot be on; turning it on opens its page, which asks for what it needs. */}
+          {arrival.status.shown && (
+            <>
+              <Text style={text.label}>{t.arrival.title}</Text>
+              <Pair>
+                {(["on", "off"] as const).map((value) => {
+                  const selected = arrival.status.state === value;
+                  return (
+                    <Side key={value}>
+                      <Button
+                        testID={`arrival-me-${value}`}
+                        kind={selected ? "primary" : "secondary"}
+                        selected={selected}
+                        label={value === "on" ? t.biometric.on : t.biometric.off}
+                        disabled={arrival.status.disabled !== null}
+                        onPress={() => {
+                          if (selected) return;
+                          if (value === "on") router.push("/arrival-page");
+                          else void arrival.turnOff();
+                        }}
+                      />
+                    </Side>
+                  );
+                })}
+              </Pair>
+              <Text
+                testID={
+                  arrival.status.disabled !== null
+                    ? `arrival-me-why-${arrival.status.disabled}`
+                    : "arrival-me-help"
+                }
+                style={text.secondary}
+              >
+                {arrival.status.disabled === "key"
+                  ? t.arrival.needsKey(t.biometric.names[biometrics.name])
+                  : arrival.status.disabled === "location"
+                    ? t.arrival.locationOff
+                    : arrival.status.disabled === "build"
+                      ? t.arrival.buildOff
+                      : arrival.status.disabled === "weak"
+                        ? t.arrival.weakOff
+                        : t.arrival.help}
+              </Text>
+              {arrival.status.warning !== null && (
+                <Text
+                  testID={`arrival-me-warning-${arrival.status.warning}`}
+                  style={text.attention}
+                >
+                  {arrival.status.warning === "permission"
+                    ? t.arrival.needsAlways(Platform.OS)
+                    : t.arrival.needsNotifications}
                 </Text>
               )}
             </>

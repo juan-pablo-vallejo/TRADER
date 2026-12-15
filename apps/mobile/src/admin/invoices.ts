@@ -5,6 +5,7 @@
 import { addDays, OUTSTANDING, type InvoiceStatus } from "@trader/api/contract";
 
 import type { Api } from "../api";
+import { heldWrite, nextSend, type HeldWrite, type Send } from "../sync/crew";
 
 export type InvoiceList = Awaited<ReturnType<Api["invoice"]["list"]["query"]>>;
 export type InvoiceRow = InvoiceList["items"][number];
@@ -71,6 +72,59 @@ export function paymentProblem(answer: PayAnswer | undefined): PayProblem | null
   if (answer === undefined) return "failed";
   return answer.result === "rejected" ? answer.code : null;
 }
+
+// A write from one of the invoice's two sheets (a payment, an email), held between tries
+// and across the sheet closing and opening again. `form` is what the sheet showed when it
+// was last sent; `unanswered` says no answer to that send came, so the server may have
+// recorded it.
+export type SheetWrite<F> = { held: HeldWrite; form: F | null; unanswered: boolean };
+
+const newWrite = <F>(id: string): SheetWrite<F> => ({
+  held: heldWrite(id),
+  form: null,
+  unanswered: false,
+});
+
+// Opening the sheet. While the last send is unanswered its write is kept, and its form
+// shown as it was sent, so a try again is that same request and the server answers it
+// `duplicate` rather than recording it twice. Otherwise a new write, under a new id, from
+// what the sheet offers now.
+export function reopenWrite<F>(
+  write: SheetWrite<F> | undefined,
+  offered: F,
+  mint: () => string,
+): { write: SheetWrite<F>; form: F } {
+  if (write !== undefined && write.unanswered && write.form !== null) {
+    return { write, form: write.form };
+  }
+  return { write: newWrite<F>(mint()), form: offered };
+}
+
+// Sending what the sheet holds, as the strings the server compares under an id. The form
+// as it was sent is the same write, under the same id. One changed after an unanswered
+// send is not sent: the earlier one may have gone through, so the invoice is read again
+// first and the sheet starts over from it, under a new id.
+export function trySend<F>(
+  write: SheetWrite<F>,
+  content: readonly string[],
+  mint: () => string,
+): { send: Send } | { reread: true } {
+  const sent = JSON.stringify(content);
+  if (write.unanswered && write.held.sent !== null && write.held.sent !== sent) {
+    return { reread: true };
+  }
+  return { send: nextSend(write.held, content, "", mint) };
+}
+
+// After a send: any answer (recorded, duplicate, a refusal) ends the write, and the next
+// is new; no answer keeps it, unanswered, with the form it was sent from.
+export const afterSend = <F>(
+  send: Send,
+  form: F,
+  answer: "answered" | "none",
+  mint: () => string,
+): SheetWrite<F> =>
+  answer === "answered" ? newWrite<F>(mint()) : { held: send, form, unanswered: true };
 
 // One address, roughly: said wrong under the field before anything is sent. The server's
 // own check (invoice.send's input) is the rule.

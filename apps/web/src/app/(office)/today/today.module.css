@@ -1,21 +1,65 @@
-/* Today's own layout: three bands under their headings, each a short list of rows. */
+/* Today's board: three white cards, side by side from 1024 px of the page's column, one
+   under the other in reading order below that. No query decides it: each card's basis is
+   below zero once the column holds --board, so the three share the row, and far past the
+   row's width under it, so each takes a line of its own. */
 .asOf {
   margin: 0 0 var(--space-4);
   color: var(--ink-secondary);
 }
-.band {
-  margin: 0 0 var(--space-6);
+.board {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
 }
-.band h2 {
-  margin: 0 0 var(--space-2);
+.card {
+  flex: 1 1 calc((var(--board) - 100%) * 999);
+  min-width: 0;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
 }
-.band h3 {
-  margin: var(--space-4) 0 var(--space-2);
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
 }
+.cardHead h2 {
+  margin: 0;
+}
+/* A card's count: a figure on the neutral tint. */
 .count {
+  flex: none;
+  min-width: var(--badge);
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-radius: var(--badge);
+  background: var(--neutral-tint);
+  color: var(--neutral-ink);
+  font-size: var(--text-badge);
+  line-height: var(--badge);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* Who and where's groups: on the clock, expected, done. */
+.group {
+  margin: var(--space-4) 0 var(--space-1);
+}
+.group:first-of-type {
+  margin-top: 0;
+}
+.groupCount {
   color: var(--ink-secondary);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+.none {
+  margin: 0;
 }
 .clear {
   margin: 0;
@@ -26,9 +70,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  background: var(--surface);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
 }
 .rows li,
 .people li,
@@ -38,34 +79,60 @@
   align-items: center;
   gap: var(--space-1) var(--space-3);
   min-height: var(--row);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
 }
 .rows li + li,
 .people li + li,
 .money li + li {
   border-top: var(--hairline) solid var(--border);
 }
-.grow,
-.money span,
-.people li > span:first-child {
+.grow {
   flex: 1 1 var(--line-min);
 }
-.rows a,
-.money a {
+/* A row's action (Correct, WhatsApp, Set the location); a job named in its sentence stays a
+   link in the line. */
+.rows li > a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--target);
   text-decoration: none;
 }
-.money a {
-  text-decoration: underline;
+/* A person: the name over the job, and the time at the right. */
+.people li {
+  flex-wrap: nowrap;
+  justify-content: space-between;
 }
-/* The job a person is expected at, named inside their line: a full target tall. */
-.people a {
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.jobLink {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--target);
+  margin: calc(-1 * var(--space-2)) 0;
+}
+.time {
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* Money: each figure named by its link at the left, the figure at the right. */
+.money li {
+  justify-content: space-between;
+}
+.money a {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
+}
+.figure {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .more {
   margin: var(--space-2) 0 0;
@@ -76,7 +143,7 @@
   min-height: var(--target);
 }
 @media (min-width: 768px) {
-  .rows a,
+  .rows li > a,
   .money a,
   .more a {
     min-height: var(--row);

@@ -10,6 +10,7 @@ import { type ColorValue, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeptProvider } from "../../admin/kept-provider";
+import { ArrivalProvider } from "../../arrival";
 import { useStrings } from "../../i18n";
 import { reportScreenFailure } from "../../report";
 import { Fallback } from "../../ui/fallback";
@@ -36,11 +37,13 @@ export default function TabsLayout() {
   if (session === null) return <Redirect href="/sign-in" />;
   return (
     <SyncProvider>
-      <RemindersProvider>
-        <KeptProvider>
-          <AppTabs />
-        </KeptProvider>
-      </RemindersProvider>
+      <ArrivalProvider>
+        <RemindersProvider>
+          <KeptProvider>
+            <AppTabs />
+          </KeptProvider>
+        </RemindersProvider>
+      </ArrivalProvider>
     </SyncProvider>
   );
 }

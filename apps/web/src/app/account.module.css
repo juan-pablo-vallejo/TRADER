@@ -7,6 +7,11 @@
   display: flex;
   align-items: center;
 }
+/* Once the header's row is measured (header-row.tsx) the name keeps its width, and
+   shortens only when nothing else is left to give way. */
+[data-fit]:not([data-person]) .account {
+  flex-shrink: 0;
+}
 .name {
   min-width: 0;
   display: flex;

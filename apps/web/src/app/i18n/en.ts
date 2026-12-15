@@ -125,8 +125,54 @@ export const en = {
     schedule: "Schedule",
     hours: "Hours",
     invoices: "Invoices",
-    // A worker's one destination (role.ts).
+    // A worker's own week, and their own record (destinations.ts).
+    week: "Week",
     me: "Me",
+  },
+  // A worker's office: their own Today and Week, read only, in the phone's words
+  // (apps/mobile/src/i18n), so both say the same. They clock on the phone.
+  worker: {
+    // Today's band: the hours worked today beside the title.
+    workedToday: "Worked today",
+    off: "You are off the clock.",
+    working: (job: string, since: string) => `On the clock at ${job} since ${since}.`,
+    paused: (job: string, since: string) =>
+      `On a break at ${job}. On the clock since ${since}.`,
+    onTheClock: "On the clock",
+    onBreak: "On a break",
+    offTheClock: "Off the clock",
+    earlier: (job: string, day: string) =>
+      `You are still on the clock at ${job} from ${day}. Clock out on the phone.`,
+    shiftHours: (span: string) => `Your shift: ${span}`,
+    noShift: "You have no shift today.",
+    noMoreShifts: "You have no more shifts today.",
+    nextShift: (job: string, start: string) =>
+      `Your next shift is at ${job} at ${start}.`,
+    messageOffice: "Message the office on WhatsApp",
+    address: "Address",
+    noAddress: "The office has not added an address.",
+    notes: "Notes from the office",
+    noNotes: "No notes for this job.",
+    // Nothing here clocks: where that is done.
+    onPhone: "You clock in and out in the TRADER app on your phone.",
+    weekTitle: "Week",
+    shifts: "Your shifts, the next two weeks",
+    nothingScheduled: "Nothing scheduled. Ask the office.",
+    today: "Today",
+    hours: "Your hours, the last two weeks",
+    noHours: "No hours to show.",
+    stillOpen: "On the clock",
+    dayTotal: (hours: string) => `${hours} in all`,
+    // Why the office may look at an entry, in words, each led by the office's own name for
+    // the flag (reasonTags), as the phone says it.
+    flags: {
+      offline: "Offline: saved on the phone and sent later.",
+      corrected: "Corrected: the office corrected this.",
+      user_timed: "Entered by hand: the time was typed, not clocked.",
+      location: "Location: none, or away from the jobsite.",
+      clock_skewed: "Phone clock off: this phone's clock looked wrong.",
+      unscheduled: "Not on the schedule: the office may check it.",
+    },
   },
   hoursTitle: "Hours",
   people: "People",
@@ -307,24 +353,13 @@ export const en = {
     done: "Done for today",
     worked: (hours: string) => `${hours} worked`,
     money: "Money",
-    owed: (amount: string) => `${amount} owed`,
-    owedInvoices: (n: number) => (n === 1 ? "on 1 invoice" : `on ${n} invoices`),
-    nothingOwed: "Nothing is owed.",
-    overdue: (amount: string) => `${amount} overdue`,
-    drafts: (n: number) =>
-      n === 0
-        ? "No drafts waiting."
-        : n === 1
-          ? "1 draft waiting to be issued"
-          : `${n} drafts waiting to be issued`,
-    notInvoiced: (n: number) =>
-      n === 0
-        ? "Every complete job has an invoice."
-        : n === 1
-          ? "1 complete job has no invoice"
-          : `${n} complete jobs have no invoice`,
-    toInvoices: "Invoices",
-    toJobs: "Jobs",
+    // The Money card's figures, each named by a link to its own list, and the title row's
+    // last figure.
+    owed: "Owed",
+    overdue: "Overdue",
+    drafts: "Drafts waiting",
+    notInvoiced: "Complete, not invoiced",
+    jobsCount: (n: number) => (n === 1 ? "1 job" : `${n} jobs`),
     asOf: (time: string) => `As of ${time}`,
   },
   // The privacy policy's and the terms' own frame; their words are legal-content.ts.
@@ -609,7 +644,6 @@ export const en = {
   notPermitted: "Not permitted.",
   // A screen the API refused the person: what it is, and where theirs is.
   adminsOnly: "This screen is for the office's admins.",
-  openMe: "Open Me",
   requestFailed: "That did not go through. Nothing was saved. Try again.",
   // Under a field the browser finds wrong as a form is sent, in place of its own bubble.
   fieldRefusal: {
@@ -1066,6 +1100,8 @@ export const en = {
       "These hours changed since they were shown. They have been refreshed: check them, then correct them again.",
     void_leaves_session_open:
       "This time is still on the clock, so voiding it alone would leave them clocked in. Refresh, then void it again.",
+    admin_session_open:
+      "This person is an admin and does not clock. Add their hours with both a clock in and a clock out.",
   },
 
   // The Hours screen as a week: people by days, the presets, the strip of who is still on the clock

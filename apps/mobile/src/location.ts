@@ -1,9 +1,14 @@
-// The foreground location stamp. A reading
+// The foreground location stamp. The phone's prompt comes only from the page that says
+// what a stamp is, or from an admin's "Set the jobsite's location here" (currentFix below;
+// location-rules.ts); with permission never asked, nothing is read. A reading
 // is taken while the app is in front and kept for a short while; a capture reads the one in
 // hand and never waits for another. Permission refused, a reading too old or none at all is
 // a record with no location, which the server flags for the office — never a blocked clock.
-import type { LaborPayload } from "@trader/api/contract";
+import type { LaborPayload, Role } from "@trader/api/contract";
 import * as Location from "expo-location";
+
+import { LOCATION_PAGE_SEEN, locationRow, locationStep } from "./location-rules";
+import { deviceStore } from "./store/device";
 
 // How old a reading may be and still say where a tap happened.
 const LOCATION_FRESH_MS = 2 * 60_000;
@@ -17,17 +22,60 @@ export function locationStamp(now: number): LaborPayload["location"] {
     : null;
 }
 
-// Asks once, while the app is in use only; then reads. Any failure leaves what was there.
-// One request at a time: a fix that is slow to come is waited for, not asked for again.
+// What the phone says of the foreground permission, and whether the page before its prompt
+// was seen (location-rules.ts): what the app does next.
+export async function nextLocationStep(): Promise<"read" | "page" | "none"> {
+  try {
+    const permission = await Location.getForegroundPermissionsAsync();
+    const seen = (await deviceStore.read(LOCATION_PAGE_SEEN)) !== null;
+    return locationStep(permission, seen);
+  } catch {
+    return "none";
+  }
+}
+
+// Whether Me shows its way back to the page (location-rules.ts, locationRow).
+export async function showsLocationRow(input: {
+  role: Role;
+  stamps: boolean;
+}): Promise<boolean> {
+  try {
+    return locationRow({
+      ...input,
+      permission: await Location.getForegroundPermissionsAsync(),
+      seen: (await deviceStore.read(LOCATION_PAGE_SEEN)) !== null,
+    });
+  } catch {
+    return false;
+  }
+}
+
+// The page's own button: the phone's prompt, while the app is in use only, then a reading.
+// The page counts as seen however it ends.
+export async function askLocation(): Promise<boolean> {
+  await deviceStore.write(LOCATION_PAGE_SEEN, "yes");
+  try {
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (permission.granted) void refreshLocation();
+    return permission.granted;
+  } catch {
+    return false;
+  }
+}
+
+// The last reading while it is fresh, for Today's choice of job (sync/today.ts, jobToStart).
+export const lastReading = (now: number): { lat: number; lng: number } | null =>
+  locationStamp(now);
+
+// Reads where the person allowed it, and never asks: only the page before the prompt does
+// (app/location-page.tsx). Any failure leaves what was there. One request at a time: a fix
+// that is slow to come is waited for, not asked for again.
 let asking = false;
 export async function refreshLocation(): Promise<void> {
   if (asking) return;
   asking = true;
   try {
-    let permission = await Location.getForegroundPermissionsAsync();
-    if (!permission.granted && permission.canAskAgain) {
-      permission = await Location.requestForegroundPermissionsAsync();
-    }
+    const permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) {
       last = null;
       return;

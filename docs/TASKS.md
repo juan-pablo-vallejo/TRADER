@@ -306,7 +306,8 @@ here until the Markdown commit that finishes its batch, after it is seen working
 **A correction can put an admin on the clock** (backend-change)
 
 - `labor.correct` never reads the role, so a lone `started` added in Hours opens an admin's
-  session. Done when: a set that leaves an admin's session open is refused, test first.
+  session. A promoted person's past sessions stay correctable. Done when: a set that leaves
+  an admin's session open is refused, test first.
 
 ### The owner's
 

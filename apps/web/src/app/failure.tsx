@@ -38,10 +38,14 @@ export function Failure({
       />
     );
   }
-  // What it is, and where the person's own screen is: a worker's office is Me (role.ts).
+  // What it is, and where the person's own screen is: a worker's office opens on their
+  // own Today (role.ts).
   if (code === "FORBIDDEN") {
     return (
-      <EmptyState text={t.adminsOnly} action={<a href={WORKER_HOME}>{t.openMe}</a>} />
+      <EmptyState
+        text={t.adminsOnly}
+        action={<a href={WORKER_HOME}>{t.fallback.goToToday}</a>}
+      />
     );
   }
   return (

@@ -11,7 +11,8 @@ import {
   wallClock,
 } from "@trader/api/contract";
 
-import type { ClockState } from "./clock";
+import { metresBetween } from "./place";
+import { offerAt, type ClockState } from "./clock";
 import type { CycleResult } from "./engine";
 import type { OutboxRecord } from "./types";
 
@@ -317,6 +318,47 @@ export const newlyRefused = (result: CycleResult): number =>
 // one. Before the first pull nothing is known, and nothing is asked.
 export const stampsOn = (data: PullOutput | null): boolean =>
   data !== null && data.locationStamps;
+
+// The job a clock-in names when no schedule chooses it: the person's own pick; else the
+// shift open now (offerAt, clock.ts), the job the schedule would name; else the jobsite whose
+// place the phone's last reading stands inside, the nearest of several; else the only one
+// there is. The person can still pick another.
+export function jobToStart(input: {
+  choices: readonly PullOutput["jobs"][number][];
+  shifts: PullOutput["shifts"];
+  day: string;
+  minute: string;
+  picked: string | null;
+  // The phone's last reading, while fresh (location.ts), or null.
+  reading: { lat: number; lng: number } | null;
+  clockOff: boolean;
+}): string | null {
+  const { choices, reading } = input;
+  const offered = (jobId: string | undefined) =>
+    choices.find((job) => job.id === jobId)?.id ?? null;
+  const picked = offered(input.picked ?? undefined);
+  if (picked !== null) return picked;
+  const open = offerAt(input.shifts, input.day, input.minute);
+  const shiftJob = open.kind === "eligible" ? offered(open.shift.job.id) : null;
+  if (shiftJob !== null) return shiftJob;
+  if (reading !== null) {
+    const standing = choices
+      .flatMap((job) =>
+        job.place === null ? [] : [{ job, metres: metresBetween(reading, job.place) }],
+      )
+      .filter(({ job, metres }) => metres <= job.place!.radiusM)
+      .sort((a, b) => a.metres - b.metres)[0];
+    if (standing !== undefined) return standing.job.id;
+  }
+  return choices.length === 1 && input.clockOff ? choices[0]!.id : null;
+}
+
+// Under the schedule, a switch with one place to go is one tap that names it; otherwise
+// Switch job asks which.
+export const oneTapSwitch = (
+  switchTo: readonly string[],
+  enforced: boolean,
+): string | null => (enforced && switchTo.length === 1 ? switchTo[0]! : null);
 
 // A link that opens the phone's own maps on an address: Apple Maps on an iPhone, the
 // `geo:` handler (Google Maps, usually) on Android. The address is the query, as typed by

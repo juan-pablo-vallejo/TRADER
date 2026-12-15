@@ -28,6 +28,7 @@ import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
 import { Toast } from "../../toast";
 import { useTRPC } from "../../trpc";
+import { useInstant } from "../../now";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { CopyWeek } from "./copy-dialog";
 import styles from "./schedule.module.css";
@@ -56,14 +57,6 @@ import {
   type WeekCache,
 } from "./optimistic";
 import { AddShift, EditShift } from "./shift-dialog";
-
-// Today as the browser's calendar day, YYYY-MM-DD, built from parts: `toISOString` is UTC,
-// which is tomorrow in the evening in Eastern. Only where the screen opens: no rule reads it.
-function today(): string {
-  const now = new Date();
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
 
 type Panel =
   | { kind: "add"; userId?: string; day?: string }
@@ -230,6 +223,11 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   const trpc = useTRPC();
   // The week, the day shown when narrow, the view and the person live in the address.
   const [filters, setFilters] = useUrlFilters(SCHEDULE_FILTERS);
+  // Today's calendar day, where the screen opens (no rule reads it), and the instant
+  // today's column is found by: the request's while the page is the server's and at its
+  // first render in the browser, then the browser's own (now.tsx).
+  const instant = useInstant();
+  const today = () => instant.day;
   const { weekStart, selected, view, only } = scheduleOf(filters, today());
   const [opened, setPanel] = useState<Panel>(null);
   // The command menu's New shift asks for the Add panel by the address.
@@ -627,7 +625,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           rows={rows}
           view={view}
           selected={week.data.days.includes(selected) ? selected : drawn}
-          today={nowIn(week.data.timezone).day}
+          today={nowIn(week.data.timezone, new Date(instant.at)).day}
           busy={stale}
           editing={editing?.id}
           onOpen={(shiftId) => setPanel({ kind: "edit", shiftId })}

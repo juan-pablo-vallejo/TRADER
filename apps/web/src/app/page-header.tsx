@@ -1,13 +1,15 @@
-// The page header: the screen's band, as the phone's, on their navy across the top of the
-// screen, its title in their display face and its main fact beside it (Today's count on the
-// clock, Hours' total); then, off the navy, the screen's actions. Red never sits on navy,
-// so the one primary action is beneath the band, not on it.
+// The page header: the screen's title row, the second row of the office's navy block under
+// the header's tabs (header.tsx), its title in their display face at the left and the
+// screen's figures in a row at the right (Today's four, Hours' total); then, off the navy,
+// the screen's filters and its one action on one row. Red never sits on navy, so the one
+// primary action is beneath the title row, not on it.
 //
 // `action` is the screen's create form: it opens the form beneath the header, and while
 // the form is open the button is the secondary "Close", so the form's own submit is the one
-// primary. `actions` is for a screen with more than one (Schedule's Copy last week and Add
-// shift). `above` is what leads to the screen and sits on the band over its title: the
-// tabs of Jobs and Customers, an invoice's way back to the list.
+// primary. `actions` is what shares its row: a list's filters, at the row's start, or a
+// screen's other buttons (Schedule's Copy last week). `above` is what leads to the screen
+// and sits on the title row over its title: the tabs of Jobs and Customers, an invoice's
+// way back to the list.
 import { type ReactNode, useEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
@@ -34,6 +36,8 @@ export const focusCreateForm = () =>
       ?.focus(),
   );
 
+type Fact = { label: string; value: string; live?: boolean };
+
 export function PageHeader({
   title,
   above,
@@ -41,6 +45,7 @@ export function PageHeader({
   badge,
   beside,
   fact,
+  facts,
   factPending,
   focusTitle,
   action,
@@ -57,9 +62,12 @@ export function PageHeader({
   // (Hours' weeks, Schedule's steps). Secondary buttons only: red never sits on navy.
   beside?: ReactNode;
   // `live`: the fact changes under the person's own press (Schedule's week), and is said.
-  fact?: { label: string; value: string; live?: boolean };
-  // The fact is still being read: its room is held on the band until it comes.
-  factPending?: boolean;
+  fact?: Fact;
+  // A screen with more than one (Today's four), in their order from the left.
+  facts?: readonly Fact[];
+  // The figures are still being read: their room is held on the title row until they
+  // come, one figure's, or as many as a number says.
+  factPending?: boolean | number;
   // The page changed under the person (a wrong address): the focus starts at its title.
   focusTitle?: boolean;
   // `held`: the screen's first read is on its way. The button's room is kept, unseen and
@@ -72,6 +80,13 @@ export function PageHeader({
   useEffect(() => {
     if (focusTitle === true) heading.current?.focus();
   }, [focusTitle]);
+  const shown = facts ?? (fact === undefined ? [] : [fact]);
+  const held =
+    shown.length > 0 || factPending === undefined || factPending === false
+      ? 0
+      : factPending === true
+        ? 1
+        : factPending;
   return (
     <div className={controls.pageHeader}>
       <div className={controls.band}>
@@ -87,23 +102,33 @@ export function PageHeader({
           {badge}
         </div>
         {beside !== undefined && <div className={controls.beside}>{beside}</div>}
-        {lead !== undefined && <p className={controls.lead}>{lead}</p>}
-        {fact !== undefined && (
-          <p
-            className={controls.fact}
-            aria-live={fact.live === true ? "polite" : undefined}
-          >
-            <span className={controls.factLabel}>{fact.label}</span>
-            <span className={controls.factValue}>{fact.value}</span>
-          </p>
+        {(shown.length > 0 || held > 0) && (
+          <div className={controls.facts}>
+            {shown.map((one) => (
+              <p
+                key={one.label}
+                className={controls.fact}
+                aria-live={one.live === true ? "polite" : undefined}
+              >
+                <span className={controls.factLabel}>{one.label}</span>
+                <span className={controls.factValue}>{one.value}</span>
+              </p>
+            ))}
+            {/* The figures' room, kept while they are on their way: nothing under the
+                title row drops when they come. */}
+            {Array.from({ length: held }, (_, i) => (
+              <p key={i} className={controls.fact} aria-hidden="true">
+                <span className={controls.factLabel}>&nbsp;</span>
+                <span className={controls.factValue}>&nbsp;</span>
+              </p>
+            ))}
+          </div>
         )}
-        {/* The fact's room, kept while its figure is on its way: nothing under the band
-            drops when it comes. */}
-        {fact === undefined && factPending === true && (
-          <p className={controls.fact} aria-hidden="true">
-            <span className={controls.factLabel}>&nbsp;</span>
-            <span className={controls.factValue}>&nbsp;</span>
-          </p>
+        {/* A line of its own, its words at the reading measure. */}
+        {lead !== undefined && (
+          <div className={controls.whole}>
+            <p className={controls.lead}>{lead}</p>
+          </div>
         )}
       </div>
       {(action !== undefined || actions !== undefined) && (

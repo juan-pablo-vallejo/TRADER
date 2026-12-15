@@ -230,35 +230,51 @@ a.secondary {
   align-items: center;
 }
 
-/* Page header: the title and at most one action on one row; narrow, the full-width primary
-   wraps beneath the title. */
-/* The band runs edge to edge across the screen's column: it takes back the column's own
-   padding (shell.module.css, .main). */
+/* The page header: the title row on the navy, then the screen's filters and its one action
+   on one row off it. It takes back the page's own padding (shell.module.css, .main), so
+   the title row meets the header's tabs and runs to the screen's edges. */
 .pageHeader {
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4);
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--gutter)) var(--space-4);
 }
-/* The band's rows: what leads to the screen, then the title with what sits beside it,
-   then the lead and the main fact the band's whole width. Below 768 one column, so what
-   sits beside the title goes under it. */
+/* The title row: what leads to the screen (a whole line), then the title, what sits beside
+   it and the figures at the right, then the lead (a whole line). What does not fit goes
+   under, whole: below 768 the figures always do. The navy runs past the page's 1280 to the
+   screen's edges, drawn by a shadow the row clips to its own height. */
 .band {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-6);
-  padding: var(--space-4) var(--space-4) var(--space-6);
+  gap: var(--space-3) var(--space-6);
+  min-height: var(--title-row);
+  box-sizing: border-box;
+  padding: var(--space-3) var(--gutter);
   background: var(--brand-navy);
   color: var(--on-action);
+  box-shadow: 0 0 0 100vmax var(--brand-navy);
+  clip-path: inset(0 -100vmax);
 }
-.whole,
-.lead,
-.fact {
-  grid-column: 1 / -1;
+.whole {
+  flex: 1 0 100%;
 }
 .beside {
-  margin-top: var(--space-3);
+  flex: none;
 }
 .beside .presets {
   margin: 0;
+}
+/* The figures, side by side at the row's right: each a small soft label over a white
+   figure. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin-left: auto;
+}
+@media (width < 768px) {
+  .facts {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
 }
 /* On the navy the focus ring is white: a navy ring would not be seen. */
 .band :focus-visible {
@@ -279,6 +295,7 @@ a.secondary {
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-width: 0;
+  flex: 0 1 auto;
 }
 /* What holds a control's room while the screen's first read is on its way. */
 .held {
@@ -293,7 +310,7 @@ a.secondary {
   overflow-wrap: break-word;
 }
 .lead {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   max-width: var(--measure);
   color: var(--on-brand-navy-soft);
   font-size: var(--text-small);
@@ -306,7 +323,7 @@ a.secondary {
 .fact {
   display: flex;
   flex-direction: column;
-  margin: var(--space-3) 0 0;
+  margin: 0;
 }
 .factLabel {
   color: var(--on-brand-navy-soft);
@@ -319,19 +336,28 @@ a.secondary {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* The actions, off the navy: the primary is red, and red never sits on navy. */
+/* The filters and the actions, off the navy, on one row: the filters at its start, the one
+   primary at its end. The primary is red, and red never sits on navy. */
 .headerActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) 0;
+  padding: var(--space-4) var(--gutter) 0;
 }
 /* Narrow, a view's actions share one row and fill it, each as wide as its words ask; one
-   that does not fit goes under the other, whole. From 768 up each keeps its own width. */
+   that does not fit goes under the other, whole. The one primary comes first, the row's
+   whole width, then the filters. From 768 up each keeps its own width. */
 .headerActions > * {
   flex: 1 1 auto;
   width: auto;
+}
+@media (width < 768px) {
+  .headerActions > .primary {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 /* A checkbox among a view's actions (Hours' Flagged only) sits in the middle of their row:
    it has no foot of its own there. */
@@ -343,19 +369,7 @@ a.secondary {
     flex: none;
   }
   .pageHeader {
-    margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-6);
-  }
-  .band {
-    padding: var(--space-6);
-  }
-  .band {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .beside {
-    margin-top: 0;
-  }
-  .headerActions {
-    padding: var(--space-4) var(--space-6) 0;
+    margin: calc(-1 * var(--space-6)) calc(-1 * var(--gutter)) var(--space-6);
   }
 }
 

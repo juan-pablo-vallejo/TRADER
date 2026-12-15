@@ -2,6 +2,9 @@
 # place a flow selects by words, since the sheet is the system's and has no testID of ours.
 # The simulator and the emulator are set to English.
 # `never`: the app must not ask at all (location stamps off); the sheet showing is a failure.
+# The app's own page comes before the system's sheet, once, on a phone never asked
+# (app/location-page.tsx): its button brings the sheet. A permission given or refused before
+# the launch (run.sh) means no page.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -9,6 +12,19 @@ appId: app.jpteq.trader
       true: ${LOCATION == "never"}
     commands:
       - assertNotVisible: "Allow While Using App|While using the app"
+      - assertNotVisible:
+          id: "location-page"
+- runFlow:
+    when:
+      visible:
+        id: "location-page"
+    commands:
+      - tapOn:
+          id: "location-page-continue"
+      - extendedWaitUntil:
+          visible: "Allow While Using App|While using the app"
+          timeout: 6000
+          optional: true
 - runFlow:
     when:
       visible: "Allow While Using App|While using the app"

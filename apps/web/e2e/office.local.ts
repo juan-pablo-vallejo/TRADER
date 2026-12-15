@@ -363,6 +363,10 @@ test("a failed refresh keeps the rows on Today, Schedule, Hours, an invoice and 
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.goto(screen.path);
     await expect(screen.rows(page), `${screen.path}: its rows`).toBeVisible();
+    // The rows come with the page, stamped with the server's time; this page's clock has
+    // been moved on by the screens before it, so it finds them stale and reads them again
+    // at once. That read is let finish: it is not the refresh that is to fail.
+    await page.waitForLoadState("networkidle");
     await failTheNextRefresh(page);
     await expect(
       page.locator("[data-refresh-failed]"),
@@ -483,7 +487,8 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await pay.click();
-  await expect(amount).toHaveValue("");
+  // Not what was typed: the amount starts again at what is owed.
+  await expect(amount).toHaveValue("500.00");
   await amount.fill("100.00");
   await amount.press("Enter");
   await expect(page.getByText("Payment recorded.")).toBeVisible();
@@ -801,32 +806,92 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
   await expect(copy).toBeFocused();
 });
 
-test("a worker's office is Me alone, and asks the API for nothing it would refuse", async ({
+test("a worker's office is their Today, Week and Me, read only, and asks for nothing an admin's gate would refuse", async ({
   page,
 }) => {
-  const refused: string[] = [];
-  page.on("response", (response) => {
-    if (response.url().includes("/api/trpc/") && response.status() === 403)
-      refused.push(response.url());
+  const wrong = watch(page);
+  // Every call the browser makes: a worker's office asks only for what every role may
+  // (role.ts) and writes nothing; a write is a POST.
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (!pathname.startsWith("/api/trpc/")) return;
+    for (const path of pathname.slice("/api/trpc/".length).split(","))
+      calls.push(`${request.method()} ${path}`);
   });
   await signIn(page, WORKER);
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   const menu = page.getByRole("navigation", { name: "Office" });
-  await expect(menu.getByRole("link")).toHaveText(["Me"]);
+  await expect(menu.getByRole("link")).toHaveText(["Today", "Week", "Me"]);
+  // The company's name in the header, from their own pull.
+  await expect(page.locator("header")).toContainText("Demo Painting Co.");
+  // Their day, and where the clock is: the phone.
+  await expect(page.getByText("Worked today")).toBeVisible();
+  await expect(page.getByText(/clock/i).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Get the app" })).toHaveAttribute(
+    "href",
+    "/get",
+  );
+  // Nothing on it writes.
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 
-  // An admin's screen, asked for by its address, is not drawn: they are taken to Me.
-  await page.goto("/customers");
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("table")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add customer" })).toHaveCount(0);
+  // Week, by the menu: their hours by day, each session's flags in words; nothing planned
+  // says so.
+  await menu.getByRole("link", { name: "Week" }).click();
+  await expect(page).toHaveURL(/\/week$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Week" })).toBeVisible();
+  await expect(page.getByText("Nothing scheduled. Ask the office.")).toBeVisible();
+  await expect(page.getByText("Your hours, the last two weeks")).toBeVisible();
+  await expect(page.getByText(/^Phone clock off:/).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 
-  // The command menu holds their one screen and none of the office's actions.
+  // Me, as it was.
+  await menu.getByRole("link", { name: "Me" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
+
+  // An admin's screen, asked for by its address, is not drawn: they land on their Today.
+  for (const address of ["/customers", "/schedule", "/invoices"]) {
+    await page.goto(address);
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(0);
+  }
+
+  // The command menu holds their three screens and none of the office's actions.
   await page.getByRole("button", { name: "Search" }).click();
   const found = page.getByRole("listbox", { name: "What was found" });
-  await expect(found.getByRole("option")).toHaveText([/Me$/]);
+  await expect(found.getByRole("option")).toHaveText([/Today$/, /Week$/, /Me$/]);
   await page.keyboard.press("Escape");
-  expect(refused, "calls the API refused").toEqual([]);
+  await page.waitForLoadState("networkidle");
+
+  const asked = [...new Set(calls)];
+  expect(
+    asked.filter((c) => !/^GET (me\.[a-zA-Z]+|sync\.pull|status\.get)$/.test(c)),
+    "calls an admin's gate would refuse, or writes",
+  ).toEqual([]);
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("a screen opened in the browser arrives with its rows, and is the signed-in person's alone", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  // The page itself, before any script runs: Today's Money card is a row of the server's
+  // data, and no placeholder row stands in for it.
+  const response = await page.request.get("/today");
+  expect(response.status()).toBe(200);
+  const html = await response.text();
+  expect(html).toContain("Drafts waiting");
+  expect(html).not.toContain('aria-label="Loading"');
+  // Never kept by a shared cache: it is this person's.
+  expect(response.headers()["cache-control"]).toContain("no-store");
+
+  // Another person's page, asked for with their own session, is their own.
+  await signIn(page, WORKER);
+  const theirs = await (await page.request.get("/today")).text();
+  expect(theirs).toContain("Worked today");
+  expect(theirs).not.toContain("Drafts waiting");
 });
 
 test("shared pieces: the skip link's height, J from the page, a row named once, each band's fact", async ({
@@ -891,9 +956,11 @@ test("the header's search does not move when the person's name arrives", async (
       await held;
       await route.continue();
     });
+    // The name now comes with the page (server/first-read.tsx): the first paint holds it,
+    // and the search already stands where it stays.
     await page.goto("/people", { waitUntil: "domcontentloaded" });
     await expect(opener).toBeVisible();
-    await expect(page.locator("header summary")).toHaveCount(0);
+    await expect(page.locator("header summary")).toBeVisible();
     expect(
       Math.abs((await opener.boundingBox())!.x - loaded),
       `at ${width}`,
@@ -906,6 +973,69 @@ test("the header's search does not move when the person's name arrives", async (
     ).toBeLessThan(1);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
+});
+
+// The header's row from 768 up (header-row.tsx): the six tabs on one line whole, nothing
+// past the row's edge, and what gives way in its order: the search to its icon, then the
+// company's name, then the person's name.
+test("the header's tabs keep one row at 768, 900, 1024 and 1280, in both languages", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  const seen: string[] = [];
+  const order = ["whole", "search", "name", "person"];
+  for (const lang of ["en", "es"]) {
+    await page
+      .context()
+      .addCookies([
+        { name: "trader_lang", value: lang, url: new URL(page.url()).origin },
+      ]);
+    let before = 0;
+    for (const width of [1280, 1024, 900, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/people");
+      await expect(page.locator("header summary")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const row = await page.locator("header [data-fit]").evaluate((r) => {
+        const tabs = [...r.querySelectorAll("nav li")].map((li) => {
+          const box = li.getBoundingClientRect();
+          return { top: Math.round(box.top), height: Math.round(box.height) };
+        });
+        return {
+          over: r.scrollWidth - r.clientWidth,
+          tops: new Set(tabs.map((t) => t.top)).size,
+          count: tabs.length,
+          fold: r.hasAttribute("data-person")
+            ? "person"
+            : r.hasAttribute("data-name")
+              ? "name"
+              : r.hasAttribute("data-search")
+                ? "search"
+                : "whole",
+        };
+      });
+      seen.push(`${lang} ${width}: ${row.fold}`);
+      expect(row.count, `${lang} ${width}: six tabs`).toBe(6);
+      expect(row.tops, `${lang} ${width}: the tabs on one line`).toBe(1);
+      expect(
+        row.over,
+        `${lang} ${width}: nothing past the row's edge`,
+      ).toBeLessThanOrEqual(0);
+      // Narrower gives way at least as much.
+      expect(order.indexOf(row.fold), `${lang} ${width}`).toBeGreaterThanOrEqual(before);
+      before = order.indexOf(row.fold);
+      // The search keeps its name whatever it shows.
+      await expect(
+        page
+          .locator("header")
+          .getByRole("button", { name: lang === "en" ? /^Search/ : /^Buscar/ }),
+      ).toBeVisible();
+    }
+  }
+  console.log(`the header's row: ${seen.join("; ")}`);
+  await page
+    .context()
+    .addCookies([{ name: "trader_lang", value: "en", url: new URL(page.url()).origin }]);
 });
 
 test("the command menu reaches every screen and every new action by keyboard, in both languages", async ({
@@ -1207,10 +1337,10 @@ test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fie
   await page.getByRole("button", { name: "Agregar una línea" }).click();
   const top = async (label: string) =>
     (await page.getByLabel(label, { exact: true }).last().boundingBox())?.y ?? 0;
-  // At this width the description has a line of its own; the three figures share the
-  // next, level, each label on one line.
+  // At this width the page's column holds a line's whole row: the description and the
+  // three figures share it, level, each label on one line.
   expect(await top("Precio por unidad")).toBe(await top("Cantidad"));
-  expect(await top("Cantidad")).toBeGreaterThan(await top("Descripción"));
+  expect(await top("Cantidad")).toBe(await top("Descripción"));
   const label = page.locator("label", { hasText: "Precio por unidad" }).last();
   expect((await label.boundingBox())!.height).toBeLessThan(24);
 });

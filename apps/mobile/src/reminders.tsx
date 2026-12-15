@@ -23,6 +23,7 @@ import { AppState, Platform } from "react-native";
 
 import { wallTime } from "./format";
 import { useStrings } from "./i18n";
+import { useArrival } from "./arrival";
 import { useSync } from "./sync/provider";
 import { reconcile, reminders } from "./sync/reminders";
 import { color } from "./theme";
@@ -60,6 +61,7 @@ async function allowed(ask: boolean): Promise<boolean> {
 export function RemindersProvider({ children }: { children: ReactNode }) {
   const { t, language } = useStrings();
   const { snapshot, clock } = useSync();
+  const arrival = useArrival().active;
   const router = useRouter();
   // Asked once, as the app opens signed in (the phone itself never asks twice), and read
   // again each time the app comes back: allowed in Settings meanwhile, reminders start.
@@ -98,6 +100,7 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
         role: data?.me.role ?? "worker",
         shifts: data?.shifts ?? [],
         clock,
+        offersOut: arrival,
         timeZone: data?.company.timezone ?? "UTC",
         now: Date.now(),
       });
@@ -117,6 +120,22 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
       }
       for (const r of schedule) {
         const time = wallTime(r.wall, language);
+        // The shift's end, while working with the clock by notification on, carries its
+        // offer to clock out, for the person signed in (arrival.tsx): a tap on it asks for
+        // Face ID or fingerprint and clocks out. On a break, or with it off, it is a plain
+        // reminder, and a tap opens Today.
+        const jobId = data?.shifts.find((s) => s.id === r.shiftId)?.job.id;
+        const offer =
+          r.offer && jobId !== undefined && data !== null
+            ? {
+                arrival: {
+                  act: "out",
+                  shiftId: r.shiftId,
+                  jobId,
+                  personId: data.me.id,
+                },
+              }
+            : undefined;
         await Notifications.scheduleNotificationAsync({
           identifier: r.id,
           content: {
@@ -127,7 +146,10 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
             body:
               r.kind === "start"
                 ? t.reminders.startBody(time)
-                : t.reminders.endBody(time),
+                : r.offer
+                  ? t.arrival.endBody(time)
+                  : t.reminders.endBody(time),
+            data: offer,
             sound: true,
           },
           trigger: {
@@ -143,7 +165,7 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [granted, data, clock, language, t]);
+  }, [granted, data, clock, language, t, arrival]);
 
   const value = useMemo(() => ({ refused: granted === false }), [granted]);
   return <RemindersContext.Provider value={value}>{children}</RemindersContext.Provider>;

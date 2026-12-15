@@ -65,7 +65,6 @@
   --radius-primary: 12px;
   --hairline: 1px;
   --wide: 1280px;
-  --nav: 240px;
   --header: 56px;
   /* A change of state moves in this long, and not at all under reduced motion (below). */
   --move: 150ms;
@@ -88,6 +87,20 @@
      face and its main fact beside it; a card lifted off the page by their navy's faint
      shadow. */
   --lift: 0 4px 12px rgb(20 0 100 / 8%);
+  /* The office's navy block: the header's row of tabs (--header), then the screen's title
+     row under a hairline of white at low opacity, its figures at the right; the search
+     drawn as a field on the navy, a white wash over it; the most the company's name takes
+     beside the tabs before it shortens; and the page's side padding (16 narrow, 32 wide,
+     below). */
+  --title-row: 76px;
+  --on-navy-line: color-mix(in srgb, var(--on-action) 16%, transparent);
+  --on-navy-wash: color-mix(in srgb, var(--on-action) 10%, transparent);
+  --search-field: 15rem;
+  --company-name: 14rem;
+  /* The least width of the page's column at which Today's three cards stand side by side
+     ((office)/today/today.module.css). */
+  --board: 1024px;
+  --gutter: var(--space-4);
   --font-display: "Bodoni Moda", Georgia, "Times New Roman", serif;
   --text-fact: 24px;
   --text-fact-line: 30px;
@@ -175,6 +188,7 @@
    writes `(min-width: 768px)`; the sizes themselves change here and nowhere else. */
 @media (min-width: 768px) {
   :root {
+    --gutter: 32px;
     --target: 36px;
     --row: 40px;
     --primary-size: 36px;

@@ -7,8 +7,9 @@ import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
+import { landingFor } from "./destinations";
 import { useRoleHint } from "./providers";
-import { WORKER_HOME, type Role } from "./role";
+import type { Role } from "./role";
 import { useTRPC } from "./trpc";
 
 export function useRole(): Role | null {
@@ -19,15 +20,18 @@ export function useRole(): Role | null {
   return me.isPending ? hint : null;
 }
 
-// A worker's office is Me alone: anywhere else, they are taken there, and the screen they
-// asked for is not drawn on the way.
-export function WorkerHome({ children }: { children: ReactNode }) {
+// Each role's office is its own screens (destinations.ts): a worker who reaches an admin's
+// screen is taken to their Today, an admin who reaches a worker's Week to Schedule, and the
+// screen asked for is not drawn on the way. A page read on the server has already sent
+// them there (server/first-read.tsx); this is for a move within the browser, and for a role
+// the server could not read.
+export function RoleHome({ children }: { children: ReactNode }) {
   const role = useRole();
   const path = usePathname();
   const router = useRouter();
-  const away = role === "worker" && path !== WORKER_HOME;
+  const away = landingFor(role, path);
   useEffect(() => {
-    if (away) router.replace(WORKER_HOME);
+    if (away !== null) router.replace(away);
   }, [away, router]);
-  return away ? null : children;
+  return away !== null ? null : children;
 }

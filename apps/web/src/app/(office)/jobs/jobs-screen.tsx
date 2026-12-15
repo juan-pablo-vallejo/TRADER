@@ -224,6 +224,23 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       <PageHeader
         above={<JobsTabs />}
         title={t.jobs}
+        // The filters share the action's row, from the first load on: the table comes in
+        // under them.
+        actions={
+          <div className={controls.presets} role="group" aria-label={t.show}>
+            {[...STATUSES, "all" as const].map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={controls.secondary}
+                aria-pressed={shown === s}
+                onClick={() => setFilters({ status: s })}
+              >
+                {s === "all" ? t.allJobs : t.jobStatus[s]}
+              </button>
+            ))}
+          </div>
+        }
         action={{
           label: t.addJob,
           open: adding,
@@ -249,20 +266,6 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       )}
       <Note text={note} tone="saved" />
       <LookupResult lookup={added} />
-      {/* The filters stand from the first load on: the table comes in under them. */}
-      <div className={controls.presets} role="group" aria-label={t.show}>
-        {[...STATUSES, "all" as const].map((s) => (
-          <button
-            key={s}
-            type="button"
-            className={controls.secondary}
-            aria-pressed={shown === s}
-            onClick={() => setFilters({ status: s })}
-          >
-            {s === "all" ? t.allJobs : t.jobStatus[s]}
-          </button>
-        ))}
-      </div>
       {list.isPending || customers.isPending ? (
         <LoadingRows />
       ) : failed !== undefined ? (

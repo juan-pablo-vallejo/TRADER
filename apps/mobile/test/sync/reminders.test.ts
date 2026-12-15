@@ -41,7 +41,13 @@ const on = (jobId: string, since: number): ClockState => ({
   jobId,
   since: new Date(since),
 });
-const base = { enabled: true, role: "worker" as const, timeZone: NY, clock: off };
+const base = {
+  enabled: true,
+  role: "worker" as const,
+  timeZone: NY,
+  clock: off,
+  offersOut: false,
+};
 const said = (r: ReturnType<typeof reminders>) =>
   r.map((x) => `${x.kind} ${x.shiftId.slice(-2)} ${x.at.toISOString()}`);
 
@@ -215,6 +221,47 @@ describe("the reminders", () => {
     });
     expect(again!.id).toBe(a!.id);
     expect(moved!.id).not.toBe(a!.id);
+  });
+});
+
+describe("the end reminder's offer to clock out", () => {
+  const shifts = [shift(1, "2026-11-16", "07:00", "15:30")];
+  const now = at("2026-11-16", "12:00");
+  const since = at("2026-11-16", "07:00");
+  const end = (r: ReturnType<typeof reminders>) => r.find((x) => x.kind === "end");
+
+  it("is carried with the clock by notification on, while working", () => {
+    const r = end(
+      reminders({ ...base, shifts, now, clock: on(J, since), offersOut: true }),
+    );
+    expect([r?.offer, r?.id.endsWith(":offer")]).toEqual([true, true]);
+  });
+
+  it("is not carried on a break, nor with it off: a plain reminder", () => {
+    const paused: ClockState = { status: "paused", jobId: J, since: new Date(since) };
+    for (const r of [
+      end(reminders({ ...base, shifts, now, clock: paused, offersOut: true })),
+      end(reminders({ ...base, shifts, now, clock: on(J, since), offersOut: false })),
+    ]) {
+      expect([r?.offer, r?.id.endsWith(":offer")]).toEqual([false, false]);
+    }
+  });
+
+  it("a pending one is set again with the right words when the switch, the key or a break changes what it offers", () => {
+    const offered = reminders({
+      ...base,
+      shifts,
+      now,
+      clock: on(J, since),
+      offersOut: true,
+    });
+    const plain = reminders({ ...base, shifts, now, clock: on(J, since) });
+    const change = reconcile(
+      offered.map((r) => r.id),
+      plain,
+    );
+    expect(change.cancel).toEqual([end(offered)!.id]);
+    expect(change.schedule.map((r) => r.id)).toEqual([end(plain)!.id]);
   });
 });
 

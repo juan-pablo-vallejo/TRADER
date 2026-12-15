@@ -4,22 +4,30 @@
 // the wall, after that admin's read has answered.
 import { jobs } from "@trader/db/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createContext } from "../../src/core/context";
 import { localDirectory } from "../../src/core/identity";
+import type { AppUser } from "../../src/core/resolve-user";
 import {
   createCallerFactory,
   inCallerTransaction,
   PROTECTED_TIMEOUTS,
 } from "../../src/core/trpc";
 import type { Found, Geocoder } from "../../src/jobs/places";
-import { refreshPlaces, type AsCaller } from "../../src/jobs/refresh";
+import {
+  refreshAfter,
+  refreshPlaces,
+  throttledSignIns,
+  type AsCaller,
+} from "../../src/jobs/refresh";
 import { appRouter } from "../../src/router";
 import {
   REQUEST_ID,
   appDb,
+  identity,
   member,
+  outcome,
   ownerDb,
   quietReporter,
   world,
@@ -181,6 +189,138 @@ describe("refreshPlaces", () => {
     await refreshPlaces(await asAdminOf("a"), geocoder, NOW);
     expect(await rowOf(other.id)).toMatchObject({ lat: 41.8 });
   });
+
+  // A save that lands while Google is being asked: between the refresh's read and its write.
+  function geocoderSavingMeanwhile(found: Found | null, save: () => Promise<unknown>) {
+    const geocoder: Geocoder = {
+      configured: true,
+      byAddress: () => Promise.resolve(found),
+      byPlaceId: async () => {
+        await save();
+        return found;
+      },
+    };
+    return geocoder;
+  }
+
+  it("keeps an office save with a pasted location that lands while Google is asked", async () => {
+    const due = await placeIn("a", "google", daysAgo(26));
+    const saved = daysAgo(0);
+    const geocoder = geocoderSavingMeanwhile(MOVED, () =>
+      owner
+        .update(jobs)
+        .set({
+          locationLat: 42.1,
+          locationLng: -71.1,
+          locationRadiusM: 300,
+          locationSource: "pasted",
+          locatedAt: saved,
+          placeId: null,
+        })
+        .where(eq(jobs.id, due.id)),
+    );
+    expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      refreshed: 0,
+      cleared: 0,
+    });
+    expect(await rowOf(due.id)).toMatchObject({
+      lat: 42.1,
+      lng: -71.1,
+      radiusM: 300,
+      source: "pasted",
+      placeId: null,
+      locatedAt: saved,
+    });
+  });
+
+  it("leaves a clearing that lands while Google is asked cleared", async () => {
+    const due = await placeIn("a", "google", daysAgo(26));
+    const geocoder = geocoderSavingMeanwhile(MOVED, () =>
+      owner
+        .update(jobs)
+        .set({
+          locationLat: null,
+          locationLng: null,
+          locationRadiusM: null,
+          locationSource: null,
+          locatedAt: null,
+          placeId: null,
+        })
+        .where(eq(jobs.id, due.id)),
+    );
+    expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      refreshed: 0,
+      cleared: 0,
+    });
+    expect(await rowOf(due.id)).toMatchObject({
+      lat: null,
+      lng: null,
+      radiusM: null,
+      source: null,
+      locatedAt: null,
+    });
+  });
+
+  it("takes a google place with coordinates and no time read as due: read again, or cleared", async () => {
+    const found = await placeIn("a", "google", daysAgo(1));
+    const lost = await placeIn("a", "google", daysAgo(1));
+    await owner.update(jobs).set({ locatedAt: null }).where(eq(jobs.id, found.id));
+    await owner.update(jobs).set({ locatedAt: null }).where(eq(jobs.id, lost.id));
+    const geocoder: Geocoder = {
+      configured: true,
+      byAddress: () => Promise.resolve(null),
+      byPlaceId: (id) => Promise.resolve(id === found.placeId ? MOVED : null),
+    };
+    expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      refreshed: 1,
+      cleared: 1,
+    });
+    expect(await rowOf(found.id)).toMatchObject({ lat: 41.9, locatedAt: NOW });
+    expect(await rowOf(lost.id)).toMatchObject({
+      lat: null,
+      radiusM: null,
+      locatedAt: null,
+      placeId: lost.placeId,
+    });
+  });
+
+  it("asks about the due places in the order of their ids", async () => {
+    // Inserted highest id first, so the table's own order is not the ids'.
+    const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()].sort();
+    for (const id of [...ids].reverse()) {
+      await owner.insert(jobs).values({
+        id,
+        companyId: w.a.companyId,
+        customerId: w.a.customerId,
+        name: `ordered ${id}`,
+        locationLat: 41.8,
+        locationLng: -71.4,
+        locationRadiusM: 250,
+        locationSource: "google",
+        locatedAt: daysAgo(26),
+        placeId: `ChIJ-${id}`,
+      });
+    }
+    const { geocoder, asked } = geocoderAnswering(MOVED);
+    await refreshPlaces(await asAdminOf("a"), geocoder, NOW);
+    expect(asked).toEqual(ids.map((id) => `ChIJ-${id}`));
+  });
+
+  it("does not ask about an archived job again, and clears its place past 30 days", async () => {
+    const aging = await placeIn("a", "google", daysAgo(26));
+    const aged = await placeIn("a", "google", daysAgo(31));
+    for (const id of [aging.id, aged.id]) {
+      await owner.update(jobs).set({ status: "archived" }).where(eq(jobs.id, id));
+    }
+    const { geocoder, asked } = geocoderAnswering(MOVED);
+    expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      refreshed: 0,
+      cleared: 1,
+    });
+    expect(asked).toEqual([]);
+    expect(await rowOf(aging.id)).toMatchObject({ lat: 41.8, locatedAt: daysAgo(26) });
+    expect(await rowOf(aged.id)).toMatchObject({ lat: null, locatedAt: null });
+  });
 });
 
 describe("after an admin's read", () => {
@@ -210,5 +350,71 @@ describe("after an admin's read", () => {
     // Once an hour per sign-in: the next read schedules nothing.
     await api.shift.week({ weekStart: "2026-12-14" });
     expect(scheduled).toHaveLength(1);
+  });
+
+  const apiFor = (
+    who: unknown,
+    scheduled: (() => Promise<void>)[],
+    closed: { companyId: string; allowed: string[] } | null = null,
+  ) =>
+    createCallerFactory(appRouter)(
+      createContext({
+        directory: localDirectory,
+        db: app,
+        identity: who,
+        reporter: quietReporter,
+        requestId: REQUEST_ID,
+        geocoder: geocoderAnswering(MOVED).geocoder,
+        later: (work) => scheduled.push(work),
+        closed,
+      }),
+    );
+
+  it("schedules nothing for a refused call, or one that failed", async () => {
+    const worker = await member(owner, w, "a", "worker");
+    const admin = await member(owner, w, "a", "admin");
+    const scheduled: (() => Promise<void>)[] = [];
+    expect(await outcome(apiFor(worker.who, scheduled).job.list())).toBe("FORBIDDEN");
+    expect(
+      await outcome(apiFor(admin.who, scheduled).shift.week({ weekStart: "not a day" })),
+    ).toBe("BAD_REQUEST");
+    expect(scheduled).toEqual([]);
+  });
+
+  it("schedules nothing for the Demo company's reads", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const due = await placeIn("a", "google", new Date(Date.now() - 26 * DAY));
+    const scheduled: (() => Promise<void>)[] = [];
+    const api = apiFor(admin.who, scheduled, { companyId: w.a.companyId, allowed: [] });
+    await api.job.list();
+    await api.overview.today();
+    expect(scheduled).toEqual([]);
+    expect(await rowOf(due.id)).toMatchObject({ lat: 41.8 });
+  });
+
+  it("forgets a sign-in's last run once its hour is over", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // A day on from every other test's sign-in in this file.
+      const start = Date.now() + DAY;
+      vi.setSystemTime(start);
+      const ctx = (subject: string) =>
+        createContext({
+          directory: localDirectory,
+          db: app,
+          identity: identity(subject, `${subject}@co.test`),
+          reporter: quietReporter,
+          requestId: REQUEST_ID,
+        });
+      // Only its company is read of the caller here.
+      const user = { companyId: w.a.companyId } as AppUser;
+      for (let i = 0; i < 50; i += 1) refreshAfter(ctx(`sub-throttle-${i}`), user);
+      expect(throttledSignIns()).toBeGreaterThanOrEqual(50);
+      vi.setSystemTime(start + 60 * 60_000 + 1);
+      refreshAfter(ctx("sub-throttle-late"), user);
+      expect(throttledSignIns()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

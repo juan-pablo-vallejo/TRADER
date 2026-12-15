@@ -580,6 +580,73 @@ describe("labor.correct — the caller's own ledger", () => {
   });
 });
 
+// An admin never clocks: a set that leaves an admin's session open is refused. A person made an
+// admin keeps their past sessions correctable: hours added with both ends, times moved, a
+// void, and a session left open ended.
+describe("labor.correct — an admin's ledger", () => {
+  it("refuses a lone clock in for an admin, writing nothing", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin, admin2 } = await world(tx);
+      await asTenant(tx, d.companyId);
+      const start = append("started", d.J, "08:00");
+      await rejectsWritingNothing(
+        tx,
+        d,
+        () => submit(tx, admin.who, admin2.id, [start]),
+        { code: "admin_session_open" },
+      );
+      // Their own, the same.
+      await rejectsWritingNothing(
+        tx,
+        d,
+        () => submit(tx, admin.who, admin.id, [append("started", d.J, "08:00")]),
+        { code: "admin_session_open" },
+      );
+    });
+  });
+
+  it("accepts an admin's clock in with its clock out, then moves, voids and ends what they hold", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin } = await world(tx);
+      // A person promoted while a session of theirs stayed open, as written before.
+      const promoted = d.w1;
+      const old = await ev(tx, d, promoted, "started", "06:00");
+      await asOwner(tx, d, () =>
+        tx.update(users).set({ role: "admin" }).where(eq(users.id, promoted)),
+      );
+      await asTenant(tx, d.companyId);
+      // Their session left open is ended.
+      const end = append("ended", d.J, "07:00");
+      expect((await submit(tx, admin.who, promoted, [end])).result).toBe("accepted");
+      // Hours added with both ends.
+      const start = append("started", d.J, "08:00");
+      const stop = append("ended", d.J, "16:00");
+      expect((await submit(tx, admin.who, promoted, [start, stop])).result).toBe(
+        "accepted",
+      );
+      // A time moved, and a void.
+      const moved = correct(stop.id, "ended", d.J, "15:00");
+      expect((await submit(tx, admin.who, promoted, [moved])).result).toBe("accepted");
+      expect((await submit(tx, admin.who, promoted, [voidOf(old)])).result).toBe(
+        "accepted",
+      );
+      expect(await accounting(tx, promoted)).toMatchObject([
+        { rootEventId: old, accounting: "voided" },
+        { rootEventId: start.id, accounting: "eligible", eligibleWorkedMs: 7 * HOUR },
+      ]);
+    });
+  });
+
+  it("accepts a worker's lone clock in, as before", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin } = await world(tx);
+      await asTenant(tx, d.companyId);
+      const start = append("started", d.J, "08:00");
+      expect((await submit(tx, admin.who, d.w1, [start])).result).toBe("accepted");
+    });
+  });
+});
+
 describe("labor.correct — retries and ids", () => {
   it("answers a retry as the first call, ignoring the unstored precondition", async () => {
     await rolledBack(owner, async (tx) => {

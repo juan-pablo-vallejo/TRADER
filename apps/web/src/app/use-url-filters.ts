@@ -7,31 +7,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
-export function readFilters<K extends string>(
-  defaults: Record<K, string>,
-  params: { get(name: string): string | null },
-): Record<K, string> {
-  const out = { ...defaults };
-  for (const key of Object.keys(defaults) as K[]) {
-    const value = params.get(key);
-    if (value !== null) out[key] = value;
-  }
-  return out;
-}
+import { readFilters, writeFilters } from "./url-filters";
 
-// The query string for some filters: those at their default are left out, the rest are in
-// the defaults' own order, so the same filters always make the same address.
-export function writeFilters<K extends string>(
-  defaults: Record<K, string>,
-  filters: Record<K, string>,
-): string {
-  const params = new URLSearchParams();
-  for (const key of Object.keys(defaults) as K[]) {
-    if (filters[key] !== defaults[key]) params.set(key, filters[key]);
-  }
-  const query = params.toString();
-  return query === "" ? "" : `?${query}`;
-}
+export { readFilters, writeFilters };
 
 // What a screen was asked to open by the command menu, named in the address as `?do=`:
 // New shift, New invoice, Invite a person, Export hours. The screen opens its own form

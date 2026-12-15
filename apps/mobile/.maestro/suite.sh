@@ -361,5 +361,27 @@ expect "the email is the person's, recorded as their own change" \
 
 fi
 
+if want arrival-switch arrival-offer; then
+echo "— the clock by notification"
+# A place for the job shift_now uses, where run.sh puts the simulator, and a shift now.
+sql "update jobs set location_lat = 41.8240, location_lng = -71.4128,
+       location_radius_m = 250, location_source = 'pasted', located_at = now()
+     where name = 'Whitmore exterior repaint';"
+shift_now $TOM
+flow arrival-switch fresh allow $TOM
+# Arriving needs Face ID or a fingerprint matched while the system's sheet shows, which no
+# step here does yet: run only when named, with someone at the simulator's Features menu.
+case " ${SUITE_FLOWS:-} " in
+  *" arrival-offer "*)
+    FLOW_ENV="-e LAT=41.8240 -e LNG=-71.4128" flow arrival-offer resume
+    expect "one clock-in, made at the tap, not at the arrival" \
+      "select count(*) || ' ' || bool_and(not e.time_set_by_user) from entries e
+       join users u on u.id = e.worker_id where u.email = '$TOM'
+         and e.type = 'started' and e.client_timestamp > now() - interval '10 minutes'" "1 true"
+    ;;
+esac
+
+fi
+
 maestro_prune
 echo "${SUITE_FLOWS:-all} flows green on $platform"

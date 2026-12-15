@@ -74,23 +74,71 @@
     display: none;
   }
 }
+/* The header's search, drawn as a field on the navy: a white wash, an edge of white at low
+   opacity, the glass and the word in the soft white, the key at its end. It takes the room
+   between the tabs and the person, and stands at its right. */
 .opener {
   flex: none;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  width: var(--search-field);
+  min-height: var(--target);
+  box-sizing: border-box;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  font: inherit;
+  color: var(--on-brand-navy-soft);
+  background: var(--on-navy-wash);
+  border: var(--hairline) solid var(--on-navy-line);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.opener:hover {
+  color: var(--on-action);
+  border-color: var(--on-brand-navy-soft);
+}
+.opener:focus-visible {
+  outline-color: var(--on-action);
+}
+.glass {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--rule);
+  stroke-linecap: round;
 }
 /* The account follows the opener, which has taken the room between. */
 .opener + * {
   margin-left: 0;
 }
 .cap {
+  margin-left: auto;
   padding: 0 var(--space-1);
   font: inherit;
-  color: var(--ink-secondary);
-  border: var(--hairline) solid var(--border);
+  font-size: var(--text-small);
+  color: var(--on-brand-navy-soft);
+  border: var(--hairline) solid var(--on-navy-line);
   border-radius: var(--radius-small);
+}
+/* Folded to its icon: a square a target wide, the word kept for a screen reader. */
+[data-search="icon"] .opener {
+  width: var(--target);
+  justify-content: center;
+  padding: 0;
+}
+[data-search="icon"] .cap {
+  display: none;
+}
+[data-search="icon"] .word {
+  position: absolute;
+  width: var(--hairline);
+  height: var(--hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @media (width < 768px) {
   .menu {
@@ -98,7 +146,20 @@
     margin-top: var(--space-2);
     max-height: calc(100dvh - var(--space-2) * 2);
   }
+  .opener {
+    width: var(--target);
+    justify-content: center;
+    padding: 0;
+  }
   .cap {
     display: none;
+  }
+  .word {
+    position: absolute;
+    width: var(--hairline);
+    height: var(--hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

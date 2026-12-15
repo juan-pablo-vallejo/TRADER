@@ -1,0 +1,23 @@
+# Page 1, "Location at the clock" (app/location-page.tsx). The sweep grants the location
+# before the app starts (run.sh), so the page never comes by itself here: it is opened by
+# its address, to be pictured in each cell. Its button would bring the system's sheet on a
+# phone never asked; parts/landed.yaml answers it there.
+appId: app.jpteq.trader
+---
+- openLink: "app.jpteq.trader://location-page"
+- extendedWaitUntil:
+    visible:
+      id: "location-page"
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${LANG == "es"}
+    commands:
+      - assertVisible: "La ubicación al marcar"
+- runFlow:
+    when:
+      true: ${LANG != "es"}
+    commands:
+      - assertVisible: "Location at the clock"
+- assertVisible:
+    id: "location-page-continue"

@@ -237,6 +237,20 @@ export async function runCycle(
 export type Reason = "open" | "forward" | "timer" | "reconnect" | "tap" | "asked";
 const MAY_WAIT: ReadonlySet<Reason> = new Set(["open", "forward", "timer", "reconnect"]);
 
+// The asks that only mean "it may be time" run only while the app is in front. An iPhone
+// relaunches the whole app in the background for a region event (arrival-task.ts): its
+// screens mount and ask, and that cycle would call the server at the moment of arrival,
+// which the clock by notification promises never leaves the phone. Coming forward asks
+// again, so opening the app by hand still syncs at once; a saved tap and a person's own ask
+// happen only in front and always run.
+export function askedInFront<T>(
+  request: (why: Reason) => Promise<T>,
+  inFront: () => boolean,
+): (why: Reason) => Promise<T | undefined> {
+  return (why) =>
+    MAY_WAIT.has(why) && !inFront() ? Promise.resolve(undefined) : request(why);
+}
+
 // Opening the app is a mount and a coming forward within the same second; 5 s covers both
 // and is far under the minute's timer, so nothing waits longer than it would have.
 export const RECENT_MS = 5_000;

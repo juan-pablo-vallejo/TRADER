@@ -1,0 +1,26 @@
+# Page 2, "The clock by notification": Me's switch turned on opens it before anything is
+# asked (app/arrival-page.tsx), in the owner's approved words.
+appId: app.jpteq.trader
+---
+- scrollUntilVisible:
+    element:
+      id: "arrival-me-on"
+    centerElement: true
+- tapOn:
+    id: "arrival-me-on"
+- extendedWaitUntil:
+    visible:
+      id: "arrival-page"
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${LANG == "es"}
+    commands:
+      - assertVisible: "El reloj por notificación"
+- runFlow:
+    when:
+      true: ${LANG != "es"}
+    commands:
+      - assertVisible: "The clock by notification"
+- assertVisible:
+    id: "arrival-page-continue"

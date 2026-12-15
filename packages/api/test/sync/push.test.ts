@@ -892,6 +892,59 @@ describe("sync.push — a start, by the schedule switch", () => {
     });
   });
 
+  // The place's age is judged at the record's receipt, never by a phone's clock: neither the
+  // time a record claims nor the push's `deviceNow` makes a place younger or older.
+  const DAY_MS = 24 * 60 * 60_000;
+  const googleReadAt = (tx: Tx, d: Day, jobId: string, at: Date) =>
+    asOwner(tx, d.companyId, () =>
+      tx
+        .update(jobs)
+        .set({
+          // In New York, far outside its radius from HERE in Providence.
+          locationLat: 40.7128,
+          locationLng: -74.006,
+          locationRadiusM: 200,
+          locationSource: "google",
+          placeId: "ChIJ-age",
+          locatedAt: at,
+        })
+        .where(eq(jobs.id, jobId)),
+    );
+
+  it("judges a place 31 days old at receipt as aged, though the record claims day 29 of it", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      const located = new Date(Date.now() - 31 * DAY_MS);
+      await googleReadAt(tx, d, d.J, located);
+      const record = offline(d.w.id, d.J, {
+        clientTimestamp: new Date(located.getTime() + 29 * DAY_MS),
+      });
+      // Aged: no place, so a stamp far away is no flag.
+      expect(await one(tx, d.w.who, record)).toEqual({
+        result: "accepted",
+        reasons: ["offline"],
+      });
+    });
+  });
+
+  it("judges a place 29 days old at receipt as served, though the phone's clock is 31 days on", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      const located = new Date(Date.now() - 29 * DAY_MS);
+      await googleReadAt(tx, d, d.J, located);
+      const record = offline(d.w.id, d.J, {
+        clientTimestamp: new Date(Date.now() - 60 * 60_000),
+      });
+      const [r] = (
+        await push(tx, d.w.who, [record], new Date(located.getTime() + 31 * DAY_MS))
+      ).results;
+      // Served: the stamp in Providence is outside the New York place.
+      expect(r).toMatchObject({ result: "accepted" });
+      if (r?.result !== "accepted") throw new Error("unreachable");
+      expect(r.ack.flags).toContain("location");
+    });
+  });
+
   it("switch on, a shift of the worker's own admits it: accepted, and the shift is locked", async () => {
     await rolledBack(owner, async (tx) => {
       const d = await world(tx);

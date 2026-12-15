@@ -36,11 +36,9 @@ type Biometrics = {
   revokeHere(): Promise<void>;
 };
 
-// Who the phone's key was made for, and who said "Not now", each by their id.
-export const KEY_FOR = "biometric-key-for";
-// When this phone's key was made, as an ISO instant.
-export const KEY_MADE_AT = "biometric-key-made-at";
-export const DECLINED_BY = "biometric-declined-by";
+// Where the phone keeps who its key is for (key-store.ts): read here, and by the clock by
+// notification's task, which must not import the provider's hooks.
+export { DECLINED_BY, KEY_FOR, KEY_MADE_AT } from "./key-store";
 
 function useKeyName(): KeyName {
   const [name, setName] = useState<KeyName>(

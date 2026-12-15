@@ -55,6 +55,28 @@ export function bands(today: Today, minute: string): Bands {
   return { working: of("working", "break"), expected: of("expected"), done: of("done") };
 }
 
+// The title row's four figures: how many are on the clock (a break included), expected
+// and late, and what customers owe, one amount per currency and none when nothing is.
+export function todayFigures(today: Today, minute: string) {
+  const { working, expected } = bands(today, minute);
+  return {
+    working: working.length,
+    expected: expected.length,
+    late: attention(today, minute).filter((r) => r.kind === "late").length,
+    owed: today.money.owed.map(({ currency, cents }) => ({ currency, cents })),
+  };
+}
+
+// The count beside each card's title: everything that needs attention, past the ten shown
+// included; and everyone of today under Who and where (the late are under attention).
+export function cardCounts(today: Today, minute: string) {
+  const { working, expected, done } = bands(today, minute);
+  return {
+    attention: attention(today, minute).length + today.unlocated.length,
+    people: working.length + expected.length + done.length,
+  };
+}
+
 // The shift an expected person is expected on: the earliest nobody clocked in on.
 export function nextShift(person: Person): Person["shifts"][number] | null {
   return (

@@ -17,6 +17,7 @@ import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
 import { Field } from "../../field";
 import { Note } from "../../note";
+import { useInstant } from "../../now";
 import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
@@ -116,7 +117,9 @@ function Started({
   const trpc = useTRPC();
   const refresh = useRefresh();
   const formId = useId();
-  const now = nowIn(week.timezone);
+  // The instant the page shares with the server's render (now.tsx): a panel opened by the
+  // address is drawn by both.
+  const now = nowIn(week.timezone, new Date(useInstant().at));
   // Under way: today, and the time now inside its hours. Only then can someone be moved.
   const underWay =
     shift.workDate === now.day &&
@@ -472,7 +475,12 @@ export function AddShift({
   const [jobId, setJobId] = useState("");
   const [days, setDays] = useState<string[]>(first.day === undefined ? [] : [first.day]);
   // A shift opened from today's column starts from the time now, not from this morning.
-  const [offered] = useState(() => offeredTimes(first.day ?? "", nowIn(week.timezone)));
+  // The instant the page shares with the server's render (now.tsx): the panel the command
+  // menu's New shift opens by the address is drawn by both.
+  const instant = useInstant();
+  const [offered] = useState(() =>
+    offeredTimes(first.day ?? "", nowIn(week.timezone, new Date(instant.at))),
+  );
   const [start, setStart] = useState(offered.start);
   const [end, setEnd] = useState(offered.end);
   const [note, setNote] = useState<string | null>(null);

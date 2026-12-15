@@ -7,18 +7,18 @@
 // (both success) with acknowledgements in input order, or `rejected` with a code, writing
 // nothing, so the same ids may be sent again. Anything thrown rolls the call back. Consumed
 // by routers/labor.ts.
-import { entryFlag, jobs, users, entries } from "@trader/db/schema";
-import { inArray, eq } from "drizzle-orm";
+import { entryFlag, jobs, entries } from "@trader/db/schema";
+import { inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { lockActiveSelf } from "../core/locks";
+import { lockUsersShare } from "../core/locks";
 import type { Tx } from "../core/context";
 import { instant } from "../core/instant";
 import type { AppUser } from "../core/resolve-user";
 import { laborReasons, type EntryFlag } from "../sync/flags";
 import { releaseVoided } from "../sync/schedule";
 import { forbidden } from "../core/trpc";
-import { replay, type LaborEvent } from "./fold";
+import { openSession, replay, type LaborEvent } from "./fold";
 import { assertReadCommitted, loadWorkerTimeline } from "./timeline";
 import { validateEvents, type RejectionCode } from "./validate";
 
@@ -100,7 +100,8 @@ type CorrectionRejection =
   | "id_conflict"
   | "time_in_future"
   | "correction_stale"
-  | "void_leaves_session_open";
+  | "void_leaves_session_open"
+  | "admin_session_open";
 
 // A record, so the compiler holds the wire list to every validation code.
 const REJECTIONS: Record<CorrectionRejection, true> = {
@@ -128,6 +129,9 @@ const REJECTIONS: Record<CorrectionRejection, true> = {
   // A void of a session the set leaves open: its worker would stay clocked in. The
   // office sends the void with the session's end.
   void_leaves_session_open: true,
+  // The worker is an admin and the set leaves a session of theirs open. The office adds an
+  // admin's hours with both a clock in and a clock out.
+  admin_session_open: true,
 };
 
 export const correctionOutput = z.discriminatedUnion("result", [
@@ -256,17 +260,16 @@ export async function correctLabor(
   const recorded = await answerRecorded(tx, user, input);
   if (recorded !== null) return recorded;
 
-  // 2. The caller, re-read under a lock held to commit (users rows first in the lock order).
-  await lockActiveSelf(tx, user, "admin");
+  // 2. The caller and the worker, re-read under locks held to commit, in one statement in id
+  // order (users rows first in the lock order, as people.setRole takes them): the worker's
+  // role is the one this call judges, so a promotion either commits first or waits for it.
+  // A deactivated worker's history is correctable. One FORBIDDEN for a worker missing or
+  // another tenant's.
+  const worker = (await lockUsersShare(tx, user, [input.workerId])).get(input.workerId)!;
 
-  // 3. The worker and every named job, visible in the tenant. Ids and companies never change,
-  // so no lock: a deactivated worker's history and an archived job's labor are correctable.
-  // One FORBIDDEN for anything missing or another tenant's.
-  const [worker] = await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.id, input.workerId));
-  if (worker === undefined) throw forbidden();
+  // 3. Every named job, visible in the tenant. Ids and companies never change, so no lock:
+  // an archived job's labor is correctable. One FORBIDDEN for anything missing or another
+  // tenant's.
   const jobIds = [
     ...new Set(input.operations.flatMap((op) => (op.kind === "void" ? [] : [op.jobId]))),
   ];
@@ -362,6 +365,15 @@ export async function correctLabor(
         return rejected("void_leaves_session_open", { eventId: op.id });
       }
     }
+  }
+
+  // 8c. An admin never clocks: a set that leaves an admin's session open is refused. Their
+  // past sessions stay correctable, hours added with both ends and an open one ended.
+  if (
+    worker.role === "admin" &&
+    openSession([...timeline.events, ...candidates]) !== null
+  ) {
+    return rejected("admin_session_open");
   }
 
   // 9. Each entry's flags: an entry the office writes is `corrected`, added hours

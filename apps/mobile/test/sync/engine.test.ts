@@ -14,6 +14,7 @@ import { createMinter } from "../../src/ids";
 import { recordsFor } from "../../src/sync/clock";
 import {
   answersOf,
+  askedInFront,
   createSyncer,
   endedWell,
   READING_KEY,
@@ -522,6 +523,50 @@ describe("coalesced triggers", () => {
     });
     await expect(request()).rejects.toThrow("boom");
     expect(await request()).toBe(2);
+  });
+});
+
+// An iPhone relaunches the whole app in the background for a region event: the screens mount
+// and ask for a cycle, which would call the server at the moment of arrival. The asks that
+// only mean "it may be time" run only while the app is in front.
+describe("asks while the app is not in front", () => {
+  function counted(state: { front: boolean }) {
+    let runs = 0;
+    const request = askedInFront(
+      createSyncer(() => {
+        runs += 1;
+        return Promise.resolve(runs);
+      }),
+      () => state.front,
+    );
+    return { request, runs: () => runs };
+  }
+
+  it("mounted in the background: no cycle for the open, the timer or the network's return", async () => {
+    const state = { front: false };
+    const { request, runs } = counted(state);
+    await request("open");
+    await request("timer");
+    await request("reconnect");
+    await request("forward");
+    expect(runs()).toBe(0);
+  });
+
+  it("coming forward: one cycle", async () => {
+    const state = { front: false };
+    const { request, runs } = counted(state);
+    await request("open");
+    state.front = true;
+    await request("forward");
+    expect(runs()).toBe(1);
+  });
+
+  it("a saved tap or a person's own ask: a cycle wherever the app is", async () => {
+    const state = { front: false };
+    const { request, runs } = counted(state);
+    await request("tap");
+    await request("asked");
+    expect(runs()).toBe(2);
   });
 });
 

@@ -18,6 +18,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { JOBSITE_RADIUS_M } from "../contract/limits";
+import { isClosed } from "../core/demo-door";
 import { lockActiveSelf } from "../core/locks";
 import type { Context, Tx } from "../core/context";
 import { lockCustomerShare, optionalText } from "../customers/write";
@@ -83,15 +84,17 @@ export type Asked = { asked: false } | { asked: true; found: Found | null };
 
 // Before the transaction: ask Google for a typed address when no location was sent. The
 // caller is admitted first (a question costs money); with no key nothing is asked and
-// nothing is found.
+// nothing is found, and the same for the Demo company (core/demo-door.ts), whose code is
+// shared and whose saves would otherwise spend the owner's lookups.
 export async function lookUp(
   input: { address: string | null; location: unknown },
-  ctx: Pick<Context, "geocoder">,
-  admitted: () => Promise<void>,
+  ctx: Pick<Context, "geocoder" | "closed">,
+  admitted: () => Promise<AppUser>,
 ): Promise<Asked> {
   if (input.location !== null || input.address === null) return { asked: false };
   if (!ctx.geocoder.configured) return { asked: true, found: null };
-  await admitted();
+  const user = await admitted();
+  if (isClosed(ctx.closed, user.companyId)) return { asked: true, found: null };
   return { asked: true, found: await ctx.geocoder.byAddress(input.address) };
 }
 

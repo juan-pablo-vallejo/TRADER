@@ -317,6 +317,81 @@ describe("a typed address, looked up", () => {
     expect(asked).toEqual([]);
   });
 
+  it("asks nothing for a caller with no identity: refused first", async () => {
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    expect(
+      await outcome(
+        jobApi(null, geocoder).create({
+          id: uuidv7(),
+          customerId: w.a.customerId,
+          name: "Nobody's",
+          address: "1 Main St",
+        }),
+      ),
+    ).toBe("UNAUTHORIZED");
+    expect(asked).toEqual([]);
+  });
+
+  it("asks nothing for the Demo company: saved with no location, and said not found", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    const api = createCallerFactory(appRouter)(
+      createContext({
+        directory: localDirectory,
+        db: app,
+        identity: admin.who,
+        reporter: quietReporter,
+        requestId: REQUEST_ID,
+        geocoder,
+        closed: { companyId: w.a.companyId, allowed: [] },
+      }),
+    ).job;
+    const made = await api.create({
+      id: uuidv7(),
+      customerId: w.a.customerId,
+      name: "Demo porch",
+      address: "1 Main St",
+    });
+    expect(made).toMatchObject({
+      result: "created",
+      lookup: { outcome: "not_found" },
+      job: { location: null, locationSource: null },
+    });
+    if (made.result !== "created") throw new Error("unreachable");
+    const updated = await api.update({
+      jobId: made.job.id,
+      customerId: w.a.customerId,
+      name: "Demo porch",
+      address: "2 Main St",
+    });
+    expect(updated).toMatchObject({
+      result: "updated",
+      lookup: { outcome: "not_found" },
+      job: { location: null },
+    });
+    expect(asked).toEqual([]);
+    // Another company on the same host is asked as before.
+    const other = await member(owner, w, "b", "admin");
+    const theirs = await createCallerFactory(appRouter)(
+      createContext({
+        directory: localDirectory,
+        db: app,
+        identity: other.who,
+        reporter: quietReporter,
+        requestId: REQUEST_ID,
+        geocoder,
+        closed: { companyId: w.a.companyId, allowed: [] },
+      }),
+    ).job.create({
+      id: uuidv7(),
+      customerId: w.b.customerId,
+      name: "Real porch",
+      address: "3 Main St",
+    });
+    expect(theirs).toMatchObject({ lookup: { outcome: "found" } });
+    expect(asked).toEqual(["3 Main St"]);
+  });
+
   it("answers a resend of a looked-up job as its duplicate", async () => {
     const admin = await member(owner, w, "a", "admin");
     const { geocoder } = stubGeocoder(FOUND);

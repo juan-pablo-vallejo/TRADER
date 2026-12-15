@@ -20,8 +20,11 @@ import {
 import { getClerkInstance } from "@clerk/expo";
 
 import { devHeaders, type DevWho } from "./api";
+import { stopArrival } from "./arrival-task";
 import { clerkKey, devIdentity } from "./config";
+import { reportSignOutFailure } from "./report";
 import { deviceStore } from "./store/device";
+import { signOutWith } from "./sync/arrival";
 import { SNAPSHOT_KEY } from "./sync/engine";
 import { bearerFrom } from "./token";
 
@@ -82,18 +85,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
   const signOut = useCallback(async () => {
-    // The outbox stays: its records are their owner's and go when they sign in again.
-    await deviceStore.write(KEY, null);
-    await deviceStore.write(SNAPSHOT_KEY, null);
-    if (clerkKey !== null) {
-      // The provider's own session goes too; offline it goes when it next can.
-      try {
-        await getClerkInstance().signOut();
-      } catch {
-        // Nothing to undo: this phone no longer sends anything as that person.
-      }
-    }
-    setSession(null);
+    // Nothing of the clock by notification outlives the session: no region watched, no
+    // offer standing, no shift reminder that could carry one (arrival-task.ts). Its switch
+    // stays under its person, off for anyone else. A failure there is reported, and the
+    // sign-out goes on (sync/arrival.ts, signOutWith).
+    await signOutWith({
+      stop: () => stopArrival(true),
+      report: reportSignOutFailure,
+      clear: async () => {
+        // The outbox stays: its records are their owner's and go when they sign in again.
+        await deviceStore.write(KEY, null);
+        await deviceStore.write(SNAPSHOT_KEY, null);
+        if (clerkKey !== null) {
+          // The provider's own session goes too; offline it goes when it next can.
+          try {
+            await getClerkInstance().signOut();
+          } catch {
+            // Nothing to undo: this phone no longer sends anything as that person.
+          }
+        }
+        setSession(null);
+      },
+    });
   }, []);
   const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

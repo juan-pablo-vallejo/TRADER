@@ -427,3 +427,73 @@ describe("labor.correct — the caller under lock, committed", () => {
     });
   }
 });
+
+// A lone clock in added for a worker while people.setRole makes them an admin. The owner holds
+// the worker's timeline lock; the call started first takes the users rows and waits there, the
+// other waits on a users row. Either the clock in is written and the promotion is
+// `on_the_clock`, or the promotion is made and the clock in `admin_session_open`: never an
+// admin with a session open.
+describe("labor.correct — against a promotion, committed", () => {
+  for (const first of ["correct", "setRole"] as const) {
+    it(`answers one of the two legal outcomes, ${first} first`, async () => {
+      const x = await world();
+      const before = await counts(x.d.companyId);
+      const settle = (p: Promise<unknown>) =>
+        p.then(
+          (v) => v,
+          (e: { code?: string }) => e.code ?? "THROWN",
+        );
+      const h = holdWorker(x.w.id);
+      await h.held;
+      const clockIn = () =>
+        settle(submit(x.admin.who, x.w.id, [append("started", x.d.J, "21:00")]));
+      const promote = () =>
+        settle(caller(x.admin2.who).people.setRole({ userId: x.w.id, role: "admin" }));
+      let corrected: Promise<unknown>;
+      let promoted: Promise<unknown>;
+      if (first === "correct") {
+        corrected = clockIn();
+        await workerWaiters(1);
+        promoted = promote();
+        await waitForLockWait(D.owner, '%from "users"%for no key update%');
+      } else {
+        promoted = promote();
+        await workerWaiters(1);
+        corrected = clockIn();
+        await waitForLockWait(D.owner, '%from "users"%for share%');
+      }
+      await h.release();
+      const [c, r] = await Promise.all([corrected, promoted]);
+      const [row] = await D.owner
+        .select({ role: users.role })
+        .from(users)
+        .where(eq(users.id, x.w.id));
+      const open = replay(
+        await D.owner.transaction((tx) => readWorkerEvents(tx, x.w.id)),
+      ).sessions.some((s) => !s.complete);
+      const legal = [
+        {
+          correct: "accepted",
+          setRole: { result: "rejected", code: "on_the_clock" },
+          role: "worker",
+          open: true,
+          events: before.events + 1,
+        },
+        {
+          correct: { result: "rejected", code: "admin_session_open" },
+          setRole: "updated",
+          role: "admin",
+          open: false,
+          events: before.events,
+        },
+      ];
+      expect(legal).toContainEqual({
+        correct: (c as { result?: string }).result === "accepted" ? "accepted" : c,
+        setRole: (r as { result?: string }).result === "updated" ? "updated" : r,
+        role: row!.role,
+        open,
+        events: (await counts(x.d.companyId)).events,
+      });
+    });
+  }
+});

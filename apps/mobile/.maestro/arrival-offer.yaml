@@ -1,0 +1,43 @@
+# Arriving at a scheduled jobsite with the clock by notification on: the simulator is moved
+# into the jobsite's radius (Maestro's setLocation, docs.maestro.dev setlocation, read
+# 2026-12-14; on Android it needs API level 31 or higher), the phone shows the offer, a tap
+# on it and Face ID or fingerprint, and Today has the clock running with nothing else asked.
+# suite.sh gives the person a shift around now at a job placed at ${LAT},${LNG} and turns
+# the switch on first (arrival-switch.yaml, resumed), and runs this one only when it is
+# named: the Face ID or fingerprint sheet is matched by a person at the simulator's or the
+# emulator's own controls, which no step here does.
+#
+# What a simulator cannot show: the app closed and woken by the phone for the region. The
+# app is in the background here, not ended; a closed app is the field check's.
+appId: app.jpteq.trader
+---
+# Away from the jobsite first, so arriving is a change the phone reports.
+- setLocation:
+    latitude: 41.9
+    longitude: -71.5
+- tapOn:
+    id: "tab-today"
+- assertVisible:
+    id: "clock-off"
+- pressKey: home
+- setLocation:
+    latitude: ${LAT}
+    longitude: ${LNG}
+# The offer, in the notification shade.
+- swipe:
+    start: 50%, 1%
+    end: 50%, 60%
+- extendedWaitUntil:
+    visible: "You are at .*"
+    timeout: 180000
+- tapOn: "You are at .*"
+# Face ID or fingerprint: matched by the runner (suite.sh) while the system's sheet shows.
+- extendedWaitUntil:
+    visible:
+      id: "clock-working"
+    timeout: 60000
+- assertVisible:
+    id: "capture-saved"
+- assertNotVisible:
+    id: "clock-out-sheet"
+- takeScreenshot: arrival-clocked-in

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  afterSend,
   amountText,
   canEmail,
   canPay,
@@ -12,8 +13,10 @@ import {
   notSent,
   paidOnStep,
   paymentProblem,
+  reopenWrite,
   sendVerdict,
   STATUS_TONES,
+  trySend,
 } from "../../src/admin/invoices";
 
 const SENT = new Date("2026-12-10T15:00:00Z");
@@ -106,6 +109,66 @@ describe("the address an invoice is emailed to", () => {
     expect(looksLikeEmail(" billing@customer.test ")).toBe(true);
     for (const typed of ["", "billing", "billing@", "@customer.test", "a b@c.d", "a@b"])
       expect([typed, looksLikeEmail(typed)]).toEqual([typed, false]);
+  });
+});
+
+describe("a payment or an email, sent again", () => {
+  type Pay = { paid: string; memo: string };
+  const ids = () => {
+    let n = 0;
+    return () => `id-${++n}`;
+  };
+  const OFFERED: Pay = { paid: "500.00", memo: "" };
+
+  it("is the same request after an answer was lost and the sheet opened again", () => {
+    const mint = ids();
+    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
+    const typed: Pay = { paid: "120.00", memo: "deposit" };
+    const sent = trySend(first.write, ["12000", "deposit"], mint);
+    if (!("send" in sent)) throw new Error("not sent");
+    // No answer: closed, then opened again on the old figure owed.
+    const lost = afterSend(sent.send, typed, "none", mint);
+    const again = reopenWrite(lost, OFFERED, mint);
+    // Shown as it was sent, not as offered now.
+    expect(again.form).toEqual(typed);
+    const retry = trySend(again.write, ["12000", "deposit"], mint);
+    expect(retry).toEqual({ send: sent.send });
+    expect("send" in retry && retry.send.id).toBe(sent.send.id);
+  });
+
+  it("is a new write once an answer came: recorded, duplicate or refused", () => {
+    const mint = ids();
+    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
+    const sent = trySend(first.write, ["50000", ""], mint);
+    if (!("send" in sent)) throw new Error("not sent");
+    const done = afterSend(sent.send, OFFERED, "answered", mint);
+    const again = reopenWrite(done, OFFERED, mint);
+    expect(again.form).toEqual(OFFERED);
+    const next = trySend(again.write, ["50000", ""], mint);
+    if (!("send" in next)) throw new Error("not sent");
+    expect(next.send.id).not.toBe(sent.send.id);
+  });
+
+  it("reads the invoice again first when the payment is changed after a lost answer", () => {
+    const mint = ids();
+    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
+    const sent = trySend(first.write, ["50000", ""], mint);
+    if (!("send" in sent)) throw new Error("not sent");
+    const lost = afterSend(sent.send, OFFERED, "none", mint);
+    const again = reopenWrite(lost, OFFERED, mint);
+    expect(trySend(again.write, ["40000", ""], mint)).toEqual({ reread: true });
+    // After the read, a new write under a new id.
+    const fresh = reopenWrite<Pay>(undefined, { paid: "100.00", memo: "" }, mint);
+    const next = trySend(fresh.write, ["40000", ""], mint);
+    if (!("send" in next)) throw new Error("not sent");
+    expect(next.send.id).not.toBe(sent.send.id);
+  });
+
+  it("keeps a changed form before anything was sent under its first id", () => {
+    const mint = ids();
+    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
+    const sent = trySend(first.write, ["100", ""], mint);
+    expect("send" in sent && sent.send.id).toBe(first.write.held.id);
   });
 });
 

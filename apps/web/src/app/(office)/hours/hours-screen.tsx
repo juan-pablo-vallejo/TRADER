@@ -36,6 +36,7 @@ import { PageHeader } from "../../page-header";
 import { SidePanel } from "../../side-panel";
 import { FlagBadges, FlagCount, StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useInstant } from "../../now";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { DayPanel } from "./day-panel";
 import {
@@ -57,16 +58,12 @@ import {
 } from "./hours-view";
 import styles from "./hours.module.css";
 
-// Today as the browser's calendar day, YYYY-MM-DD, built from parts: `toISOString` is UTC,
-// which is tomorrow in the evening in Eastern.
-function today(): string {
-  const now = new Date();
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
-
 export function HoursScreen({ signInHref }: { signInHref: string }) {
   const { t, f } = useStrings();
+  // Today's calendar day: the request's while the page is the server's and at its first
+  // render in the browser, then the browser's own (now.tsx).
+  const { day } = useInstant();
+  const today = () => day;
   const [filters, setFilters] = useUrlFilters(HOURS_FILTERS);
   const [dayFilters, setDay] = useUrlFilters(DAY_FILTERS);
   const panel = panelOf(dayFilters);

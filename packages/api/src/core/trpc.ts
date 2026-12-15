@@ -241,15 +241,22 @@ export const roleProcedure = (...allowed: Roles) => {
 
 // A role gate with work for after the answer: once the call has succeeded and its
 // transaction has committed, `then` is handed the request's context (the pool, the
-// identity, the host's `later`) to schedule what it will. It runs nothing itself.
-export const roleProcedureThen = (then: (ctx: Context) => void, ...allowed: Roles) => {
+// identity, the host's `later`) and the caller the gate admitted, to schedule what it
+// will. It runs nothing itself.
+export const roleProcedureThen = (
+  then: (ctx: Context, user: AppUser) => void,
+  ...allowed: Roles
+) => {
   const admitted = new Set(allowed);
   return measuredProcedure
     .use(async ({ ctx, next }) => {
-      const result = await next();
-      if (result.ok) {
+      let caller = null as AppUser | null;
+      const result = await next({
+        ctx: { admittedAs: (user: AppUser) => void (caller = user) },
+      });
+      if (result.ok && caller !== null) {
         try {
-          then(ctx);
+          then(ctx, caller);
         } catch {
           // Scheduling never changes an answer.
         }
@@ -261,6 +268,7 @@ export const roleProcedureThen = (then: (ctx: Context) => void, ...allowed: Role
     )
     .use(({ ctx, next }) => {
       if (!admitted.has(ctx.user.role)) throw forbidden();
+      ctx.admittedAs(ctx.user);
       return next();
     });
 };
@@ -268,8 +276,9 @@ export const roleProcedureThen = (then: (ctx: Context) => void, ...allowed: Role
 // A role gate whose call first asks something slow outside the database (Google, for
 // job.create and job.update), so no transaction is open and no lock is held while it
 // waits. `prepare` gets the parsed input, the context, and `admitted`: a caller transaction
-// of its own that resolves the caller and refuses one outside `allowed`, for a question
-// that costs money and must not be asked for anyone else. What `prepare` answers is the
+// of its own that resolves the caller, refuses one outside `allowed` and answers the one
+// it admitted, for a question that costs money and must not be asked for anyone else (nor
+// for the Demo company: jobs/write.ts). What `prepare` answers is the
 // procedure's `prepared`; then the call runs as roleProcedure's would. The gates still
 // answer before the input is judged: `prepare` sees the input only when it parses (it is
 // skipped, with `null`, otherwise), and the procedure's own parse follows the gates.
@@ -278,7 +287,7 @@ export const preparedRoleProcedure = <S extends z.ZodType, P>(
   prepare: (
     input: z.output<S>,
     ctx: Context,
-    admitted: () => Promise<void>,
+    admitted: () => Promise<AppUser>,
   ) => Promise<P>,
   ...allowed: Roles
 ) => {
@@ -295,6 +304,7 @@ export const preparedRoleProcedure = <S extends z.ZodType, P>(
           identity,
           async (_tx, user) => {
             if (!admitted.has(user.role)) throw forbidden();
+            return user;
           },
           waits ?? PROTECTED_TIMEOUTS,
         );

@@ -97,6 +97,15 @@ const RETIRED = {
 };
 const PLACE = word("location|away from|standing at");
 
+// The two pages before the phone's prompts are the owner's approved words, written exactly
+// as approved (they say "your office", "tu oficina"): no word rule rewrites them.
+const APPROVED = new Set([
+  "locationPage.title",
+  "locationPage.body",
+  "arrival.title",
+  "arrival.body",
+]);
+
 describe("the phone's words", () => {
   it("leave out every retired word, in both languages", () => {
     const found: string[] = [];
@@ -106,6 +115,7 @@ describe("the phone's words", () => {
     ] as const) {
       const rules = [...RETIRED.both, ...RETIRED[language]];
       for (const [key, leaf] of leaves(catalog as unknown as Tree)) {
+        if (APPROVED.has(key)) continue;
         for (const text of wordings(leaf)) {
           for (const rule of rules) {
             if (rule.test(text)) found.push(`${language} ${key}: ${text}`);

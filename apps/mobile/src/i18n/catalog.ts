@@ -207,6 +207,7 @@ export type Catalog = {
       void: string;
       id_conflict: string;
       failed: string;
+      unsure: string;
     };
     // Record a payment.
     pay: string;
@@ -235,6 +236,7 @@ export type Catalog = {
       void: string;
       id_conflict: string;
       failed: string;
+      unsure: string;
     };
     cancel: string;
   };
@@ -377,6 +379,61 @@ export type Catalog = {
     startBody: (time: string) => string;
     endTitle: (job: string) => string;
     endBody: (time: string) => string;
+  };
+  // Before the phone first asks for location (app/location-page.tsx): the owner's approved
+  // words, written exactly.
+  locationPage: {
+    title: string;
+    body: string;
+    continue: string;
+    // Me's row back to the page, for a worker who closed it before the phone was asked.
+    meHelp: string;
+    meOpen: string;
+  };
+  // The clock by notification (sync/arrival.ts, arrival.tsx): page 2, before "Always", in the
+  // owner's approved words; Me's switch; the notifications; the Face ID or fingerprint
+  // prompt; and Today's one line when a tap recorded nothing.
+  arrival: {
+    title: string;
+    body: string;
+    continue: string;
+    // Android 11 and later open the system's settings for "Allow all the time".
+    toSettings: string;
+    help: string;
+    // Why the switch is greyed: the key off (its name as Me says it), location off for the
+    // person, a build made without it, an Android phone whose face unlock is too weak to
+    // confirm.
+    needsKey: (name: string) => string;
+    locationOff: string;
+    buildOff: string;
+    weakOff: string;
+    // On, but the phone took back what it needs.
+    needsAlways: (platform: string) => string;
+    needsNotifications: string;
+    // Stopped on the way to on: what was refused.
+    refused: string;
+    channel: string;
+    inTitle: (job: string) => string;
+    inBody: string;
+    outTitle: (job: string) => string;
+    outBody: string;
+    // The shift's end, for a person with the switch on: the same offer.
+    endBody: (time: string) => string;
+    promptIn: (job: string) => string;
+    promptOut: (job: string) => string;
+    // The prompt's Cancel, in the app's language.
+    cancel: string;
+    nothing: {
+      off: string;
+      used: string;
+      started: string;
+      gone: string;
+      closed: string;
+      onClock: string;
+      offClock: string;
+      unconfirmed: string;
+      error: string;
+    };
   };
   // The Crew tab: admins only, online only.
   crew: {

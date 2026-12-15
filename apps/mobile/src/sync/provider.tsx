@@ -1,7 +1,8 @@
 // The sync layer as the screens see it: the last pull's snapshot, this person's records
 // still on the phone, the clock's state, and `tap`, which writes to the store and returns.
-// Cycles run when someone signs in, when the app comes forward, every minute while it is in
-// front, when the network comes back, after each capture and when a person asks; they
+// Cycles run when someone signs in, when the app comes forward, every minute, when the
+// network comes back (each of these only while the app is in front), after each capture
+// and when a person asks; they
 // coalesce, and one that ended well seconds ago answers the asks that may wait (engine.ts,
 // createSyncer). Nothing here is on the capture
 // path but the store. The chip turning to Needs attention is felt and said here, once for
@@ -33,6 +34,7 @@ import { deviceStore } from "../store/device";
 import { capture, type Captured } from "./capture";
 import { clockState, CYCLE_MS, type ClockState, type Tap } from "./clock";
 import {
+  askedInFront,
   createSyncer,
   endedWell,
   readSnapshot,
@@ -56,11 +58,15 @@ type Value = {
   syncing: boolean;
   // The server would not take this session: sign in again; the records are kept.
   refused: boolean;
+  // The server has taken a call of this session since it started here.
+  taken: boolean;
   // What became of the tap (capture.ts): saved, nothing to write, or not saved.
   tap: (tap: Tap) => Promise<Captured>;
   sync: () => Promise<void>;
 };
 const SyncContext = createContext<Value | null>(null);
+
+const inFront = () => AppState.currentState === "active";
 
 const unauthorized = (error: unknown) =>
   (error as { data?: { code?: string } } | null)?.data?.code === "UNAUTHORIZED";
@@ -76,6 +82,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [last, setLast] = useState<CycleResult | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [taken, setTaken] = useState(false);
   const signedIn = session !== null && session !== undefined;
 
   const refresh = useCallback(async () => {
@@ -92,6 +99,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       try {
         const answer = await call;
         setRefused(false);
+        setTaken(true);
         return answer;
       } catch (error) {
         if (unauthorized(error)) setRefused(true);
@@ -120,14 +128,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       pull: () => seen(api.sync.pull.query({ protocolVersion: 1 })),
     };
     const failures = createFailureLog(reportSyncFailure);
-    return createSyncer<CycleResult>(
+    const syncer = createSyncer<CycleResult>(
       async () => {
         setSyncing(true);
         try {
           // A location is asked for only where the last pull says this person's taps are
           // stamped (today.ts, stampsOn): off, or before the first pull, the app does not
-          // ask the phone, or the person, for one.
-          if (stampsOn((await readSnapshot(deviceStore))?.data ?? null)) {
+          // ask the phone, or the person, for one. Nor while the app is not in front.
+          if (inFront() && stampsOn((await readSnapshot(deviceStore))?.data ?? null)) {
             void refreshLocation();
           }
           const result = await runCycle(deviceStore, transport, Date.now, failures.note);
@@ -135,7 +143,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           if (endedWell(result)) failures.cleared();
           const kept = await refresh();
           // The first pull is where the phone learns it: ask then, not a cycle later.
-          if (stampsOn(kept?.data ?? null)) void refreshLocation();
+          if (inFront() && stampsOn(kept?.data ?? null)) void refreshLocation();
           setLast(result);
           // The refused count rose: felt and said once, as the chip turns to Needs attention.
           const refusedNow = newlyRefused(result);
@@ -150,6 +158,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       },
       { now: Date.now, endedWell },
     );
+    return askedInFront(syncer, inFront);
   }, [signedIn, session, refresh]);
 
   // What is on the phone is shown before any network answer.
@@ -159,17 +168,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setRecords([]);
       setLast(null);
       setRefused(false);
+      setTaken(false);
       return;
     }
     void refresh();
   }, [signedIn, refresh]);
 
+  // Each automatic ask runs only while the app is in front (engine.ts, askedInFront).
   useEffect(() => {
     if (request === null) return;
     void request("open");
-    const timer = setInterval(() => {
-      if (AppState.currentState === "active") void request("timer");
-    }, CYCLE_MS);
+    const timer = setInterval(() => void request("timer"), CYCLE_MS);
     const forward = AppState.addEventListener("change", (state) => {
       if (state === "active") void request("forward");
     });
@@ -242,8 +251,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [request]);
 
   const value = useMemo(
-    () => ({ snapshot, records, clock: state, last, syncing, refused, tap, sync }),
-    [snapshot, records, state, last, syncing, refused, tap, sync],
+    () => ({ snapshot, records, clock: state, last, syncing, refused, taken, tap, sync }),
+    [snapshot, records, state, last, syncing, refused, taken, tap, sync],
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

@@ -1,0 +1,46 @@
+# Me, as a worker: the clock by notification's switch, first greyed with its reason when
+# Face ID or fingerprint sign-in is off, then off once the key is on (the development
+# stand-in's, src/biometrics.ts). The picture is the switch off.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-me"
+      - extendedWaitUntil:
+          visible:
+            id: "me"
+          timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "biometric-me-off"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "arrival-me-why-key"
+          centerElement: true
+      - takeScreenshot: 43-me-arrival-greyed
+      - scrollUntilVisible:
+          element:
+            id: "biometric-me-on"
+          centerElement: true
+      - tapOn:
+          id: "biometric-me-on"
+- scrollUntilVisible:
+    element:
+      id: "arrival-me-help"
+    centerElement: true
+- runFlow:
+    when:
+      true: ${LANG == "es"}
+    commands:
+      - assertVisible: "El reloj por notificación"
+- runFlow:
+    when:
+      true: ${LANG != "es"}
+    commands:
+      - assertVisible: "The clock by notification"

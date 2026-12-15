@@ -67,6 +67,13 @@ export function reportCaptureFailure(error: unknown): void {
   Sentry.captureException(error, { fingerprint: ["capture"] });
 }
 
+// Signing out could not take the clock by notification off the phone (its regions, offers or
+// kept state): the sign-out went on, and what was left is worth knowing.
+export function reportSignOutFailure(error: unknown): void {
+  if (!reporting) return;
+  Sentry.captureException(error, { fingerprint: ["sign-out"] });
+}
+
 // A screen that threw, caught by a fallback screen (ui/fallback.tsx): the person was shown
 // what happened and a way on.
 export function reportScreenFailure(error: unknown): void {

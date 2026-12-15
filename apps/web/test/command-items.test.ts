@@ -94,20 +94,22 @@ describe("what the menu holds", () => {
       "Ajustes",
     ]);
     // Every screen of the office's own menu is one the command menu holds.
-    const nav = read("nav.tsx");
+    const nav = read("destinations.ts");
     for (const [, href] of screens(en).slice(0, -1)) {
       expect([href, nav.includes(`"${href}"`)]).toEqual([href, true]);
     }
   });
 
-  it("holds a worker's one screen and nothing the API would refuse them", () => {
-    for (const [t, me] of [
-      [en, "Me"],
-      [es, "Yo"],
+  it("holds a worker's three screens and nothing the API would refuse them", () => {
+    for (const [t, names] of [
+      [en, ["Today", "Week", "Me"]],
+      [es, ["Hoy", "Semana", "Yo"]],
     ] as const) {
       const items = itemsOf(t, LISTS, "worker");
       expect(items.map((i) => [i.kind, i.label, i.href])).toEqual([
-        ["screen", me, "/settings"],
+        ["screen", names[0], "/today"],
+        ["screen", names[1], "/week"],
+        ["screen", names[2], "/settings"],
       ]);
       // Shown with nothing typed, as the actions are for an admin.
       expect(search(items, "")).toEqual(items);

@@ -117,7 +117,47 @@ export const es: Catalog = {
     schedule: "Horario",
     hours: "Horas",
     invoices: "Facturas",
+    week: "Semana",
     me: "Yo",
+  },
+  worker: {
+    workedToday: "Trabajadas hoy",
+    off: "No estás trabajando.",
+    working: (job, since) => end(`Trabajando en ${job} desde ${las(since)} ${since}`),
+    paused: (job, since) =>
+      end(`En descanso en ${job}. Trabajando desde ${las(since)} ${since}`),
+    onTheClock: "Trabajando",
+    onBreak: "En descanso",
+    offTheClock: "Sin trabajar",
+    earlier: (job, day) =>
+      `Sigues trabajando en ${job} desde el ${day}. Marca salida en el teléfono.`,
+    shiftHours: (span) => `Tu turno: ${span}`,
+    noShift: "No tienes turno hoy.",
+    noMoreShifts: "No tienes más turnos hoy.",
+    nextShift: (job, start) =>
+      end(`Tu próximo turno es en ${job} a ${las(start)} ${start}`),
+    messageOffice: "Escribir a la oficina por WhatsApp",
+    address: "Dirección",
+    noAddress: "La oficina no ha puesto una dirección.",
+    notes: "Notas de la oficina",
+    noNotes: "No hay notas para esta obra.",
+    onPhone: "Marcas entrada y salida en la aplicación TRADER de tu teléfono.",
+    weekTitle: "Semana",
+    shifts: "Tus turnos, las próximas dos semanas",
+    nothingScheduled: "No tienes nada programado. Pregunta a la oficina.",
+    today: "Hoy",
+    hours: "Tus horas, las últimas dos semanas",
+    noHours: "No hay horas que mostrar.",
+    stillOpen: "Trabajando",
+    dayTotal: (hours) => `${hours} en total`,
+    flags: {
+      offline: "Sin conexión: se guardó en el teléfono y se envió después.",
+      corrected: "Corregido: la oficina corrigió esto.",
+      user_timed: "Hora puesta a mano: la hora se escribió, no se marcó.",
+      location: "Ubicación: sin ubicación, o lejos de la obra.",
+      clock_skewed: "Reloj erróneo: el reloj de este teléfono parecía estar mal.",
+      unscheduled: "Fuera del horario: la oficina puede revisarlo.",
+    },
   },
   hoursTitle: "Horas",
   people: "Personal",
@@ -279,24 +319,11 @@ export const es: Catalog = {
     done: "Terminaron por hoy",
     worked: (hours) => `${hours} trabajadas`,
     money: "Dinero",
-    owed: (amount) => `${amount} por cobrar`,
-    owedInvoices: (n) => (n === 1 ? "en 1 factura" : `en ${n} facturas`),
-    nothingOwed: "No se debe nada.",
-    overdue: (amount) => `${amount} vencido`,
-    drafts: (n) =>
-      n === 0
-        ? "No hay borradores pendientes."
-        : n === 1
-          ? "1 borrador pendiente de emitir"
-          : `${n} borradores pendientes de emitir`,
-    notInvoiced: (n) =>
-      n === 0
-        ? "Todas las obras terminadas tienen factura."
-        : n === 1
-          ? "1 obra terminada no tiene factura"
-          : `${n} obras terminadas no tienen factura`,
-    toInvoices: "Facturas",
-    toJobs: "Obras",
+    owed: "Por cobrar",
+    overdue: "Vencido",
+    drafts: "Borradores por emitir",
+    notInvoiced: "Terminadas, sin factura",
+    jobsCount: (n) => (n === 1 ? "1 obra" : `${n} obras`),
     asOf: (time) => `A ${las(time)} ${time}`,
   },
   legal: {
@@ -572,7 +599,6 @@ export const es: Catalog = {
   },
   notPermitted: "No tienes permiso.",
   adminsOnly: "Esta pantalla es para quienes administran la oficina.",
-  openMe: "Abrir Yo",
   requestFailed: "No se pudo completar. No se guardó nada. Inténtalo de nuevo.",
   fieldRefusal: {
     missing: "Completa este campo.",
@@ -993,6 +1019,8 @@ export const es: Catalog = {
       "Estos registros cambiaron desde que se mostraron. Ya se actualizaron: revísalos y corrige de nuevo.",
     void_leaves_session_open:
       "Este tiempo sigue abierto; anularlo solo dejaría a la persona trabajando. Actualiza y vuelve a anularlo.",
+    admin_session_open:
+      "Esa persona es administrador, y un administrador no marca entrada. Agrega sus horas con una entrada y una salida.",
   },
 
   week: {

@@ -4,7 +4,9 @@
 // transformer must match the server's: api core/trpc.ts is the home of that fact (JSON turns Dates
 // into strings; superjson keeps them). A mismatch does not throw — it hands every screen a
 // string where a Date was sent — so if one side changes, change both. The browser calls the
-// same route handler the phone does, with its cookie; no server-side caller exists.
+// same route handler the phone does, with its cookie. A page's first read is made on the
+// server and handed to this client under the same keys (server/first-read.tsx); the data
+// crosses as React's own payload, which keeps a Date a Date.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createTRPCClient,
@@ -13,7 +15,7 @@ import {
   type TRPCLink,
 } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import superjson from "superjson";
 
 import { ClerkSessionReset } from "./clerk-session";
@@ -89,8 +91,10 @@ const ROLE_WAIT_MS = 5_000;
 // In front of the wire: a worker's call for an admin's data is answered here as the API
 // would answer it, FORBIDDEN, and never sent; a call made before the role is known waits
 // for `me.get`, which the header always asks (role.ts's `verdict`).
-function roleLink(hint: Role | null): TRPCLink<AppRouter> {
-  let answered: Role | null | undefined;
+// `known` is what the server's own `me.get` answered for this page (first-read.tsx), whose
+// answer the browser is handed rather than asks for: from the first call, it is the answer.
+function roleLink(hint: Role | null, known: Role | undefined): TRPCLink<AppRouter> {
+  let answered: Role | null | undefined = known;
   const waiting = new Set<() => void>();
   const settle = (role: Role | null) => {
     answered = role;
@@ -162,12 +166,15 @@ export function Providers({
   children,
   clerk,
   role,
+  known,
   room,
   apple,
 }: {
   children: ReactNode;
   clerk: boolean;
   role: Role | null;
+  // The role the server read for this page, when it read one (first-read.tsx).
+  known?: Role;
   room: Room | null;
   // Whether the request came from an Apple keyboard's browser (mod-key.ts).
   apple: boolean;
@@ -178,7 +185,7 @@ export function Providers({
       // `maxItems` is the server's batch cap (the contract's MAX_BATCH_CALLS): a larger set
       // of calls is split into several requests instead of being refused.
       links: [
-        roleLink(role),
+        roleLink(role, known),
         httpBatchLink({
           url: "/api/trpc",
           transformer: superjson,
@@ -187,9 +194,13 @@ export function Providers({
       ],
     }),
   );
+  // The server's answer is kept as the next page's hint, as a browser's own answer is.
+  useEffect(() => {
+    if (known !== undefined) keepRole(known);
+  }, [known]);
   return (
     <ClerkOn value={clerk}>
-      <RoleHint value={role}>
+      <RoleHint value={known ?? role}>
         <NameRoom value={room}>
           <AppleKeys value={apple}>
             <QueryClientProvider client={queryClient}>

@@ -20,6 +20,14 @@ appId: app.jpteq.trader
           id: "biometric-not-now"
 - runFlow:
     file: location.yaml
+# The app's page before the sheet, on a phone never asked (location.yaml answers it).
+- extendedWaitUntil:
+    visible:
+      id: "location-page"
+    timeout: 6000
+    optional: true
+- runFlow:
+    file: location.yaml
 - extendedWaitUntil:
     visible: "Allow While Using App|While using the app"
     timeout: 6000

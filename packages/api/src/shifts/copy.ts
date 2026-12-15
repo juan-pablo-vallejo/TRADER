@@ -218,11 +218,14 @@ export async function confirmCopy(
   user: AppUser,
   input: z.infer<typeof copyConfirmInput>,
 ): Promise<z.infer<typeof copyConfirmOutput>> {
-  await lockActiveSelf(tx, user, "admin");
   const made = () => tx.$count(shifts, eq(shifts.copyId, input.copyId));
 
   // What the plan reads is held still before it is worked out for the write: the jobs and
-  // the people FOR SHARE, in id order, then every day it may touch.
+  // the people FOR SHARE, in id order, then every day it may touch. The caller is locked and
+  // judged with the people, in the one statement, and not before the jobs: a caller's row
+  // taken alone first would make the users rows two statements out of id order, and a
+  // promotion (people/lock.ts) holding the person's row while waiting on the caller's would
+  // deadlock with it.
   const seen = await planCopy(tx, input.weekStart);
   const offers = [...seen.create, ...seen.leftOut];
   const jobIds = [...new Set(offers.map((o) => o.job.id))].sort();

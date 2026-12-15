@@ -12,7 +12,7 @@ import { OFFICE_HOME, SIGN_IN_PATH } from "../server/sign-in-paths";
 import { requestLanguage } from "./i18n/server";
 import { ROOM_COOKIE, roomFrom } from "./name-room";
 import { Providers } from "./providers";
-import { ROLE_COOKIE, roleFrom } from "./role";
+import { ROLE_COOKIE, roleFrom, type Role } from "./role";
 
 // What the office and the sign-in page share and the public pages never load: the query
 // client, and Clerk's provider where Clerk is this server's identity and its keys are
@@ -20,7 +20,14 @@ import { ROLE_COOKIE, roleFrom } from "./role";
 // a build with no keys, nothing of Clerk is rendered or loaded. The publishable key is
 // handed over as a prop, read on the server per request, so it never depends on what a
 // build inlined.
-export async function SessionFrame({ children }: { children: ReactNode }) {
+export async function SessionFrame({
+  children,
+  known,
+}: {
+  children: ReactNode;
+  // The role the server read for this page, when it read one (first-read.tsx).
+  known?: Role;
+}) {
   // The request's nonce (proxy.ts), for the script Clerk's provider adds; absent on a
   // development server, which sets no policy.
   const asked = await headers();
@@ -34,7 +41,13 @@ export async function SessionFrame({ children }: { children: ReactNode }) {
   // The room the person's name last took in the header (name-room.ts).
   const room = roomFrom(jar.get(ROOM_COOKIE)?.value);
   const inside = (
-    <Providers clerk={env !== null} role={role} room={room} apple={apple}>
+    <Providers
+      clerk={env !== null}
+      role={role}
+      {...(known !== undefined && { known })}
+      room={room}
+      apple={apple}
+    >
       {children}
     </Providers>
   );

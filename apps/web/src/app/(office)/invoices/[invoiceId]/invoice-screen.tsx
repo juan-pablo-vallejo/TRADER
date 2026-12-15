@@ -21,6 +21,7 @@ import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../../f
 import { Field, focusFirstRefused } from "../../../field";
 import { amount, cents, formatters } from "../../../format";
 import { Note } from "../../../note";
+import { useInstant } from "../../../now";
 import { PageHeader } from "../../../page-header";
 import { DestructiveAction } from "../../../row-editor";
 import { useStrings } from "../../../i18n";
@@ -553,13 +554,6 @@ function DraftEditor({
   );
 }
 
-// Today as the browser's calendar day: where the "Paid on" field starts, and no rule.
-function today(): string {
-  const now = new Date();
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
-
 const METHODS = ["check", "cash", "card", "bank_transfer", "other"] as const;
 
 // What the customer has paid, as the office recorded it: what
@@ -573,7 +567,10 @@ function Payments({ invoice }: { invoice: Invoice }) {
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
   const [id, setId] = useState(() => uuidv7());
   const [paid, setPaid] = useState("");
-  const [paidOn, setPaidOn] = useState(today);
+  // Where the "Paid on" field starts, and no rule: today's calendar day as the page shares
+  // it with the server's render (now.tsx), so the field drawn by both holds the same date.
+  const { day } = useInstant();
+  const [paidOn, setPaidOn] = useState(day);
   const [method, setMethod] = useState<(typeof METHODS)[number]>("check");
   const [memo, setMemo] = useState("");
   const [note, setNote] = useState<string | null>(null);

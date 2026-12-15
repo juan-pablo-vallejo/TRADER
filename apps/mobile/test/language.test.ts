@@ -50,4 +50,20 @@ describe("the purpose strings", () => {
       ]);
     }
   });
+
+  // Face ID is asked for by two packages (the key's and the clock's confirmation): one
+  // sentence for both, naming both uses, in each language.
+  it("say Face ID's two uses, the same from both packages that ask for it", () => {
+    const faceId = read("../app.json")
+      .expo.plugins.flatMap((plugin) => (typeof plugin === "string" ? [] : [plugin[1]]))
+      .flatMap((options) =>
+        typeof options.faceIDPermission === "string" ? [options.faceIDPermission] : [],
+      );
+    expect(faceId).toHaveLength(2);
+    expect(new Set(faceId).size).toBe(1);
+    expect(faceId[0]).toMatch(/sign you in.*notification/);
+    expect(read("../locales/es.json").ios.NSFaceIDUsageDescription).toMatch(
+      /inicies sesión.*notificación/,
+    );
+  });
 });

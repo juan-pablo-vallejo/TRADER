@@ -14,16 +14,19 @@ export type Lang = "en" | "es";
 export const CATALOGS: Record<Lang, Catalog> = { en, es };
 
 // Who a page is opened as. `empty` is the admin of a company with nothing else in it,
-// which the harness's own preparation writes (look-prepare.ts).
-export type As = "admin" | "worker" | "empty" | null;
+// which the harness's own preparation writes (look-prepare.ts). `worker` has hours behind
+// him and nothing planned; `planned` is a worker on this week's schedule.
+export type As = "admin" | "worker" | "planned" | "empty" | null;
 export const EMAILS: Record<Exclude<As, null>, string> = {
   admin: "office@demo.invalid",
   worker: "luis.herrera@demo.invalid",
+  planned: "ana.ruiz@demo.invalid",
   empty: "empty@look.invalid",
 };
 
 // `first-load`: every API answer held, so the placeholders show. `failure`: every API
-// request refused at the network, so the failure state shows.
+// request refused at the network, so the failure state shows. Both are reached by a move
+// within the office (reach.ts): a page opened in the browser comes with its first read.
 export type State = "first-load" | "failure";
 
 export type Area = "public" | "auth" | "office";
@@ -180,7 +183,12 @@ export const SCREENS: readonly Entry[] = [
     },
   },
   { name: "shell-404", area: "office", path: "/profile", as: "admin" },
-  { name: "worker-office", area: "office", path: "/today", as: "worker" },
+  // A worker's office: their Today, Week and Me, read only.
+  { name: "worker-today", area: "office", path: "/today", as: "worker" },
+  { name: "worker-week", area: "office", path: "/week", as: "worker" },
+  { name: "worker-me", area: "office", path: "/settings", as: "worker" },
+  { name: "worker-today-planned", area: "office", path: "/today", as: "planned" },
+  { name: "worker-week-planned", area: "office", path: "/week", as: "planned" },
 
   // Panels and dialogs.
   {

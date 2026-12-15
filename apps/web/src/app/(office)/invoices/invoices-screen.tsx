@@ -267,6 +267,23 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
                     : f.money(0, list.data?.items[0]?.currency ?? "USD"),
               }
         }
+        // The filters share the action's row, from the first load on: the list comes in
+        // under them.
+        actions={
+          <div className={controls.presets} role="group" aria-label={t.show}>
+            {PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={controls.secondary}
+                aria-pressed={preset === p}
+                onClick={() => setFilters({ show: p })}
+              >
+                {s.presets[p]}
+              </button>
+            ))}
+          </div>
+        }
         action={{
           label: s.newDraft,
           open: adding,
@@ -276,24 +293,10 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       />
       <Note text={done} tone="saved" />
       <RefreshFailed reads={[list, jobs]} />
-      {/* The sentence and the filters stand from the first load on: the list comes in
-          under them. */}
+      {/* The sentence stands from the first load on: the list comes in under it. */}
       <p className={`secondary ${styles.explain}`}>{s.explain}</p>
       {adding && ready && jobs.data !== undefined && <NewDraft jobs={jobs.data} />}
       <Figures />
-      <div className={controls.presets} role="group" aria-label={t.show}>
-        {PRESETS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            className={controls.secondary}
-            aria-pressed={preset === p}
-            onClick={() => setFilters({ show: p })}
-          >
-            {s.presets[p]}
-          </button>
-        ))}
-      </div>
       {list.isPending || jobs.isPending ? (
         <LoadingRows />
       ) : failed !== undefined || !ready ? (

@@ -7,7 +7,9 @@ import {
   attentionShown,
   ATTENTION_ROWS,
   bands,
+  cardCounts,
   fixHref,
+  todayFigures,
   nextShift,
   type Person,
   type Today,
@@ -180,5 +182,50 @@ describe("jobsites with no location", () => {
     expect(shown.places).toHaveLength(10);
     expect(shown.more).toBe(2);
     expect(shown.moreHref).toBe("/jobs");
+  });
+});
+
+describe("the title row's figures and the cards' counts", () => {
+  const day = (): Today => ({
+    ...today(
+      [
+        person(1, "Late", [[J, "07:00", false]]),
+        person(2, "Working", [[J, "07:00", true]], on(J)),
+        person(3, "On a break", [[J, "07:00", true]], on(J, "paused")),
+        person(4, "Expected", [[J, "13:00", false]]),
+        person(5, "Done", [[J, "07:00", true]]),
+      ],
+      [left(6, "Forgot", "2026-11-13")],
+    ),
+    unlocated: [{ id: K, name: "Nowhere" }],
+    money: {
+      owed: [{ currency: "USD", cents: 50_000, invoices: 2 }],
+      overdue: [],
+      drafts: 1,
+      completeJobsNotInvoiced: 2,
+    },
+  });
+
+  it("are on the clock now, expected, late and owed, as the cards below count them", () => {
+    expect(todayFigures(day(), "10:00")).toEqual({
+      working: 2,
+      expected: 1,
+      late: 1,
+      owed: [{ currency: "USD", cents: 50_000 }],
+    });
+  });
+
+  it("count everything needing attention, hidden past ten included, and everyone of today", () => {
+    expect(cardCounts(day(), "10:00")).toEqual({ attention: 3, people: 4 });
+  });
+
+  it("owe nothing as no amount, not as a currency the company may not use", () => {
+    expect(todayFigures(today([]), "10:00").owed).toEqual([]);
+  });
+
+  it("turn a person late on the minute", () => {
+    const one = today([person(1, "Ana", [[J, "07:00", false]])]);
+    expect(todayFigures(one, "07:14")).toMatchObject({ expected: 1, late: 0 });
+    expect(todayFigures(one, "07:15")).toMatchObject({ expected: 0, late: 1 });
   });
 });

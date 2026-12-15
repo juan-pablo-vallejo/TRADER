@@ -86,6 +86,39 @@ const serverTiming = (calls: readonly CallLine[]): string =>
     .map((c) => `call;desc="${c.path}, ${c.statements} statements";dur=${c.ms}`)
     .join(", ");
 
+export type ContextDependencies = Omit<
+  HandlerDependencies,
+  "edge" | "logCall" | "timingHeaders"
+>;
+
+// One request's context, from its headers: the identity only as the adapter verifies it
+// from the session, and the company and role only as the API then resolves them, in each
+// call's own transaction (api trpc.ts). The route below and a page's first read on the
+// server (first-read.tsx) both build it here, so the two cannot derive it differently.
+export async function callerContext(
+  deps: ContextDependencies,
+  headers: Headers,
+  requestId: string,
+  observe: (line: CallLine) => void,
+) {
+  const identity = await deps.identity.identify(headers);
+  return createContext({
+    db: deps.getDb(),
+    identity,
+    directory: deps.directory,
+    ...(deps.mailer !== undefined && { mailer: deps.mailer }),
+    ...(deps.emailCode !== undefined && { emailCode: deps.emailCode() }),
+    ...(deps.getAppUrl !== undefined && { getAppUrl: deps.getAppUrl() }),
+    ...(deps.demo !== undefined && { demo: deps.demo() }),
+    ...(deps.closed !== undefined && { closed: deps.closed() }),
+    ...(deps.geocoder !== undefined && { geocoder: deps.geocoder }),
+    ...(deps.later !== undefined && { later: deps.later }),
+    reporter: deps.reporter,
+    requestId,
+    observe,
+  });
+}
+
 export function createTrpcHandler(deps: HandlerDependencies) {
   return async (req: Request): Promise<Response> => {
     // One id per HTTP request, made here and never read from a header: it exists before the
@@ -101,27 +134,11 @@ export function createTrpcHandler(deps: HandlerDependencies) {
       endpoint: ENDPOINT,
       router: appRouter,
       req,
-      createContext: async ({ req }) => {
-        const identity = await deps.identity.identify(req.headers);
-        return createContext({
-          db: deps.getDb(),
-          identity,
-          directory: deps.directory,
-          ...(deps.mailer !== undefined && { mailer: deps.mailer }),
-          ...(deps.emailCode !== undefined && { emailCode: deps.emailCode() }),
-          ...(deps.getAppUrl !== undefined && { getAppUrl: deps.getAppUrl() }),
-          ...(deps.demo !== undefined && { demo: deps.demo() }),
-          ...(deps.closed !== undefined && { closed: deps.closed() }),
-          ...(deps.geocoder !== undefined && { geocoder: deps.geocoder }),
-          ...(deps.later !== undefined && { later: deps.later }),
-          reporter: deps.reporter,
-          requestId,
-          observe: (line) => {
-            calls.push(line);
-            logCall(line);
-          },
-        });
-      },
+      createContext: ({ req }) =>
+        callerContext(deps, req.headers, requestId, (line) => {
+          calls.push(line);
+          logCall(line);
+        }),
       onError: reportingOnError(deps.reporter, requestId),
       // One request may carry several calls, each a transaction on a pooled connection; an
       // office screen batches a handful. Without a cap one request could ask for thousands.

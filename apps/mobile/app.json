@@ -25,6 +25,10 @@
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
       ]
     },
     "plugins": [
@@ -44,8 +48,9 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "TRADER records where you are when you clock in or out, so the office can see it was at the jobsite.",
+          "locationAlwaysAndWhenInUsePermission": "TRADER uses your location while the app is closed to offer you clock in when you reach a scheduled jobsite and clock out when you leave it.",
           "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": false
         }
       ],
@@ -66,13 +71,13 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "TRADER uses Face ID to sign you in without a code."
+          "faceIDPermission": "TRADER uses Face ID to sign you in without a code, and to confirm a clock in or out you start from a notification."
         }
       ],
       [
         "@clerk/expo",
         {
-          "faceIDPermission": "TRADER uses Face ID to sign you in without a code."
+          "faceIDPermission": "TRADER uses Face ID to sign you in without a code, and to confirm a clock in or out you start from a notification."
         }
       ],
       "expo-web-browser"

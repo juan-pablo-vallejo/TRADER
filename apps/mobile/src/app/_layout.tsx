@@ -7,8 +7,12 @@ import { type ErrorBoundaryProps, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { maybeCompleteAuthSession } from "expo-web-browser";
 import { useFonts } from "expo-font";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 
+// The clock by notification's geofencing task, defined at that module's top level: there
+// when the phone wakes the app for a region event with no screen mounted.
+import "../arrival-task";
 import { apiUrl, clerkKey } from "../config";
 import { FONTS } from "../fonts";
 import {
@@ -18,6 +22,7 @@ import {
   withReporting,
 } from "../report";
 import { StringsProvider } from "../i18n";
+import { startsInFront } from "../launch";
 import { SessionProvider } from "../session";
 import { Screen, text } from "../ui/controls";
 import { Fallback } from "../ui/fallback";
@@ -35,6 +40,17 @@ function RootLayout() {
   // The app's font, from inside the app: nothing is drawn before it, so no screen is laid
   // out in one font and shown in another. A font that will not load leaves the phone's.
   const [fontsLoaded, fontsFailed] = useFonts(FONTS);
+  // Started by the phone in the background (launch.ts): no provider and no screen until a
+  // person brings the app forward. Once in front it stays mounted.
+  const [inFront, setInFront] = useState(() => startsInFront(AppState.currentState));
+  useEffect(() => {
+    if (inFront) return;
+    const forward = AppState.addEventListener("change", (state) => {
+      if (state === "active") setInFront(true);
+    });
+    return () => forward.remove();
+  }, [inFront]);
+  if (!inFront) return null;
   if (!fontsLoaded && fontsFailed === null) return null;
   if (apiUrl === null) {
     return (

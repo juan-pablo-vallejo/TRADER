@@ -211,16 +211,27 @@ export function CommandMenu() {
       {/* Before the button, so the account is always what follows it (the stylesheet's
           `.opener + *`); a modal dialog is drawn in the top layer wherever it stands. */}
       {open && <Menu onClose={() => setOpen(false)} />}
+      {/* Drawn as a field on the navy; folded to its icon below 768 and where the header's
+          row is short of room (header-row.tsx), its word then kept for a screen reader. */}
       <button
         type="button"
-        className={`${controls.secondary} ${styles.opener}`}
+        className={styles.opener}
         // Named by its visible word alone, so what is said is what is seen (WCAG 2.5.3);
         // the key it answers to is said apart.
         aria-keyshortcuts="Control+K Meta+K"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <span>{t.command.open}</span>
+        <svg
+          className={styles.glass}
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="7" cy="7" r="4.75" />
+          <path d="m10.5 10.5 3.5 3.5" />
+        </svg>
+        <span className={styles.word}>{t.command.open}</span>
         <kbd className={styles.cap} aria-hidden="true">
           {chord("K")}
         </kbd>

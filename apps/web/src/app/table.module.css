@@ -120,8 +120,49 @@
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
 }
-.table tr td:first-child .cellOpen {
+/* A row's name is a link or a button that opens the row, but it is read as the row's name:
+   ink and not underlined at rest, navy and underlined under the pointer and with the
+   focus, which also shows its ring. What it opens is told by the row's own hover and the
+   chevron at the row's end (below). */
+.table tr td:first-child .cellOpen,
+.table tr td:first-child .rowLink {
+  color: var(--ink);
+  text-decoration: none;
+}
+.table tr td:first-child .cellOpen > :first-child {
+  text-decoration: none;
+}
+.table tr td:first-child :is(.cellOpen, .rowLink):is(:hover, :focus-visible),
+.table tr td:first-child .cellOpen:is(:hover, :focus-visible) > :first-child {
   color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+}
+/* A row that opens something: the palest tint under the pointer, and a chevron at its end
+   that points the way in. Not a table of figures, whose cells each open their own. */
+.table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
+  background: var(--brand-navy-tint);
+}
+.table:not(.lines)
+  tbody
+  tr:has(> td:first-child :is(.cellOpen, .rowLink))
+  > td:last-child {
+  position: relative;
+  padding-right: calc(var(--space-6) + var(--chevron));
+}
+.table:not(.lines)
+  tbody
+  tr:has(> td:first-child :is(.cellOpen, .rowLink))
+  > td:last-child::after {
+  content: "";
+  position: absolute;
+  right: var(--space-4);
+  top: 50%;
+  width: var(--chevron);
+  height: var(--chevron);
+  border-right: var(--rule) solid var(--ink-secondary);
+  border-bottom: var(--rule) solid var(--ink-secondary);
+  transform: translateY(-50%) rotate(-45deg);
 }
 .scroll {
   overflow-x: auto;
@@ -308,6 +349,30 @@
     width: 100%;
     margin: calc(-1 * var(--space-3)) 0;
     color: var(--action);
+  }
+  /* A card's name is drawn as what opens it, in navy and underlined, as a phone's row is:
+     no hover tells it there. The card keeps no chevron and no hover of its own. */
+  .table tr td:first-child .rowLink,
+  .table tr td:first-child .cellOpen > :first-child {
+    color: var(--action);
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+  }
+  .table:not(.lines)
+    tbody
+    tr:has(> td:first-child :is(.cellOpen, .rowLink))
+    > td:last-child::after {
+    content: none;
+  }
+  .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
+    background: none;
+  }
+  .table:not(.lines)
+    tbody
+    tr:has(> td:first-child :is(.cellOpen, .rowLink))
+    > td:last-child {
+    position: static;
+    padding-right: 0;
   }
   /* The name above a second line's link stops at its own line, so the two never overlap. */
   .table tr td:first-child .rowLink,

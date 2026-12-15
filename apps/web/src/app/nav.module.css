@@ -1,23 +1,34 @@
-/* The office navigation: a menu button over the groups on narrow, the groups alone on wide.
-   Every link is a 48 pt row; the current route is in navy, marked by a bar as well as color. */
+/* The office's screens. From 768 up: tabs in the header's row, resting in the soft white,
+   the current one white and semibold with a 2 pt white line under it at the row's bottom
+   edge, so it is told by more than its colour. Below 768: a Menu button in the row, which
+   opens the screens over the page in a white list of 48 pt rows, the current one in navy
+   on its tint and marked by a bar. */
 .nav {
-  background: var(--surface);
-  border-bottom: var(--hairline) solid var(--border);
+  flex: none;
+  display: flex;
+  align-self: stretch;
+  align-items: center;
 }
 .toggle {
   font: inherit;
   font-weight: 600;
   min-height: var(--target);
-  width: 100%;
-  text-align: left;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-2);
   background: none;
   border: 0;
-  color: var(--ink);
+  border-radius: var(--radius-card);
+  color: var(--on-action);
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.toggle:focus-visible {
+  outline-color: var(--on-action);
+}
+.toggle:hover,
+.toggle[aria-expanded="true"] {
+  background: var(--on-navy-wash);
 }
 /* The disclosure's own mark, the account's (account.module.css): a chevron that turns
    when the menu is open. */
@@ -34,9 +45,18 @@
 .toggle[aria-expanded="true"]::after {
   transform: translateY(var(--rule)) rotate(225deg);
 }
+/* Narrow, the list lies over the page under the header's whole width. */
 .groups {
   display: none;
-  padding-bottom: var(--space-2);
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: var(--z-menu);
+  padding: var(--space-2) 0;
+  background: var(--surface);
+  border-bottom: var(--hairline) solid var(--border);
+  box-shadow: var(--shadow-overlay);
 }
 .open {
   display: block;
@@ -66,43 +86,79 @@
   background: var(--action-tint);
 }
 
-/* Two tabs of one place (jobs-tabs.tsx): a row of links, the current one underlined in
-   navy as well as colored. */
+/* Two tabs of one place (jobs-tabs.tsx), on the title row: a row of links, the current one
+   underlined as well as coloured. */
 .tabs {
   display: flex;
   gap: var(--space-4);
-  margin: 0 0 var(--space-4);
-  border-bottom: var(--hairline) solid var(--border);
+  border-bottom: var(--hairline) solid var(--on-navy-line);
 }
 .tab {
   display: flex;
   align-items: center;
   min-height: var(--target);
   padding: 0 var(--space-1);
-  color: var(--ink-secondary);
   text-decoration: none;
   border-bottom: var(--rule) solid transparent;
   margin-bottom: calc(-1 * var(--hairline));
 }
-.tab:hover {
-  color: var(--ink);
+/* Named within the tabs, so the title row's own white for its links (controls.module.css)
+   does not take the resting tab's softer white. */
+.tabs .tab {
+  color: var(--on-brand-navy-soft);
 }
-.tabCurrent,
-.tabCurrent:hover {
-  color: var(--action);
+.tabs .tab:hover {
+  color: var(--on-action);
+}
+.tabs .tabCurrent,
+.tabs .tabCurrent:hover {
+  color: var(--on-action);
   font-weight: 600;
-  border-bottom-color: var(--action);
+  border-bottom-color: var(--on-action);
 }
 @media (min-width: 768px) {
-  .nav {
-    border-bottom: 0;
-    border-right: var(--hairline) solid var(--border);
-    min-height: calc(100vh - var(--header));
-  }
   .toggle {
     display: none;
   }
   .groups {
-    display: block;
+    display: flex;
+    position: static;
+    align-self: stretch;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .list {
+    display: flex;
+    align-self: stretch;
+  }
+  .link,
+  .link:hover {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: var(--header);
+    padding: 0 var(--space-3);
+    color: var(--on-brand-navy-soft);
+    white-space: nowrap;
+    background: none;
+    border-left: 0;
+    /* A line of nothing above as below, so the words stand in the row's middle. */
+    border-top: var(--rule) solid transparent;
+    border-bottom: var(--rule) solid transparent;
+  }
+  .link:hover {
+    color: var(--on-action);
+  }
+  .link:focus-visible {
+    outline-color: var(--on-action);
+    outline-offset: calc(-1 * var(--rule) - var(--space-1));
+  }
+  .current,
+  .current:hover {
+    color: var(--on-action);
+    font-weight: 600;
+    background: none;
+    border-bottom-color: var(--on-action);
   }
 }

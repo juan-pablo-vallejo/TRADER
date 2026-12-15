@@ -197,6 +197,8 @@ export const en: Catalog = {
       void: "This invoice is void, so it is not sent.",
       id_conflict: "That did not go through. Send it again.",
       failed: "That did not go through. Check this phone's connection and send it again.",
+      unsure:
+        "The earlier email may have gone out. Check Emails on the invoice before sending it again.",
     },
     pay: "Record a payment",
     payOf: (n) => `Record a payment on invoice ${n}`,
@@ -225,7 +227,9 @@ export const en: Catalog = {
       void: "This invoice is void, so no payment is recorded on it.",
       id_conflict: "That did not go through. Nothing was saved. Try again.",
       failed:
-        "That did not go through. Nothing was saved. Check this phone's connection and try again.",
+        "No answer came back. Check this phone's connection and try again: the same payment is never recorded twice.",
+      unsure:
+        "The earlier payment may have gone through. Check Payments before recording it again.",
     },
     cancel: "Cancel",
   },
@@ -369,6 +373,54 @@ export const en: Catalog = {
     startBody: (time) => `It starts at ${time}. Clock in when you are there.`,
     endTitle: (job) => `Your shift at ${job} has ended`,
     endBody: (time) => `It ended at ${time} and you are still on the clock.`,
+  },
+  locationPage: {
+    title: "Location at the clock",
+    body: "When you tap to clock in or out, switch jobsite, or start or end a break, TRADER records where the phone is at that moment: one position. Your office sees whether the tap was at the jobsite. It does not see a map, and the app does not follow you between taps. You can refuse: the clock still works, and your entries are marked as having no location.",
+    continue: "Continue",
+    meHelp:
+      "You closed this page, so your entries carry no location. You can open it again.",
+    meOpen: "Open",
+  },
+  arrival: {
+    title: "The clock by notification",
+    body: "TRADER collects location data to offer you clock in and clock out when you arrive at or leave a scheduled jobsite, even when the app is closed or not in use. Your phone does the watching, for the jobsites of your shifts of today and tomorrow. Arriving and leaving are not recorded, and nothing is sent to your office until you tap the notification and confirm with Face ID or your fingerprint. On the next screen choose Always (iPhone) or Allow all the time (Android). You can turn this off in Me at any time.",
+    continue: "Continue",
+    toSettings: "Continue to settings",
+    help: "Where you have a shift, in its hours, the phone offers the clock. Nothing is recorded until you tap and confirm.",
+    needsKey: (name) => `Turn on ${name} sign-in first.`,
+    locationOff: "The office has location off.",
+    buildOff: "This version of TRADER does not have it yet.",
+    weakOff:
+      "This phone's face unlock is not strong enough to confirm the clock. Use a fingerprint.",
+    needsAlways: (platform) =>
+      platform === "ios"
+        ? "No notification can come: location is not set to Always with Precise Location on. Change it in the phone's settings."
+        : "No notification can come: location is not set to Allow all the time with precise location on. Change it in the phone's settings.",
+    needsNotifications:
+      "No notification can come: this phone is not letting TRADER send them. Allow them in the phone's settings.",
+    refused:
+      "It stays off: the phone did not allow what it needs. You can try again, or allow it in the phone's settings.",
+    channel: "Clock by notification",
+    inTitle: (job) => `You are at ${job}`,
+    inBody: "Tap to clock in.",
+    outTitle: (job) => `You left ${job}`,
+    outBody: "Tap to clock out.",
+    endBody: (time) => `It ended at ${time}. Tap to clock out.`,
+    promptIn: (job) => `Clock in at ${job}`,
+    promptOut: (job) => `Clock out of ${job}`,
+    cancel: "Cancel",
+    nothing: {
+      off: "Nothing was recorded: the clock by notification is off.",
+      used: "Nothing was recorded: that notification was already used.",
+      started: "Nothing was recorded: you already clocked in on that shift.",
+      gone: "Nothing was recorded: that shift is no longer on your schedule.",
+      closed: "Nothing was recorded: that shift is not open for clocking in now.",
+      onClock: "Nothing was recorded: you are already on the clock.",
+      offClock: "Nothing was recorded: you are not on the clock at that job.",
+      unconfirmed: "Nothing was recorded: it was not confirmed.",
+      error: "Nothing was recorded: something went wrong on the phone.",
+    },
   },
   crew: {
     title: "Crew",

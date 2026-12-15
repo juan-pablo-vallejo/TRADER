@@ -44,7 +44,7 @@ apps/mobile/src/app/biometric-offer.tsx  biometric,biometric-key-set,biometric-l
 apps/mobile/src/biometric*.ts            biometric,biometric-key-set,biometric-key-refused,biometric-largest-text 04-key-offer,11-me
 
 # Today, the clock and the sync path.
-apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedule-none,earlier-day,location-denied,stamps-off 05-today,07-today-working,09-today-break,12-today-no-shift
+apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedule-none,earlier-day,location-denied,stamps-off,arrival-offer 05-today,07-today-working,09-today-break,12-today-no-shift,29-switch-job
 apps/mobile/src/ui/job-sheet.tsx         clock                        06-job-sheet
 apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew           12-today-no-shift,15-crew
 apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-stale-capture,schedule-stale-review 08-sync-sheet
@@ -52,13 +52,21 @@ apps/mobile/src/sync/crew.ts             crew,admin-schedule          -
 apps/mobile/src/sync/week.ts             schedule,schedule-none       -
 apps/mobile/src/sync/today.ts            clock,schedule-offered,schedule-none,earlier-day -
 apps/mobile/src/sync/reminders.ts        clock                        -
+apps/mobile/src/sync/arrival.ts          arrival-switch,arrival-offer,clock -
 apps/mobile/src/sync/*                   clock,deliver,offline-capture,schedule-offered,schedule-refused,schedule-stale-capture,schedule-stale-review,earlier-day -
 apps/mobile/src/reminders.tsx            clock                        -
-apps/mobile/src/location.ts              clock,location-denied,stamps-off -
+apps/mobile/src/location.ts              clock,location-denied,stamps-off,arrival-switch 46-location-page
+apps/mobile/src/location-rules.ts        clock,location-denied,stamps-off 46-location-page
+
+# The clock by notification, and the two pages before the phone's location prompts.
+apps/mobile/src/arrival*                 arrival-switch,arrival-offer,clock 43-me-arrival,45-me-arrival-on
+apps/mobile/src/app/arrival-page.tsx     arrival-switch               44-arrival-page,45-me-arrival-on
+apps/mobile/src/app/location-page.tsx    clock,location-denied        46-location-page
+apps/mobile/src/ui/disclosure.tsx        arrival-switch,clock         44-arrival-page,46-location-page
 
 # Week, Me, Crew, and a screen the app does not have.
 apps/mobile/src/app/(tabs)/week.tsx      schedule,schedule-none       10-week
-apps/mobile/src/app/(tabs)/me.tsx        add-email,biometric,sign-in-spanish 11-me,13-add-email,18-me-admin
+apps/mobile/src/app/(tabs)/me.tsx        add-email,biometric,sign-in-spanish,arrival-switch 11-me,13-add-email,18-me-admin,43-me-arrival,45-me-arrival-on
 apps/mobile/src/ui/add-email.tsx         add-email                    13-add-email
 apps/mobile/src/ui/admin-today.tsx       crew,admin-schedule          14-admin-today,24-admin-today-offline
 apps/mobile/src/app/(tabs)/crew.tsx      crew                         15-crew,16-crew-person,17-crew-add,23-crew-move,25-crew-offline
@@ -85,5 +93,10 @@ packages/api/src/core/dev-identity.ts    sign-in-refused,sign-in-codes -
 # Not the app: tests, its native project's inputs (Android's own, below), the rest.
 apps/mobile/test/*                       -                            -
 apps/mobile/app.json                     smoke                        -
+apps/mobile/app.config.ts                smoke                        -
+apps/mobile/eas.json                     -                            -
+apps/mobile/src/launch.ts                smoke                        -
+apps/mobile/src/key-store.ts             biometric,biometric-key-set,biometric-key-refused,arrival-switch 04-key-offer,11-me
+apps/mobile/locales/*                    smoke                        -
 apps/mobile/package.json                 smoke                        -
 apps/mobile/*.md                         -                            -

@@ -29,6 +29,19 @@
         "buildType": "apk"
       }
     },
+    "review": {
+      "extends": "base",
+      "environment": "preview",
+      "distribution": "store",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_TRADER_ENVIRONMENT": "staging",
+        "EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID": "on"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
     "production": {
       "extends": "base",
       "environment": "production",
@@ -36,6 +49,12 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_TRADER_ENVIRONMENT": "production"
+      }
+    },
+    "production-plain": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID": "off"
       }
     }
   },
