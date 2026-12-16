@@ -3,7 +3,7 @@
 // instance's two keys and the suite's two numbers, and nothing else of `.env.staging`. It
 // starts its own `next dev` on loopback with Clerk as the identity, so nothing else may hold
 // port 3000. Not part of `check` or of CI: its file's name keeps it out of the staging suite,
-// which loads `*.spec.ts`. It shows before a push what only staging could show before.
+// which loads `*.spec.ts`. It shows before a push what otherwise only staging shows.
 import { defineConfig, devices } from "@playwright/test";
 
 // By name, not by number: the server tells a browser's own requests from another site's by
@@ -46,7 +46,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    // `--webpack`, as everywhere else here: the default bundler has looped on a first load.
+    // `--webpack`, as everywhere else here: the default bundler can loop on a first load.
     // `localhost`, not 127.0.0.1: Clerk passes a request on by rewriting it to its own URL
     // (@clerk/nextjs 7.9.25, decorateRequest), and a host other than the one Next is bound
     // to makes Next proxy that rewrite as an outside address, to itself, until it hangs up.

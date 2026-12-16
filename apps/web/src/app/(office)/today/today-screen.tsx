@@ -1,21 +1,7 @@
 "use client";
 
-// Today, where the office opens. Its title row carries four figures: on the clock now,
-// expected, late, and what customers owe. Under it a board of three cards, side by side
-// from 1024 px of the page's column and one under the other in this order below that, each
-// with its title and a count. Rows and figures, no charts.
-//
-// Needs attention: sessions left open from an earlier day, each with Correct, which opens
-// that day's panel in Hours; and people late for a shift, each with WhatsApp. Then
-// jobsites on this week's schedule with no location, each with the way to set one. Ten
-// rows at most, then how many more. Only a thing with an action is here, and nothing to
-// show is a good state that says so in one line.
-//
-// Who and where: on the clock now, then who is expected, then who is done; a person's name
-// with the job under it as a link, and the time at the right.
-//
-// Money: what customers owe, what is overdue, how many drafts wait, how many complete jobs
-// have no invoice, each a figure named by a link to its own list.
+// Today, where the office opens: three cards, Needs attention, Who and where, and Money.
+// Needs attention holds only a thing with an action, ten rows at most.
 //
 // It reads `overview.today` (api overview/today.ts) and names a person's status with the
 // function the phone's Crew tab uses (today-view.ts). Every figure is the server's. It is

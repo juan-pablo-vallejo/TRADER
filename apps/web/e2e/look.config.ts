@@ -18,7 +18,7 @@ export default defineConfig({
   reporter: "list",
   // One test pictures the whole catalogue in every language at three widths. An entry
   // staging's data cannot open (a shift's panel, with no shift) must give up and be listed
-  // as missed: with no limit on an action its click waited until the whole test ran out.
+  // as missed: with no limit on an action its click waits until the whole test runs out.
   timeout: 1_800_000,
   expect: { timeout: 30_000 },
   use: {

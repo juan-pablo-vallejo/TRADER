@@ -1,21 +1,13 @@
 "use client";
 
-// Settings, behind the person's name. Three parts.
-//
-// Company: the details that print on every invoice (name, address, phone, email, how to
-// pay, the terms in days) and the timezone, shown and never edited here: hours already
-// recorded are placed on their days by it.
-//
-// Time clock: schedule enforcement and location stamps. Each is a switch that says in one
-// sentence what it does as it stands, and what changing it will do before it changes it:
-// both reach every phone at its next sync, and one of them can stop a person clocking in.
-//
-// Me: the person's own name, sign-in addresses and language (me-form.tsx), and, where Clerk
-// signs people in, their passkeys (clerk-passkeys.tsx).
-//
-// The first two are the company's and an admin's alone (`company.get`, `company.update`,
-// which writes the keys it is given and no others, so a switch is saved without resending
-// the details); anyone else sees Me.
+// Settings, behind the person's name: Company, Time clock and Me. The company's timezone
+// is shown and never edited here: hours already recorded are placed on their days by it.
+// A Time clock switch says what changing it will do before it changes it: it reaches
+// every phone at its next sync, and one of them can stop a person clocking in. Me is the
+// person's own name, sign-in addresses and language (me-form.tsx), and, where Clerk signs
+// people in, their passkeys (clerk-passkeys.tsx). Company and Time clock are an admin's
+// alone (`company.get`, `company.update`, which writes the keys it is given and no others,
+// so a switch is saved without resending the details); anyone else sees Me.
 import { whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";

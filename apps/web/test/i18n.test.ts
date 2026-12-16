@@ -121,7 +121,7 @@ const UNUSED_WORDS = {
 };
 const PLACE = word("location|away from|standing at");
 
-// The owner's approved words, written exactly as approved: no word rule rewrites them. The
+// Words that change only with the owner's approval: no word rule rewrites them. The
 // clock by notification's sentence in a worker's panel says "a scheduled jobsite", the place
 // the phone watches.
 const APPROVED = new Set(["personPanel.arrivalExplain"]);

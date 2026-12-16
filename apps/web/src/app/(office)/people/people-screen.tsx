@@ -2,18 +2,12 @@
 
 // The People screen: the admin's people, on the shared table. The list is one query; every
 // mutation invalidates it, so the table refetches and nothing is edited in the cache by
-// hand. The page header's action opens the invite form. A row's name opens the person in
-// the side panel, and which person is in the address: their role (making an admin asks
-// first), whether their taps are stamped with a location, for a worker whether the clock by
-// notification is on, their numbers as links that
-// dial, their week in Hours, the invitation and where it stands, and, last and alone,
-// Deactivate. A `rejected` answer reads beneath the control it came from.
+// hand. Which person's side panel is open is in the address. A `rejected` answer reads
+// beneath the control it came from.
 //
-// The invitation goes two ways. By text, from the admin's own phone (invitation.ts):
-// TRADER writes the words, sends nothing, and notes that the admin took them to send. By
-// email, from TRADER (people.sendInvitation). Each is recorded, and People answers
-// where the invitation stands: not sent, sent and not verified, or verified once the
-// person has signed in.
+// An invitation by text is written by TRADER and sent from the admin's own phone
+// (invitation.ts): TRADER sends nothing and notes that the admin took the words. By email
+// it is sent by TRADER (people.sendInvitation).
 //
 // A worker's sign-in addresses are changed here, each asked about first: whoever has the
 // new address can sign in as that person, and the person is signed out everywhere. An

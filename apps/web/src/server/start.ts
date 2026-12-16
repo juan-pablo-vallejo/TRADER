@@ -13,7 +13,7 @@ const FLUSH_TIMEOUT_MS = 2_000;
 
 export async function start(env: Env): Promise<void> {
   // A production server with a variable missing or malformed refuses to start
-  // (deploy-env.ts); development and the tests start with whatever .env holds, as before.
+  // (deploy-env.ts); development and the tests start with whatever .env holds.
   if (env.NODE_ENV === "production") {
     try {
       assertDeployEnv(env);

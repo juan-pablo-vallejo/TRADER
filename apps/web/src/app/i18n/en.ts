@@ -776,7 +776,8 @@ export const en = {
     locationAs: { company: "As the company", on: "On", off: "Off" },
     saveLocation: "Save location",
     // A worker's only: the office turns the clock by notification on and off, and is not
-    // told what the phone answered. The owner's approved words.
+    // told what the phone answered. These words change only with the owner's approval;
+    // i18n.test.ts keeps the word rules off `arrivalExplain`.
     arrival: "Clock by notification",
     arrivalExplain:
       "Whether their phone offers the clock when they reach or leave a scheduled jobsite. Their phone asks them before it starts.",

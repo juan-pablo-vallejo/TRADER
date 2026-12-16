@@ -33,7 +33,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    // `--webpack`, as everywhere else here: the default bundler has looped on a first load.
+    // `--webpack`, as everywhere else here: the default bundler can loop on a first load.
     command: "pnpm exec next dev --webpack -H 127.0.0.1 -p 3000",
     cwd: process.cwd(),
     url: `${ORIGIN}/api/ready`,

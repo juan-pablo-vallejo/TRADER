@@ -1,5 +1,4 @@
-// The office's typed client: the TanStack React Query
-// binding, which the vendor recommends for new projects over the classic `@trpc/react-query`.
+// The office's typed client: the TanStack React Query binding.
 // `AppRouter` is a type import only — a value import would pull the server and the database
 // driver into the browser bundle, which the lint rule makes an error.
 import type { AppRouter } from "@trader/api";

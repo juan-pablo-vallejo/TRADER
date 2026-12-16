@@ -1,6 +1,6 @@
 // The error reporter of this server: the ErrorReporter seam's deployed implementation
-// (one of the three thin seams). Every report is written to
-// stderr as before, which the platform's logs keep; where a Sentry address is configured
+// (one of the three thin seams). Every report is written to stderr, which the platform's
+// logs keep; where a Sentry address is configured
 // the same minimized event is also sent there (sentry-event.ts). Sentry is one file's
 // concern: swapping the vendor is this file and instrumentation.ts.
 // Sending is deferred past the response and never awaited by the call it reports on (api
@@ -29,7 +29,7 @@ type ReporterDependencies = {
 
 export function createWebReporter(deps: ReporterDependencies): ErrorReporter {
   return {
-    // The detail (frames) goes to the log line alone; Sentry gets the event as before.
+    // The detail (frames) goes to the log line alone; Sentry gets the event without them.
     report(event: ErrorReport, detail?: ReportDetail): void {
       void deps.log.report(event, detail);
       if (!deps.configured()) return;

@@ -1,21 +1,13 @@
 "use client";
 
-// The Jobs screen: jobs belong to a customer, and each stands with its status, the hours
-// recorded on it this week and to date (`job.list` answers them from the one labor
-// derivation; nothing is added here), and its address. Open, Complete and Archived are
-// presets in the address, open by default. A job's name goes to its own page; Edit opens
-// it in the side panel, and which job is in the address: its details with Save, and its
-// status with Set status, two procedures and two answers.
+// The Jobs screen: jobs belong to a customer. The hours on each come from `job.list`, the
+// one labor derivation; nothing is added here. The status presets and the job open in the
+// side panel are in the address. Details and status are two procedures and two answers.
 //
-// The create form picks a customer or adds one in place: the customer is made first, then
-// the job under it. A job's notes are one field, said to be what the crew sees on their
-// phones. Its location, left empty, is found from the address by the server when the job
-// is saved, and the save says what Google matched, whether only approximately, with a link
-// to check the pin, or that nothing was found. The field takes the correction: a pasted
-// pair of coordinates or a maps address that carries them (location.ts), with the radius
-// beside it, 100 m at least; an admin can also set it from the phone's Crew tab, standing
-// at the jobsite. A job with no location is marked in the list. A `rejected` answer reads
-// beneath the control it came from.
+// A customer added in place on the create form is made first, then the job under it. A
+// location left empty is found from the address by the server when the job is saved, and
+// the save says what Google matched; the field takes a correction as coordinates or a maps
+// address that carries them (location.ts), with a radius of 100 m at least.
 import { JOBSITE_RADIUS_M, pinUrl } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";

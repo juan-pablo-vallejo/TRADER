@@ -7,13 +7,10 @@
 // browser's.
 //
 // It is also where the office fixes a mistake, and the action is named Correct, never
-// Edit: nothing is edited. A session opens its editor inside the panel: change the time
-// of an entry in effect or the job of its clock in, add entries that are missing, or void
-// the session; above the sessions, hours nobody recorded are added whole. As the times
-// are typed the hours they would give are shown, a preview only (correction-set.ts). Each save
-// is one `labor.correct` set, written all or nothing, taking effect at once; what it wrote
-// is read back from the server, so the panel never shows a correction the server has not
-// confirmed, and the week behind it is read again.
+// Edit: nothing is edited. The hours shown while times are typed are a preview only
+// (correction-set.ts). Each save is one `labor.correct` set, written all or nothing; what
+// it wrote is read back from the server, so the panel never shows a correction the server
+// has not confirmed, and the week behind it is read again.
 //
 // Which person and day is the address's to say (hours-view.ts, DAY_FILTERS), so a panel
 // can be linked.

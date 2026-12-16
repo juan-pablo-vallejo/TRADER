@@ -102,8 +102,8 @@ test("every office screen opens for an admin, with nothing thrown or refused", a
   await draft.locator("#invoice-job").selectOption({ index: 1 });
   await draft.locator('button[type="submit"]').click();
   // A refusal shows as a note under the form and no navigation: say what the server said.
-  // The development server compiles the invoice page on its first visit, which has taken
-  // longer than 30 s while the rest of the suite's pages were compiling.
+  // The development server compiles the invoice page on its first visit, which can take
+  // longer than 30 s while the rest of the suite's pages are compiling.
   const opened = await page
     .waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname), {
       timeout: 90_000,
@@ -396,8 +396,8 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await signIn(page, ADMIN);
 
   // A job waits for its invoice only while it has a shift today or later, and the demo
-  // plans Monday to Friday: at a weekend no job did, and this test found none. The week's
-  // last day, which is never behind today and has nobody planned, is given one first.
+  // plans Monday to Friday, so at a weekend no job waits. The week's last day, which is
+  // never behind today and has nobody planned, is given one first.
   await page.goto("/schedule");
   await expect(page.getByRole("main").getByRole("table")).toBeVisible();
   await page.getByRole("button", { name: "Add shift", exact: true }).click();
@@ -1018,7 +1018,7 @@ test("the header's search does not move when the person's name arrives", async (
       await held;
       await route.continue();
     });
-    // The name now comes with the page (server/first-read.tsx): the first paint holds it,
+    // The name comes with the page (server/first-read.tsx): the first paint holds it,
     // and the search already stands where it stays.
     await page.goto("/people", { waitUntil: "domcontentloaded" });
     await expect(opener).toBeVisible();

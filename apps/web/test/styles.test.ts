@@ -74,7 +74,7 @@ function offences(file: string, source: string): Record<Rule, string[]> {
 
 const RULES: Rule[] = ["colour", "length", "inline", "media"];
 
-// Today's offenders, file by file. Only shrinks.
+// The files that still break a rule, and which; it only shrinks.
 const UNMOVED: Record<string, Rule[]> = {};
 
 describe("the office's styles", () => {

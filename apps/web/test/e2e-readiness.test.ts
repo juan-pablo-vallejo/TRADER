@@ -1,7 +1,7 @@
 // The staging suite's readiness question (e2e/readiness.ts), asked with Playwright's own
 // request context of a server on this machine. A stand-in for the context would not
-// dispose anything: the first deploy's suite failed on exactly that, reading a body
-// after its context was gone.
+// dispose anything, and a body read after its context is gone throws only with the real
+// one.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 

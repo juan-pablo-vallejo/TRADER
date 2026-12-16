@@ -90,7 +90,7 @@ export const viewport: Viewport = { themeColor: BRAND_NAVY };
 // One of their photos: resized and re-encoded by next/image for the screen that asks, a
 // blurred stand-in until it arrives, and lazy unless it is the page's first: that one is
 // asked for at once and ahead of everything else, as the installed Next's docs say to
-// (`loading` and `fetchPriority`, in place of `preload`; `priority` is retired). With
+// (`loading` and `fetchPriority`, in place of `preload`). With
 // `preload` alone the request carries no priority.
 function Shot({
   photo,
