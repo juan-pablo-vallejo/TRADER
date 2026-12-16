@@ -11,6 +11,7 @@ import {
   compareNames,
   instantToWall,
   isDay,
+  lastShift,
   mondayOf,
   type Role,
 } from "@trader/api/contract";
@@ -81,6 +82,26 @@ export function offeredTimes(
   const end =
     timeOf(start) < usual.end ? usual.end : timeOf(Math.min(23 * 60 + 59, start + 120));
   return { start: timeOf(start), end };
+}
+
+// What a new shift for a person opens with: the job and the hours of their latest shift in
+// the weeks the screen has loaded (contract, lastShift), the job only while it can still
+// be chosen. Today the hours still start from now once that start has passed
+// (offeredTimes). With no shift of theirs loaded: no job, and the usual day.
+export function offeredShift(
+  weeks: readonly ({ shifts: readonly WeekShift[] } | null | undefined)[],
+  userId: string,
+  jobs: readonly { id: string }[],
+  day: string,
+  now: { day: string; minute: string },
+): { jobId: string | null; start: string; end: string; filled: boolean } {
+  const last = userId === "" ? null : lastShift(weeks, userId);
+  if (last === null) return { jobId: null, ...offeredTimes(day, now), filled: false };
+  return {
+    jobId: jobs.some((job) => job.id === last.job.id) ? last.job.id : null,
+    ...offeredTimes(day, now, { start: last.expectedStart, end: last.expectedEnd }),
+    filled: true,
+  };
 }
 
 // One person's shifts of the week, day by day, each day's in time order: what stands

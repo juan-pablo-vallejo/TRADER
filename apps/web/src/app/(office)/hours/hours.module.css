@@ -1,8 +1,22 @@
 /* The Hours screen's own layout: the range form, the lines above the hours, and
    the gaps between one person and the next. The tables themselves are table.module.css. */
-.lookupGrid {
+.lookup {
   display: grid;
   gap: 0 var(--space-3);
+}
+/* What shares the dates' row: a button or the check, under a spacer the height of a
+   field's label from 768 up, so it stands on the inputs' line. */
+.beside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+.beside > label {
+  margin-bottom: 0;
+}
+.spacer {
+  display: none;
 }
 .line {
   margin: 0 0 var(--space-4);
@@ -26,8 +40,15 @@
 }
 
 @media (min-width: 768px) {
-  .lookupGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .lookup {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto auto;
+    align-items: start;
+  }
+  .spacer {
+    display: block;
+  }
+  .beside > button {
+    width: auto;
   }
 }
 

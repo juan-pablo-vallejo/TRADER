@@ -72,7 +72,15 @@ export function PageHeader({
   focusTitle?: boolean;
   // `held`: the screen's first read is on its way. The button's room is kept, unseen and
   // out of reach, so nothing under it moves when it comes.
-  action?: { label: string; open: boolean; onToggle: () => void; held?: boolean };
+  // `quiet`: the screen shows another main button for now (People's card for a person just
+  // invited, whose send it is), so this one steps down to a secondary until that is gone.
+  action?: {
+    label: string;
+    open: boolean;
+    onToggle: () => void;
+    held?: boolean;
+    quiet?: boolean;
+  };
   actions?: ReactNode;
 }) {
   const { t } = useStrings();
@@ -137,9 +145,11 @@ export function PageHeader({
           {action !== undefined && (
             <button
               type="button"
-              className={`${action.open ? controls.secondary : controls.primary} ${
-                action.held === true ? controls.held : ""
-              }`}
+              className={`${
+                action.open || action.quiet === true
+                  ? controls.secondary
+                  : controls.primary
+              } ${action.held === true ? controls.held : ""}`}
               aria-hidden={action.held === true || undefined}
               inert={action.held === true}
               aria-expanded={action.open}

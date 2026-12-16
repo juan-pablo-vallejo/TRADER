@@ -12,6 +12,7 @@ import {
   copiesIn,
   issueText,
   nowIn,
+  offeredShift,
   offeredTimes,
   overlapsWith,
   peopleOn,
@@ -363,5 +364,50 @@ describe("the schedule's place in the address", () => {
   it("writes this week as nothing, so the plain address is the plain screen", () => {
     expect(weekFilter("2026-11-23", today)).toBe("");
     expect(weekFilter("2026-11-30", today)).toBe("2026-11-30");
+  });
+});
+
+describe("what a new shift opens with", () => {
+  const now = (minute: string) => ({ day: "2026-11-16", minute });
+  const week = {
+    shifts: [
+      shift(1, ana, kitchen, "2026-11-16", "06:00", "14:00"),
+      shift(2, ana, porch, "2026-11-17", "08:00", "16:30"),
+      shift(3, tom, kitchen, "2026-11-18", "07:00", "15:30"),
+    ],
+  };
+  const jobs = [kitchen, porch];
+
+  it("is the person's last job and hours, from the weeks loaded", () => {
+    expect(offeredShift([week], ana.id, jobs, "2026-11-19", now("10:20"))).toEqual({
+      jobId: porch.id,
+      start: "08:00",
+      end: "16:30",
+      filled: true,
+    });
+  });
+
+  it("today, once that start has passed, starts from now and keeps their usual end", () => {
+    expect(offeredShift([week], ana.id, jobs, "2026-11-16", now("10:20"))).toEqual({
+      jobId: porch.id,
+      start: "10:30",
+      end: "16:30",
+      filled: true,
+    });
+  });
+
+  it("offers no job that can no longer be chosen, and still their hours", () => {
+    expect(offeredShift([week], ana.id, [kitchen], "2026-11-19", now("10:20"))).toEqual({
+      jobId: null,
+      start: "08:00",
+      end: "16:30",
+      filled: true,
+    });
+  });
+
+  it("is the usual day and no job for a person with no shift loaded, and for nobody chosen", () => {
+    const usual = { jobId: null, start: "07:00", end: "15:30", filled: false };
+    expect(offeredShift([], ana.id, jobs, "2026-11-19", now("10:20"))).toEqual(usual);
+    expect(offeredShift([week], "", jobs, "2026-11-19", now("10:20"))).toEqual(usual);
   });
 });

@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 
 import { whatsAppLink } from "@trader/api/contract";
 
-import { appLinks, deviceOf } from "../../../server/app-links";
+import { appLinks, deviceOf, otherStore } from "../../../server/app-links";
 import controls from "../../controls.module.css";
 import { requestStrings } from "../../i18n/server";
 import styles from "../../shell.module.css";
@@ -13,7 +13,7 @@ import { homeHref } from "../../../server/sign-in-paths";
 
 // `/get`: where an invitation's message points. In the phone's language, one button for
 // this phone: the TestFlight link on an iPhone, the Play testing link on Android, and both
-// on anything else. The two links are public variables (server/app-links.ts); with one
+// on anything else. A phone shown its own store alone also gets a quiet link to the other's. The two links are public variables (server/app-links.ts); with one
 // unset the page says to ask the office instead of drawing a button that goes nowhere.
 // A public page: nothing of Clerk, and nothing loaded from another host.
 export const dynamic = "force-dynamic";
@@ -32,6 +32,8 @@ export default async function GetTheApp() {
     (kind) => device === "other" || device === kind,
   );
   const missing = shown.some((kind) => links[kind] === null);
+  const other = otherStore(device);
+  const otherHref = other === null ? null : links[other];
   const ask = whatsAppLink(HOME.phone);
   return (
     <>
@@ -71,6 +73,11 @@ export default async function GetTheApp() {
               rel="noopener noreferrer"
             >
               {t.get.askOnWhatsApp}
+            </a>
+          )}
+          {other !== null && otherHref !== null && (
+            <a className={controls.linkTarget} href={otherHref} rel="noreferrer">
+              {other === "android" ? t.get.otherAndroid : t.get.otherIphone}
             </a>
           )}
           {shown.includes("android") && (

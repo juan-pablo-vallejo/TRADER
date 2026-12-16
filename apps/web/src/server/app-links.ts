@@ -26,6 +26,11 @@ export const appLinks = (env: Env): AppLinks => ({
 // both. iPadOS calls itself a Mac; a Mac is shown both, which holds the iPhone's link.
 export type Device = "ios" | "android" | "other";
 
+// The other store's, for a phone that was sent its own alone: someone who opened the
+// message on the wrong phone, or is reading it for a workmate. None where both are shown.
+export const otherStore = (device: Device): "ios" | "android" | null =>
+  device === "ios" ? "android" : device === "android" ? "ios" : null;
+
 export function deviceOf(userAgent: string | null): Device {
   const ua = userAgent ?? "";
   if (/android/i.test(ua)) return "android";

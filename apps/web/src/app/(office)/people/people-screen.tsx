@@ -96,6 +96,8 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
           label: t.addPerson,
           open: adding,
           held: !list.isSuccess,
+          // The card for a person just invited holds the main button: the send that fits.
+          quiet: justInvited !== undefined && justInvited.invited,
           onToggle: () => {
             setAdding(!adding);
             clearAsked();
@@ -577,6 +579,10 @@ function Invitation({ row }: { row: Row }) {
     row.signInPhone === null || text === null
       ? null
       : whatsAppLink(row.signInPhone, text);
+  // The send that fits is the main button: saying a WhatsApp message went, once one was
+  // copied or opened; else WhatsApp, which keeps its own look as the main action
+  // (whatsapp-mark.tsx: its logo never sits on our red); else the email.
+  const fitting = asks ? "sent" : link !== null ? "whatsapp" : "email";
   return (
     <>
       {text !== null && (
@@ -624,7 +630,7 @@ function Invitation({ row }: { row: Row }) {
         {asks && (
           <WriteButton
             type="button"
-            className={controls.secondary}
+            className={fitting === "sent" ? controls.primary : controls.secondary}
             pending={noted.isPending}
             onClick={() => {
               setNote(null);
@@ -637,7 +643,7 @@ function Invitation({ row }: { row: Row }) {
         {row.email !== null && (
           <WriteButton
             type="button"
-            className={controls.secondary}
+            className={fitting === "email" ? controls.primary : controls.secondary}
             pending={emailed.isPending}
             onClick={() => {
               setNote(null);

@@ -1,7 +1,7 @@
 // `/get`'s two links and which phone is asking (server/app-links.ts).
 import { describe, expect, it } from "vitest";
 
-import { appLinks, deviceOf } from "../src/server/app-links";
+import { appLinks, deviceOf, otherStore } from "../src/server/app-links";
 
 describe("where the app is got from", () => {
   it("is each variable's https address, and nothing for one unset or malformed", () => {
@@ -44,5 +44,12 @@ describe("which phone is asking", () => {
     expect(deviceOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("other");
     expect(deviceOf(null)).toBe("other");
     expect(deviceOf("")).toBe("other");
+  });
+
+  it("is offered the other store's link where it was shown its own alone", () => {
+    expect(otherStore("ios")).toBe("android");
+    expect(otherStore("android")).toBe("ios");
+    // Shown both already.
+    expect(otherStore("other")).toBe(null);
   });
 });

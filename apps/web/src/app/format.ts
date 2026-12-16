@@ -34,16 +34,20 @@ export function zoneName(zone: string, language: Language): string {
   return `${named.charAt(0).toUpperCase()}${named.slice(1)} (${zone})`;
 }
 
-// A job as a list of jobs offers it: its name, and its state in brackets when it is no
-// longer open, "Harbor View (Complete)", the same in every picker.
+// A job as a list of jobs offers it: its name, and in brackets its state when it is no
+// longer open and, where the picker says so, that it has no location (the clock cannot
+// find it): "Harbor View (Complete, No location)". The same in every picker.
 export function jobOption(
   name: string,
   status: "open" | "complete" | "archived" | undefined,
   t: Catalog,
+  located = true,
 ): string {
-  return status === undefined || status === "open"
-    ? name
-    : `${name} (${t.jobStatus[status]})`;
+  const said = [
+    ...(status === undefined || status === "open" ? [] : [t.jobStatus[status]]),
+    ...(located ? [] : [t.noLocation]),
+  ];
+  return said.length === 0 ? name : `${name} (${said.join(", ")})`;
 }
 
 // A person's first name: the first word of the name they gave, where the header has room

@@ -36,6 +36,28 @@ export function panelOf(
     : null;
 }
 
+// What the missing hours' form opens with: the person's shift that day, from the week's
+// schedule, the earliest when the day holds several: its job, and its hours as the form's
+// own fields write a time (a wall-clock `YYYY-MM-DDTHH:MM`). Null with no shift of theirs
+// that day, or the week not read: the form then opens empty, as it did. The job is offered
+// only where the form can still name it.
+export function missingDraft(
+  week: Outputs["shift"]["week"] | undefined,
+  workerId: string,
+  day: string,
+  jobs: readonly { id: string }[],
+): { jobId: string; start: string; end: string } | null {
+  const shift = (week?.shifts ?? [])
+    .filter((s) => s.worker.id === workerId && s.workDate === day)
+    .sort((a, b) => a.expectedStart.localeCompare(b.expectedStart))[0];
+  if (shift === undefined) return null;
+  return {
+    jobId: jobs.some((job) => job.id === shift.job.id) ? shift.job.id : "",
+    start: `${day}T${shift.expectedStart}`,
+    end: `${day}T${shift.expectedEnd}`,
+  };
+}
+
 export type Range = { from: string; to: string };
 
 // Monday to Sunday around a day.

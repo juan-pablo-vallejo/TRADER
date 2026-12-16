@@ -14,7 +14,7 @@
 //
 // Which person and day is the address's to say (hours-view.ts, DAY_FILTERS), so a panel
 // can be linked.
-import { instantToWall } from "@trader/api/contract";
+import { instantToWall, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
@@ -51,6 +51,7 @@ import {
   type SessionDraft,
   type Unminted,
 } from "./correction-set";
+import { missingDraft } from "./hours-view";
 
 type Lookup = { workerId: string; from: string; to: string };
 
@@ -243,6 +244,10 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
     }),
   );
   const jobs = useQuery(trpc.job.list.queryOptions());
+  // That week's schedule: missing hours start from the person's shift of the day.
+  const planned = useQuery(
+    trpc.shift.week.queryOptions({ weekStart: mondayOf(asked.from) }),
+  );
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -331,6 +336,7 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
           workerId={r.worker.id}
           zone={zone}
           jobs={jobOptions}
+          from={missingDraft(planned.data, r.worker.id, asked.from, jobOptions)}
           onDone={settle(MISSING)}
         />
       )}
@@ -707,20 +713,25 @@ function SessionCorrection({
 }
 
 // Hours nobody recorded — a phone that never sent them, or an entry the server refused as
-// timed in the future: a clock in and, when known, the clock out, as one set.
+// timed in the future: a clock in and, when known, the clock out, as one set. It opens on
+// the person's shift of that day where the schedule holds one, and says so; every field
+// stays the admin's to change, and what is saved is an entry entered by hand as before.
 function MissingHours({
   workerId,
   zone,
   jobs,
+  from,
   onDone,
 }: {
   workerId: string;
   zone: string;
   jobs: JobOption[];
+  // The shift the form starts from (hours-view.ts, missingDraft), or null.
+  from: { jobId: string; start: string; end: string } | null;
   onDone: (outcome: Outcome) => void;
 }) {
   const { t } = useStrings();
-  const [draft, setDraft] = useState({ jobId: "", start: "", end: "" });
+  const [draft, setDraft] = useState(from ?? { jobId: "", start: "", end: "" });
   const [badField, setBadField] = useState<string | null>(null);
   const revealed = useRevealed();
   const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
@@ -755,6 +766,7 @@ function MissingHours({
       onSubmit={save}
     >
       <p className="secondary">{t.missingHoursExplain}</p>
+      {from !== null && <p className="secondary">{t.missingFromShift}</p>}
       <div className={styles.fields}>
         <JobSelect
           id="missing-job"

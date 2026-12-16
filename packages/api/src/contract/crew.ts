@@ -45,6 +45,38 @@ export function crewCounts(
   return counts;
 }
 
+// A shift as a week of the schedule holds one, as far as this needs it.
+type PlannedShift = {
+  worker: { id: string };
+  job: { id: string };
+  workDate: string;
+  expectedStart: string;
+  expectedEnd: string;
+};
+
+// The person's latest shift in the weeks given (the ones a screen has loaded), by day and
+// start: its job and its hours are what a new shift for them is offered, in the office's
+// form and on the phone alike. Days and times are `YYYY-MM-DD` and `HH:MM`, so text order
+// is time order. A week not loaded is passed over.
+export function lastShift<S extends PlannedShift>(
+  weeks: readonly ({ shifts: readonly S[] } | null | undefined)[],
+  personId: string,
+): S | null {
+  let latest: S | null = null;
+  for (const week of weeks) {
+    for (const s of week?.shifts ?? []) {
+      if (s.worker.id !== personId) continue;
+      if (
+        latest === null ||
+        `${s.workDate} ${s.expectedStart}` > `${latest.workDate} ${latest.expectedStart}`
+      ) {
+        latest = s;
+      }
+    }
+  }
+  return latest;
+}
+
 // What needs attention on the company's today, in the order it is drawn: sessions left
 // open from an earlier day first, oldest first (the server's order), then the late, by how
 // long ago their shift started. The office's Today and an admin's Today on the phone show

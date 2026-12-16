@@ -49,6 +49,8 @@ export const es: Catalog = {
     android: "Obtenla para Android",
     askOffice: "El enlace todavía no está aquí. Pídeselo a la oficina.",
     askOnWhatsApp: "Pídeselo a la oficina por WhatsApp",
+    otherAndroid: "¿Estás en un teléfono Android?",
+    otherIphone: "¿Estás en un iPhone?",
     androidNote:
       "En Android la oficina primero tiene que agregar tu cuenta de Google a la lista de pruebas. Si la página dice que la aplicación no está disponible, pídeles que te agreguen.",
     thenSignIn:
@@ -183,6 +185,7 @@ export const es: Catalog = {
     showPerson: "Mostrar",
     day: "Día",
     addShift: "Agregar turno",
+    lastFilled: "Están puestas su última obra y sus horas. Cambia lo que sea distinto.",
     addShiftFor: (name, day) => `Agregar un turno para ${name} el ${day}`,
     copyLastWeek: "Copiar la semana pasada",
     noShifts: "No hay turnos esta semana.",
@@ -618,7 +621,8 @@ export const es: Catalog = {
     notFoundTitle: "No encontramos esa página",
     notFoundBody:
       "Puede que la dirección esté mal escrita o que la página se haya movido. No se cambió nada.",
-    errorCode: "Algo salió mal",
+    publicErrorBody:
+      "No se cambió nada. Inténtalo de nuevo, o vuelve a la página de inicio.",
     goToToday: "Ir a Hoy",
     goHome: "Ir a la página de inicio",
     goBack: "Volver",
@@ -989,6 +993,7 @@ export const es: Catalog = {
   addMissingHours: "Agregar horas que faltan",
   missingHoursExplain:
     "Horas que nadie registró: una entrada y, cuando se sabe, la salida. Cuentan de inmediato, con el aviso de hora puesta a mano.",
+  missingFromShift: "Puesto a partir de su turno de ese día. Cambia lo que sea distinto.",
   missingClockIn: "Entrada",
   missingClockOut: "Salida (opcional)",
   addHours: "Agregar horas",

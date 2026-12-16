@@ -1,8 +1,9 @@
 "use client";
 
 // What stands in for a page that could not be shown: a wrong address (not-found.tsx) or a
-// screen that threw (error.tsx). A short label, the heading the focus lands on, one sentence,
-// the way on, and a reference for support: the address asked for, or the error's code.
+// screen that threw (error.tsx). A short label over a wrong address and none over a
+// failure, the heading the focus lands on, one sentence, the way on, and a reference for
+// support: the address asked for, or the error's code.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -22,7 +23,7 @@ export function StatusScreen({
   actions,
   reference,
 }: {
-  code: string;
+  code?: string;
   title: string;
   body: string;
   actions: Action[];
@@ -38,7 +39,7 @@ export function StatusScreen({
     <div className={styles.screen}>
       <title>{`${title} · TRADER`}</title>
       <div className={styles.column}>
-        <p className={`secondary ${styles.code}`}>{code}</p>
+        {code !== undefined && <p className={`secondary ${styles.code}`}>{code}</p>}
         <h1 ref={heading} tabIndex={-1} className={`title ${styles.title}`}>
           {title}
         </h1>

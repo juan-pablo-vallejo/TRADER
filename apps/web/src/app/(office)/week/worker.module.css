@@ -51,19 +51,14 @@
 .line {
   margin: 0 0 var(--space-4);
 }
-.line a,
-.phone a {
+.line a {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
 }
-/* The sentence, then its link a full target tall, beside it or beneath it. */
+/* Where the clock is, over the way to it. */
 .phone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-1);
-  margin: 0;
+  margin: 0 0 var(--space-3);
   color: var(--ink-secondary);
 }
 .list {

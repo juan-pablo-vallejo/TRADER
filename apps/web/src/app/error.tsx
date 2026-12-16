@@ -17,7 +17,6 @@ export default function RouteError({
   const { t } = useStrings();
   return (
     <StatusScreen
-      code={t.fallback.errorCode}
       title={t.pageError}
       body={t.pageErrorHelp}
       actions={[

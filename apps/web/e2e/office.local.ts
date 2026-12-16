@@ -816,6 +816,54 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
   await expect(copy).toBeFocused();
 });
 
+test("a wrong address: a visitor gets the public page, with the homepage and Team sign-in, and nothing of the office", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const missing = await page.goto("/nowhere-at-all");
+  expect(missing?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { name: "We cannot find that page" }),
+  ).toBeFocused();
+  await expect(page.getByRole("link", { name: "Go to the homepage" })).toHaveAttribute(
+    "href",
+    "/",
+  );
+  await expect(page.getByRole("link", { name: "Team sign-in" })).toBeVisible();
+  // Nothing of the office: no header, no tabs, no way to Today.
+  await expect(page.locator("header")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Go to Today" })).toHaveCount(0);
+  await expect(page.getByText("/nowhere-at-all", { exact: true })).toBeVisible();
+});
+
+test("Schedule: Add shift opens on the person's last job and hours, and says so", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/schedule");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const add = page.getByRole("dialog");
+  const job = add.getByLabel("Job", { exact: true });
+  // Nobody chosen: no job, and nothing said.
+  await expect(job).toHaveValue("");
+  const said = add.getByText(
+    "Their last job and hours are filled in. Change what differs.",
+  );
+  await expect(said).toHaveCount(0);
+  // Ana is on this week's schedule: her last job and its hours stand in the form.
+  await add.getByLabel("Person").selectOption({ label: "Ana Ruiz" });
+  await expect(said).toBeVisible();
+  await expect(job).not.toHaveValue("");
+  // A job the admin chooses by hand is not written over by choosing another person.
+  await job.selectOption({ index: 1 });
+  const chosen = await job.inputValue();
+  await add.getByLabel("Person").selectOption({ index: 1 });
+  await expect(job).toHaveValue(chosen);
+  await add.getByRole("button", { name: "Close" }).click();
+});
+
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
   page,
 }) => {

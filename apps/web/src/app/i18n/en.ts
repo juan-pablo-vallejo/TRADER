@@ -48,6 +48,9 @@ export const en = {
     askOffice: "The link is not here yet. Ask the office for it.",
     // Beside that line, where the office has a WhatsApp number.
     askOnWhatsApp: "Ask the office on WhatsApp",
+    // Under a phone's own button: the other store's link.
+    otherAndroid: "On an Android phone instead?",
+    otherIphone: "On an iPhone instead?",
     androidNote:
       "On Android the office must first add your Google account to the testers. If the page says the app is not available, ask them to add you.",
     thenSignIn:
@@ -204,6 +207,8 @@ export const en = {
     showPerson: "Show",
     day: "Day",
     addShift: "Add shift",
+    // Under the person, once their last job and hours stand in the form.
+    lastFilled: "Their last job and hours are filled in. Change what differs.",
     addShiftFor: (name: string, day: string) => `Add a shift for ${name} on ${day}`,
     copyLastWeek: "Copy last week",
     noShifts: "No shifts this week.",
@@ -664,7 +669,8 @@ export const en = {
     notFoundTitle: "We cannot find that page",
     notFoundBody:
       "The address may be mistyped, or the page may have moved. Nothing was changed.",
-    errorCode: "Something went wrong",
+    // A public page that failed, in the owner's approved words.
+    publicErrorBody: "Nothing was changed. Try again, or go back to the homepage.",
     goToToday: "Go to Today",
     goHome: "Go to the homepage",
     goBack: "Go back",
@@ -1076,6 +1082,8 @@ export const en = {
   addMissingHours: "Add missing hours",
   missingHoursExplain:
     "Hours nobody recorded: a clock in and, when it is known, the clock out. They count at once, flagged as entered by hand.",
+  // The form opened on the person's shift of that day.
+  missingFromShift: "Filled in from their shift that day. Change what differs.",
   missingClockIn: "Clock in",
   missingClockOut: "Clock out (optional)",
   addHours: "Add hours",

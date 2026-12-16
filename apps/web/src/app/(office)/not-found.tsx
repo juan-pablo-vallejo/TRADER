@@ -1,7 +1,8 @@
 "use client";
 
-// A wrong address inside the office, under its own header and menu and under the band, as
-// every office screen opens: what happened on the band, then on the page's left edge the
+// A wrong address for a person of the office, under its own header and menu and under the
+// band, as every office screen opens (a page of the office that is not there, and any other
+// address a signed-in person asks for: ../not-found.tsx): what happened on the band, then on the page's left edge the
 // way on (back where the person was, or to Today) and the address asked for.
 import Link from "next/link";
 import { usePathname } from "next/navigation";

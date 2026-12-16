@@ -120,6 +120,8 @@ export const SCREENS: readonly Entry[] = [
   { name: "get", area: "public", path: "/get", as: null },
   { name: "privacy", area: "public", path: "/privacy", as: null },
   { name: "terms", area: "public", path: "/terms", as: null },
+  // A wrong address, as a visitor sees it: the public page, not the office's.
+  { name: "public-404", area: "public", path: "/nowhere-at-all", as: null, status: 404 },
 
   // Sign-in's frame: seen only on a server with neither Clerk nor the development
   // identity (look.local.config.ts, LOOK_PASS=frame).
@@ -337,6 +339,24 @@ export const SCREENS: readonly Entry[] = [
     path: "/people",
     as: "admin",
     open: firstRowButton,
+  },
+  // A worker's panel, at what an admin's has not: the clock by notification, on or off.
+  {
+    name: "people-panel-worker",
+    area: "office",
+    path: "/people",
+    as: "admin",
+    open: async (page, t) => {
+      await main(page)
+        .getByRole("row")
+        .filter({ hasText: t.roles.worker })
+        .first()
+        .getByRole("button")
+        .first()
+        .click();
+      await page.getByRole("dialog").waitFor();
+      await page.getByLabel(t.personPanel.arrival).scrollIntoViewIfNeeded();
+    },
   },
 
   // States.

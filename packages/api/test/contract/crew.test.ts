@@ -2,7 +2,13 @@
 // from what overview.today answers and the minute.
 import { describe, expect, it } from "vitest";
 
-import { crewCounts, crewStatus, minuteIn, type CrewFacts } from "../../src/contract";
+import {
+  crewCounts,
+  crewStatus,
+  lastShift,
+  minuteIn,
+  type CrewFacts,
+} from "../../src/contract";
 
 const off = { status: "off" } as const;
 const shift = (start: string, clockedIn = false) => ({ start, clockedIn });
@@ -87,5 +93,52 @@ describe("the minute on the company's wall clock", () => {
     expect(minuteIn(new Date("2026-07-16T12:05:00Z"), "America/New_York")).toBe("08:05");
     expect(minuteIn(new Date("2026-11-16T05:00:00Z"), "America/New_York")).toBe("00:00");
     expect(minuteIn(new Date("2026-11-16T04:59:59Z"), "America/New_York")).toBe("23:59");
+  });
+});
+
+describe("the person's last shift", () => {
+  const made = (
+    id: string,
+    who: string,
+    job: string,
+    workDate: string,
+    expectedStart: string,
+    expectedEnd: string,
+  ) => ({
+    id,
+    worker: { id: who },
+    job: { id: job },
+    workDate,
+    expectedStart,
+    expectedEnd,
+  });
+  const thisWeek = {
+    shifts: [
+      made("a", "luis", "elm", "2026-12-14", "07:00", "15:30"),
+      made("b", "luis", "harbor", "2026-12-15", "12:00", "16:00"),
+      made("c", "luis", "mill", "2026-12-15", "06:00", "10:00"),
+      made("d", "ana", "elm", "2026-12-16", "08:00", "12:00"),
+    ],
+  };
+  const lastWeek = { shifts: [made("e", "tom", "elm", "2026-12-09", "09:00", "17:00")] };
+
+  it("is their latest by day and start, across every week given, whatever order they come in", () => {
+    expect(lastShift([thisWeek, lastWeek], "luis")?.id).toBe("b");
+    expect(lastShift([lastWeek, thisWeek], "luis")?.id).toBe("b");
+    expect(lastShift([thisWeek, lastWeek], "tom")).toMatchObject({
+      job: { id: "elm" },
+      expectedStart: "09:00",
+      expectedEnd: "17:00",
+    });
+  });
+
+  it("is nobody else's, and none for a person with no shift in the weeks given", () => {
+    expect(lastShift([thisWeek], "ana")?.id).toBe("d");
+    expect(lastShift([thisWeek, lastWeek], "sam")).toBe(null);
+    expect(lastShift([], "luis")).toBe(null);
+  });
+
+  it("passes over a week not loaded", () => {
+    expect(lastShift([null, undefined, lastWeek], "tom")?.id).toBe("e");
   });
 });

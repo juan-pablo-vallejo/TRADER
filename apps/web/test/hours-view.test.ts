@@ -9,6 +9,7 @@ import {
   HOURS_FILTERS,
   isWeek,
   listRows,
+  missingDraft,
   rangeOf,
   stillOpen,
   weekOf,
@@ -203,5 +204,47 @@ describe("the dates the address asks for", () => {
     expect(readFilters(HOURS_FILTERS, new URLSearchParams("?who=x&range=last"))).toEqual(
       filters({ range: "last" }),
     );
+  });
+});
+
+describe("what the missing hours' form opens with", () => {
+  const planned = (
+    id: string,
+    worker: { id: string },
+    job: { id: string },
+    workDate: string,
+    expectedStart: string,
+    expectedEnd: string,
+  ) => ({ id, worker, job, workDate, expectedStart, expectedEnd });
+  const week = {
+    shifts: [
+      planned("2", ana, K, "2026-11-16", "13:00", "17:00"),
+      planned("1", ana, J, "2026-11-16", "07:00", "11:30"),
+      planned("3", tom, K, "2026-11-16", "08:00", "16:00"),
+      planned("4", ana, K, "2026-11-17", "09:00", "15:00"),
+    ],
+  } as unknown as Parameters<typeof missingDraft>[0];
+  const jobs = [J, K];
+
+  it("is the person's shift of that day, the earliest of several, as the form writes a time", () => {
+    expect(missingDraft(week, ana.id, "2026-11-16", jobs)).toEqual({
+      jobId: J.id,
+      start: "2026-11-16T07:00",
+      end: "2026-11-16T11:30",
+    });
+    expect(missingDraft(week, tom.id, "2026-11-16", jobs)).toMatchObject({ jobId: K.id });
+  });
+
+  it("is nothing with no shift of theirs that day, or the week not read", () => {
+    expect(missingDraft(week, tom.id, "2026-11-17", jobs)).toBe(null);
+    expect(missingDraft(undefined, ana.id, "2026-11-16", jobs)).toBe(null);
+  });
+
+  it("keeps the hours and leaves the job to choose when the form cannot name that job", () => {
+    expect(missingDraft(week, ana.id, "2026-11-16", [K])).toEqual({
+      jobId: "",
+      start: "2026-11-16T07:00",
+      end: "2026-11-16T11:30",
+    });
   });
 });

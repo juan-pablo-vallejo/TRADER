@@ -643,7 +643,9 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           week={week.data}
           // Active workers alone: an admin is never scheduled.
           people={people.filter((p) => p.active && p.role === "worker")}
-          jobs={jobs.data.filter((j) => j.status !== "archived")}
+          jobs={jobs.data
+            .filter((j) => j.status !== "archived")
+            .map((j) => ({ ...j, located: j.location !== null }))}
           first={{ userId: panel.userId, day: panel.day }}
           onClose={closed}
           onAdded={added}

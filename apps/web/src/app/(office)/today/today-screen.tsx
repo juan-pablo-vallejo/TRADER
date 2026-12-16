@@ -180,14 +180,14 @@ function Shown({ today, now }: { today: Today; now: number }) {
       <EmptyState
         text={s.unbegun}
         action={
-          <div className={controls.actions}>
-            <Link className={controls.primary} href="/people">
-              {s.addPeople}
-            </Link>
-            <Link className={controls.secondary} href="/jobs">
-              {s.addJob}
-            </Link>
-          </div>
+          <Link className={controls.primary} href="/people">
+            {s.addPeople}
+          </Link>
+        }
+        second={
+          <Link className={controls.secondary} href="/jobs">
+            {s.addJob}
+          </Link>
         }
       />
     );

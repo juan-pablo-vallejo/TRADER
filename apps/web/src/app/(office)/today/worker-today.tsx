@@ -3,8 +3,9 @@
 // A worker's Today, read only, from their own pull (`sync.pull`), as their phone shows it:
 // whether they are on the clock, on which job, since when, on a break or not, and the hours
 // worked today on the band; the job of the clock or of today's shift on a card, with its
-// address and the office's notes; and where the clock is, the phone, with the way to get
-// the app. Nothing here writes: no clock, no correction. It is read again each minute.
+// address and the office's notes; and where the clock is, the phone: Get the app is this
+// screen's main button, and the office's WhatsApp a button beside it. Nothing here writes:
+// no clock, no correction. It is read again each minute.
 import { dayIn, whatsAppLink } from "@trader/api/contract";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import { LoadingRows } from "../../loading-rows";
 import { PageHeader } from "../../page-header";
 import { PULL_INPUT } from "../../pull-input";
 import { StatusBadge, ToneIcon } from "../../status-badge";
+import { WhatsAppMark } from "../../whatsapp-mark";
 import { useTRPC } from "../../trpc";
 import controls from "../../controls.module.css";
 import { useNow } from "../week/use-now";
@@ -143,20 +145,26 @@ function Shown({
             : line.kind === "over"
               ? s.noMoreShifts
               : s.noShift}
-          {line.kind === "none" && chat !== null && (
-            <>
-              {" "}
-              <a href={chat} target="_blank" rel="noreferrer">
-                {s.messageOffice}
-              </a>
-            </>
-          )}
         </p>
       )}
 
-      <p className={`body ${styles.phone}`}>
-        <span>{s.onPhone}</span> <Link href="/get">{t.getApp}</Link>
-      </p>
+      <p className={`body ${styles.phone}`}>{s.onPhone}</p>
+      <div className={controls.actions}>
+        <Link className={controls.primary} href="/get">
+          {t.getApp}
+        </Link>
+        {chat !== null && (
+          <a
+            className={controls.secondary}
+            href={chat}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={s.messageOffice}
+          >
+            <WhatsAppMark label={s.messageOffice} height={20} />
+          </a>
+        )}
+      </div>
     </>
   );
 }

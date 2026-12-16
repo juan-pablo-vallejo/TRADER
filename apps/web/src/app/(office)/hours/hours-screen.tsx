@@ -167,18 +167,6 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             </button>
           </div>
         }
-        actions={
-          <div className={controls.presets}>
-            <label className={controls.check}>
-              <input
-                type="checkbox"
-                checked={flagged}
-                onChange={(e) => setFilters({ flagged: e.target.checked ? "1" : "" })}
-              />
-              <span>{t.week.flaggedOnly}</span>
-            </label>
-          </div>
-        }
         factPending={range !== null && total.isPending}
         fact={
           range === null || total.data === undefined
@@ -192,42 +180,64 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
       {/* Where a load that failed is said: under the band, as on every other screen, not
           beneath the dates. The week's body, which makes the read, puts its note here. */}
       <div ref={setNoteSlot} />
-      <form aria-label={t.week.dates} className={controls.card} onSubmit={submit}>
-        <div className={styles.lookupGrid}>
-          <Field id="hours-from" label={t.planFrom}>
-            <input
-              ref={fromField}
-              id="hours-from"
-              className={controls.input}
-              type="date"
-              required
-              defaultValue={typed.from}
-              onChange={(e) => setDraft({ ...typed, from: e.target.value })}
-            />
-          </Field>
-          <Field
+      {/* One row from 768 up: the dates, Show, Flagged only, and the screen's main button,
+          Export for payroll, at its end. What stands beside a field starts a label's
+          height down, so every control is on the inputs' line. */}
+      <form
+        aria-label={t.week.dates}
+        className={`${controls.card} ${styles.lookup}`}
+        onSubmit={submit}
+      >
+        <Field id="hours-from" label={t.planFrom}>
+          <input
+            ref={fromField}
+            id="hours-from"
+            className={controls.input}
+            type="date"
+            required
+            defaultValue={typed.from}
+            onChange={(e) => setDraft({ ...typed, from: e.target.value })}
+          />
+        </Field>
+        <Field id="hours-to" label={t.planThrough} error={refused ? t.hoursRange : null}>
+          <input
+            ref={toField}
             id="hours-to"
-            label={t.planThrough}
-            error={refused ? t.hoursRange : null}
-          >
-            <input
-              ref={toField}
-              id="hours-to"
-              className={controls.input}
-              type="date"
-              required
-              defaultValue={typed.to}
-              onChange={(e) => setDraft({ ...typed, to: e.target.value })}
-            />
-          </Field>
-        </div>
-        <div className={controls.actions}>
+            className={controls.input}
+            type="date"
+            required
+            defaultValue={typed.to}
+            onChange={(e) => setDraft({ ...typed, to: e.target.value })}
+          />
+        </Field>
+        <div className={styles.beside}>
+          <span className={`label ${styles.spacer}`} aria-hidden="true">
+            {"\u00a0"}
+          </span>
           <button type="submit" className={controls.secondary}>
             {t.week.show}
           </button>
+        </div>
+        <div className={styles.beside}>
+          <span className={`label ${styles.spacer}`} aria-hidden="true">
+            {"\u00a0"}
+          </span>
+          <label className={controls.check}>
+            <input
+              type="checkbox"
+              checked={flagged}
+              onChange={(e) => setFilters({ flagged: e.target.checked ? "1" : "" })}
+            />
+            <span>{t.week.flaggedOnly}</span>
+          </label>
+        </div>
+        <div className={styles.beside}>
+          <span className={`label ${styles.spacer}`} aria-hidden="true">
+            {"\u00a0"}
+          </span>
           <button
             type="button"
-            className={controls.secondary}
+            className={controls.primary}
             disabled={refused}
             onClick={() => {
               // Export takes the dates just typed, as Show would.

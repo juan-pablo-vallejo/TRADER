@@ -11,7 +11,7 @@
 // the time now (api shifts/move.ts); each says what it will do before it does it.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
@@ -27,7 +27,7 @@ import styles from "./schedule.module.css";
 import {
   hoursOf,
   nowIn,
-  offeredTimes,
+  offeredShift,
   overlapsWith,
   personWeek,
   refusalText,
@@ -458,7 +458,14 @@ export function AddShift({
 }: {
   week: Week;
   people: { id: string; name: string }[];
-  jobs: { id: string; name: string; status?: "open" | "complete" | "archived" }[];
+  // `located`: false for a jobsite with no location, which its option then says: the
+  // clock cannot find it.
+  jobs: {
+    id: string;
+    name: string;
+    status?: "open" | "complete" | "archived";
+    located?: boolean;
+  }[];
   // The employee and the day the form opens on, when a cell's own button opened it.
   first: { userId?: string; day?: string };
   onClose: (note: string | null) => void;
@@ -471,18 +478,46 @@ export function AddShift({
   const trpc = useTRPC();
   const refresh = useRefresh();
   const formId = useId();
-  const [userId, setUserId] = useState(first.userId ?? "");
-  const [jobId, setJobId] = useState("");
-  const [days, setDays] = useState<string[]>(first.day === undefined ? [] : [first.day]);
+  const queryClient = useQueryClient();
   // A shift opened from today's column starts from the time now, not from this morning.
   // The instant the page shares with the server's render (now.tsx): the panel the command
   // menu's New shift opens by the address is drawn by both.
   const instant = useInstant();
-  const [offered] = useState(() =>
-    offeredTimes(first.day ?? "", nowIn(week.timezone, new Date(instant.at))),
-  );
+  // What the form opens with for a person: the job and hours of their latest shift in the
+  // weeks this screen has loaded, this one among them (schedule-view.ts, offeredShift).
+  const offeredFor = (person: string) =>
+    offeredShift(
+      [
+        week,
+        ...queryClient
+          .getQueriesData<Week>({ queryKey: trpc.shift.week.pathKey() })
+          .map(([, loaded]) => loaded),
+      ],
+      person,
+      jobs,
+      first.day ?? "",
+      nowIn(week.timezone, new Date(instant.at)),
+    );
+  const [offered] = useState(() => offeredFor(first.userId ?? ""));
+  const [userId, setUserId] = useState(first.userId ?? "");
+  const [jobId, setJobId] = useState(offered.jobId ?? "");
+  const [days, setDays] = useState<string[]>(first.day === undefined ? [] : [first.day]);
   const [start, setStart] = useState(offered.start);
   const [end, setEnd] = useState(offered.end);
+  // Whether what stands in the job and the hours is still what was offered: a person
+  // chosen after that fills them again, and what the admin typed is never written over.
+  const [filled, setFilled] = useState(offered.filled);
+  const typed = useRef({ job: false, hours: false });
+  const choose = (person: string) => {
+    setUserId(person);
+    const next = offeredFor(person);
+    if (!typed.current.job) setJobId(next.jobId ?? "");
+    if (!typed.current.hours) {
+      setStart(next.start);
+      setEnd(next.end);
+    }
+    setFilled(next.filled && !(typed.current.job && typed.current.hours));
+  };
   const [note, setNote] = useState<string | null>(null);
   // What was added reads as done; anything else in the note is a refusal.
   const [noteTone, setNoteTone] = useState<"saved" | "error">("error");
@@ -585,13 +620,17 @@ export function AddShift({
     <Drawer title={s.addShift} onClose={() => onClose(null)} wide={userId !== ""}>
       <div className={userId === "" ? undefined : styles.beside}>
         <form onSubmit={submit} className={styles.form}>
-          <Field id={`${formId}-person`} label={s.person}>
+          <Field
+            id={`${formId}-person`}
+            label={s.person}
+            hint={filled && userId !== "" ? s.lastFilled : undefined}
+          >
             <select
               id={`${formId}-person`}
               className={controls.select}
               required
               value={userId}
-              onChange={(e) => setUserId(e.target.value)}
+              onChange={(e) => choose(e.target.value)}
             >
               <option value="" />
               {people.map((p) => (
@@ -610,13 +649,17 @@ export function AddShift({
               // jobsite is the one thing left to choose.
               data-autofocus={first.userId !== undefined ? "" : undefined}
               value={jobId}
-              onChange={(e) => setJobId(e.target.value)}
+              onChange={(e) => {
+                typed.current.job = true;
+                setJobId(e.target.value);
+              }}
             >
               <option value="" />
               {jobs.map((j) => (
-                // A complete job still takes a shift (a touch-up), and says it is complete.
+                // A complete job still takes a shift (a touch-up), and says it is complete;
+                // one with no location says that too.
                 <option key={j.id} value={j.id}>
-                  {jobOption(j.name, j.status, t)}
+                  {jobOption(j.name, j.status, t, j.located ?? true)}
                 </option>
               ))}
             </select>
@@ -679,6 +722,7 @@ export function AddShift({
                 required
                 value={start}
                 onChange={(e) => {
+                  typed.current.hours = true;
                   setStart(e.target.value);
                   // The End sentence follows the pair: a start moved before the end clears it.
                   if (fieldError?.field === "end" && end > e.target.value)
@@ -698,6 +742,7 @@ export function AddShift({
                 }
                 value={end}
                 onChange={(e) => {
+                  typed.current.hours = true;
                   setEnd(e.target.value);
                   if (fieldError?.field === "end") setFieldError(null);
                 }}
