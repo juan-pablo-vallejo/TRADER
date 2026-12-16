@@ -3,7 +3,8 @@
 # a person suite.sh invited by number alone, whom the number binds. Every selector is a
 # testID, save the sentences this flow is about. Then the number is remembered: signed out,
 # the screen offers it again and sends its code at one press; signed out once more, "Use a
-# different number or email" takes it off the phone and the field is back.
+# different number or email" takes it off the phone and the field is back. It ends signed in
+# by the number again: add-email.yaml resumes from here.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -53,3 +54,18 @@ appId: app.jpteq.trader
     id: "sign-in-address"
 - assertNotVisible:
     id: "sign-in-last"
+# Signed in again by the number, typed this time: the flow after this one (add-email)
+# resumes as this person.
+- tapOn:
+    id: "sign-in-address"
+- inputText: ${EMAIL}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-code"
+    timeout: 30000
+- tapOn:
+    id: "sign-in-code"
+- inputText: "123456"
+- runFlow:
+    file: parts/landed.yaml
