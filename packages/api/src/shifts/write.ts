@@ -1,18 +1,14 @@
-// shift.create, update and remove: the weekly schedule's writers. A shift is one person
-// on one job on one day between two times. These writers touch shifts and nothing
-// else: an admin may schedule any active worker of the company on any job of the company
-// that is not archived. An admin is never scheduled (`user_admin`): no shift is made for
-// one, and one left from before the person was made an admin is not changed, only removed.
+// shift.create, update and remove: the weekly schedule's writers. They touch shifts and
+// nothing else: an admin may schedule any active worker of the company on any job of the
+// company that is not archived. An admin is never scheduled (`user_admin`): no shift is made
+// for one, and one left from before the person was made an admin is not changed, only
+// removed.
 //
 // Every write is judged over the person's whole day before anything is written (day.ts,
-// judgeDay): a shift that would overlap another of that person's day, or a write that would
-// change what admitted a clock-in already made, is refused with its reasons and writes
-// nothing. A shift a clock-in has locked is not changed or removed here at all: its end
-// alone may move earlier, through move.ts, which shares `lockShift` below.
-//
-// The day and the times are kept as written (schema, shifts.ts): no instant, no
-// duration, no comparison with today. A shift lies within its day, so the end is after the
-// start.
+// judgeDay); a refusal carries its reasons and writes nothing. A shift a clock-in has locked
+// is not changed or removed here at all: its end alone may move earlier, through move.ts,
+// which shares `lockShift` below. The day and the times are kept as written (schema,
+// shifts.ts, says why); a shift lies within its day, so the end is after the start.
 //
 // Ids are the browser's (UUIDv7): a `create` sent again finds its shift and answers
 // `duplicate`, writing nothing; the same id with other contents is `id_conflict`.

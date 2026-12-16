@@ -1,16 +1,10 @@
 // Schedule, admins only: the crew's week a day at a time, as the office's Schedule keeps it.
-// A strip of the week's days, Monday to Sunday on the company's clock, today marked, with
-// the weeks before and after; the chosen day's shifts as rows; "Add a shift", the screen's
-// one main button. A row opens its sheet: a shift nobody has started is edited (its day in
-// the week and its hours; its person and job are fixed, as the office's are) or removed with
-// no question; a started one can only end early. Every change is said in a toast with Undo,
-// as the office's is: Undo sends the opposite change, the removed shift planned again under
-// its own id (admin/schedule.ts, restoreOf).
-//
-// The week is a kept read (admin/kept.ts): shown at once when this phone has it, read again
-// behind it, and with no connection kept under a card that says when it was read. Every
-// write is the office's own procedure, made with a connection: with none it fails and says
-// so. The server judges every write; its refusal is said in the sheet from its own code.
+// A shift nobody has started is edited (its day and hours; its person and job are fixed, as
+// the office's are) or removed with no question; a started one can only end early. Undo
+// sends the opposite change, the removed shift planned again under its own id
+// (admin/schedule.ts, restoreOf). The week is a kept read (admin/kept.ts). Every write is
+// the office's own procedure, made with a connection; the server's refusal is said in the
+// sheet from its own code.
 import { addDays, compareNames, mondayOf, wallClock } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";

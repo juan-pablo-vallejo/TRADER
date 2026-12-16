@@ -1,17 +1,10 @@
-// One invoice, admins only, pushed over the list with the platform's own back. As the
-// office's page has it: its number and status, what is owed (the screen's main fact), the
-// customer and the job, the days issued and due, its lines with tax and total, its payments
-// and its emails. The phone reads it, emails it and records a payment on it; nothing is
-// drafted, issued or voided here, so a draft is read only and says where it is written.
-//
-// The one main button is Record a payment while something is owed. Email to customer and
-// PDF stand under it. Each write is the office's own procedure (`invoice.recordPayment`,
-// `invoice.send`) under an id minted when its sheet opens. While a send's answer is lost,
-// the write is kept across the sheet closing and opening, its form as it was sent, so a
-// try again is the same request, which the server answers as done; changed meanwhile, the
-// invoice is read again first and the earlier one is said to be possibly through
-// (admin/invoices.ts, reopenWrite and trySend). Its verdict is seen in a toast, spoken and
-// felt; the list, its figures, this invoice and Today's money are read again (admin/kept.ts).
+// One invoice, admins only, pushed over the list with the platform's own back. The phone
+// reads it, emails it and records a payment on it; nothing is drafted, issued or voided
+// here, so a draft is read only and says where it is written. Each write is the office's
+// own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted when its sheet
+// opens; how a write whose answer is lost is kept and tried again is admin/invoices.ts
+// (reopenWrite, trySend). After a write the list, its figures, this invoice and Today's
+// money are read again (admin/kept.ts).
 //
 // The PDF is the office's page (`invoice.pdf`), written to the app's cache and shown by the
 // phone's own viewer: Quick Look on iOS, an installed PDF app on Android, each with its own

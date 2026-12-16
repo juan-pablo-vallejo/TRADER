@@ -16,8 +16,8 @@ export function nextFlows(record, names, tree) {
 // A Maestro tree's shape: where the app's own nodes are (its ids, and the boxes of its
 // words, not the words, as a clock's second ticking is no change). Another app's window is
 // left out (Android's status bar and keyboard, under a package's own ids): Android puts the
-// status bar in one tree and not the next, and a page that never moved then looked moved, so
-// its scroll stops ran to their cap.
+// status bar in one tree and not the next, and with it a page that never moves looks moved,
+// so its scroll stops run to their cap.
 export function shape(raw) {
   const out = [];
   const walk = (n, foreign) => {

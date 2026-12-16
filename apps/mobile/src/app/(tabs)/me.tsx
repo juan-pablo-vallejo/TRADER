@@ -175,7 +175,7 @@ export default function Me() {
     setBusy(true);
     setNote(null);
     try {
-      // The contact phone is no longer edited here: what the server holds goes back as it is.
+      // The contact phone is not edited here: what the server holds goes back as it is.
       const saved = await api.me.update.mutate({
         name,
         phone: phone === "" ? null : phone,

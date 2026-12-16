@@ -39,7 +39,7 @@ function entryNote(record: OutboxRecord, t: Catalog["entry"]): string | null {
   return record.standing === "settled" ? null : t.unsent;
 }
 
-// The chip's look per state. The test id keeps the three tones the flows already select
+// The chip's look per state. The test id carries the three tones the flows select
 // by: `sync-synced`, `sync-pending`, `sync-attention`.
 const LOOK: Record<
   ChipState,

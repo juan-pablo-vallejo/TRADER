@@ -1,19 +1,10 @@
-// Crew: the company's today, for an admin on a jobsite. Who is on the clock, on a break,
-// expected, late or done, by person or by jobsite; a person's sheet to message them on
-// WhatsApp, add a shift for today or move them to another jobsite; a jobsite's sheet to see
-// who is there and to set its location to where the admin stands.
-//
-// It is other people's day, read from the server when the tab is in front and every minute
-// after, through the answer Today reads too (admin/kept.ts): kept only while the app runs,
-// with its time. When the server cannot be reached the last answer stays under a card that
-// says how old it is, never as current; with none, the card says the tab needs a
-// connection. Every write here is the office's own procedure (`shift.create` through
-// Schedule's add form, `shift.moveToday`, `job.setLocation`), made with a connection, and
-// reads again what it changed.
-//
-// A status is named by the one function the office shares (`@trader/api/contract`,
-// crewStatus). The move form always carries an end time: `shift.moveToday` answers
-// `end_required` without one when no shift covers the minute.
+// Crew: the company's today, for an admin on a jobsite. It is other people's day, read from
+// the server when the tab is in front and every minute after (admin/kept.ts), kept only
+// while the app runs; unreachable, the last answer stays under a card that says how old it
+// is, never as current. Every write is the office's own procedure, made with a connection,
+// and reads again what it changed. A status is named by the one function the office shares
+// (`@trader/api/contract`, crewStatus). The move form always carries an end time:
+// `shift.moveToday` answers `end_required` without one when no shift covers the minute.
 import { Ionicons } from "@expo/vector-icons";
 import {
   compareNames,

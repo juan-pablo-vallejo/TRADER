@@ -1,17 +1,11 @@
-// invoice.pdf: an issued invoice as a PDF, made when asked and stored nowhere. The figures are
-// `invoice.read`'s own — the stored line amounts, the stored tax, what is paid and owed —
+// invoice.pdf: an issued invoice as a PDF, made when asked and stored nowhere. The figures
+// are `invoice.read`'s own (the stored line amounts, the stored tax, what is paid and owed),
 // so the page says what the screen says, and nothing is computed again here. A draft has no
-// PDF: it has no number and may still change. A void one has, and says VOID across its head.
-// Its status line ("Status: Overdue"), like the amount due and the payments, is as of the
-// moment the file is made: the same invoice downloaded on a later day can say something
-// else. The copy taken at issue never changes.
-//
-// The page is the only thing a customer sees, so it opens with what they need: the amount
-// due, the day it is due and the invoice's number. Then who is asking (the company's
-// block), who is asked, the job, the lines, the payments received and the balance, and how
-// to pay. The company's block, the instructions, the customer's name and address and the
-// job's name are the copy the invoice took at issue (`printed`), never the records as
-// they stand today. PAID across the head when nothing is owed.
+// PDF: it has no number and may still change. Its status line, like the amount due and the
+// payments, is as of the moment the file is made, so a later download can say something
+// else. The company's block, the instructions, the customer's name and address and the
+// job's name are the copy the invoice took at issue (`printed`), which never changes, never
+// the records as they stand today.
 //
 // `renderInvoice` is pure: a plain description of the page in, bytes out, the same bytes for
 // the same description (the document's dates are the invoice's own, never the clock's). The

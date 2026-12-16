@@ -1,7 +1,6 @@
 // One phone cell of the sweep: the steps of apps/mobile/.maestro/sweep/flows.json, flow by
-// flow, a picture and a view tree after each step, and above the default text a stop each
-// time a drag toward the screen's foot changes the tree. matrix.sh sets the text size and
-// hands each cell here.
+// flow; above the default text, a stop each time a drag toward the screen's foot changes the
+// tree. matrix.sh sets the text size and hands each cell here.
 //
 //   node scripts/sweep/phone.mjs <cell folder> --platform ios|android --device <id>
 //     --text default|mid|largest --lang en|es --profile <name>
@@ -14,8 +13,7 @@
 // (the default) or mcp, the iPhone's.
 //
 // Each flow starts from a copy of the demo's template (lib.sh) plus its fixture, and its
-// record is written to <cell>/cell.json when it ends: its state, done or failed, its
-// screens, seconds and tries, and the spans it ran in. A failed flow runs once more from its
+// record is written to <cell>/cell.json when it ends. A failed flow runs once more from its
 // reset; failing twice it is recorded failed and the cell goes on. Started again on a cell
 // with a record, this goes on where it stopped: a done cell is left as it is; an unfinished
 // cell on the same tree keeps its done flows and starts the app again (00-start) before its

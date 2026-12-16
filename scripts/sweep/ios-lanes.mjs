@@ -37,8 +37,8 @@ const SIMULATORS = [
   { name: "iPhone 17", profile: "iphone-17" },
   { name: "iPhone SE (3rd generation)", profile: "iphone-se-3rd-generation" },
 ];
-// Two lanes: measured, a third raised the load past 10 and swap by a gigabyte, and slowed a
-// cell beside it 12%.
+// Two lanes: a third raises the load past 10 and swap by a gigabyte, and slows a cell beside
+// it 12% (measured).
 const count = Number(process.env.SWEEP_LANES ?? 2);
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const simctl = (...a) => spawnSync("xcrun", ["simctl", ...a], { encoding: "utf8" });
