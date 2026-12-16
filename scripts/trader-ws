@@ -26,7 +26,7 @@
 #   trader-ws run -- <cmd...>           sync, then <cmd> in ~/trader, foreground
 #   trader-ws start <name> -- <cmd...>  sync, then <cmd> in tmux session tw-<name>, detached
 #   trader-ws tunnel                    Mac 13000/18081/15432 -> workstation loopback 3000/8081/5432
-#   trader-ws install                   the job account's own files (trader-ws.d) -> there
+#   trader-ws install                   the job account's scripts and unit (trader-ws.d/trader-*) -> there
 #   trader-ws audit                     prove neither account there holds a credential
 #   trader-ws time                      the timing table (both machines)
 #
@@ -104,7 +104,7 @@ PY
 
 do_sync() {
   reach
-  parity || die "parity check failed: trader-ws.exclude and .gitignore disagree; nothing sent"
+  parity || die "parity check failed: trader-ws.d/exclude and .gitignore disagree; nothing sent"
   before=$(tree_id)
   ssh "$HOST" "mkdir -p $RDIR"
   # The remote rsync runs under the job lock: a sync never lands under a running job.
@@ -341,8 +341,7 @@ $*" ;;
     scp -q "$HERE/trader-ws.d/trader-avds" "$HOST:bin/trader-avds"
     scp -q "$HERE/trader-ws.d/trader-emulator" "$HOST:bin/trader-emulator"
     scp -q "$HERE"/trader-ws.d/*.service "$HOST:.config/systemd/user/"
-    ls "$HERE"/trader-ws.d/*.timer >/dev/null 2>&1 && scp -q "$HERE"/trader-ws.d/*.timer "$HOST:.config/systemd/user/"
-    ssh "$HOST" 'rm -f ~/.config/systemd/user/trader-emulator.service; chmod +x ~/bin/trader-*; ~/bin/trader-avds || true; systemctl --user daemon-reload; for t in ~/.config/systemd/user/*.timer; do [ -f "$t" ] && systemctl --user enable --now "$(basename "$t")"; done; ls ~/bin ~/.config/systemd/user; systemctl --user list-timers --no-pager 2>/dev/null | head -4' ;;
+    ssh "$HOST" 'chmod +x ~/bin/trader-*; ~/bin/trader-avds || true; systemctl --user daemon-reload; ls ~/bin ~/.config/systemd/user' ;;
   audit)
     reach
     rc=0

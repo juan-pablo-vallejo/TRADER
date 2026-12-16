@@ -7,8 +7,6 @@
 //   pieces carry its font, its voice and its 48-point target.
 // - No Dimensions.get: a screen asks layout.ts, which follows the window as it changes.
 // - Every radio, checkbox, switch and tab says its state to a screen reader.
-//
-// UNMOVED lists the files not yet on the tokens; it only shrinks.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,8 +23,6 @@ const sources = files(src)
   .filter((path) => /\.tsx?$/.test(path))
   .map((path) => [relative(src, path), readFileSync(path, "utf8")] as const);
 
-const UNMOVED = new Set<string>([]);
-
 const STYLE_NUMBER =
   /\b(fontSize|lineHeight|letterSpacing|width|height|minHeight|minWidth|maxWidth|maxHeight|padding\w*|margin\w*|gap|rowGap|columnGap|borderRadius|border\w*Width|top|left|right|bottom|size|shadowRadius|shadowOpacity|elevation|opacity|flex|flexGrow|flexShrink)\s*[:=]\s*\{?\s*(-?\d+(?:\.\d+)?)\b/g;
 const COLOUR = /["'`](#[0-9a-fA-F]{3,8}|rgba?\()/g;
@@ -42,28 +38,15 @@ function numbers(source: string): string[] {
 describe("the phone's styles", () => {
   it("write no size or colour outside theme.ts", () => {
     for (const [file, source] of sources) {
-      if (file === "theme.ts" || UNMOVED.has(file)) continue;
+      if (file === "theme.ts") continue;
       expect([file, numbers(source)]).toEqual([file, []]);
       expect([file, [...source.matchAll(COLOUR)].map((m) => m[1])]).toEqual([file, []]);
     }
   });
 
-  it("keeps its list of files not yet moved to what is still true", () => {
-    for (const file of UNMOVED) {
-      const source = sources.find(([name]) => name === file)?.[1] ?? "";
-      const raw =
-        /import\s*\{[^}]*\b(Text|TextInput|Pressable)\b[^}]*\}\s*from\s*"react-native"/;
-      const still =
-        numbers(source).length > 0 ||
-        [...source.matchAll(COLOUR)].length > 0 ||
-        (!file.startsWith("ui/") && raw.test(source));
-      expect([file, still]).toEqual([file, true]);
-    }
-  });
-
   it("takes Text, TextInput and Pressable from the app's own pieces", () => {
     for (const [file, source] of sources) {
-      if (file.startsWith("ui/") || UNMOVED.has(file)) continue;
+      if (file.startsWith("ui/")) continue;
       const imported =
         /import\s*\{([^}]*)\}\s*from\s*"react-native"/.exec(source)?.[1] ?? "";
       const raw = imported

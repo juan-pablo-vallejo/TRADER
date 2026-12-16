@@ -11,11 +11,8 @@
 // both keys work on every machine.
 //
 // A text field that is a `combobox` over a `listbox`, inside a native modal `<dialog>`:
-// the browser keeps Tab inside, closes it on Escape and makes the page behind inert. No
-// library: cmdk 1.1.1 brings four Radix packages, a dialog among them (its package on npm,
-// read 2026-11-20), for what the platform's dialog and some sixty lines here already do, and this
-// office's style policy allows no inline style where Clerk is not the identity. Mounted
-// by header.tsx.
+// the browser keeps Tab inside, closes it on Escape and makes the page behind inert.
+// Mounted by header.tsx.
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -39,7 +36,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  // A worker's menu holds their one screen and reads none of the office's lists.
+  // A worker's menu holds their three screens and reads none of the office's lists.
   const role = useRole();
   const reads = { enabled: role !== "worker" };
   const people = useQuery(trpc.people.list.queryOptions(undefined, reads));

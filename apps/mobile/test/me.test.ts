@@ -1,5 +1,5 @@
 // Me (src/me.ts): the contact phone, fetched again on focus and on return to the app until
-// the server has answered once; and the three pairs, each with one side selected.
+// the server has answered once; and the two pairs, each with one side selected.
 import { describe, expect, it } from "vitest";
 
 import { shownSignInPhone } from "@trader/api/contract";

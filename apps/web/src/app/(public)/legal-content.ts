@@ -1,9 +1,10 @@
 // The privacy policy and the terms, as content: the words in English and Spanish, in one
 // file, so the pages' code never changes when the words do.
 //
-// Approved by the owner. A change to the words is a draft again until he approves it:
-// while `APPROVED` is false both pages say so at the top. Three things are the owner's and are not invented here: who operates TRADER (the
-// legal name), how to reach them about privacy, and any clause a lawyer wants (liability,
+// The words change only with the owner's approval: a change sets `APPROVED` back to false
+// until he approves it, and while it is false both pages say at the top that they are a
+// draft (legal.test.ts holds it true). Three things are the owner's and are not invented
+// here: who operates TRADER (the legal name), how to reach them about privacy, and any clause a lawyer wants (liability,
 // governing law), of which there is none. A part left null draws a line saying it is
 // still to come, on the draft only.
 //

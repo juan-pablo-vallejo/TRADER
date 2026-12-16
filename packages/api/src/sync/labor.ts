@@ -136,7 +136,7 @@ export async function pushLaborEvent(
   // 5. The time the event claims, against the receipt it will be stored with. After the
   // caller's own id and the scope, so a retry never re-judges and a caller out of scope learns
   // nothing; before validation, so a future time is named as that. A flagged event goes on at
-  // its captured time: the flag is the per-push reading or this one (reasons.ts).
+  // its captured time: the flag is the per-push reading or this one (flags.ts).
   const offline = capturedOfflineIn(p, skew.deviceNow);
   const time = judgeEventTime({
     clientTimestamp: p.clientTimestamp,

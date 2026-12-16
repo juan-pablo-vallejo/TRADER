@@ -83,7 +83,7 @@ export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void>
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // `next dev`'s own badge is no part of the page. Removed, not hidden by a style tag: a
-  // public page's policy admits no inline style, and on staging it refused the tag.
+  // public page's policy admits no inline style, so the page refuses the tag.
   await page.evaluate(() => {
     for (const badge of document.querySelectorAll("nextjs-portal")) badge.remove();
   });

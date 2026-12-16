@@ -142,8 +142,8 @@ const worker = async (lane) => {
       `lane ${lane.driver ?? lane.device}: ${c.cell} on ${at.device} ${ok ? "whole" : "not whole"}, ${Math.round((Date.now() - t0) / 1000)} s`,
     );
     // Once more at the end of the queue: started again, a cell goes on from its flows not
-    // done, and what stopped it (Maestro's Android driver dying, measured twice in a run) is
-    // gone by then.
+    // done, and what stops it (Maestro's Android driver dying, as often as twice in a run,
+    // measured) is gone by then.
     if (!ok && !c.again) queue.push({ ...c, again: true });
   }
 };

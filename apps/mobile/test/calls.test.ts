@@ -3,10 +3,11 @@
 // to every later server. A released build is used for weeks, so each one's calls are kept
 // beside the others under builds/<date>-<commit>/, and the server must answer every one
 // without BAD_REQUEST or `invalid_record` ("The phone's contract", docs/ARCHITECTURE.md).
-// The inputs are built the way the screens and the sync engine build them. The commit is the
-// first whose phone source sends exactly these calls. A kept build's file is never rewritten:
-// when what the phone sends changes, BUILD_DIR names a new directory (that change's commit)
-// and the old one stays for the builds still installed, so `vitest -u` here is a decision.
+// The inputs are built the way the screens and the sync engine build them. The commit in a
+// directory's name is the first whose phone source sends exactly its calls. A kept build's
+// file is never rewritten: when what the phone sends changes, BUILD_DIR names a new
+// directory, after the commit that changes it, and the old one stays for the builds still
+// installed, so `vitest -u` here is a decision.
 import { mondayOf } from "@trader/api/contract";
 import { keyCheck } from "../src/biometric-rules";
 import { expect, it, vi } from "vitest";

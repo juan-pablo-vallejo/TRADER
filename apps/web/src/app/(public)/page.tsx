@@ -90,7 +90,7 @@ export const viewport: Viewport = { themeColor: BRAND_NAVY };
 // One of their photos: resized and re-encoded by next/image for the screen that asks, a
 // blurred stand-in until it arrives, and lazy unless it is the page's first: that one is
 // asked for at once and ahead of everything else, as the installed Next's docs say to
-// (`loading` and `fetchPriority`, in place of `preload`; `priority` is retired). With
+// (`loading` and `fetchPriority`, in place of `preload`). With
 // `preload` alone the request carries no priority.
 function Shot({
   photo,
@@ -133,10 +133,10 @@ export default async function Home() {
         // A phone only: WhatsApp one tap away, wherever the page has been scrolled to.
         // Pinned to the bottom of the screen, and written here, right after the header,
         // so the keyboard reaches the two actions next, as the eye does.
-        <nav className={styles.callBar} aria-label={t.home.contact}>
+        <nav className={styles.contactBar} aria-label={t.home.contact}>
           {chat !== null && (
             <a
-              className={styles.call}
+              className={styles.chat}
               href={chat}
               target="_blank"
               rel="noopener noreferrer"
@@ -180,7 +180,7 @@ export default async function Home() {
               <p className={styles.heroActions}>
                 {chat !== null && (
                   <a
-                    className={styles.call}
+                    className={styles.chat}
                     href={chat}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -300,7 +300,7 @@ export default async function Home() {
               <p className={styles.actions}>
                 {chat !== null && (
                   <a
-                    className={styles.call}
+                    className={styles.chat}
                     href={chat}
                     target="_blank"
                     rel="noopener noreferrer"

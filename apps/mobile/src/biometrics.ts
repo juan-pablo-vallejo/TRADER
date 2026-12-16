@@ -1,8 +1,8 @@
 // Face ID or fingerprint sign-in: the phone's own lock, with its passcode standing in. Clerk's
 // biometric credentials on a build with its key (@clerk/expo/biometrics, read 2026-11-23): a
 // key made on this phone for the person signed in, a sign-in by it, and its revocation. The
-// iOS Simulator cannot make such a key (Clerk's guide says so), so a development build with
-// the development identity has a stand-in instead, which keeps the person on the phone and
+// iOS Simulator cannot make such a key (Clerk's guide says so), so a build with no Clerk
+// key (the development identity's) has a stand-in instead, which keeps the person on the phone and
 // signs them in with the development headers: the simulators and Maestro walk every screen.
 // When each is offered is biometric-rules.ts.
 import { useBiometricCredentials } from "@clerk/expo/biometrics";

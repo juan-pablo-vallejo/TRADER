@@ -236,11 +236,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         </h2>
         <ol className={styles.steps}>
           {steps.map((step: Step) => (
-            <li
-              key={step}
-              data-step={step}
-              data-reached={page.steps[step] ? "yes" : "no"}
-            >
+            <li key={step}>
               <StatusBadge
                 tone={page.steps[step] ? "done" : "neutral"}
                 label={page.steps[step] ? s.step[step] : s.notYet(s.step[step])}

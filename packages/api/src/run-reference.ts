@@ -1,4 +1,4 @@
-// Entry point for `pnpm --filter @trader/api reference`: writes the reference (reference.ts)
+// `pnpm --filter @trader/api exec tsx src/run-reference.ts`: writes the reference (reference.ts)
 // to ~/Library/Caches/TRADER/reference, or to the folder named as its one argument, and
 // prints where.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

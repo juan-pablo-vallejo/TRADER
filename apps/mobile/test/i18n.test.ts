@@ -98,8 +98,8 @@ const RETIRED = {
 const PLACE = word("location|away from|standing at");
 
 // The two pages before the phone's prompts and Me's three lines on the clock by
-// notification are the owner's approved words, written exactly as approved (they say "your
-// office", "tu oficina"): no word rule rewrites them.
+// notification are fixed words that only the owner changes (they say "your office", "tu
+// oficina"): no word rule rewrites them.
 const APPROVED = new Set([
   "locationPage.title",
   "locationPage.body",

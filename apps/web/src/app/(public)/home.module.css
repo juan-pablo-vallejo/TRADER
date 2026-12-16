@@ -1,7 +1,7 @@
 /* D'Sierra Painting's homepage ((public)/page.tsx). White and near-white surfaces, their
    navy for the header, the headings, the footer and the facts, and their red for what a
    customer can press and for nothing else. Every color, size and space is a token of
-   theme.css's `[data-brand]` block. Two widths: a phone; and from 768 px, where the Call
+   theme.css's `[data-brand]` block. Two widths: a phone; and from 768 px, where the contact
    bar goes, photos sit side by side and the headline stands beside the photo. */
 
 /* Its two fonts are declared in app/brand-fonts.css, which page.tsx imports beside this. */
@@ -71,7 +71,7 @@
 }
 
 /* The two things a customer can do: WhatsApp and Email. */
-.call,
+.chat,
 .email {
   display: inline-flex;
   align-items: center;
@@ -86,14 +86,14 @@
 }
 /* WhatsApp's own logo on white (whatsapp-mark.tsx), edged in navy as Email is: the logo
    stays as WhatsApp made it, and the button around it is ours. */
-.call {
+.chat {
   background: var(--surface);
   box-shadow: inset 0 0 0 var(--rule) var(--navy-700);
 }
-.call:hover {
+.chat:hover {
   background: var(--navy-50);
 }
-.call:active {
+.chat:active {
   background: var(--navy-100);
 }
 .email {
@@ -146,12 +146,12 @@
   line-height: 1;
 }
 .brand,
-.headCall,
+.headChat,
 .headLink,
 .signIn {
   color: var(--surface);
 }
-.headCall {
+.headChat {
   display: none;
   align-items: center;
   min-height: var(--row);
@@ -159,7 +159,7 @@
   font-weight: 600;
   text-decoration: none;
 }
-.headCall:hover,
+.headChat:hover,
 .headLink:hover {
   text-decoration: underline;
 }
@@ -250,7 +250,7 @@
   font-size: var(--home-small);
   line-height: var(--home-small-line);
 }
-/* On a phone the Call bar is already under the thumb. */
+/* On a phone the contact bar is already under the thumb. */
 .heroActions {
   display: none;
 }
@@ -550,7 +550,7 @@
   border-bottom: var(--hairline) solid var(--border);
 }
 
-/* Call and Email, said once more at the end, on the near-white. */
+/* WhatsApp and Email, said once more at the end, on the near-white. */
 .band {
   margin-top: var(--home-gap);
   background: var(--navy-50);
@@ -567,7 +567,7 @@
   margin-top: var(--space-6);
 }
 
-/* The footer: their darkest navy, and room under it for the Call bar. */
+/* The footer: their darkest navy, and room under it for the contact bar. */
 .footer {
   padding-bottom: calc(
     var(--home-control) + var(--space-4) + env(safe-area-inset-bottom)
@@ -617,8 +617,8 @@
   text-decoration: underline;
 }
 
-/* A phone only: Call, pinned to the bottom of the screen, with Email beside it. */
-.callBar {
+/* A phone only: WhatsApp, pinned to the bottom of the screen, with Email beside it. */
+.contactBar {
   position: fixed;
   right: 0;
   bottom: 0;
@@ -631,16 +631,16 @@
   border-top: var(--hairline) solid var(--border);
   background: var(--surface);
 }
-.callBar .call {
+.contactBar .chat {
   flex: 1;
   padding: 0 var(--space-3);
 }
-.callBar .email {
+.contactBar .email {
   padding: 0 var(--space-4);
 }
 
 @media (min-width: 768px) {
-  .headCall {
+  .headChat {
     display: inline-flex;
   }
   .brandName {
@@ -711,7 +711,7 @@
   .footerName {
     margin-right: auto;
   }
-  .callBar {
+  .contactBar {
     display: none;
   }
   /* The words on the left at the page's own edge, the photo to the right edge of the

@@ -8,7 +8,7 @@
 // inside that time, and outside it the screen says to sign in again and offers to.
 //
 // Rendered only inside Clerk's provider, so only where Clerk is this server's identity:
-// today-screen.tsx and me-form.tsx choose by `useClerkOn`, as account.tsx does.
+// today-screen.tsx and settings-screen.tsx choose by `useClerkOn`, as account.tsx does.
 import { useClerk, useSession, useUser } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
@@ -182,7 +182,7 @@ export function PasskeyBand() {
 }
 
 // Settings, Me: the person's passkeys, each with when it was added and last used, and
-// Remove; and Add. Drawn by me-form.tsx under the person's own details.
+// Remove; and Add. Drawn by settings-screen.tsx under the person's own details.
 export function PasskeySection({ className }: { className: string | undefined }) {
   const { t, f } = useStrings();
   const p = t.passkeys;

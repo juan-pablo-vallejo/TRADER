@@ -66,8 +66,8 @@ function AppTabs() {
         // The library's bar is 49 pt above the home bar: an icon and a 20 pt line do not fit
         // it, and on a phone with no home bar (an iPhone SE) the label's foot is cut by the
         // screen's edge. The primary button's height gives them room, and the bar grows by
-        // as much as the word's line grows with the phone's text: with no room, the word was
-        // squeezed to nothing and the tab was an icon alone.
+        // as much as the word's line grows with the phone's text: with no room the word is
+        // squeezed to nothing and the tab is an icon alone.
         tabBarStyle: {
           height: size.primary + type.label.lineHeight * (grown - 1) + insets.bottom,
         },

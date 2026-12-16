@@ -10,13 +10,13 @@
 /* Until D'Sierra's two faces arrive (app/brand-fonts.css), a face already on the device is
    drawn at their size and their line, so the headline breaks on the same words before and
    after and nothing moves when they land. Named in theme.css's `[data-brand]` font tokens;
-   where no local face exists the next one in the token is drawn, as before.
+   where no local face exists the next one in the token is drawn.
    The regular faces' figures are the ones next/font/local's `adjustFontFallback` writes
    for these two files ("Times New Roman" for the serif, "Arial" for Inter): Next 16.4.5's
    own getFallbackMetricsFromFontFile, run on public/fonts/BodoniModa-latin-5.3.0.woff2 and
    Inter-latin-5.3.0.woff2. Next sizes from the file's default instance, Bodoni's 400, and
-   a regular fallback made bold by the browser does not break where Bodoni's 700 does: the
-   headline went from three lines to four in Spanish at 1280. So the bold faces have their
+   a regular fallback made bold by the browser does not break where Bodoni's 700 does: it
+   takes the Spanish headline from three lines to four at 1280. So the bold faces have their
    own, by the same method (Next's character string, average advance over the fallback's,
    the file's ascent and descent over that), measured in Chromium at the weights the pages
    draw, 700 against the fallbacks' Bold, since fontkit cannot instance the variable file.
@@ -27,7 +27,7 @@
    measured again. An Android phone has no Times New Roman: its serif is Noto Serif, which
    has its own two faces, named first in the token, fitted the same way at 360, 390, 412 and
    768 against the file Android Studio ships (English holds from 88% to 94%, Spanish from
-   94% to 96%; unfitted it broke English at 390 and Spanish at 412). Whether Chrome on
+   94% to 96%; unfitted it breaks English at 390 and Spanish at 412). Whether Chrome on
    Android finds the face by `local()` is seen on a phone, not here.
    The page does not use next/font itself ((public)/page.tsx says why). */
 @font-face {

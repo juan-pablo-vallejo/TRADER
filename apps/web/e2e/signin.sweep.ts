@@ -65,7 +65,7 @@ const STATES: Record<string, (page: Page, lang: Lang) => Promise<void>> = {
 
 // A cell's record, as sweep.shots.ts keeps it: one pass, its states, those done, its spans,
 // and where Clerk refused to send a code because too many were asked for (a 429 on
-// prepare_first_factor, docs/TASKS.md), that refusal quoted, for the verdict to name. A state
+// prepare_first_factor), that refusal quoted, for the verdict to name. A state
 // so stopped is not done, and runs again when the sweep is started again.
 type Pass = { expected: string[]; done: string[]; spans: [number, number][] };
 type CellRecord = {

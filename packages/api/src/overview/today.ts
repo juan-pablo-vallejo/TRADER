@@ -1,19 +1,13 @@
-// overview.today: the company's today as the Crew tab and the office read it. Admin only,
-// at the gate. Each person with a shift today or a session begun today: their shifts, the
-// clock's state and since when, and the time worked so far today; and, apart, every session
-// still open from an earlier day. A plain read under RLS: no lock, no write.
+// overview.today: the company's today as the Crew tab and the office read it, the money
+// figures of the office's Today included. Admin only, at the gate. A plain read under RLS:
+// no lock, no write.
 //
 // Sessions are the one fold's (labor/fold.ts), over the whole ledger of each person who
 // could matter: anyone with an entry timed since yesterday, and anyone whose ledger holds
 // more clock-ins than clock-outs, which is exactly an open session however old. Time worked
 // is milliseconds as of `asOf`, the running interval of an open session included: a figure
 // for a glance at the crew, never payroll's (labor/hours.ts rounds and counts ended
-// sessions only).
-//
-// It also answers what the office's Today says of money: what customers owe, how many
-// drafts wait, how many complete jobs have no invoice. Counts and sums, no list.
-//
-// What the answer means for a person (on the clock, late, done) is
+// sessions only). What the answer means for a person (on the clock, late, done) is
 // contract/crew.ts's to name, from this answer and the minute.
 import { shifts, users, entries } from "@trader/db/schema";
 import { asc, eq, inArray, sql } from "drizzle-orm";
@@ -231,8 +225,8 @@ export async function overviewToday(
   const personOf = new Map(
     personRows.map((p) => [
       p.id,
-      // The number the office has on file first: a contact phone nobody can change any more
-      // must not stand before it.
+      // The number the office has on file first: a contact phone, which no one writes for
+      // a worker (schema/users.ts), must not stand before it.
       { id: p.id, name: p.name, phone: p.signInPhone ?? p.phone },
     ]),
   );

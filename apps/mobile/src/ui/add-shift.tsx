@@ -2,9 +2,9 @@
 // Who is an active worker from the kept `people.list` (an admin is never scheduled); the
 // job is an open one, the person's last offered and chosen already (admin/schedule.ts,
 // lastJob, over the weeks this phone has kept, the day's own week read as the form opens);
-// the hours open as Crew's always have. Its id is minted when the form opens and kept
-// across tries with what it sent (sync/crew.ts, nextSend): a try again with nothing changed
-// is the same shift. Online only: with no connection the write fails and says so.
+// the hours are offeredTimes' (admin/schedule.ts). Its id is minted when the form opens
+// and kept across tries with what it sent (sync/crew.ts, nextSend): a try again with
+// nothing changed is the same shift. Online only: with no connection the write fails and says so.
 //
 // A refusal is said under the form, felt and spoken; the saved verdict is the screen's.
 import { mondayOf } from "@trader/api/contract";

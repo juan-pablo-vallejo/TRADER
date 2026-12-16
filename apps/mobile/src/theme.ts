@@ -57,7 +57,7 @@ export const lift = {
 // fits the smallest phone's line and breaks inside itself. Body text and labels to 2.3
 // times (more than WCAG's 200%), a heading (20 pt and up) to twice its size, so it is never
 // smaller than the text under it, display type (a band's title, a name set large) half again.
-// A tab's word grows half again at most: four of them share a small phone's width, and the
+// A tab's word grows half again at most: an admin's five share a small phone's width, and the
 // bar grows by the same measure so the word is never squeezed out under its icon.
 export const grows = { body: 2.3, heading: 2, display: 1.5, tab: 1.5 } as const;
 

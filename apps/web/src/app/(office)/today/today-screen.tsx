@@ -1,21 +1,7 @@
 "use client";
 
-// Today, where the office opens. Its title row carries four figures: on the clock now,
-// expected, late, and what customers owe. Under it a board of three cards, side by side
-// from 1024 px of the page's column and one under the other in this order below that, each
-// with its title and a count. Rows and figures, no charts.
-//
-// Needs attention: sessions left open from an earlier day, each with Correct, which opens
-// that day's panel in Hours; and people late for a shift, each with WhatsApp. Then
-// jobsites on this week's schedule with no location, each with the way to set one. Ten
-// rows at most, then how many more. Only a thing with an action is here, and nothing to
-// show is a good state that says so in one line.
-//
-// Who and where: on the clock now, then who is expected, then who is done; a person's name
-// with the job under it as a link, and the time at the right.
-//
-// Money: what customers owe, what is overdue, how many drafts wait, how many complete jobs
-// have no invoice, each a figure named by a link to its own list.
+// Today, where the office opens: three cards, Needs attention, Who and where, and Money.
+// Needs attention holds only a thing with an action, ten rows at most.
 //
 // It reads `overview.today` (api overview/today.ts) and names a person's status with the
 // function the phone's Crew tab uses (today-view.ts). Every figure is the server's. It is
@@ -41,7 +27,7 @@ import {
   attentionShown,
   bands,
   cardCounts,
-  fixHref,
+  correctHref,
   nextShift,
   todayFigures,
   type Person,
@@ -172,10 +158,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
 
   // A person's row: their name, the job under it as a link, and the time at the right.
   const person = (p: Person, jobId: string | null, time: string, mark?: ReactNode) => (
-    <li
-      key={p.person.id}
-      data-kind={p.clock.status === "off" ? undefined : p.clock.status}
-    >
+    <li key={p.person.id}>
       <span className={styles.who}>
         <span className="body-strong">
           {p.person.name}
@@ -226,7 +209,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
             <ul className={styles.rows}>
               {shown.map((row) =>
                 row.kind === "open" ? (
-                  <li key={row.key} data-kind="open">
+                  <li key={row.key}>
                     <StatusBadge tone="problem" label={t.stillOpen} />
                     <span className={`body ${styles.grow}`}>
                       {withJob(
@@ -240,14 +223,14 @@ function Shown({ today, now }: { today: Today; now: number }) {
                     </span>
                     <Link
                       className={controls.secondary}
-                      href={fixHref(row)}
+                      href={correctHref(row)}
                       aria-label={s.correctOf(row.person.name)}
                     >
                       {s.correct}
                     </Link>
                   </li>
                 ) : (
-                  <li key={row.key} data-kind="late">
+                  <li key={row.key}>
                     <StatusBadge tone="attention" label={t.crewStatus.late} />
                     <span className={`body ${styles.grow}`}>
                       {withJob(
@@ -272,7 +255,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
                 ),
               )}
               {places.map((place) => (
-                <li key={`unlocated-${place.id}`} data-kind="unlocated">
+                <li key={`unlocated-${place.id}`}>
                   <StatusBadge tone="attention" label={t.noLocation} />
                   <span className={`body ${styles.grow}`}>
                     {withName(s.unlocated(place.name), place.name, place.id)}
@@ -361,31 +344,31 @@ function Shown({ today, now }: { today: Today; now: number }) {
         <Card id="today-money" title={s.money}>
           <ul className={styles.money}>
             {today.money.owed.length === 0 ? (
-              <li data-kind="owed">
+              <li>
                 <Link href="/invoices?show=outstanding">{s.owed}</Link>
                 <span className={styles.figure}>{f.money(0, "USD")}</span>
               </li>
             ) : (
               today.money.owed.map((o) => (
-                <li key={o.currency} data-kind="owed">
+                <li key={o.currency}>
                   <Link href="/invoices?show=outstanding">{s.owed}</Link>
                   <span className={styles.figure}>{f.money(o.cents, o.currency)}</span>
                 </li>
               ))
             )}
             {today.money.overdue.map((o) => (
-              <li key={`overdue-${o.currency}`} data-kind="overdue">
+              <li key={`overdue-${o.currency}`}>
                 <Link href="/invoices?show=overdue">{s.overdue}</Link>
                 <span className={styles.figure}>
                   <StatusBadge tone="problem" label={f.money(o.cents, o.currency)} />
                 </span>
               </li>
             ))}
-            <li data-kind="drafts">
+            <li>
               <Link href="/invoices?show=drafts">{s.drafts}</Link>
               <span className={styles.figure}>{today.money.drafts}</span>
             </li>
-            <li data-kind="not-invoiced">
+            <li>
               {/* Complete jobs: the ones counted here are among them. */}
               <Link href="/jobs?status=complete">{s.notInvoiced}</Link>
               <span className={styles.figure}>

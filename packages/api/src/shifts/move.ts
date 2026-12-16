@@ -14,14 +14,11 @@
 // so the caller names one (`expectedEnd`) and the person simply gets the new shift. A shift
 // that would end the minute it starts is removed instead, unless a clock-in has locked it.
 //
-// Neither writes a clock event, and neither reads one beyond what every schedule write
-// already reads: the minute of the clock-in that locked a shift (day.ts). Hours are the
-// ledger's and are untouched: someone still on the clock stays on the clock on the first
-// job until they switch on their phone, which the second shift now admits.
-//
-// Neither touches an admin's day (`user_admin`): an admin is never scheduled (write.ts).
-// Every write is judged over the person's whole day first (day.ts, judgeDay), under the
-// same locks in the same order as write.ts.
+// Neither writes a clock event or reads one beyond the minute of the clock-in that locked a
+// shift (day.ts). Hours are the ledger's and are untouched: someone still on the clock stays
+// on the first job until they switch on their phone, which the second shift admits. Neither
+// touches an admin's day (`user_admin`, see write.ts). Every write is judged as write.ts's
+// are (day.ts, judgeDay), under the same locks in the same order.
 import { companies, shifts, jobs } from "@trader/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";

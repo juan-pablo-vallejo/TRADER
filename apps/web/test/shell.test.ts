@@ -56,7 +56,7 @@ describe("the three layouts", () => {
   });
 
   it("moves a before-and-after strip with a button, never the page's address", () => {
-    // A link to `#finished-0` dropped the focus, moved the page and added a step to Back;
+    // A link to `#finished-0` drops the focus, moves the page and adds a step to Back;
     // the strip's control is a button that scrolls the strip alone, and the strip takes a
     // Tab stop only while it scrolls.
     const strip = read("(public)/pair-strip.tsx");
@@ -70,7 +70,7 @@ describe("the three layouts", () => {
   });
 
   it("takes a sign-in step's in-progress word away when the step has its answer", () => {
-    // "Sending…" beside a refusal said a send was under way when nothing was: the act is
+    // "Sending…" beside a refusal says a send is under way when nothing is: the act is
     // cleared with the answer and with the failure, and kept only while leaving.
     const attempt = read("(auth)/sign-in/sign-in-form.tsx")
       .split("const attempt = async")[1]!

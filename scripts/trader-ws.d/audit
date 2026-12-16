@@ -10,7 +10,7 @@
 # the patterns as text, so the tree's scan leaves it out.
 # Key files are matched as id_*, except id_*.pak: Chromium ships locale files with that name.
 # One sign-in is allowed, on the admin account alone: Claude's (~/.claude, ~/.claude.json),
-# which the owner keeps there for his other projects. The job account, which runs
+# which nothing of TRADER uses. The job account, which runs
 # everything TRADER sends, holds none: there it is found like any other.
 envfile=$HOME/${1:-trader/.env}; envdir=$(dirname "$envfile")
 case ${1:-trader/.env} in trader-pg/.env) claude= ;; *) claude="$HOME/.claude $HOME/.claude.json" ;; esac

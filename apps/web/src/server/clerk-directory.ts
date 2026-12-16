@@ -23,13 +23,11 @@
 //
 // `readdress` brings one row's login to the addresses the person's row now holds (packages/api,
 // people/address.ts). The login is read by its own id, the one bound to the row, or found
-// by the row's tag: no call here ever names an address to find anyone by. A new address
-// goes on first, verified and primary, and Clerk's "another user has it" is the answer
-// `held` with nothing yet changed; then links to other accounts and passkeys come off,
-// then the addresses the person's row no longer holds, then every session is revoked. Each step
-// is one documented Backend API call (paths from @clerk/backend 3.27.0, read 2026-11-23),
-// all under one deadline, and done again from the top they finish what was left. What is
-// not removed here: a Face ID or fingerprint key from the phone app, for which the Backend
+// by the row's tag: no call here ever names an address to find anyone by. Clerk's
+// "another user has it" is the answer `held`, with nothing yet changed. Each step is one
+// documented Backend API call (paths from @clerk/backend 3.27.0, read 2026-11-23), all
+// under one deadline, and done again from the top they finish what was left. What is not
+// removed here: a Face ID or fingerprint key from the phone app, for which the Backend
 // API of that version has no call.
 //
 // Nothing of a response is kept or thrown: it names the person. An error carries the HTTP

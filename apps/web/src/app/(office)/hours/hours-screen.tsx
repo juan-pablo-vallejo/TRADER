@@ -1,24 +1,16 @@
 "use client";
 
 // Hours: a week of every person's hours, people by days, read through `labor.hours`.
-// Each cell is a day's hours with its flags as badges; a row ends in the person's week,
-// and a row of each day's sum closes the table. A range that is not a week is a list by
-// person, date and jobsite. Sessions still open stand in a strip above: none of their time
-// is in any figure. Every entry counts; a flag says why the office may want to look.
-//
-// Every figure is the server's (labor/day-hours.ts): a person's day, a person's sum, a
-// day's sum and the total are fields of the answer, formatted here and never added or
-// rounded in the browser. The dates and the presets live in the address
-// (use-url-filters.ts), so a reload or a pasted link shows the same thing.
+// Sessions still open stand in a strip above: none of their time is in any figure. Every
+// figure is the server's (labor/day-hours.ts), formatted here and never added or rounded
+// in the browser. The dates, the presets (use-url-filters.ts) and the open day panel
+// (day-panel.tsx) live in the address, so a reload or a pasted link shows the same thing.
 //
 // The strip reads the same answer as the table, so with Flagged only on it lists only the
 // open sessions whose cell is flagged. A `location` flag reads "No location" or "Off-site"
 // in the day panel, where each entry says whether a stamp was recorded; in the week table a
 // day's badge reads "location", since a day's flags are a sum over entries and
 // `labor.hours` does not say which kind.
-//
-// A cell opens that person's day in the side panel (day-panel.tsx), and which panel is open
-// is in the address too.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";

@@ -145,7 +145,7 @@ export function Screen({
         style={styles.screen}
         edges={["top", "left", "right"]}
       >
-        {/* Dark on the pale page: a band before it (ui/band.tsx) left the bar's words white. */}
+        {/* Dark on the pale page: a band (ui/band.tsx) leaves the bar's words white. */}
         <StatusBar style="dark" />
         {children}
       </SafeAreaView>

@@ -34,8 +34,8 @@ overrides:
 # a crafted glob: no fixed release exists (the advisory names 4.0.8; the registry's newest
 # is 4.0.7, npm registry, read 2026-11-17), so an override cannot hold it. It arrives only beneath
 # apps/mobile through Expo's build tooling, which matches the developer's own patterns on
-# the developer's machine; nothing deployed to Vercel carries it. Removed, with an
-# override to the fixed release, as soon as one is published.
+# the developer's machine; nothing deployed to Vercel carries it. Once a fixed release is
+# published, this entry goes and an override to that release takes its place.
 audit:
   ignore:
     - GHSA-fc5q-39xc-vjpf

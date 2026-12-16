@@ -1,6 +1,6 @@
-// A person put on staging's people as an admin, by the suite's admin: the way the owner's
-// own login gets there, since nobody can sign in to staging's office by hand to press
-// Invite for him (Clerk's test mode is off, and the fixture numbers take no text). Signed
+// A person put on staging's people as an admin, by the suite's admin: the way a real
+// person's login gets there, since nobody can sign in to staging's office by hand as the
+// suite's admin to press Invite (its fixture number takes no text). Signed
 // in by the single-use ticket `scripts/staging.sh` made, then one call to `people.invite`,
 // the same procedure the People screen calls. The number comes from the command line of
 // the person running it and is never printed, logged or stored here: the answer's one

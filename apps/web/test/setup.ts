@@ -11,7 +11,7 @@ try {
 }
 
 // The suites never reach Clerk: a session is a fake handed to the adapter
-// (clerk-identity.test.ts). The owner's .env may hold real keys, so they are dropped here and
+// (clerk-identity.test.ts). A developer's .env may hold real keys, so they are dropped here and
 // a test that wants Clerk configured stubs its own.
 delete process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
 delete process.env.CLERK_SECRET_KEY;

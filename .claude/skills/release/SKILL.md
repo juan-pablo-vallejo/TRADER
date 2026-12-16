@@ -25,8 +25,8 @@ The owner merges a release; this only prepares it. Nothing here merges, pushes t
    pull request is opened. A flow that was not run is named in the pull request, never
    left out.
 4. **The server, simplified and reviewed once.** The `backend-change` skill's steps 5 to 8
-   over `origin/production..origin/main`'s server diff, the sync path aside (its batches
-   had theirs), pushed and green on staging before the pull request.
+   over `origin/production..origin/main`'s server diff, the sync path aside (each of
+   its batches has its own), pushed and green on staging before the pull request.
 5. **The screens, reviewed once.** `visual-qa` on Fable over every screen the release
    changes (the finishing commits name them): the office at 390, 768 and 1280, the phone on
    both platforms, both languages, against the `interface-change` skill's standards. A

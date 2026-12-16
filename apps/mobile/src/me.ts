@@ -1,11 +1,11 @@
-// What Me works out apart from the screen: the contact phone's loading, and its three pairs.
+// What Me works out apart from the screen: the contact phone's loading, and its two pairs.
 // Pure but for the fetch it is handed, so it is tested with nothing of a device beneath it.
 import { shownSignInPhone } from "@trader/api/contract";
 
 import type { Language } from "./i18n/catalog";
 
-// What the server answers for Me: the person's own name and contact phone, which they edit,
-// and the sign-in addresses and role, which only the office changes.
+// What the server answers for Me: the person's own name and contact phone, and the sign-in
+// addresses and role, which only the office changes.
 export type Contact = {
   name: string;
   phone: string | null;

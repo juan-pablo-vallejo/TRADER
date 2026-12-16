@@ -1,12 +1,10 @@
 // A screen's first read, made on the server and sent with the page, so a page opened in
 // the browser arrives with its rows instead of drawing placeholders and asking again.
 //
-// Each page and the office's layout name the reads their screen opens on; they are made
-// here through the API's own procedures, by tRPC's caller for the signed-in identity, into
-// a query client of this request alone, and handed to the browser's query client under
-// the same keys the screens' `useQuery` reads (`dehydrate`, `HydrationBoundary`). So the
-// screens, their refreshes and their optimistic writes are the same code as before. What
-// is read, for whom and on which day is decided in first-read-plan.ts.
+// The reads are made through the API's own procedures, by tRPC's caller for the signed-in
+// identity, and handed to the browser under the keys the screens' `useQuery` reads
+// (`dehydrate`, `HydrationBoundary`), so a screen's refreshes and optimistic writes need
+// no code of their own. What is read, for whom and on which day: first-read-plan.ts.
 //
 // - Who asks: the context is built from this request's own headers exactly as the API's
 //   route builds it (handler.ts, callerContext): the identity only as the adapter verifies
@@ -23,7 +21,7 @@
 //   is asked once in a request, a refusal included.
 // - A move within the browser (Next's fetch of a screen's payload, not a document) reads
 //   nothing here: the screen opens on the browser's cache, or on placeholder rows while it
-//   asks, as it did, instead of waiting for the server's read before it moves.
+//   asks, instead of waiting for the server's read before it moves.
 // - The day: the company's, in its zone (`company.get`, a worker's pull), never this
 //   machine's, which is UTC where it is deployed. No zone read, no day served (now.tsx).
 import { randomUUID } from "node:crypto";

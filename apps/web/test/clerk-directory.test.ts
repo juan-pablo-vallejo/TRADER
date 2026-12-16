@@ -97,7 +97,7 @@ describe("the Clerk directory", () => {
       { external_id: ID, phone_number: [PHONE], email_address: [EMAIL] },
       { external_id: ID, phone_number: [PHONE] },
     ]);
-    // The number turned out to be held too, by the time of the second call: admitted.
+    // The number is held too by the time of the second call: admitted.
     const raced = clerk(
       taken(),
       refusal(422, ["form_identifier_exists", "phone_number"]),

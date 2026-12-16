@@ -5,9 +5,8 @@
 // owner: his answer to that prompt is the "apply". It is a tripwire, not a boundary: a deny
 // rule and this file both read text, and text can be disguised (`git apply` of a patch
 // names no path, for one). The lock is GitHub's ruleset on `production` and the owner's
-// bypass of it; the `gh` login on this Mac is the owner's and could use that bypass, which
-// is why this file and `.claude/settings.json` refuse it (docs/ARCHITECTURE.md, Claude and
-// production).
+// bypass of it, which this file and `.claude/settings.json` refuse (docs/ARCHITECTURE.md,
+// Claude and production).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";

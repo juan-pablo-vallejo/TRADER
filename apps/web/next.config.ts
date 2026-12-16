@@ -13,8 +13,8 @@ try {
 }
 
 // The `dev` script in package.json passes --webpack. The default bundler (Turbopack, Next
-// 16.4.5) loops on "Fast Refresh rebuilding" at the first page load: /schedule reloaded
-// 1,133 times in 30 seconds and never left "Loading…", against 3 loads under webpack.
+// 16.4.5) loops on "Fast Refresh rebuilding" at the first page load: /schedule reloads
+// without end and never leaves "Loading…", where webpack takes three loads.
 const config: NextConfig = {
   // `next dev` would write an AGENTS.md into this app; the document set is fixed.
   agentRules: false,
@@ -39,7 +39,7 @@ const config: NextConfig = {
     if (process.env.NODE_ENV !== "production") return [];
     return [
       {
-        // The homepage's two fonts (public/fonts): the version is in each file's name, so
+        // The fonts served as files (public/fonts): the version is in each file's name, so
         // an address never changes what it holds and a browser may keep it for good.
         source: "/fonts/:file",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],

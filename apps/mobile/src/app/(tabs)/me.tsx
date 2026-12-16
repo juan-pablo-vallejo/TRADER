@@ -5,7 +5,7 @@
 // the office's, shown greyed; an admin writes their own name (`me.update`). A person whose
 // login has no email may add one, proved by a code mailed to it (ui/add-email.tsx). The contact phone comes from the server alone: asked as Me comes into focus and as
 // the app comes back, until it has answered once (me.ts); not loaded, it says why and
-// offers Try again. Saving needs a connection and says so when it has none. The three pairs
+// offers Try again. Saving needs a connection and says so when it has none. The two pairs
 // are radio groups, each side's selected state said. A verdict is said aloud as it is
 // shown (feedback.ts). Signing out never discards an entry: what has not been sent stays in
 // the outbox under its owner and goes when they sign in again, and the screen says so
@@ -175,7 +175,7 @@ export default function Me() {
     setBusy(true);
     setNote(null);
     try {
-      // The contact phone is no longer edited here: what the server holds goes back as it is.
+      // The contact phone is not edited here: what the server holds goes back as it is.
       const saved = await api.me.update.mutate({
         name,
         phone: phone === "" ? null : phone,

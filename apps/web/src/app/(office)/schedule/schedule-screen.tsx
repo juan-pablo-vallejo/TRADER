@@ -1,12 +1,7 @@
 "use client";
 
-// The Weekly Schedule. One week,
-// Monday to Sunday, by employee or by jobsite; planned shifts only — nothing here is hours, a
-// total or a status of work. Wide, the seven days side by side with their headings held in
-// view; narrow, one day at a time, chosen from seven day buttons. The employee filter reaches
-// any one person without scrolling the people, at every width. A shift card opens the shift;
-// a cell's own button adds one there. Three queries — the people and the jobs for the
-// pickers, `shift.week` for the grid — and every write through the drawers
+// The Weekly Schedule: one week, Monday to Sunday, of planned shifts only; nothing here
+// is hours, a total or a status of work. Every write goes through the drawers
 // (shift-dialog.tsx, copy-dialog.tsx), which the server judges (api shifts/).
 //
 // Moving, changing or removing a shift nobody has started is drawn at once and sent at

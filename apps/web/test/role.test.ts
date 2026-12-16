@@ -1,5 +1,5 @@
 // Whose office is drawn (role.ts): what a call does with what is known of the role, so a
-// worker's page asks the API for nothing it would refuse and an admin's opens as before.
+// worker's page asks the API for nothing it would refuse and an admin's sends at once.
 import { describe, expect, it } from "vitest";
 
 import { openToEveryone, roleFrom, verdict } from "../src/app/role";

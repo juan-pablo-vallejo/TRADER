@@ -73,7 +73,7 @@ const ClerkOn = createContext(false);
 export const useClerkOn = () => useContext(ClerkOn);
 
 // The role this browser last had, as the server read it from its cookie for this page
-// (session-frame.tsx): what the menu draws before `me.get` answers (use-role.ts).
+// (session-frame.tsx): what the menu draws before `me.get` answers (use-role.tsx).
 const RoleHint = createContext<Role | null>(null);
 export const useRoleHint = () => useContext(RoleHint);
 

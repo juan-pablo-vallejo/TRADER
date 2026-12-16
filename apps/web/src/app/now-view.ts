@@ -10,7 +10,7 @@
 export type Instant = { at: number; day: string };
 
 // How often a subscribed screen is moved on: a person turns late on the minute.
-export const TICK_MS = 30_000;
+const TICK_MS = 30_000;
 
 export function clockStore({
   read,

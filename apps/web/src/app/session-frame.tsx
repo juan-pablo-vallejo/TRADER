@@ -1,5 +1,5 @@
-// `@clerk/localizations` is pinned to the release built on the same `@clerk/shared` that
-// `@clerk/nextjs` uses: move the two together.
+// `@clerk/localizations` is pinned to an exact release, since its strings follow
+// `@clerk/nextjs`'s components: move the two together.
 import { esMX } from "@clerk/localizations";
 import { ClerkProvider } from "@clerk/nextjs";
 import { cookies, headers } from "next/headers";

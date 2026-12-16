@@ -1,12 +1,9 @@
 "use client";
 
-// A toast: one line that says what was just done, with at most one action (Undo), gone by
-// itself after a few seconds. It waits while the pointer or the focus is on it, so nobody
-// loses the action while reaching for it. Announced politely.
-//
-// Its action, once pressed, keeps the toast up and busy ("Undo…") until the screen gives
-// it the outcome, which it then says in the same place: the person is looking there. An
-// outcome that is a refusal stays until closed.
+// A toast: one line that says what was just done, with at most one action (Undo). It
+// waits while the pointer or the focus is on it, so nobody loses the action while
+// reaching for it. Once pressed, the action keeps it up until the screen gives it the
+// outcome, said in the same place; a refusal stays until closed.
 //
 // Ctrl or Cmd+Z runs the action while the toast shows, unless the focus is in a field
 // where those keys undo typing. When the focus has fallen to the page (the shift it was on

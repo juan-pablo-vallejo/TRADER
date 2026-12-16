@@ -91,7 +91,7 @@ export type IdentityDirectory = {
 };
 
 // The directory where no provider is connected — the development identity, the demo and the
-// tests: the users row is the whole invitation, as it was before a provider existed.
+// tests: the users row is the whole invitation.
 export const localDirectory: IdentityDirectory = {
   admit: () => Promise.resolve(),
   readdress: () => Promise.resolve("unchanged"),

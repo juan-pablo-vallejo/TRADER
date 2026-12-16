@@ -1,16 +1,10 @@
-// The sign-in screen, on D'Sierra's brand as the office's is: a navy band with the mark, the
-// heading in Bodoni Moda, one red button. One field takes a mobile number or an email, then
-// the code sent to it; another code after half a minute; "Trouble signing in?" on every
-// step; and the Demo door. Above the field: Face ID or fingerprint where this phone holds a
-// key, Google, and Apple's own button on an iPhone: Apple's App Review rule 4.8 asks an app
-// that offers Google's sign-in to offer Apple's too. The steps are sign-in-steps.ts, over
-// the provider it is handed (sign-in-provider.ts): Clerk's, or the development stand-in.
-// Nobody signs up here: an address or an account no company has added is told to ask the office,
-// by the provider or by the server. After a sign-in by code, a phone that can is offered a
-// key (biometric-rules.ts, app/biometric-offer.tsx). Clerk's prebuilt native screens are
-// not used: they are in beta, and their language would not follow the app's own choice. A
-// refusal is shown under its field and said aloud (feedback.ts); after a wrong code the
-// keyboard stays and the field keeps its focus.
+// The sign-in screen. Apple's button shows on an iPhone because Apple's App Review rule 4.8
+// asks an app that offers Google's sign-in to offer Apple's too. The steps are
+// sign-in-steps.ts, over the provider it is handed (sign-in-provider.ts): Clerk's, or the
+// development stand-in. Nobody signs up here: an address or an account no company has added
+// is told to ask the office, by the provider or by the server. Clerk's prebuilt native
+// screens are not used: they are in beta, and their language would not follow the app's own
+// choice. After a wrong code the keyboard stays and the field keeps its focus.
 //
 // Google's button carries Google's "G" in its standard colors on white, at the size of
 // Google's own assets: "The button must always include the standard color for the Google
@@ -679,10 +673,10 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   // Disabled while a request is out: muted, and still underlined, so the link looks the same
-  // once it comes back (Android drew it again without its underline).
+  // once it comes back (Android redraws it without its underline).
   textButtonDisabled: { color: color.muted },
   trouble: { gap: space[2] },
-  // Google's "G" at the size of its own assets, 20 pt in a 44 pt button.
+  // Google's "G" at its own assets' size, 20 pt, in a secondary button (size.target).
   googleG: { width: icon.line, height: icon.line },
   apple: { minHeight: size.target },
   appleButton: { height: size.target, width: "100%" },

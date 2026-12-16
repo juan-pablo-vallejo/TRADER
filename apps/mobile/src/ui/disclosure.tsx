@@ -1,8 +1,8 @@
 // A page said before one of the phone's own prompts (app/location-page.tsx,
 // app/arrival-page.tsx): under the navy band, its title in the display face as every screen's
-// is, the owner's approved words, what the phone will ask for where the page leads to more
-// than one prompt, one main button that leads to the prompt, and a quiet way out; after a
-// refusal, why and the way to the phone's settings. It scrolls, so the button is reached at
+// is, the page's fixed words (i18n/catalog.ts), what the phone will ask for where the page
+// leads to more than one prompt, one main button that leads to the prompt, and a quiet way
+// out; after a refusal, why and the way to the phone's settings. It scrolls, so the button is reached at
 // the phone's largest text.
 import { ScrollView, StyleSheet, View } from "react-native";
 

@@ -128,7 +128,7 @@ export type Catalog = {
     notUndone: (why: string) => string;
   };
   // Invoices, admins only: the list, one invoice, Email to customer and Record a payment
-  // (app/(tabs)/invoices.tsx, app/invoice/[id].tsx), in the office's words (apps/web's
+  // (app/(tabs)/invoices/index.tsx and [id].tsx), in the office's words (apps/web's
   // invoices). What an invoice itself says (its lines) is the office's English.
   invoices: {
     title: string;
@@ -380,8 +380,8 @@ export type Catalog = {
     endTitle: (job: string) => string;
     endBody: (time: string) => string;
   };
-  // Before the phone first asks for location (app/location-page.tsx): the owner's approved
-  // words, written exactly.
+  // Before the phone first asks for location (app/location-page.tsx): fixed words that only
+  // the owner changes; test/i18n.test.ts exempts them from its word rules.
   locationPage: {
     title: string;
     body: string;
@@ -390,9 +390,10 @@ export type Catalog = {
     meHelp: string;
     meOpen: string;
   };
-  // The clock by notification (sync/arrival.ts, arrival.tsx): page 2, before "Always", in the
-  // owner's approved words, with what the phone will ask for; Me's line; the notifications;
-  // the Face ID or fingerprint prompt; and Today's one line when a tap recorded nothing.
+  // The clock by notification (sync/arrival.ts, arrival.tsx): page 2, before "Always", in
+  // fixed words that only the owner changes, with what the phone will ask for; Me's line;
+  // the notifications; the Face ID or fingerprint prompt; and Today's one line when a tap
+  // recorded nothing.
   arrival: {
     title: string;
     body: string;
@@ -408,8 +409,8 @@ export type Catalog = {
       next: string;
       allowed: string;
     };
-    // Me, in the owner's approved words: on, turned on by the office and not set up on this
-    // phone yet, and off.
+    // Me, in fixed words that only the owner changes: on, turned on by the office and not
+    // set up on this phone yet, and off.
     me: {
       on: string;
       setUp: string;

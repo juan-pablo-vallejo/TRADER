@@ -6,7 +6,7 @@
 // - a Tab walk on every screen: each stop shows its focus ring, and the stops follow the
 //   page's own order.
 //
-// KNOWN lists the faults these found on the day they were written; it only shrinks. A
+// KNOWN lists the faults still open; it only shrinks. A
 // fault outside it fails the run, and so does a listed fault no longer seen.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";

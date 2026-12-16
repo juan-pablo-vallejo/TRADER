@@ -1,21 +1,10 @@
-// Today: the clock, around one button. What it shows comes from the phone's own store —
-// the last pull and the entries captured since — so it opens and works with no signal. A
-// tap writes to the store and returns; sending is the sync layer's.
-//
-// Off the clock: a card with the job, its address and the shift's hours, and one Clock in
-// button at the foot of the screen. Under the weekly schedule the card is the shift the
-// schedule makes eligible now and there is nothing to pick; with no such shift there is no
-// button, the reason, and WhatsApp, a chat with the office. Without the schedule the shift's
-// job is offered, else the jobsite the phone stands in, and the person may pick another.
-// Under the schedule a switch with one place to go is one tap, "Switch to" its job. A tap on
-// a notification's offer (arrival.tsx) lands here answered as a tap on the button is, or
-// with one line on why nothing was recorded. On the clock: the job, a running timer, Start break and Switch job,
-// and Clock out as the main button under them, in the same place on a break, where End
-// break stands above it. Clock out asks once; nothing else asks. A
-// session left open from an earlier day says so first. The server decides what counts either way, and an
-// entry it refused is shown behind the chip as what it is. With nothing loaded yet the
-// screen says why (today.ts, nothingLoaded) and draws the chip. The timer is spoken as hours
-// and minutes, and its size grows with the phone's text only as far as the screen's width.
+// Today: the clock, around one button. What it shows comes from the phone's own store (the
+// last pull and the entries captured since), so it opens and works with no signal. A tap
+// writes to the store and returns; sending is the sync layer's. The server decides what
+// counts, and an entry it refused is shown behind the chip as what it is. A tap on a
+// notification's offer (arrival.tsx) lands here answered as a tap on the button is. Clock
+// out asks once; nothing else asks. The timer is spoken as hours and minutes, and its size
+// grows with the phone's text only as far as the screen's width.
 import { compareNames, wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -103,7 +92,7 @@ export default function Today() {
     if (capturedTimer.current !== null) clearTimeout(capturedTimer.current);
     capturedTimer.current = setTimeout(() => setCaptured(false), CAPTURED_MS);
     felt("success");
-    // Spoken on both phones: a live region alone is Android's, and the iPhone stayed quiet.
+    // Spoken on both phones: a live region alone is Android's, and the iPhone says nothing.
     announce(t.today.captured);
   };
   // A tap on an offer: the same answer as the button's, or one line on why nothing was

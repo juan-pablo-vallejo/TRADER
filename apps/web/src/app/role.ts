@@ -26,7 +26,7 @@ export const openToEveryone = (path: string) =>
 // What a call does, from what is known when it is made. `answered` is what `me.get` said
 // on this page (null: nobody is signed in; undefined: not yet); `hint` is the cookie's.
 // A worker's call for an admin's data is refused here and never sent. With no answer yet
-// an admin's hint sends at once, so a page opens as fast as before; anything else waits
+// an admin's hint sends at once, so an admin's page waits on nothing; anything else waits
 // for the answer, so a worker's page asks the API for nothing it would refuse.
 export type Verdict = "send" | "wait" | "refuse";
 export function verdict(
