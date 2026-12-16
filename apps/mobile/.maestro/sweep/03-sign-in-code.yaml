@@ -7,7 +7,20 @@ appId: app.jpteq.trader
     centerElement: true
 - tapOn:
     id: "sign-in-demo-back"
-# Back leaves the page scrolled to its foot: the field is above.
+# Back leaves the page scrolled to its foot: the field is above. A phone someone signed in
+# on by code offers that address in the field's place: a different one is asked for first.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-different|sign-in-address"
+    direction: UP
+    centerElement: true
+- runFlow:
+    when:
+      visible:
+        id: "sign-in-different"
+    commands:
+      - tapOn:
+          id: "sign-in-different"
 - scrollUntilVisible:
     element:
       id: "sign-in-address"

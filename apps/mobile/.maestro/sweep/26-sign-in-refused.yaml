@@ -13,6 +13,19 @@ appId: app.jpteq.trader
       - hideKeyboard
 - runFlow:
     file: sign-out.yaml
+# A phone someone signed in on by code offers that address again in place of the field: a
+# different one is asked for first. At the largest text either may be below the fold.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-different|sign-in-address"
+    centerElement: true
+- runFlow:
+    when:
+      visible:
+        id: "sign-in-different"
+    commands:
+      - tapOn:
+          id: "sign-in-different"
 - scrollUntilVisible:
     element:
       id: "sign-in-address"

@@ -14,7 +14,9 @@ appId: app.jpteq.trader
           visible:
             id: "schedule"
           timeout: 10000
+# The week has arrived once a day in the strip says its shifts. The day's own rows are below
+# the fold at the largest text, where the phone's tree leaves them out until scrolled to,
+# and the picture is of the page's top.
 - extendedWaitUntil:
-    visible:
-      id: "schedule-shift-0-name"
+    visible: ".*, [1-9][0-9]* (shift|shifts|turno|turnos)"
     timeout: 60000

@@ -4,6 +4,11 @@
 # owner's approved words, with what the phone will ask for.
 appId: app.jpteq.trader
 ---
+# The step before left Me at its foot, and the switch is above: from the page's top.
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none
 - scrollUntilVisible:
     element:
       id: "biometric-me-on"
