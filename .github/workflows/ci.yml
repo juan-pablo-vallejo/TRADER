@@ -30,6 +30,7 @@ jobs:
     # image on GitHub's schedule, which would change the toolchain under the job without a
     # commit.
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: What this push changed
@@ -55,6 +56,7 @@ jobs:
 
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: What this push changed
@@ -89,6 +91,7 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
 
     # The three compose variables, named as in .env.example. The service below, the migrate
     # step and the client test all read these, so the credentials exist once. No .env in CI.
@@ -152,6 +155,7 @@ jobs:
     needs: [static, build, test]
     if: always()
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - env:
           STATIC: ${{ needs.static.result }}
@@ -170,6 +174,7 @@ jobs:
     needs: check
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     environment: ${{ github.ref == 'refs/heads/production' && 'production' || 'staging' }}
     # Runs of one environment queue; GitHub keeps the newest waiting one and cancels the
     # rest, which the superseded guard below would have skipped anyway.
