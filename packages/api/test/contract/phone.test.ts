@@ -1,5 +1,5 @@
 // Every procedure the phone's source calls is one of the phone's procedures (contract/phone.ts).
-// A call to a twelfth fails here until the list names it, and with it the additive-only rule.
+// A call to one the list lacks fails here until the list names it, and with it the additive-only rule.
 // The list may hold more: a procedure the phone stops calling stays listed until no supported
 // build calls it.
 import { readdirSync, readFileSync } from "node:fs";

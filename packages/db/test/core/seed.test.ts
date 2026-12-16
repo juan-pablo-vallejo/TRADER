@@ -1,20 +1,21 @@
-// The seed, run as CI runs everything here — as the owner, in rolled-back
-// transactions (helpers.ts), so it leaves no rows for other tests. The tests assume no
-// committed rows in SEED.companyId beyond the seed's own; CI never has any.
+// The seed, run as the owner in rolled-back transactions, in a database of this file's own
+// (helpers.ts, ownDatabase): the shared one holds whatever a local sign-in, an invitation or
+// an invoice committed in the seed's company, and these tests count that company's rows.
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createDb, type Db } from "../../src/client";
+import type { Db } from "../../src/client";
 import { invoiceCounters, users } from "../../src/schema";
 import { SEED, seed, type SeedCompany } from "../../src/seed";
-import { asApp, one, rolledBack, type Tx } from "../helpers";
+import { asApp, one, ownDatabase, rolledBack, type Tx } from "../helpers";
 
 let db: Db;
-beforeAll(() => {
-  db = createDb();
-});
+let drop: () => Promise<void>;
+beforeAll(async () => {
+  ({ db, drop } = await ownDatabase());
+}, 60_000);
 afterAll(async () => {
-  await db.$client.end();
+  await drop();
 });
 
 const counter = async (tx: Tx) =>

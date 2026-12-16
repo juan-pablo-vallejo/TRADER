@@ -2,10 +2,14 @@
 // append-only by trigger and references users and companies, so nothing can bulk-delete
 // those tables. Every test therefore runs inside a transaction that is always rolled back,
 // and every statement runs on `tx`, never `db`.
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+
 import { DrizzleQueryError, eq, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { expect } from "vitest";
 
-import type { Db } from "../src/client";
+import { createDb, type Db } from "../src/client";
 import {
   companies,
   customers,
@@ -252,4 +256,33 @@ export async function committedBilling(db: Db) {
     await db.delete(companies).where(eq(companies.id, refs.companyId));
   };
   return { ...refs, ...draft, cleanup };
+}
+
+// A database of the test's own, migrated from nothing as CI's is, and dropped after. For a
+// test that reads rows another run or a person at the local office may have committed in
+// the shared one (seed.test.ts: the seed's company is where a local sign-in lands).
+export async function ownDatabase() {
+  const name = `trader_t_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+  const admin = createDb();
+  await admin.execute(sql.raw(`create database ${name}`));
+  // Compose variables pointed at the new database; a blank DATABASE_URL means unset (env.ts).
+  const db = createDb({ ...process.env, POSTGRES_DB: name, DATABASE_URL: "" });
+  await migrate(db, {
+    migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)),
+  });
+  // pool.end() resolves before the server's backends have gone: wait them out, so the drop
+  // ends no connection that is still closing.
+  const drop = async () => {
+    await db.$client.end();
+    for (let i = 0; i < 200; i++) {
+      const { rows } = await admin.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where datname = ${name}`,
+      );
+      if (rows[0]?.n === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    await admin.execute(sql.raw(`drop database ${name}`));
+    await admin.$client.end();
+  };
+  return { db, drop };
 }

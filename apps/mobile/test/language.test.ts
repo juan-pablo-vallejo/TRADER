@@ -33,6 +33,7 @@ describe("the purpose strings", () => {
     };
   const KEY: Record<string, string> = {
     locationWhenInUsePermission: "NSLocationWhenInUseUsageDescription",
+    locationAlwaysAndWhenInUsePermission: "NSLocationAlwaysAndWhenInUseUsageDescription",
     faceIDPermission: "NSFaceIDUsageDescription",
   };
 

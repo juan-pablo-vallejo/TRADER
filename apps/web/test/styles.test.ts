@@ -9,8 +9,7 @@
 // - asks a media query of any width but 768 px, the one breakpoint, or a container query
 //   of any but 720 px, the column a table needs beside it (table.module.css).
 //
-// UNMOVED lists, per file, the rules it still breaks; it only shrinks: a listed rule the
-// file no longer breaks fails here too, so the list is kept to what is still true.
+// No file is excused: the list of those not yet moved emptied, and went.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,28 +73,12 @@ function offences(file: string, source: string): Record<Rule, string[]> {
 
 const RULES: Rule[] = ["colour", "length", "inline", "media"];
 
-// The files that still break a rule, and which; it only shrinks.
-const UNMOVED: Record<string, Rule[]> = {};
-
 describe("the office's styles", () => {
   it("name no colour, length, inline style or second breakpoint outside the theme", () => {
     for (const [file, source] of sources) {
       const found = offences(file, source);
-      const allowed = new Set(UNMOVED[file] ?? []);
       for (const rule of RULES) {
-        if (allowed.has(rule)) continue;
         expect([file, rule, found[rule]]).toEqual([file, rule, []]);
-      }
-    }
-  });
-
-  it("keeps its list of files not yet moved to what is still true", () => {
-    for (const [file, rules] of Object.entries(UNMOVED)) {
-      const source = sources.find(([name]) => name === file)?.[1];
-      expect([file, source !== undefined]).toEqual([file, true]);
-      const found = offences(file, source!);
-      for (const rule of rules) {
-        expect([file, rule, found[rule].length > 0]).toEqual([file, rule, true]);
       }
     }
   });
