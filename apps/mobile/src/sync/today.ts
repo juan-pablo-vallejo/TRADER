@@ -334,11 +334,8 @@ type JobChoice = {
   clockOff: boolean;
 };
 
-export const jobToStart = (input: JobChoice): string | null =>
-  jobOffered(input)?.jobId ?? null;
-
-// The same choice with what made it, so Today can say why a jobsite is chosen: `place` is
-// the one the phone stands in, which the person did not pick and no shift named.
+// With what made the choice, so Today can say why a jobsite is chosen: `place` is the one
+// the phone stands in, which the person did not pick and no shift named.
 export function jobOffered(
   input: JobChoice,
 ): { jobId: string; by: "picked" | "shift" | "place" | "only" } | null {
@@ -395,21 +392,38 @@ export function nothingLoaded(
   return "failed";
 }
 
-// The screen that stands over the tabs while the server asks for a newer build: for whom,
-// and how many of this phone's entries wait on it. A worker's clock still works on the old
-// build (entries are saved here and go out once it is updated), so a worker may put the
-// screen away: `kept`, which lasts until the app next opens. An admin never clocks and has
-// nothing to carry on with, so theirs stays.
+// Whether the server is asking for a newer build, carried from cycle to cycle. Only a cycle
+// that reached the server changes it: one that heard `update_required` sets it, one that
+// synced or heard the service paused clears it. A dropped response or no connection says
+// nothing about the build, so the screen neither comes nor goes with one.
+export function updateStands(before: boolean, last: CycleResult | null): boolean {
+  if (last === null) return before;
+  if (last.outcome === "held") return last.state === "update_required";
+  return last.outcome === "synced" ? false : before;
+}
+
+// The screen that stands over the tabs while the server asks for a newer build
+// (updateStands): for whom, how many of this phone's entries wait on it, and whether it
+// can be put away. A worker's clock still works on the old build (entries are saved here
+// and go out once it is updated), so a worker may put the screen away: `kept`, which lasts
+// until the app next opens. That is offered only once a pull has reached this phone:
+// before it there are no jobs to clock on. An admin never clocks and has nothing to carry
+// on with, so theirs stays.
 export function updateScreen(input: {
-  last: CycleResult | null;
+  stands: boolean;
   role: "worker" | "admin";
   kept: boolean;
   unsent: number;
-}): { for: "worker" | "admin"; waiting: number } | null {
-  const { last } = input;
-  if (last?.outcome !== "held" || last.state !== "update_required") return null;
+  // A pull has reached this phone.
+  loaded: boolean;
+}): { for: "worker" | "admin"; waiting: number; keep: boolean } | null {
+  if (!input.stands) return null;
   if (input.role === "worker" && input.kept) return null;
-  return { for: input.role, waiting: input.unsent };
+  return {
+    for: input.role,
+    waiting: input.unsent,
+    keep: input.role === "worker" && input.loaded,
+  };
 }
 
 // What is said as the chip turns to Needs attention: what the person must do. A refusal is

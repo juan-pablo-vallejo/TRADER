@@ -6,7 +6,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { type ErrorBoundaryProps, Redirect, Tabs } from "expo-router";
 import { useState } from "react";
-import { type ColorValue, StyleSheet, useWindowDimensions } from "react-native";
+import { type ColorValue, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeptProvider } from "../../admin/kept-provider";
@@ -18,7 +18,7 @@ import { Text } from "../../ui/text";
 import { RemindersProvider } from "../../reminders";
 import { useSession } from "../../session";
 import { SyncProvider, useSync } from "../../sync/provider";
-import { updateScreen } from "../../sync/today";
+import { updateScreen, updateStands, waiting } from "../../sync/today";
 import { UpdateRequired } from "../../ui/update-required";
 import { color, grows, size, type } from "../../theme";
 
@@ -53,112 +53,131 @@ export default function TabsLayout() {
 // The tabs, inside the sync layer: which of them exist is the last pull's to say.
 function AppTabs() {
   const { t } = useStrings();
-  const { snapshot, last, records } = useSync();
+  const { snapshot, last, records, syncing, refused } = useSync();
   const admin = snapshot?.data.me.role === "admin";
+  // Whether the server is asking for a newer build, carried across the cycles that did not
+  // reach it (sync/today.ts, updateStands): worked out as each cycle's outcome arrives.
+  const [stands, setStands] = useState(false);
+  const standsNow = updateStands(stands, last);
+  if (standsNow !== stands) setStands(standsNow);
   // A worker's "Keep clocking on this phone": until the app next opens.
   const [kept, setKept] = useState(false);
   const update = updateScreen({
-    last,
+    stands: standsNow,
     role: admin ? "admin" : "worker",
     kept,
-    unsent: records.filter((r) => r.standing === "pending" || r.standing === "syncing")
-      .length,
+    // The chip's own count, so the two never disagree.
+    unsent: waiting({ data: snapshot?.data ?? null, records, last, syncing, refused })
+      .unsent,
+    loaded: snapshot !== null,
   });
   const insets = useSafeAreaInsets();
   // How far the tab's word has grown with the phone's text, to its cap.
   const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.tab));
 
   // The server asks for a newer build: its screen stands over the tabs (sync/today.ts,
-  // updateScreen). The sync layer above stays, so a worker's taps are still saved.
-  if (update !== null) {
-    return <UpdateRequired update={update} onKeep={() => setKept(true)} />;
-  }
+  // updateScreen), which stay mounted under it. So a sheet open on Today is still there
+  // after Keep clocking, a notification's tap still finds Today to go to, and what Today
+  // says of a tap is said. Under the screen the tabs are hidden from a screen reader.
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: color.action,
-        tabBarInactiveTintColor: color.inkSecondary,
-        // The library's bar is 49 pt above the home bar: an icon and a 20 pt line do not fit
-        // it, and on a phone with no home bar (an iPhone SE) the label's foot is cut by the
-        // screen's edge. The primary button's height gives them room, and the bar grows by
-        // as much as the word's line grows with the phone's text: with no room the word is
-        // squeezed to nothing and the tab is an icon alone.
-        tabBarStyle: {
-          height: size.primary + type.label.lineHeight * (grown - 1) + insets.bottom,
-        },
-        // The word, in the app's Text, on one line that shrinks to the tab's width: with an
-        // admin's five tabs on a 320 pt phone each has 64 pt, which "Schedule", "Invoices" and
-        // "Facturas" just fill at the default size and no longer fill at the largest; the
-        // library's own label would end them in "...". The bar's height still grows by the
-        // line's growth, so a word fitted down is never cut under its icon.
-        tabBarLabel: ({ color: ink, children }) => (
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            maxFontSizeMultiplier={grows.tab}
-            style={[styles.tabLabel, { color: ink }]}
-          >
-            {children}
-          </Text>
-        ),
-      }}
-    >
-      <Tabs.Screen
-        name="today"
-        options={{
-          title: t.tabs.today,
-          tabBarButtonTestID: "tab-today",
-          tabBarIcon: icon("time-outline"),
-        }}
-      />
-      <Tabs.Screen
-        name="week"
-        options={{
-          title: t.tabs.week,
-          tabBarButtonTestID: "tab-week",
-          tabBarIcon: icon("calendar-outline"),
-          // A worker's own week: an admin is never scheduled, and has Schedule.
-          href: admin ? null : "/week",
-        }}
-      />
-      <Tabs.Screen
-        name="schedule"
-        options={{
-          title: t.tabs.schedule,
-          tabBarButtonTestID: "tab-schedule",
-          tabBarIcon: icon("calendar-outline"),
-          href: admin ? "/schedule" : null,
-        }}
-      />
-      <Tabs.Screen
-        name="invoices"
-        options={{
-          title: t.tabs.invoices,
-          tabBarButtonTestID: "tab-invoices",
-          tabBarIcon: icon("document-text-outline"),
-          href: admin ? "/invoices" : null,
-        }}
-      />
-      <Tabs.Screen
-        name="crew"
-        options={{
-          title: t.tabs.crew,
-          tabBarButtonTestID: "tab-crew",
-          tabBarIcon: icon("people-outline"),
-          // Admins only: for anyone else the tab does not exist.
-          href: admin ? "/crew" : null,
-        }}
-      />
-      <Tabs.Screen
-        name="me"
-        options={{
-          title: t.tabs.me,
-          tabBarButtonTestID: "tab-me",
-          tabBarIcon: icon("person-outline"),
-        }}
-      />
-    </Tabs>
+    <View style={styles.fill}>
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={update !== null}
+        importantForAccessibility={update !== null ? "no-hide-descendants" : "auto"}
+      >
+        <Tabs
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: color.action,
+            tabBarInactiveTintColor: color.inkSecondary,
+            // The library's bar is 49 pt above the home bar: an icon and a 20 pt line do not fit
+            // it, and on a phone with no home bar (an iPhone SE) the label's foot is cut by the
+            // screen's edge. The primary button's height gives them room, and the bar grows by
+            // as much as the word's line grows with the phone's text: with no room the word is
+            // squeezed to nothing and the tab is an icon alone.
+            tabBarStyle: {
+              height: size.primary + type.label.lineHeight * (grown - 1) + insets.bottom,
+            },
+            // The word, in the app's Text, on one line that shrinks to the tab's width: with an
+            // admin's five tabs on a 320 pt phone each has 64 pt, which "Schedule", "Invoices" and
+            // "Facturas" just fill at the default size and no longer fill at the largest; the
+            // library's own label would end them in "...". The bar's height still grows by the
+            // line's growth, so a word fitted down is never cut under its icon.
+            tabBarLabel: ({ color: ink, children }) => (
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                maxFontSizeMultiplier={grows.tab}
+                style={[styles.tabLabel, { color: ink }]}
+              >
+                {children}
+              </Text>
+            ),
+          }}
+        >
+          <Tabs.Screen
+            name="today"
+            options={{
+              title: t.tabs.today,
+              tabBarButtonTestID: "tab-today",
+              tabBarIcon: icon("time-outline"),
+            }}
+          />
+          <Tabs.Screen
+            name="week"
+            options={{
+              title: t.tabs.week,
+              tabBarButtonTestID: "tab-week",
+              tabBarIcon: icon("calendar-outline"),
+              // A worker's own week: an admin is never scheduled, and has Schedule.
+              href: admin ? null : "/week",
+            }}
+          />
+          <Tabs.Screen
+            name="schedule"
+            options={{
+              title: t.tabs.schedule,
+              tabBarButtonTestID: "tab-schedule",
+              tabBarIcon: icon("calendar-outline"),
+              href: admin ? "/schedule" : null,
+            }}
+          />
+          <Tabs.Screen
+            name="invoices"
+            options={{
+              title: t.tabs.invoices,
+              tabBarButtonTestID: "tab-invoices",
+              tabBarIcon: icon("document-text-outline"),
+              href: admin ? "/invoices" : null,
+            }}
+          />
+          <Tabs.Screen
+            name="crew"
+            options={{
+              title: t.tabs.crew,
+              tabBarButtonTestID: "tab-crew",
+              tabBarIcon: icon("people-outline"),
+              // Admins only: for anyone else the tab does not exist.
+              href: admin ? "/crew" : null,
+            }}
+          />
+          <Tabs.Screen
+            name="me"
+            options={{
+              title: t.tabs.me,
+              tabBarButtonTestID: "tab-me",
+              tabBarIcon: icon("person-outline"),
+            }}
+          />
+        </Tabs>
+      </View>
+      {update !== null && (
+        <View style={StyleSheet.absoluteFill}>
+          <UpdateRequired update={update} onKeep={() => setKept(true)} />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -183,6 +202,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 // 15 pt on its 20 pt line, as `type.label` is (theme.ts): Inter's own line is too short for
 // a "y" on a phone with a short tab bar.
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   tabLabel: {
     fontSize: type.label.fontSize,
     lineHeight: type.label.lineHeight,

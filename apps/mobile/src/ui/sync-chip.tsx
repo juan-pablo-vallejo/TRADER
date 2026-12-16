@@ -79,7 +79,7 @@ const LOOK: Record<
 export function SyncChip() {
   const { t, language } = useStrings();
   const speech = useSpeech();
-  const { snapshot, records, last, syncing, refused, sync } = useSync();
+  const { snapshot, records, last, syncing, refused, online, sync } = useSync();
   const [open, setOpen] = useState(false);
   const where = waiting({
     data: snapshot?.data ?? null,
@@ -217,10 +217,10 @@ export function SyncChip() {
                 ? t.sync.checking
                 : t.sync.check
           }
-          // With no signal there is nothing to send to: greyed, under the line above that
-          // says so, and back at the next cycle that reaches the server. Check now stays:
-          // it is how a person asks again.
-          disabled={syncing || (where.unsent > 0 && where.held === "offline")}
+          // With no connection, by the phone's own reading, there is nothing to send to:
+          // Send now is greyed, and back as the connection is. A dropped response is not
+          // that: the button stays, since pressing it is how a person asks again.
+          disabled={syncing || (where.unsent > 0 && online === false)}
           onPress={() => void sync()}
         />
         <Button

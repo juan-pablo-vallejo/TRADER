@@ -63,7 +63,7 @@ export async function askLocation(): Promise<boolean> {
   }
 }
 
-// The last reading while it is fresh, for Today's choice of job (sync/today.ts, jobToStart).
+// The last reading while it is fresh, for Today's choice of job (sync/today.ts, jobOffered).
 export const lastReading = (now: number): { lat: number; lng: number } | null =>
   locationStamp(now);
 

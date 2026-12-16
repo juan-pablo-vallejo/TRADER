@@ -43,7 +43,7 @@ import {
   answersOf,
 } from "./engine";
 import { createFailureLog } from "./failures";
-import { createReconnect } from "./network";
+import { createReconnect, reachable } from "./network";
 import { attentionNews, newlyRefused, stampsOn, waiting } from "./today";
 import type { OutboxRecord, Snapshot, Transport } from "./types";
 
@@ -58,6 +58,9 @@ type Value = {
   syncing: boolean;
   // The server would not take this session: sign in again; the records are kept.
   refused: boolean;
+  // Whether the phone has a connection, as the phone itself reads it (network.ts,
+  // reachable); null while it has not said. A dropped response is not this.
+  online: boolean | null;
   // The server has taken a call of this session since it started here.
   taken: boolean;
   // What became of the tap (capture.ts): saved, nothing to write, or not saved.
@@ -82,6 +85,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [last, setLast] = useState<CycleResult | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [online, setOnline] = useState<boolean | null>(null);
   const [taken, setTaken] = useState(false);
   const signedIn = session !== null && session !== undefined;
 
@@ -186,13 +190,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     // sets where it starts; one the listener heard first is newer than it.
     const heard = createReconnect(() => void request("reconnect"));
     let listened = false;
+    // A reading that knows nothing keeps the last one that did, as the reconnect does.
+    const read = (reading: Network.NetworkState) => {
+      heard(reading);
+      const now = reachable(reading);
+      if (now !== null) setOnline(now);
+    };
     const network = Network.addNetworkStateListener((reading) => {
       listened = true;
-      heard(reading);
+      read(reading);
     });
     void Network.getNetworkStateAsync().then(
       (reading) => {
-        if (!listened) heard(reading);
+        if (!listened) read(reading);
       },
       () => undefined,
     );
@@ -251,8 +261,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [request]);
 
   const value = useMemo(
-    () => ({ snapshot, records, clock: state, last, syncing, refused, taken, tap, sync }),
-    [snapshot, records, state, last, syncing, refused, taken, tap, sync],
+    () => ({
+      snapshot,
+      records,
+      clock: state,
+      last,
+      syncing,
+      refused,
+      online,
+      taken,
+      tap,
+      sync,
+    }),
+    [snapshot, records, state, last, syncing, refused, online, taken, tap, sync],
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

@@ -3,11 +3,13 @@
 // no longer do, how many entries wait on this phone, and opens Get the app on the address
 // the phone already talks to (the office's `/get`, which sends a phone to its own store). A
 // worker may go on clocking on this build: their entries are saved here and go out once it
-// is updated. An admin has nothing to carry on with here, so theirs has the one button.
+// is updated. An admin has nothing to carry on with here, so theirs has Sign out in its
+// place: the way off this phone, which Me would otherwise be.
 import { Linking, ScrollView, StyleSheet } from "react-native";
 
 import { apiUrl } from "../config";
 import { useStrings } from "../i18n";
+import { useSession } from "../session";
 import { space } from "../theme";
 import { Band } from "./band";
 import { Button, Screen, text } from "./controls";
@@ -17,10 +19,11 @@ export function UpdateRequired({
   update,
   onKeep,
 }: {
-  update: { for: "worker" | "admin"; waiting: number };
+  update: { for: "worker" | "admin"; waiting: number; keep: boolean };
   onKeep: () => void;
 }) {
   const { t } = useStrings();
+  const { signOut } = useSession();
   const s = t.update;
   return (
     <Screen testID="update-required" band={<Band title={s.title} />}>
@@ -37,11 +40,19 @@ export function UpdateRequired({
           <Button
             testID="update-get"
             label={s.get}
-            onPress={() => void Linking.openURL(`${apiUrl}/get`)}
+            onPress={() => void Linking.openURL(`${apiUrl}/get`).catch(() => undefined)}
           />
         )}
-        {update.for === "worker" && (
+        {update.keep && (
           <Button testID="update-keep" kind="secondary" label={s.keep} onPress={onKeep} />
+        )}
+        {update.for === "admin" && (
+          <Button
+            testID="update-sign-out"
+            kind="secondary"
+            label={t.me.signOut}
+            onPress={() => void signOut()}
+          />
         )}
       </ScrollView>
     </Screen>

@@ -1,10 +1,14 @@
-// Which job Today's button names (src/sync/today.ts, jobToStart and oneTapSwitch): under the
+// Which job Today's button names (src/sync/today.ts, jobOffered and oneTapSwitch): under the
 // schedule a switch with one place to go is one tap; with no schedule to choose by, a
 // clock-in offers the shift's job, else the jobsite the phone stands in, else as before.
 import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
-import { jobOffered, jobToStart, oneTapSwitch } from "../../src/sync/today";
+import { jobOffered, oneTapSwitch } from "../../src/sync/today";
+
+// The job alone, as Today's button names it.
+const jobToStart = (input: Parameters<typeof jobOffered>[0]) =>
+  jobOffered(input)?.jobId ?? null;
 
 const J = "01900000-0000-7000-8000-00000000000a";
 const K = "01900000-0000-7000-8000-00000000000b";

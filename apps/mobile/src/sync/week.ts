@@ -79,15 +79,15 @@ export function shiftDays(
     }));
 }
 
-// The shift Week's band names: the first, from today on, that has not ended, one under way
-// among them. Days and times are `YYYY-MM-DD` and `HH:MM` on the company's clock, so text
+// The shift Week's band names as next: the first, from today on, that has not started. One
+// under way is not next: Today has it. Days and times are `YYYY-MM-DD` and `HH:MM` on the company's clock, so text
 // order is time order. Null when nothing is ahead in what the pull carries.
 export function nextShift(
   data: PullOutput,
   now: { day: string; minute: string },
 ): PullOutput["shifts"][number] | null {
   for (const { day, shifts } of shiftDays(data, now.day)) {
-    const ahead = day > now.day ? shifts[0] : shifts.find((s) => s.end > now.minute);
+    const ahead = day > now.day ? shifts[0] : shifts.find((s) => s.start > now.minute);
     if (ahead !== undefined) return ahead;
   }
   return null;

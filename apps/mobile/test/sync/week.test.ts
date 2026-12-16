@@ -220,15 +220,17 @@ describe("the next shift", () => {
   });
   const next = (day: string, minute: string) => nextShift(data, { day, minute })?.id;
 
-  it("is today's first that has not ended, one under way among them", () => {
+  it("is today's first that has not started: one under way is not next", () => {
     expect(next("2026-11-17", "06:00")).toBe(id(1));
-    expect(next("2026-11-17", "09:00")).toBe(id(1));
-    // Ended at 11:30: the afternoon's is next from that minute.
-    expect(next("2026-11-17", "11:30")).toBe(id(2));
+    // At its own start it has started.
+    expect(next("2026-11-17", "07:00")).toBe(id(2));
+    expect(next("2026-11-17", "09:00")).toBe(id(2));
+    expect(next("2026-11-17", "12:29")).toBe(id(2));
   });
 
-  it("is the first of a later day once today's are over, and none when nothing is ahead", () => {
-    expect(next("2026-11-17", "15:30")).toBe(id(4));
+  it("is the first of a later day once today's have started, and none when nothing is ahead", () => {
+    expect(next("2026-11-17", "12:30")).toBe(id(4));
+    expect(next("2026-11-18", "07:00")).toBeUndefined();
     expect(next("2026-11-18", "15:30")).toBeUndefined();
     expect(nextShift(snapshot(), { day: "2026-11-17", minute: "06:00" })).toBeNull();
   });

@@ -16,6 +16,7 @@ import {
   mapsLink,
   nothingLoaded,
   updateScreen,
+  updateStands,
   sessionWorkedMs,
   spokenTimer,
   stampsOn,
@@ -460,36 +461,47 @@ describe("the timer, spoken", () => {
 
 describe("the update-required screen", () => {
   const HELD = { outcome: "held", state: "update_required" } as const;
+  const base = {
+    stands: true,
+    role: "worker",
+    kept: false,
+    unsent: 0,
+    loaded: true,
+  } as const;
 
   it("shows while the server asks for a newer build, to a worker and an admin alike", () => {
-    expect(updateScreen({ last: HELD, role: "worker", kept: false, unsent: 2 })).toEqual({
+    expect(updateScreen({ ...base, unsent: 2 })).toEqual({
       for: "worker",
       waiting: 2,
+      keep: true,
     });
-    expect(updateScreen({ last: HELD, role: "admin", kept: false, unsent: 0 })).toEqual({
+    expect(updateScreen({ ...base, role: "admin" })).toEqual({
       for: "admin",
       waiting: 0,
+      keep: false,
     });
   });
 
   it("is put away by a worker's Keep clocking, never by an admin, and not shown otherwise", () => {
-    expect(
-      updateScreen({ last: HELD, role: "worker", kept: true, unsent: 2 }),
-    ).toBeNull();
+    expect(updateScreen({ ...base, kept: true })).toBeNull();
     // An admin never clocks: there is nothing to keep doing on this build.
-    expect(
-      updateScreen({ last: HELD, role: "admin", kept: true, unsent: 0 }),
-    ).not.toBeNull();
-    expect(
-      updateScreen({
-        last: { outcome: "held", state: "paused" },
-        role: "worker",
-        kept: false,
-        unsent: 0,
-      }),
-    ).toBeNull();
-    expect(
-      updateScreen({ last: null, role: "worker", kept: false, unsent: 0 }),
-    ).toBeNull();
+    expect(updateScreen({ ...base, role: "admin", kept: true })).not.toBeNull();
+    expect(updateScreen({ ...base, stands: false })).toBeNull();
+  });
+
+  it("offers no Keep clocking to a worker whose jobs never reached this phone", () => {
+    expect(updateScreen({ ...base, loaded: false })).toMatchObject({ keep: false });
+  });
+
+  it("stands from the cycle that heard it until one that reached the server says otherwise", () => {
+    expect(updateStands(false, HELD)).toBe(true);
+    // A dropped response, or no connection, says nothing about the build: it stays.
+    expect(updateStands(true, { outcome: "unreachable" } as CycleResult)).toBe(true);
+    expect(updateStands(true, null)).toBe(true);
+    // And it does not come from one either.
+    expect(updateStands(false, { outcome: "unreachable" } as CycleResult)).toBe(false);
+    // The server reached, and asking for something else: it goes.
+    expect(updateStands(true, { outcome: "held", state: "paused" })).toBe(false);
+    expect(updateStands(true, { outcome: "synced" } as CycleResult)).toBe(false);
   });
 });

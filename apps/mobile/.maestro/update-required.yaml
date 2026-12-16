@@ -38,8 +38,6 @@ appId: app.jpteq.trader
     id: "update-get"
 - assertVisible:
     id: "update-keep"
-- assertNotVisible:
-    id: "tab-today"
 - takeScreenshot: update-required
 # Keep clocking: Today, with the tabs back, until the app next opens.
 - tapOn:
@@ -51,3 +49,17 @@ appId: app.jpteq.trader
 - assertNotVisible:
     id: "update-required"
 - takeScreenshot: update-kept
+# The clock still works: a clock-in is saved on the phone, and waits there unsent.
+- tapOn:
+    id: "job-row-0"
+- tapOn:
+    id: "clock-in"
+- assertVisible:
+    id: "clock-working"
+- tapOn:
+    id: "sync-attention"
+- assertVisible:
+    id: "entry-unsent-0"
+- takeScreenshot: update-clocked
+- tapOn:
+    id: "sync-close"

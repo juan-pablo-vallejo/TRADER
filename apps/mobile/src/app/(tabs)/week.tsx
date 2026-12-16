@@ -46,12 +46,11 @@ export default function Week() {
 
   const data = snapshot?.data ?? null;
   const old = snapshot === null ? null : now - snapshot.pulledAt;
-  const today =
-    data === null ? null : wallClock(new Date(now), data.company.timezone).day;
+  const at = data === null ? null : wallClock(new Date(now), data.company.timezone);
+  const today = at?.day ?? null;
   const days = data === null || today === null ? [] : shiftDays(data, today);
   // The band's line: the next shift from this minute, or that none is ahead. Nothing while
   // no pull has reached this phone.
-  const at = data === null ? null : wallClock(new Date(now), data.company.timezone);
   const ahead = data === null || at === null ? null : nextShift(data, at);
   const nextLine =
     data === null || at === null
