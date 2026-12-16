@@ -20,20 +20,26 @@ appId: app.jpteq.trader
           id: "biometric-not-now"
 - runFlow:
     file: location.yaml
-# The app's page before the sheet, on a phone never asked (location.yaml answers it).
-- extendedWaitUntil:
-    visible:
-      id: "location-page"
-    timeout: 6000
-    optional: true
+# The app's page before the sheet, on a phone never asked (location.yaml answers it), then
+# the system's sheet. A run that starts with the permission granted (run.sh, `allow`) is
+# shown neither, and does not spend 12 s waiting for them.
 - runFlow:
-    file: location.yaml
-- extendedWaitUntil:
-    visible: "Allow While Using App|While using the app"
-    timeout: 6000
-    optional: true
-- runFlow:
-    file: location.yaml
+    when:
+      true: ${LOCATION != "allow"}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "location-page"
+          timeout: 6000
+          optional: true
+      - runFlow:
+          file: location.yaml
+      - extendedWaitUntil:
+          visible: "Allow While Using App|While using the app"
+          timeout: 6000
+          optional: true
+      - runFlow:
+          file: location.yaml
 - extendedWaitUntil:
     visible:
       id: ${LANDS_ON}

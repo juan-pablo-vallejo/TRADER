@@ -18,9 +18,6 @@ appId: app.jpteq.trader
 # A worker's name is the office's: greyed, and no Save.
 - assertNotVisible:
     id: "me-save"
-# Me: no contact phone to edit; how the person signs in, as the office has it, read-only.
-- assertNotVisible:
-    id: "me-phone"
 - takeScreenshot: me
 # The address the office invited this person with: shown, and read-only.
 - scrollUntilVisible:

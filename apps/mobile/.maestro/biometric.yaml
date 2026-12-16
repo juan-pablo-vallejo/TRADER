@@ -36,10 +36,15 @@ appId: app.jpteq.trader
 - takeScreenshot: sign-in-key
 - tapOn:
     id: "sign-in-key"
-- runFlow:
-    file: parts/landed.yaml
+# Read before landed.yaml, which would dismiss an offer: Today comes and no offer with it.
+- extendedWaitUntil:
+    visible:
+      id: "biometric-offer|${LANDS_ON}"
+    timeout: 30000
 - assertNotVisible:
     id: "biometric-offer"
+- runFlow:
+    file: parts/landed.yaml
 # Off in Me: the sign-in screen no longer offers it.
 - tapOn:
     id: "tab-me"
