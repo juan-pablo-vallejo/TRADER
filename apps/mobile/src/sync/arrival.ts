@@ -31,7 +31,8 @@ type Shift = PullOutput["shifts"][number];
 // An iPhone watches 20 regions for an app at most, an Android 100 (Expo's Location page,
 // read 2026-12-14): the lower holds for both.
 export const MAX_REGIONS = 20;
-// One offer for a shift is never shown twice inside this long.
+// An offer made on arriving at a shift, or on leaving a job, is never shown twice inside
+// this long. The shift's end comes at its own time.
 export const AGAIN_MS = 10 * 60_000;
 const EARLY_MS = EARLY_MINUTES * 60_000;
 
@@ -45,9 +46,8 @@ export type Region = {
 
 export type Act = "in" | "out";
 // An offer the phone shows (`at` now or past) or has set for later (`at` ahead). Its id is
-// the notification's identifier: one a shift to clock in, and one a job to clock out, so a
-// second offer to clock out takes the first one's place on the phone as it is delivered. It
-// names the person it was made for. `wall` is the shift's end, `HH:MM`, on the offer made
+// the notification's identifier: one a shift to clock in, and one a job to clock out, since
+// one offer to clock out of a job stands at a time. It names the person it was made for. `wall` is the shift's end, `HH:MM`, on the offer made
 // for that end, and null on one made for arriving or leaving.
 export type Offer = {
   id: string;
@@ -89,19 +89,22 @@ export type Enabled = {
 export type ArrivalEvent =
   | { kind: "entered"; regionId: string }
   | { kind: "left"; regionId: string }
-  // A pull landed, or the switch, the key, the permission or the clock changed.
+  // A pull landed, or the office's setting, the key, the permission or the clock changed.
   | { kind: "reconcile" };
 
-// `remove` takes an offer off the phone, shown and set for later alike; with `only`, the one
-// that is shown or the one set for later, leaving the other of the same id as it is.
+// `remove` takes an offer off the phone, shown or set for later.
 export type Notice =
   | { do: "show"; offer: Offer }
   | { do: "schedule"; offer: Offer }
-  | { do: "remove"; id: string; only?: "shown" | "pending" };
+  | { do: "remove"; id: string };
 
 export const offerId = (act: Act, o: { shiftId: string; jobId: string }) =>
   act === "in" ? `arrival-in:${o.shiftId}` : `arrival-out:${o.jobId}`;
 const usedKey = (act: Act, shiftId: string) => `${act}:${shiftId}`;
+// What the ten minutes are counted by: a shift to clock in, a job to clock out, as the
+// identifier is.
+const shownKey = (act: Act, o: { shiftId: string; jobId: string }) =>
+  act === "in" ? usedKey("in", o.shiftId) : `out:${o.jobId}`;
 
 // On only where the last pull says the office has it on for this person (a worker whose
 // taps are stamped: sync/pull.ts on the server), with the key and "Always" on, a session
@@ -263,7 +266,7 @@ export function decide(input: {
     wall,
   });
   const make = (act: Act, s: Shift, from: number): Offer => {
-    const last = kept.shown[usedKey(act, s.id)];
+    const last = kept.shown[shownKey(act, { shiftId: s.id, jobId: s.job.id })];
     return offerFor(
       act,
       s,
@@ -298,76 +301,76 @@ export function decide(input: {
       );
     }
   } else if (clock.status === "working") {
-    // On a break nothing is offered, and one standing goes. While working, two things offer
-    // to clock out of the job the clock is on, and one offer stands at a time.
+    // On a break nothing is offered, and one standing goes. While working, the shift's end
+    // and leaving the jobsite both offer to clock out of the job the clock is on, and one
+    // offer stands at a time: the one kept, or the one that takes its place.
     const jobId = clock.jobId;
-    const mine = kept.offers.filter((o) => o.act === "out" && o.jobId === jobId);
-    const offers: Offer[] = [];
-    // The end of each of today's shifts on this job: set for that time, and left standing
-    // after it for as long as the clock runs.
+    const standing = kept.offers.find((o) => o.act === "out" && o.jobId === jobId);
+    // The end of today's shifts on this job: set for that time, and left standing after it
+    // for as long as the clock runs. One the office moved is made anew, shown at once when
+    // its new end has already passed. An end that had passed before the clock ran on it is
+    // not offered late. Of several, the latest that has come, else the next ahead.
+    const ends: Offer[] = [];
     for (const s of data.shifts) {
       if (s.workDate !== day || s.job.id !== jobId) continue;
       const end = endOf(s, zone);
-      const had = mine.find((o) => o.wall !== null && o.shiftId === s.id);
-      if (end > now) offers.push(had?.at === end ? had : offerFor("out", s, end, s.end));
-      else if (had !== undefined) offers.push(had);
+      const had =
+        standing !== undefined && standing.wall !== null && standing.shiftId === s.id
+          ? standing
+          : undefined;
+      if (had?.at === end) ends.push(had);
+      else if (end > now || had !== undefined) ends.push(offerFor("out", s, end, s.end));
     }
+    const ended =
+      ends.filter((o) => o.at <= now).sort((a, b) => b.at - a.at)[0] ??
+      ends.sort((a, b) => a.at - b.at)[0];
     // Leaving the jobsite, having been inside it. Coming back inside takes that offer away.
     const atJob = [...inside].some((r) => shiftOf(r)?.job.id === jobId);
+    let leaving: Offer | undefined;
     if (!atJob) {
-      const leaving = mine.filter((o) => o.wall === null);
-      offers.push(...leaving);
       const gone =
         event.kind === "left" && wasInside.has(event.regionId)
           ? shiftOf(event.regionId)
           : undefined;
-      if (gone !== undefined && gone.job.id === jobId && leaving.length === 0) {
-        offers.push(make("out", gone, now));
+      if (standing !== undefined && standing.wall === null) leaving = standing;
+      else if (gone !== undefined && gone.job.id === jobId) {
+        leaving = make("out", gone, now);
       }
     }
-    // One at a time: of those whose time has come, the latest, which took the earlier one's
-    // place as the phone delivered it; and the next one still ahead, which will take its.
-    const come = offers.filter((o) => o.at <= now).sort((a, b) => b.at - a.at)[0];
-    const ahead = offers.filter((o) => o.at > now).sort((a, b) => a.at - b.at)[0];
-    if (come !== undefined) wanted.push(come);
-    if (ahead !== undefined) wanted.push(ahead);
+    // The leaving offer whose time has come takes the end's place, and is not followed by
+    // the end's while it stands unanswered. One held back by the ten minutes gives way to
+    // an end's offer that comes sooner or already stands.
+    const offer =
+      leaving === undefined
+        ? ended
+        : leaving.at <= now || ended === undefined || leaving.at < ended.at
+          ? leaving
+          : ended;
+    if (offer !== undefined) wanted.push(offer);
   }
 
-  // What to change on the phone, an id at a time: an id holds at most one offer whose time
-  // has come and one still ahead. One whose time came while it was set for later was shown
-  // by the phone itself, in the place of any shown before it under the same id.
+  // What to change on the phone: what is kept and no longer wanted is taken away, shown
+  // or set for later, before what is wanted and not kept is shown or set. An offer that
+  // takes another's place under its identifier is therefore always preceded by its
+  // removal: the phone is never left to settle two requests of one identifier itself. (An
+  // iPhone replaces a pending request with a new one of its identifier: Apple's page,
+  // UNNotificationRequest identifier, read 2026-12-15. Android keeps the pending one when
+  // another is shown at once: expo-notifications 58.1.9's source,
+  // ExpoSchedulingDelegate.kt, read 2026-12-15.)
   const same = (a: Offer, b: Offer) => a.id === b.id && a.at === b.at;
   const notices: Notice[] = [];
-  for (const id of new Set([...kept.offers, ...wanted].map((o) => o.id))) {
-    const had = kept.offers.filter((o) => o.id === id);
-    const want = wanted.filter((o) => o.id === id);
-    if (want.length === 0) {
-      notices.push({ do: "remove", id });
-      continue;
-    }
-    const come = want.find((o) => o.at <= now);
-    const ahead = want.find((o) => o.at > now);
-    let showing = false;
-    if (come === undefined) {
-      if (had.some((o) => o.at <= now)) notices.push({ do: "remove", id, only: "shown" });
-    } else if (!had.some((o) => same(o, come))) {
-      notices.push({ do: "show", offer: come });
-      showing = true;
-    }
-    if (ahead === undefined) {
-      if (had.some((o) => o.at > now))
-        notices.push({ do: "remove", id, only: "pending" });
-    } else if (showing || !had.some((o) => same(o, ahead))) {
-      // Showing one now may take the one set for later under the same id with it (an
-      // iPhone replaces a pending request of the same identifier): it is set again.
-      notices.push({ do: "schedule", offer: ahead });
-    }
+  for (const o of kept.offers) {
+    if (!wanted.some((w) => same(w, o))) notices.push({ do: "remove", id: o.id });
+  }
+  for (const w of wanted) {
+    if (kept.offers.some((o) => same(o, w))) continue;
+    notices.push({ do: w.at <= now ? "show" : "schedule", offer: w });
   }
   // When each offer last showed: one set for later counts once its time has come, so one
   // taken away before then leaves the last real showing as it was.
   const shown = { ...kept.shown };
   for (const o of [...kept.offers, ...wanted]) {
-    const key = usedKey(o.act, o.shiftId);
+    const key = shownKey(o.act, o);
     if (o.at <= now) shown[key] = Math.max(shown[key] ?? 0, o.at);
   }
   // What is kept of shifts the pull no longer holds is let go; an arrival offer's time also
@@ -376,8 +379,9 @@ export function decide(input: {
   const shiftOfKey = (key: string) => key.slice(key.indexOf(":") + 1);
   const ofKnown = (key: string) => known.has(shiftOfKey(key));
   const open = (key: string) => {
+    if (!key.startsWith("in:")) return true;
     const s = shiftOf(shiftOfKey(key));
-    return s !== undefined && (!key.startsWith("in:") || endOf(s, zone) > now);
+    return s !== undefined && endOf(s, zone) > now;
   };
   return {
     regions,
@@ -444,15 +448,17 @@ export function decideTap(input: {
 
 // A clock-in offer, once used, is spent for its shift. A clock-out offer is not marked: a
 // second tap on it already finds the clock off, and a mark would keep the same shift from
-// offering it again after a clock-in following lunch.
-export const markUsed = (kept: ArrivalKept, offer: OfferRef): ArrivalKept => ({
-  ...kept,
-  offers: kept.offers.filter((o) => o.id !== offerId(offer.act, offer)),
-  used:
-    offer.act === "in"
-      ? [...new Set([...kept.used, usedKey("in", offer.shiftId)])]
-      : kept.used,
-});
+// offering it again after a clock-in following lunch. Nor is it let go of here: the
+// decision that follows the clock-out, off the clock, takes it off the phone, with any
+// request still set for later under its identifier.
+export const markUsed = (kept: ArrivalKept, offer: OfferRef): ArrivalKept =>
+  offer.act === "out"
+    ? kept
+    : {
+        ...kept,
+        offers: kept.offers.filter((o) => o.id !== offerId("in", offer)),
+        used: [...new Set([...kept.used, usedKey("in", offer.shiftId)])],
+      };
 
 // Kept in the phone's key-value table under the signed-in person: a second person on the
 // phone starts with nothing. `askedKey`: this phone has shown the person the page once, so
@@ -524,6 +530,25 @@ export async function step(
       ];
     })) ?? none
   );
+}
+
+// One decision carried out whole: decided and kept (step), then its notices and its regions
+// handed to the phone, whatever happened to whoever asked for it meanwhile. A failure of
+// the phone's is let go: the next decision is made from what is kept.
+export async function carryOut(
+  decided: () => Promise<{ regions: Region[]; notices: Notice[] }>,
+  phone: {
+    notices: (notices: Notice[]) => Promise<void>;
+    regions: (regions: Region[]) => Promise<void>;
+  },
+): Promise<void> {
+  try {
+    const { regions, notices } = await decided();
+    await phone.notices(notices);
+    await phone.regions(regions);
+  } catch {
+    // Nothing more the phone will do.
+  }
 }
 
 export type TapOutcome =
@@ -661,8 +686,7 @@ export async function noteAfter(tap: Promise<TapOutcome>): Promise<ArrivalNote |
     : { kind: "nothing", reason: done.reason };
 }
 
-// What signing out takes off the phone: every arrival offer and every shift reminder, which
-// may carry the offer to clock out (reminders.tsx).
+// What signing out takes off the phone: every arrival offer and every shift reminder.
 export const atSignOut = (ids: readonly string[]): string[] =>
   ids.filter((id) => id.startsWith("arrival-") || id.startsWith("shift-"));
 

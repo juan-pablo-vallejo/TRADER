@@ -81,7 +81,11 @@ export default function ArrivalPage() {
     return settle(away.current, away.current && AppState.currentState === "active");
   };
 
+  // The page ends once: coming back to the front and the request's own answer may both
+  // find everything allowed.
+  const done = useRef(false);
   const finish = (next: boolean | "on" | "wait" | "off") => {
+    if (done.current) return;
     if (next === "wait") {
       awaiting.current = true;
       return;
@@ -89,6 +93,7 @@ export default function ArrivalPage() {
     setBusy(false);
     void reread().catch(() => undefined);
     if (next === true || next === "on") {
+      done.current = true;
       arrivalChanged();
       leave();
     } else setRefused(true);

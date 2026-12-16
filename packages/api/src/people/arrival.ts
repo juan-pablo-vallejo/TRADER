@@ -3,7 +3,7 @@
 // tells the office what they answered. A worker's alone: an admin never clocks, so turning it
 // on for one is `rejected` `not_a_worker`, and making a person an admin turns theirs off
 // (role.ts). What the phone is told also needs that person's location stamps on
-// (sync/pull.ts). It changes what the phone offers from its next pull and nothing recorded.
+// (sync/scope.ts, arrivalOn). It changes what the phone offers from its next pull and nothing recorded.
 // Judged under lock.ts's locks, as every writer of people is. The same value again is
 // `unchanged` and writes nothing.
 import { users } from "@trader/db/schema";

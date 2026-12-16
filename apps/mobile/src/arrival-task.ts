@@ -104,20 +104,13 @@ export async function enabledHere(me: string): Promise<Enabled> {
   });
 }
 
-// The one set for later, the one shown, or both: two offers to clock out of a job share an
-// identifier, so one may go while the other stays (sync/arrival.ts, Notice).
-const remove = async (id: string, only?: "shown" | "pending") => {
-  if (only !== "shown") {
-    await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
-  }
-  if (only !== "pending") {
-    await Notifications.dismissNotificationAsync(id).catch(() => undefined);
-  }
+const remove = async (id: string) => {
+  await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+  await Notifications.dismissNotificationAsync(id).catch(() => undefined);
 };
 
-// Shows, sets for later or takes away the offers, on their own Android channel. A notice is
-// carried out in the order decided: one shown now comes before the one set for later under
-// its identifier, which showing may have taken with it.
+// Shows, sets for later or takes away the offers, on their own Android channel, in the order
+// decided: an offer that takes another's place comes after that one's removal.
 export async function applyNotices(notices: readonly Notice[]): Promise<void> {
   if (notices.length === 0) return;
   const language = await chosenLanguage();
@@ -132,7 +125,7 @@ export async function applyNotices(notices: readonly Notice[]): Promise<void> {
   }
   for (const n of notices) {
     if (n.do === "remove") {
-      await remove(n.id, n.only);
+      await remove(n.id);
       continue;
     }
     const { offer } = n;
@@ -198,10 +191,9 @@ export async function registerRegions(regions: readonly Region[]): Promise<void>
   }
 }
 
-// Every region and every arrival notification gone, and at sign-out the shift reminders too,
-// which may carry the offer to clock out: signing out, and anything that turns the feature
-// off before a decision can run.
-export async function stopArrival(signingOut = false): Promise<void> {
+// Signing out: every region, every arrival notification and every shift reminder gone, and
+// nothing kept of the offers.
+export async function stopArrival(): Promise<void> {
   await registerRegions([]);
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
@@ -212,10 +204,7 @@ export async function stopArrival(signingOut = false): Promise<void> {
         ...presented.map((n) => n.request.identifier),
       ]),
     ];
-    const gone = signingOut
-      ? atSignOut(ids)
-      : ids.filter((id) => id.startsWith("arrival-"));
-    for (const id of gone) await remove(id);
+    for (const id of atSignOut(ids)) await remove(id);
   } catch {
     // Nothing more the phone will do.
   }

@@ -43,6 +43,7 @@ import {
   actOnTap,
   arrivalStatus,
   askedKey,
+  carryOut,
   confirmWith,
   heldKey,
   heldSession,
@@ -147,7 +148,7 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   }, [me, biometrics, reads]);
 
   // Read again as the app comes forward (a permission changed in Settings) and when a page
-  // says the switch changed.
+  // says what the phone allows changed.
   useEffect(() => {
     const forward = AppState.addEventListener("change", (state) => {
       if (state === "active") refresh();
@@ -184,24 +185,22 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   enabledRef.current = enabled;
   const on = active(data, enabled);
 
-  // The regions and offers follow the pull, the clock and what is on.
+  // The regions and offers follow the pull, the clock and what is on, once what the phone
+  // allows has been read: a decision made before that would take for off what is on. Each
+  // decision is carried out whole, one after another: step() keeps what it decided, so a
+  // run that decided and was then passed over by the next render would leave the phone
+  // unlike what is kept, with nothing left for the next decision to change (a pull sets
+  // the snapshot and then the records, two renders).
+  const applying = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    if (data === null) return;
-    let live = true;
-    void (async () => {
-      const { regions, notices } = await step(
-        deviceStore,
-        { kind: "reconcile" },
-        { now: Date.now(), enabled },
-      );
-      if (!live) return;
-      await applyNotices(notices);
-      await registerRegions(regions);
-    })().catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [data, clock, enabled]);
+    if (data === null || !read) return;
+    applying.current = applying.current.then(() =>
+      carryOut(
+        () => step(deviceStore, { kind: "reconcile" }, { now: Date.now(), enabled }),
+        { notices: applyNotices, regions: registerRegions },
+      ),
+    );
+  }, [data, clock, enabled, read]);
 
   const status = arrivalStatus({
     role: data?.me.role ?? "worker",
@@ -218,11 +217,16 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   // once a phone and person (opensPage); it brings page 1 inside it where the phone was
   // never asked for location. Otherwise page 1 alone, for a worker whose taps are stamped:
   // shown once, when the phone has never been asked.
+  // Once a start of the app at most, whatever the store then holds: a mark that would not
+  // write must not open the page each time the app comes forward. And page 1 is not opened
+  // under page 2 by an answer that comes after it.
   const opens = read && opensPage(status, asked);
   const paged = useRef(false);
+  const opened = useRef(false);
   useEffect(() => {
     if (me === null || data === null || !read) return;
-    if (opens) {
+    if (opens && !opened.current) {
+      opened.current = true;
       paged.current = true;
       setAsked(true);
       void deviceStore.write(askedKey(me), "yes").catch(() => undefined);
@@ -232,7 +236,7 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
     if (paged.current || data.me.role !== "worker" || !stampsOn(data)) return;
     paged.current = true;
     void nextLocationStep().then((next) => {
-      if (next === "page") router.push("/location-page");
+      if (next === "page" && !opened.current) router.push("/location-page");
     });
   }, [me, data, read, opens, router]);
 

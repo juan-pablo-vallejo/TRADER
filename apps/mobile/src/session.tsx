@@ -86,11 +86,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const signOut = useCallback(async () => {
     // Nothing of the clock by notification outlives the session: no region watched, no
-    // offer standing, no shift reminder that could carry one (arrival-task.ts). Its switch
-    // stays under its person, off for anyone else. A failure there is reported, and the
-    // sign-out goes on (sync/arrival.ts, signOutWith).
+    // offer standing, and no shift reminder (arrival-task.ts). A failure there is reported,
+    // and the sign-out goes on (sync/arrival.ts, signOutWith).
     await signOutWith({
-      stop: () => stopArrival(true),
+      stop: () => stopArrival(),
       report: reportSignOutFailure,
       clear: async () => {
         // The outbox stays: its records are their owner's and go when they sign in again.

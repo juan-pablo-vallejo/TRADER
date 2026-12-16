@@ -44,7 +44,7 @@ export const sentryDsn: string | null = dsn !== undefined && dsn !== "" ? dsn : 
 
 // Whether this build carries the clock by notification. An Android build made with
 // EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID=off has no background location permission at all
-// (app.config.ts leaves it out), so Me shows the switch greyed there: Play's review of that
+// (app.config.ts leaves it out), so Me says it cannot be set up there: Play's review of that
 // permission can take weeks, and an Android release may have to go out without it. The
 // same variable is read when the app's config is made and when its code is bundled.
 export const arrivalBuild: boolean =
