@@ -8,7 +8,7 @@ import {
   ATTENTION_ROWS,
   bands,
   cardCounts,
-  fixHref,
+  correctHref,
   todayFigures,
   nextShift,
   type Person,
@@ -115,7 +115,7 @@ describe("what needs attention", () => {
   it("sends Fix to Hours on the day the session was left open, with its panel", () => {
     const [row] = attention(today([], [left(6, "Forgot", "2026-11-13")]), "10:00");
     if (row?.kind !== "open") throw new Error("an open session is the row");
-    expect(fixHref(row)).toBe(
+    expect(correctHref(row)).toBe(
       `/hours?range=dates&from=2026-11-13&to=2026-11-13&who=${id(6)}&day=2026-11-13`,
     );
   });

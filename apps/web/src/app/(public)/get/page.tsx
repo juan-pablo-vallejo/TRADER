@@ -55,7 +55,7 @@ export default async function GetTheApp() {
           )}
           {shown.map((kind) =>
             links[kind] === null ? (
-              <p key={kind} className={`body ${styles.about}`} data-missing={kind}>
+              <p key={kind} className={`body ${styles.about}`}>
                 <strong>{kind === "ios" ? t.get.iphone : t.get.android}.</strong>{" "}
                 {t.get.askOffice}
               </p>

@@ -8,7 +8,6 @@ import type { Api } from "../api";
 import { heldWrite, nextSend, type HeldWrite, type Send } from "../sync/crew";
 
 export type InvoiceList = Awaited<ReturnType<Api["invoice"]["list"]["query"]>>;
-export type InvoiceRow = InvoiceList["items"][number];
 export type Invoice = Awaited<ReturnType<Api["invoice"]["read"]["query"]>>;
 export type Totals = Awaited<ReturnType<Api["invoice"]["totals"]["query"]>>;
 type SendAnswer = Awaited<ReturnType<Api["invoice"]["send"]["mutate"]>>;

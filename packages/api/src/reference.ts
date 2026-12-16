@@ -1,7 +1,7 @@
 // The API's reference, made from the pinned contract (test/contract/wire.json) and nothing
 // else: one HTML page per router, each procedure with its kind, its input's and output's
 // fields and their types, and a mark on the procedures an installed phone calls
-// (PHONE_PROCEDURES). Written by `pnpm --filter @trader/api reference` to a folder outside
+// (PHONE_PROCEDURES). Written by run-reference.ts to a folder outside
 // the repository; nothing of it is committed.
 import { groupBy } from "./core/group";
 

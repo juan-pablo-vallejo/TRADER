@@ -86,9 +86,9 @@ export function nextShift(person: Person): Person["shifts"][number] | null {
   );
 }
 
-// Where Fix goes: Hours on the day the session was left open, with that person's day
+// Where Correct goes: Hours on the day the session was left open, with that person's day
 // panel open on it.
-export const fixHref = (
+export const correctHref = (
   row: Extract<Attention<Person["person"]>, { kind: "open" }>,
 ): string =>
   `/hours?range=dates&from=${row.sinceDay}&to=${row.sinceDay}&who=${row.person.id}&day=${row.sinceDay}`;

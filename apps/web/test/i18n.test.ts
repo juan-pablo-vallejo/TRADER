@@ -99,10 +99,11 @@ const wordings = (leaf: Leaf) =>
 const word = (alternatives: string) =>
   new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives})(?![\\p{L}\\p{N}_])`, "iu");
 
-// Words the office does not show, one word per thing per language: People and Personal,
-// Hours, Correct, "corrected", "Iniciar sesión", "Trabajando", no noun for a work session,
-// On and Off, full forms, "the office". "jobsite" stays only in a sentence about a place.
-const RETIRED = {
+// Words the office does not show. It has one word per thing per language (People and
+// Personal, Hours, Correct, "corrected", "Iniciar sesión", "Trabajando", On and Off, full
+// forms, "the office", no noun for a work session), and these are the others. "jobsite"
+// stays only in a sentence about a place.
+const UNUSED_WORDS = {
   both: [
     word("roster|repair\\p{L}*|ledger|plantilla"),
     word("attendance|asistencia|employees?|edited|editad[oa]|editó|fix|profile|perfil"),
@@ -132,7 +133,7 @@ describe("the office's words", () => {
       ["en", en],
       ["es", es],
     ] as const) {
-      const rules = [...RETIRED.both, ...RETIRED[language]];
+      const rules = [...UNUSED_WORDS.both, ...UNUSED_WORDS[language]];
       for (const [key, leaf] of leaves(catalog as unknown as Tree)) {
         if (APPROVED.has(key)) continue;
         for (const text of wordings(leaf)) {

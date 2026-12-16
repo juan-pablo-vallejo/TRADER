@@ -223,19 +223,6 @@ export function mcpDriver({ device, lang, people, env }) {
       const r = await mcp.tool("inspect_screen", { device_id: device });
       if (r.error) return;
       writeFileSync(`${at}.json`, JSON.stringify(adapt(JSON.parse(r.text))));
-      // SWEEP_COMPARE=1: `maestro hierarchy`'s tree of the same screen beside it, as
-      // <step>.cli, for compare.mjs (the adapter's faults against the command line's).
-      if (env.SWEEP_COMPARE === "1") {
-        const cli = spawnSync(
-          "maestro",
-          ["--device", device, "hierarchy", "--no-reinstall-driver"],
-          {
-            encoding: "utf8",
-            env: { ...env, MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true" },
-          },
-        );
-        writeFileSync(`${at}.cli`, cli.stdout);
-      }
     },
     // scroll.yaml's and scroll-top.yaml's drags, inline.
     async scroll(sheet, again = false) {

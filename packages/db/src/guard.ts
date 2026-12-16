@@ -57,7 +57,7 @@ export async function assertRuntimeRole(executor: Executor): Promise<void> {
 // login role cannot be reset. Local development and the tests reach trader_app by that
 // option over the compose superuser, so this runs only where the server is deployed (the
 // readiness check), followed by everything assertRuntimeRole refuses.
-export const RUNTIME_LOGIN_ROLE = "trader_app";
+const RUNTIME_LOGIN_ROLE = "trader_app";
 
 export async function assertLoginRole(executor: Executor): Promise<void> {
   const { rows } = await executor.execute<{ login: string; acting: string }>(sql`

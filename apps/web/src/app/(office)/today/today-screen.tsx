@@ -41,7 +41,7 @@ import {
   attentionShown,
   bands,
   cardCounts,
-  fixHref,
+  correctHref,
   nextShift,
   todayFigures,
   type Person,
@@ -172,10 +172,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
 
   // A person's row: their name, the job under it as a link, and the time at the right.
   const person = (p: Person, jobId: string | null, time: string, mark?: ReactNode) => (
-    <li
-      key={p.person.id}
-      data-kind={p.clock.status === "off" ? undefined : p.clock.status}
-    >
+    <li key={p.person.id}>
       <span className={styles.who}>
         <span className="body-strong">
           {p.person.name}
@@ -226,7 +223,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
             <ul className={styles.rows}>
               {shown.map((row) =>
                 row.kind === "open" ? (
-                  <li key={row.key} data-kind="open">
+                  <li key={row.key}>
                     <StatusBadge tone="problem" label={t.stillOpen} />
                     <span className={`body ${styles.grow}`}>
                       {withJob(
@@ -240,14 +237,14 @@ function Shown({ today, now }: { today: Today; now: number }) {
                     </span>
                     <Link
                       className={controls.secondary}
-                      href={fixHref(row)}
+                      href={correctHref(row)}
                       aria-label={s.correctOf(row.person.name)}
                     >
                       {s.correct}
                     </Link>
                   </li>
                 ) : (
-                  <li key={row.key} data-kind="late">
+                  <li key={row.key}>
                     <StatusBadge tone="attention" label={t.crewStatus.late} />
                     <span className={`body ${styles.grow}`}>
                       {withJob(
@@ -272,7 +269,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
                 ),
               )}
               {places.map((place) => (
-                <li key={`unlocated-${place.id}`} data-kind="unlocated">
+                <li key={`unlocated-${place.id}`}>
                   <StatusBadge tone="attention" label={t.noLocation} />
                   <span className={`body ${styles.grow}`}>
                     {withName(s.unlocated(place.name), place.name, place.id)}
@@ -361,31 +358,31 @@ function Shown({ today, now }: { today: Today; now: number }) {
         <Card id="today-money" title={s.money}>
           <ul className={styles.money}>
             {today.money.owed.length === 0 ? (
-              <li data-kind="owed">
+              <li>
                 <Link href="/invoices?show=outstanding">{s.owed}</Link>
                 <span className={styles.figure}>{f.money(0, "USD")}</span>
               </li>
             ) : (
               today.money.owed.map((o) => (
-                <li key={o.currency} data-kind="owed">
+                <li key={o.currency}>
                   <Link href="/invoices?show=outstanding">{s.owed}</Link>
                   <span className={styles.figure}>{f.money(o.cents, o.currency)}</span>
                 </li>
               ))
             )}
             {today.money.overdue.map((o) => (
-              <li key={`overdue-${o.currency}`} data-kind="overdue">
+              <li key={`overdue-${o.currency}`}>
                 <Link href="/invoices?show=overdue">{s.overdue}</Link>
                 <span className={styles.figure}>
                   <StatusBadge tone="problem" label={f.money(o.cents, o.currency)} />
                 </span>
               </li>
             ))}
-            <li data-kind="drafts">
+            <li>
               <Link href="/invoices?show=drafts">{s.drafts}</Link>
               <span className={styles.figure}>{today.money.drafts}</span>
             </li>
-            <li data-kind="not-invoiced">
+            <li>
               {/* Complete jobs: the ones counted here are among them. */}
               <Link href="/jobs?status=complete">{s.notInvoiced}</Link>
               <span className={styles.figure}>

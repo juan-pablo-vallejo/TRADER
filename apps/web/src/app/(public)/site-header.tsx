@@ -36,7 +36,7 @@ export function SiteHeader({
         </a>
         {chat !== null && (
           <a
-            className={styles.headCall}
+            className={styles.headChat}
             href={chat.href}
             target="_blank"
             rel="noopener noreferrer"

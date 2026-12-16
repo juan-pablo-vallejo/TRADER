@@ -220,7 +220,7 @@ describe("the homepage's scale", () => {
       ["navy-700", "navy-50"],
       ["ink", "navy-50"],
       ["inkSecondary", "navy-50"],
-      // Call: white on their red, at rest, pointed at and pressed; and the red as a
+      // White on their red, at rest, pointed at and pressed; and the red as a
       // link's hover color on white and on the band.
       ["surface", "red-600"],
       ["surface", "red-700"],
