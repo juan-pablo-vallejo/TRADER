@@ -293,12 +293,15 @@ describe("concurrent first sign-in", () => {
   async function race(hold: ReturnType<typeof sql>, calls: (() => Promise<unknown>)[]) {
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => (held = resolve));
     const holder = owner.transaction(async (tx) => {
       await tx.execute(hold);
+      held();
       await released;
     });
-    // Let the holder take its lock before the requests start.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The holder has its lock before the requests start; if it failed, that is the failure.
+    await Promise.race([holding, holder]);
     const results = calls.map((call) => outcome(call()));
     await waitForBlockedUpdates(owner, calls.length);
     release();

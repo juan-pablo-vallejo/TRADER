@@ -413,11 +413,15 @@ describe("two admins racing to demote each other", () => {
     const lower = [x.id, y.id].sort()[0]!;
     let release!: () => void;
     const released = new Promise<void>((resolve) => (release = resolve));
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => (held = resolve));
     const holder = owner.transaction(async (tx) => {
       await tx.execute(sql`select 1 from users where id = ${lower} for update`);
+      held();
       await released;
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The holder has its lock before the calls start; if it failed, that is the failure.
+    await Promise.race([holding, holder]);
     const answer = (call: Promise<unknown>) =>
       call.then(
         (v) => v,
