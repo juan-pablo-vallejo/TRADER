@@ -13,7 +13,7 @@ import { timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import type { Catalog } from "../i18n/catalog";
 import { useSync } from "../sync/provider";
-import { type ChipState, waiting } from "../sync/today";
+import { type ChipState, sendNowHeld, waiting } from "../sync/today";
 import type { OutboxRecord } from "../sync/types";
 import { color, icon, size, space } from "../theme";
 import { Button, text } from "./controls";
@@ -217,10 +217,9 @@ export function SyncChip() {
                 ? t.sync.checking
                 : t.sync.check
           }
-          // With no connection, by the phone's own reading, there is nothing to send to:
-          // Send now is greyed, and back as the connection is. A dropped response is not
-          // that: the button stays, since pressing it is how a person asks again.
-          disabled={syncing || (where.unsent > 0 && online === false)}
+          // Greyed with no connection, never after a dropped response (sync/today.ts,
+          // sendNowHeld).
+          disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
           onPress={() => void sync()}
         />
         <Button

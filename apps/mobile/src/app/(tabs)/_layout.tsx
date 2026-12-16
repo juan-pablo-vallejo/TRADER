@@ -83,6 +83,10 @@ function AppTabs() {
     <View style={styles.fill}>
       <View
         style={styles.fill}
+        // Always a view of its own: left to be flattened away while nothing is hidden, the
+        // tabs would be taken out and put back as the screen comes and goes, and on Android
+        // that closes an open sheet for good.
+        collapsable={false}
         accessibilityElementsHidden={update !== null}
         importantForAccessibility={update !== null ? "no-hide-descendants" : "auto"}
       >

@@ -426,6 +426,17 @@ export function updateScreen(input: {
   };
 }
 
+// Whether the sheet's button is greyed: while a cycle runs; and, as Send now, with entries
+// waiting on a phone that has no connection by its own reading (provider.tsx, `online`),
+// since there is nothing to send to. Not after a dropped response, which the last cycle
+// also calls unreachable: the phone has a connection then, and the button is how a person
+// asks again. With nothing waiting it is Check now, which always stays.
+export const sendNowHeld = (input: {
+  syncing: boolean;
+  unsent: number;
+  online: boolean | null;
+}): boolean => input.syncing || (input.unsent > 0 && input.online === false);
+
 // What is said as the chip turns to Needs attention: what the person must do. A refusal is
 // said by the cycle that heard it (newlyRefused), so it is not said twice here.
 export type AttentionNews = "sign_in" | "paused" | "update" | "wrong_clock";

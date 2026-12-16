@@ -15,6 +15,7 @@ import {
   fromEarlierDay,
   mapsLink,
   nothingLoaded,
+  sendNowHeld,
   updateScreen,
   updateStands,
   sessionWorkedMs,
@@ -503,5 +504,21 @@ describe("the update-required screen", () => {
     // The server reached, and asking for something else: it goes.
     expect(updateStands(true, { outcome: "held", state: "paused" })).toBe(false);
     expect(updateStands(true, { outcome: "synced" } as CycleResult)).toBe(false);
+  });
+});
+
+describe("Send now, greyed", () => {
+  it("is greyed while a cycle runs, and with entries waiting on a phone with no connection", () => {
+    expect(sendNowHeld({ syncing: true, unsent: 0, online: true })).toBe(true);
+    expect(sendNowHeld({ syncing: false, unsent: 2, online: false })).toBe(true);
+  });
+
+  it("stays after a dropped response: the phone has a connection, or has not said", () => {
+    expect(sendNowHeld({ syncing: false, unsent: 2, online: true })).toBe(false);
+    expect(sendNowHeld({ syncing: false, unsent: 2, online: null })).toBe(false);
+  });
+
+  it("stays as Check now with nothing waiting, connection or none", () => {
+    expect(sendNowHeld({ syncing: false, unsent: 0, online: false })).toBe(false);
   });
 });
