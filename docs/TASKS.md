@@ -291,14 +291,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 - Done when: the answer has a test that failed first; every state is seen at 390 and 1280
   in both languages; the phone's flow is green on both phones.
 
-**Sign in remembers the address** (interface-change)
-
-- Phone and office offer the address last used on the device. The phone says a new code
-  went out, and Face ID leads where the phone holds a key. The privacy policy says it.
-- Done when: the sign-in suite is green against Clerk's development instance, the phone's
-  sign-in flows are green in both languages on both phones, and choosing another address
-  removes the kept one.
-
 **The worker's phone: what the drawing found** (interface-change)
 
 - Update required as a screen with the way to Get the app. Week's next shift on its band.
@@ -343,6 +335,14 @@ here until the Markdown commit that finishes its batch, after it is seen working
   `VALIDATE CONSTRAINT address_changes_not_own`, added NOT VALID there
   (`docs/ARCHITECTURE.md`, Migrating a live database).
 - Done when: `convalidated` is true for it on staging and in production.
+
+**The sweep's three stopping steps** (interface-change)
+
+- On the iPhone SE at the largest text the sweep stops at `21-crew-job` (the jobsite's
+  sheet is not open after the tap), `40-invoices-list` (a row's Not sent mark is below the
+  fold in Spanish) and `44-arrival-page` (the page does not open by itself within ten
+  seconds of Face ID sign-in turning on). Each picture shows a healthy screen.
+- Done when: the three run green at the largest text in both languages.
 
 ### The owner's
 
