@@ -27,7 +27,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await D.drop();
-});
+}, 60_000);
 
 const bill = (who: VerifiedIdentity) =>
   createCallerFactory(appRouter)(

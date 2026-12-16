@@ -47,7 +47,7 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await D.drop();
-});
+}, 60_000);
 
 type Sent = Parameters<ReturnType<typeof appCaller>["people"]["invite"]>[0];
 type Input = Omit<Sent, "id"> & { id?: string };

@@ -35,7 +35,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await D.drop();
-});
+}, 60_000);
 
 const caller = (who: VerifiedIdentity, directory: IdentityDirectory = localDirectory) =>
   createCallerFactory(appRouter)(
