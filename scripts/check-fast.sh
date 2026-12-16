@@ -56,7 +56,7 @@ if [ -n "$present" ]; then
   # shellcheck disable=SC2086
   step pnpm exec prettier --check --ignore-unknown $present
 fi
-if printf '%s\n' "$changed" | grep -q '^packages/db/drizzle/'; then
+if printf '%s\n' "$changed" | grep -q '^packages/db/migrations/'; then
   step pnpm db:migrate
 fi
 if [ -n "$filters" ]; then

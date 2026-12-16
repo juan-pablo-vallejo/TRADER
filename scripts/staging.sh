@@ -225,7 +225,7 @@ case ${1:-} in
 INSERT INTO users (company_id, sign_in_phone, name, role)
 VALUES (:'company', :'phone', 'Staging Worker', 'worker');
 SQL
-    echo "staging reset: one migration applied; company $company (Demo), its admin and worker"
+    echo "staging reset: migrated; company $company (Demo), its admin and worker"
     ;;
   passkey)
     tickets
@@ -233,7 +233,7 @@ SQL
     E2E_OUTPUT_DIR=$out/passkey-results exec pnpm exec playwright test -c e2e/passkey.config.ts
     ;;
   *)
-    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
     exit 64
     ;;
 esac
