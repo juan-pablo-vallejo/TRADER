@@ -1,0 +1,53 @@
+# A build under the server's minimum, signed in as ${EMAIL}, a worker: the update screen
+# stands over the tabs with its two buttons, "Keep clocking on this phone" goes to Today,
+# and a clock-in there is saved on the phone and not sent. The server must be asking for a
+# newer build than this one: start it with TRADER_MIN_BUILD_IOS (TRADER_MIN_BUILD_ANDROID on
+# the emulator) above the build's number. suite.sh does not start a server that way, so
+# this flow is run by itself, against one that was:
+#   SUITE_FLOWS= apps/mobile/.maestro/run.sh ios <udid> update-required fresh allow <address> update-required
+# Every selector is a testID.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/launch.yaml
+- runFlow:
+    file: parts/code.yaml
+    env:
+      ADDRESS: ${EMAIL}
+      CODE: "123456"
+# After a sign-in by code a phone that can is offered Face ID or fingerprint once: Not now.
+- extendedWaitUntil:
+    visible:
+      id: "biometric-offer|update-required"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "biometric-offer"
+    commands:
+      - tapOn:
+          id: "biometric-not-now"
+# The first cycle's answer brings the screen.
+- extendedWaitUntil:
+    visible:
+      id: "update-required"
+    timeout: 30000
+- assertVisible:
+    id: "update-why"
+- assertVisible:
+    id: "update-get"
+- assertVisible:
+    id: "update-keep"
+- assertNotVisible:
+    id: "tab-today"
+- takeScreenshot: update-required
+# Keep clocking: Today, with the tabs back, until the app next opens.
+- tapOn:
+    id: "update-keep"
+- extendedWaitUntil:
+    visible:
+      id: "tab-today"
+    timeout: 10000
+- assertNotVisible:
+    id: "update-required"
+- takeScreenshot: update-kept

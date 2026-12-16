@@ -16,6 +16,7 @@ import "../arrival-task";
 import { apiUrl, clerkKey } from "../config";
 import { FONTS } from "../fonts";
 import {
+  failureReference,
   reportScreen,
   reportScreenFailure,
   startReporting,
@@ -82,7 +83,8 @@ export default withReporting(RootLayout);
 // The last fallback: the app's own shell threw, so not even the language is known. Both
 // languages, reported, and tried again on a tap; what the phone holds is untouched.
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  useEffect(() => reportScreenFailure(error), [error]);
+  // Reported once, as the fallback is first drawn: its id is the reference shown.
+  const [reported] = useState(() => reportScreenFailure(error));
   return (
     <Fallback
       testID="app-failed"
@@ -90,7 +92,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       title="Something went wrong. · Algo salió mal."
       body="Nothing on this phone was lost. Try again. · No se perdió nada en este teléfono. Inténtalo de nuevo."
       action={{ label: "Try again · Intentar de nuevo", onPress: () => void retry() }}
-      reference={`Reference · Referencia: ${error.message}`}
+      reference={`Reference · Referencia: ${failureReference(reported, error)}`}
     />
   );
 }

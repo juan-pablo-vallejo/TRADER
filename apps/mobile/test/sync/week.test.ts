@@ -4,7 +4,7 @@ import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import type { OutboxRecord } from "../../src/sync/types";
-import { hoursByDay, shiftDays } from "../../src/sync/week";
+import { hoursByDay, nextShift, shiftDays } from "../../src/sync/week";
 
 const ME = "01900000-0000-7000-8000-000000000001";
 const J = "01900000-0000-7000-8000-00000000000a";
@@ -206,5 +206,30 @@ describe("the scheduled days", () => {
     expect(days.map((d) => d.day)).toEqual(["2026-11-17", "2026-11-18"]);
     expect(days[0]!.shifts.map((s) => s.start)).toEqual(["07:00", "12:30"]);
     expect(shiftDays(snapshot(), "2026-11-17")).toEqual([]);
+  });
+});
+
+describe("the next shift", () => {
+  const data = snapshot({
+    shifts: [
+      shift(4, "2026-11-18", "07:00", "15:30"),
+      shift(2, "2026-11-17", "12:30", "15:30"),
+      shift(1, "2026-11-17", "07:00", "11:30"),
+      shift(3, "2026-11-16", "07:00", "15:30"),
+    ],
+  });
+  const next = (day: string, minute: string) => nextShift(data, { day, minute })?.id;
+
+  it("is today's first that has not ended, one under way among them", () => {
+    expect(next("2026-11-17", "06:00")).toBe(id(1));
+    expect(next("2026-11-17", "09:00")).toBe(id(1));
+    // Ended at 11:30: the afternoon's is next from that minute.
+    expect(next("2026-11-17", "11:30")).toBe(id(2));
+  });
+
+  it("is the first of a later day once today's are over, and none when nothing is ahead", () => {
+    expect(next("2026-11-17", "15:30")).toBe(id(4));
+    expect(next("2026-11-18", "15:30")).toBeUndefined();
+    expect(nextShift(snapshot(), { day: "2026-11-17", minute: "06:00" })).toBeNull();
   });
 });

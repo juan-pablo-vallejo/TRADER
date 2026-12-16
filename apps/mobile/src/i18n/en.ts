@@ -241,6 +241,7 @@ export const en: Catalog = {
   },
   today: {
     title: "Today",
+    atPlace: (job) => `You are at ${job}, so it is chosen. Choose another to change it.`,
     jobs: "Your jobs",
     noJobs: "No job is open yet. Message the office on WhatsApp.",
     nothingLoaded: {
@@ -348,8 +349,23 @@ export const en: Catalog = {
     nothingWaiting: "Nothing is waiting on this phone.",
     close: "Close",
   },
+  update: {
+    title: "Update TRADER",
+    worker:
+      "This version can no longer send your entries. The clock still works: they are saved on this phone and go out once you update.",
+    admin: "This version can no longer reach the office. Update it to carry on.",
+    waiting: (count) =>
+      count === 1
+        ? "1 entry waiting on this phone."
+        : `${count} entries waiting on this phone.`,
+    get: "Get the update",
+    keep: "Keep clocking on this phone",
+  },
   week: {
     title: "Week",
+    next: (day, time, job) => `Next: ${day}, ${time}, ${job}`,
+    nextToday: "today",
+    noNext: "No shift ahead.",
     updated: (age) => `Updated ${age}.`,
     never: "Not loaded on this phone yet.",
     stale: "This may be out of date. Connect to check it.",

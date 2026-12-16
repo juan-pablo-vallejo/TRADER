@@ -15,6 +15,7 @@ import {
   fromEarlierDay,
   mapsLink,
   nothingLoaded,
+  updateScreen,
   sessionWorkedMs,
   spokenTimer,
   stampsOn,
@@ -454,5 +455,41 @@ describe("the timer, spoken", () => {
       minutes: 5,
     });
     expect(spokenTimer(-1000)).toEqual({ hours: 0, minutes: 0 });
+  });
+});
+
+describe("the update-required screen", () => {
+  const HELD = { outcome: "held", state: "update_required" } as const;
+
+  it("shows while the server asks for a newer build, to a worker and an admin alike", () => {
+    expect(updateScreen({ last: HELD, role: "worker", kept: false, unsent: 2 })).toEqual({
+      for: "worker",
+      waiting: 2,
+    });
+    expect(updateScreen({ last: HELD, role: "admin", kept: false, unsent: 0 })).toEqual({
+      for: "admin",
+      waiting: 0,
+    });
+  });
+
+  it("is put away by a worker's Keep clocking, never by an admin, and not shown otherwise", () => {
+    expect(
+      updateScreen({ last: HELD, role: "worker", kept: true, unsent: 2 }),
+    ).toBeNull();
+    // An admin never clocks: there is nothing to keep doing on this build.
+    expect(
+      updateScreen({ last: HELD, role: "admin", kept: true, unsent: 0 }),
+    ).not.toBeNull();
+    expect(
+      updateScreen({
+        last: { outcome: "held", state: "paused" },
+        role: "worker",
+        kept: false,
+        unsent: 0,
+      }),
+    ).toBeNull();
+    expect(
+      updateScreen({ last: null, role: "worker", kept: false, unsent: 0 }),
+    ).toBeNull();
   });
 });

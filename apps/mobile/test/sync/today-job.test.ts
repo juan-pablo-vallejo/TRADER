@@ -4,7 +4,7 @@
 import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
-import { jobToStart, oneTapSwitch } from "../../src/sync/today";
+import { jobOffered, jobToStart, oneTapSwitch } from "../../src/sync/today";
 
 const J = "01900000-0000-7000-8000-00000000000a";
 const K = "01900000-0000-7000-8000-00000000000b";
@@ -87,5 +87,32 @@ describe("Switch job", () => {
     expect(oneTapSwitch([K, L], true)).toBe(null);
     expect(oneTapSwitch([K], false)).toBe(null);
     expect(oneTapSwitch([], true)).toBe(null);
+  });
+});
+
+describe("why a job is the one offered", () => {
+  it("names the reason with the job: the pick, the shift, the place, the only one", () => {
+    expect(jobOffered({ ...base, picked: L })).toEqual({ jobId: L, by: "picked" });
+    expect(jobOffered({ ...base, shifts: [shift(K, "07:00", "15:00")] })).toEqual({
+      jobId: K,
+      by: "shift",
+    });
+    expect(jobOffered({ ...base, reading: { lat: 40.7001, lng: -74.0 } })).toEqual({
+      jobId: J,
+      by: "place",
+    });
+    expect(jobOffered({ ...base, choices: [JOBS[2]!] })).toEqual({
+      jobId: L,
+      by: "only",
+    });
+    expect(jobOffered({ ...base, reading: { lat: 41.5, lng: -74.0 } })).toBeNull();
+  });
+
+  it("is the place only while neither a pick nor an open shift chose first", () => {
+    const here = { lat: 40.7001, lng: -74.0 };
+    expect(
+      jobOffered({ ...base, reading: here, shifts: [shift(K, "07:00", "15:00")] })?.by,
+    ).toBe("shift");
+    expect(jobOffered({ ...base, reading: here, picked: K })?.by).toBe("picked");
   });
 });

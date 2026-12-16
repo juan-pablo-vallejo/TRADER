@@ -15,7 +15,7 @@ import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { age, dayName, duration, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
 import { useSync } from "../../sync/provider";
-import { hoursByDay, shiftDays } from "../../sync/week";
+import { hoursByDay, nextShift, shiftDays } from "../../sync/week";
 import { border, color, icon, size, space } from "../../theme";
 import { Button, Screen, text } from "../../ui/controls";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
@@ -49,6 +49,22 @@ export default function Week() {
   const today =
     data === null ? null : wallClock(new Date(now), data.company.timezone).day;
   const days = data === null || today === null ? [] : shiftDays(data, today);
+  // The band's line: the next shift from this minute, or that none is ahead. Nothing while
+  // no pull has reached this phone.
+  const at = data === null ? null : wallClock(new Date(now), data.company.timezone);
+  const ahead = data === null || at === null ? null : nextShift(data, at);
+  const nextLine =
+    data === null || at === null
+      ? undefined
+      : ahead === null
+        ? t.week.noNext
+        : t.week.next(
+            ahead.workDate === at.day
+              ? t.week.nextToday
+              : dayName(ahead.workDate, language),
+            wallTime(ahead.start, language),
+            ahead.job.name,
+          );
   const hours = data === null ? [] : hoursByDay(data, records, now);
   const officeChat = whatsAppLink(data?.company.phone ?? null);
   const jobName = new Map<string, string>([
@@ -59,7 +75,10 @@ export default function Week() {
   let row = 0;
 
   return (
-    <Screen testID="week" band={<Band title={t.week.title} beside={<SyncChip />} />}>
+    <Screen
+      testID="week"
+      band={<Band title={t.week.title} beside={<SyncChip />} fact={nextLine} />}
+    >
       <ScrollView contentContainerStyle={styles.page}>
         {/* At the largest text the button goes under its line: side by side it would run
             past the screen's edge (layout.ts). */}

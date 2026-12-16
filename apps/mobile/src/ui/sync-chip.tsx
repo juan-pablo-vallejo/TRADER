@@ -217,7 +217,10 @@ export function SyncChip() {
                 ? t.sync.checking
                 : t.sync.check
           }
-          disabled={syncing}
+          // With no signal there is nothing to send to: greyed, under the line above that
+          // says so, and back at the next cycle that reaches the server. Check now stays:
+          // it is how a person asks again.
+          disabled={syncing || (where.unsent > 0 && where.held === "offline")}
           onPress={() => void sync()}
         />
         <Button

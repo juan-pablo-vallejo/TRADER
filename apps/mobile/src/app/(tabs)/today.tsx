@@ -21,7 +21,7 @@ import { offerAt, type Tap } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import {
   fromEarlierDay,
-  jobToStart,
+  jobOffered,
   nothingLoaded,
   oneTapSwitch,
   sessionWorkedMs,
@@ -181,13 +181,11 @@ export default function Today() {
   const current = clock.status === "off" ? null : clock.jobId;
   const choices = jobs.filter((job) => job.id !== current);
   // Without the schedule a clock-in names the shift's job, else the jobsite the phone stands
-  // in, else the only one (today.ts, jobToStart); the person can still pick another.
-  const target =
+  // in, else the only one (today.ts, jobOffered); the person can still pick another.
+  const offered =
     offer !== null
-      ? offer.kind === "eligible" && offer.shift.job.id !== current
-        ? offer.shift.job.id
-        : null
-      : jobToStart({
+      ? null
+      : jobOffered({
           choices,
           shifts: data.shifts,
           day: at.day,
@@ -196,6 +194,12 @@ export default function Today() {
           reading: clock.status === "off" ? lastReading(now) : null,
           clockOff: clock.status === "off",
         });
+  const target =
+    offer !== null
+      ? offer.kind === "eligible" && offer.shift.job.id !== current
+        ? offer.shift.job.id
+        : null
+      : (offered?.jobId ?? null);
   // Under the schedule a switch has one place to go, and one tap names it and makes it;
   // without it, the person chooses.
   const switchTo: string[] =
@@ -334,6 +338,15 @@ export default function Today() {
           }}
         />
       )}
+      {/* Chosen because the phone stands in it: said, with the way to change it. */}
+      {clock.status === "off" &&
+        !noShift &&
+        target !== null &&
+        offered?.by === "place" && (
+          <Text testID="clock-in-place" style={[text.secondary, styles.why]}>
+            {t.today.atPlace(nameOf(target))}
+          </Text>
+        )}
       {/* A disabled button says why: no job is chosen yet. */}
       {clock.status === "off" && !noShift && target === null && jobs.length > 0 && (
         <Text testID="clock-in-why" style={[text.secondary, styles.why]}>

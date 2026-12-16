@@ -252,6 +252,8 @@ export type Catalog = {
   };
   today: {
     title: string;
+    // Under Clock in, when the jobsite was chosen because the phone stands in it.
+    atPlace: (job: string) => string;
     jobs: string;
     noJobs: string;
     // Nothing has been pulled on this phone yet, and why (sync/today.ts, nothingLoaded):
@@ -350,8 +352,21 @@ export type Catalog = {
     nothingWaiting: string;
     close: string;
   };
+  // The screen over the tabs while the server asks for a newer build (ui/update-required.tsx).
+  update: {
+    title: string;
+    worker: string;
+    admin: string;
+    waiting: (count: number) => string;
+    get: string;
+    keep: string;
+  };
   week: {
     title: string;
+    // The band's line: the next shift, or that none is ahead.
+    next: (day: string, time: string, job: string) => string;
+    nextToday: string;
+    noNext: string;
     updated: (age: string) => string;
     never: string;
     stale: string;

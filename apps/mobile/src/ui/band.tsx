@@ -1,6 +1,7 @@
 // A screen's head: D'Sierra's navy, from under the clock down past the title, as Sign in's
 // band and their homepage's header are. The title is white, in Bodoni Moda; what sits beside
 // it (the sync chip) and under it (the screen's main fact, as Today's clock) is the screen's.
+// `fact` is that fact as one line of words, as Week's next shift.
 import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { StyleSheet, type TextStyle, View } from "react-native";
@@ -13,10 +14,12 @@ import { Text } from "./text";
 export function Band({
   title,
   beside,
+  fact,
   children,
 }: {
   title: string;
   beside?: ReactNode;
+  fact?: string;
   children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -37,6 +40,11 @@ export function Band({
         </Text>
         {beside}
       </View>
+      {!huge && fact !== undefined && (
+        <Text testID="band-fact" style={styles.fact}>
+          {fact}
+        </Text>
+      )}
       {!huge && children}
     </View>
   );
@@ -57,4 +65,5 @@ const styles = StyleSheet.create({
     gap: space[2],
   },
   title: { ...(type.display as TextStyle), color: color.onAction, flexShrink: 1 },
+  fact: { ...(type.body as TextStyle), color: color.onAction },
 });

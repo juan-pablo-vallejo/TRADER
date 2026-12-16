@@ -323,7 +323,7 @@ export const stampsOn = (data: PullOutput | null): boolean =>
 // shift open now (offerAt, clock.ts), the job the schedule would name; else the jobsite whose
 // place the phone's last reading stands inside, the nearest of several; else the only one
 // there is. The person can still pick another.
-export function jobToStart(input: {
+type JobChoice = {
   choices: readonly PullOutput["jobs"][number][];
   shifts: PullOutput["shifts"];
   day: string;
@@ -332,15 +332,24 @@ export function jobToStart(input: {
   // The phone's last reading, while fresh (location.ts), or null.
   reading: { lat: number; lng: number } | null;
   clockOff: boolean;
-}): string | null {
+};
+
+export const jobToStart = (input: JobChoice): string | null =>
+  jobOffered(input)?.jobId ?? null;
+
+// The same choice with what made it, so Today can say why a jobsite is chosen: `place` is
+// the one the phone stands in, which the person did not pick and no shift named.
+export function jobOffered(
+  input: JobChoice,
+): { jobId: string; by: "picked" | "shift" | "place" | "only" } | null {
   const { choices, reading } = input;
   const offered = (jobId: string | undefined) =>
     choices.find((job) => job.id === jobId)?.id ?? null;
   const picked = offered(input.picked ?? undefined);
-  if (picked !== null) return picked;
+  if (picked !== null) return { jobId: picked, by: "picked" };
   const open = offerAt(input.shifts, input.day, input.minute);
   const shiftJob = open.kind === "eligible" ? offered(open.shift.job.id) : null;
-  if (shiftJob !== null) return shiftJob;
+  if (shiftJob !== null) return { jobId: shiftJob, by: "shift" };
   if (reading !== null) {
     const standing = choices
       .flatMap((job) =>
@@ -348,9 +357,11 @@ export function jobToStart(input: {
       )
       .filter(({ job, metres }) => metres <= job.place!.radiusM)
       .sort((a, b) => a.metres - b.metres)[0];
-    if (standing !== undefined) return standing.job.id;
+    if (standing !== undefined) return { jobId: standing.job.id, by: "place" };
   }
-  return choices.length === 1 && input.clockOff ? choices[0]!.id : null;
+  return choices.length === 1 && input.clockOff
+    ? { jobId: choices[0]!.id, by: "only" }
+    : null;
 }
 
 // Under the schedule, a switch with one place to go is one tap that names it; otherwise
@@ -382,6 +393,23 @@ export function nothingLoaded(
   if (last.outcome === "unreachable") return "offline";
   if (last.outcome === "held") return last.state === "paused" ? "paused" : "update";
   return "failed";
+}
+
+// The screen that stands over the tabs while the server asks for a newer build: for whom,
+// and how many of this phone's entries wait on it. A worker's clock still works on the old
+// build (entries are saved here and go out once it is updated), so a worker may put the
+// screen away: `kept`, which lasts until the app next opens. An admin never clocks and has
+// nothing to carry on with, so theirs stays.
+export function updateScreen(input: {
+  last: CycleResult | null;
+  role: "worker" | "admin";
+  kept: boolean;
+  unsent: number;
+}): { for: "worker" | "admin"; waiting: number } | null {
+  const { last } = input;
+  if (last?.outcome !== "held" || last.state !== "update_required") return null;
+  if (input.role === "worker" && input.kept) return null;
+  return { for: input.role, waiting: input.unsent };
 }
 
 // What is said as the chip turns to Needs attention: what the person must do. A refusal is

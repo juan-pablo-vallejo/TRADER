@@ -5,19 +5,21 @@
 // sign in.
 import { Ionicons } from "@expo/vector-icons";
 import { type ErrorBoundaryProps, Redirect, Tabs } from "expo-router";
-import { useEffect } from "react";
+import { useState } from "react";
 import { type ColorValue, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeptProvider } from "../../admin/kept-provider";
 import { ArrivalProvider } from "../../arrival";
 import { useStrings } from "../../i18n";
-import { reportScreenFailure } from "../../report";
+import { failureReference, reportScreenFailure } from "../../report";
 import { Fallback } from "../../ui/fallback";
 import { Text } from "../../ui/text";
 import { RemindersProvider } from "../../reminders";
 import { useSession } from "../../session";
 import { SyncProvider, useSync } from "../../sync/provider";
+import { updateScreen } from "../../sync/today";
+import { UpdateRequired } from "../../ui/update-required";
 import { color, grows, size, type } from "../../theme";
 
 // An icon beside each word: the word stays, so the tab is never an icon alone.
@@ -51,12 +53,26 @@ export default function TabsLayout() {
 // The tabs, inside the sync layer: which of them exist is the last pull's to say.
 function AppTabs() {
   const { t } = useStrings();
-  const { snapshot } = useSync();
+  const { snapshot, last, records } = useSync();
   const admin = snapshot?.data.me.role === "admin";
+  // A worker's "Keep clocking on this phone": until the app next opens.
+  const [kept, setKept] = useState(false);
+  const update = updateScreen({
+    last,
+    role: admin ? "admin" : "worker",
+    kept,
+    unsent: records.filter((r) => r.standing === "pending" || r.standing === "syncing")
+      .length,
+  });
   const insets = useSafeAreaInsets();
   // How far the tab's word has grown with the phone's text, to its cap.
   const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.tab));
 
+  // The server asks for a newer build: its screen stands over the tabs (sync/today.ts,
+  // updateScreen). The sync layer above stays, so a worker's taps are still saved.
+  if (update !== null) {
+    return <UpdateRequired update={update} onKeep={() => setKept(true)} />;
+  }
   return (
     <Tabs
       screenOptions={{
@@ -150,7 +166,8 @@ function AppTabs() {
 // The tabs, the session and the phone's record are untouched.
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const { t } = useStrings();
-  useEffect(() => reportScreenFailure(error), [error]);
+  // Reported once, as the fallback is first drawn: its id is the reference shown.
+  const [reported] = useState(() => reportScreenFailure(error));
   return (
     <Fallback
       testID="screen-failed"
@@ -158,7 +175,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       title={t.fallback.errorTitle}
       body={t.fallback.errorBody}
       action={{ label: t.fallback.tryAgain, onPress: () => void retry() }}
-      reference={`${t.fallback.reference}: ${error.message}`}
+      reference={`${t.fallback.reference}: ${failureReference(reported, error)}`}
     />
   );
 }

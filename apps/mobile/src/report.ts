@@ -76,10 +76,17 @@ export function reportSignOutFailure(error: unknown): void {
 
 // A screen that threw, caught by a fallback screen (ui/fallback.tsx): the person was shown
 // what happened and a way on.
-export function reportScreenFailure(error: unknown): void {
-  if (!reporting) return;
-  Sentry.captureException(error, { fingerprint: ["screen"] });
+// Answers the report's id, which the fallback shows as the reference a person can read to
+// support: it finds this report and says nothing about them. Null with no reporting.
+export function reportScreenFailure(error: unknown): string | null {
+  if (!reporting) return null;
+  return Sentry.captureException(error, { fingerprint: ["screen"] });
 }
+
+// What a fallback screen shows as its reference: the report's id, else, on a build that
+// reports nothing, the error's own words.
+export const failureReference = (id: string | null, error: Error): string =>
+  id ?? error.message;
 
 // A report made on purpose, to see one arrive with a readable stack. A staging build's
 // alone: Me offers it on a long press of the build's number.
