@@ -22,6 +22,9 @@
 # FLOW_ENV, when set, is more `-e NAME=value` words for Maestro, TEST_FLAGS more of
 # `maestro test`'s own and MAESTRO_FLAGS more of maestro's, before the command (the
 # sweep's, scripts/sweep/cli.mjs).
+# FLOW_DEADLINE, when set, is the seconds the flow may take: past them Maestro and all it
+# started are stopped and the answer is 124 (bounded.pl). Unset, nothing bounds it here:
+# the sweep stops its own calls (scripts/sweep/cli.mjs).
 set -eu
 platform=$1
 device=$2
@@ -33,6 +36,8 @@ email=${6:-luis.herrera@demo.invalid}
 # on it (earlier-day.yaml).
 lands=${7:-clock-off}
 here=$(dirname "$0")
+bound=
+[ "${FLOW_DEADLINE:-0}" -le 0 ] || bound="$here/bounded.pl $FLOW_DEADLINE"
 # A flow named from .maestro, or a whole path (phone.mjs's generated flows).
 case $flow in
   /*) file=$flow ;;
@@ -65,8 +70,8 @@ case "$platform" in
       never) ios_location=unset ;;
       *) ios_location=never ;;
     esac
-    # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words.
-    exec maestro --device "$device" ${MAESTRO_FLAGS:-} test ${TEST_FLAGS:-} -e LAUNCH=maestro -e LOCATION="$location" \
+    # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words, $bound two or none.
+    exec $bound maestro --device "$device" ${MAESTRO_FLAGS:-} test ${TEST_FLAGS:-} -e LAUNCH=maestro -e LOCATION="$location" \
       -e IOS_LOCATION="$ios_location" -e LANDS_ON="$lands" -e METRO="$metro" \
       -e EMAIL="$email" ${FLOW_ENV:-} "$file"
     ;;
@@ -104,8 +109,8 @@ case "$platform" in
       fi
       "$adb" -s "$device" shell am start -a android.intent.action.VIEW -d "'$link'" >/dev/null
     fi
-    # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words.
-    maestro --device "$device" ${MAESTRO_FLAGS:-} test ${TEST_FLAGS:-} -e LAUNCH=adb -e LOCATION="$location" \
+    # shellcheck disable=SC2086 # FLOW_ENV is a list of `-e NAME=value` words, $bound two or none.
+    $bound maestro --device "$device" ${MAESTRO_FLAGS:-} test ${TEST_FLAGS:-} -e LAUNCH=adb -e LOCATION="$location" \
       -e LANDS_ON="$lands" -e METRO="$metro" -e EMAIL="$email" ${FLOW_ENV:-} "$file"
     ;;
   *)

@@ -16,6 +16,8 @@
 #                         flows then run on the emulator too (`trader-ws android`)
 #   unmapped: <file>...   phone files no line of the map matches; each runs smoke, and
 #                         gets a line in the map in the same commit
+# and a sixth when the change reaches a flow that needs a person at the phone:
+#   by hand: <flow>...    left out of `flows:`; arrival-offer waits for Face ID to be matched
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -59,7 +61,7 @@ while IFS= read -r f; do
       steps="$steps $(basename "$f" .yaml)"
       continue
       ;;
-    apps/mobile/.maestro/parts/* | apps/mobile/.maestro/*.sh | apps/mobile/.maestro/affected.map)
+    apps/mobile/.maestro/parts/* | apps/mobile/.maestro/*.sh | apps/mobile/.maestro/*.pl | apps/mobile/.maestro/affected.map)
       flows="$flows all"
       continue
       ;;
@@ -107,6 +109,13 @@ list() {
   }; done
   printf '%s\n' "$@" | sort -u | tr '\n' ' ' | sed 's/ $//'
 }
+# arrival-offer needs a person to match Face ID: named apart, never in a suite's list.
+by_hand=
+case " $flows " in *" arrival-offer "*)
+  by_hand=arrival-offer
+  flows=$(printf '%s\n' $flows | grep -vx arrival-offer | tr '\n' ' ')
+  ;;
+esac
 echo "flows: $(list "$flows")"
 echo "steps: $(list "$steps")"
 # shellcheck disable=SC2046 # one word a step
@@ -118,3 +127,4 @@ echo "sweep: $(node -e '
     .map((f) => f.name).join(" "));' "$here/sweep/flows.json" $(list "$steps"))"
 echo "android: $android"
 echo "unmapped:$unmapped"
+[ -z "$by_hand" ] || echo "by hand: $by_hand"
