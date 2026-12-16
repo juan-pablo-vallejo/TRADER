@@ -18,6 +18,8 @@ admin's phone.
   app.
 - Get the app: where the invitation message points.
 - Privacy. Terms.
+- A wrong address or a page that failed: a visitor is shown the way to the homepage, a
+  signed-in person the way to Today.
 
 **Addresses.** Everything of D'Sierra's is at `dsierrapainting.jpteq.app`: the homepage at
 `/`, and their sign-in, office and public pages beside it. `app.jpteq.app` is the neutral
@@ -29,7 +31,8 @@ and `www` only send a visitor to `app.jpteq.app`.
 - Sign in with one field that takes a mobile number or an email, by texted or emailed
   code; or with Google, and on an iPhone with Apple, where the invitation carries that
   address; then by Face ID or fingerprint once the person turns it on. Trouble signing in?
-  is always there: a new phone or a failed read falls back to a code.
+  is always there: a new phone or a failed read falls back to a code. The address last
+  used on the phone is offered, kept on that phone alone.
 - Today: the shift's job on a card and one Clock in button. On the clock: a running timer,
   break, switch job (one tap when the schedule leaves one job), and clock out, which asks
   once. Works offline, sends later, and sends the moment the signal returns; a chip
@@ -38,16 +41,18 @@ and `www` only send a visitor to `app.jpteq.app`.
   at its end, always on. Location is stamped at each tap, unless the company's switch or the
   person's turns it off, and the app says what it reads before the phone asks. With no
   schedule to choose by, the job offered is the shift's, else the jobsite the phone stands in.
-- The clock by notification, for a worker with Face ID or fingerprint sign-in on who turns
-  it on in Me: inside a scheduled jobsite's radius, in the shift's hours, the phone shows a
-  notification; a tap and Face ID or fingerprint start the clock with no further screen.
-  Leaving the jobsite and the shift's end offer clock out the same way; nothing on a break.
-  Nothing is recorded without the tap. The phone itself watches, also while the app is
-  closed, and nothing leaves it until the tap.
+- The clock by notification, for a worker an admin turns it on for in People, once that
+  worker has Face ID or fingerprint sign-in on and has allowed it on the phone: inside a
+  scheduled jobsite's radius, in the shift's hours, the phone shows a notification; a tap
+  and Face ID or fingerprint start the clock with no further screen. Leaving the jobsite
+  and the shift's end offer clock out the same way; nothing on a break. Nothing is recorded
+  without the tap. The phone itself watches, also while the app is closed, and nothing
+  leaves it until the tap.
 - Week: my shifts and my hours.
 - Me: language, Face ID or fingerprint sign-in, my name and the addresses I sign in with
   (a worker's are the office's, shown greyed; a person with no email adds one, proved by a
-  code sent to it), the clock by notification's switch, the build's number, sign out.
+  code sent to it), where the clock by notification stands, which the office turns on and
+  off, the build's number, sign out.
 - A worker's tabs are Today, Week and Me. An admin's are Today, Schedule, Invoices, Crew and
   Me, with no clock and no reminders: an admin is never scheduled. Each of an admin's
   screens keeps its last answer, with its time, while it reads again and when there is no
@@ -55,10 +60,12 @@ and `www` only send a visitor to `app.jpteq.app`.
 - Today, an admin's, where the app opens: the office's Today at a glance, what needs
   attention first, then who is on the clock, who is expected, and money.
 - Schedule, admins only: the crew's week, a day at a time. Add one shift on one day, the
-  person's last job offered; move or edit it; remove it, with Undo; end a started one early.
+  person's last job and hours offered; change its person, job, day or hours until it
+  starts; remove it, with Undo; end a started one early.
 - Invoices, admins only: the list with status, balance and Not sent; one invoice with its
   lines, payments and PDF; email it to the customer; record a payment, starting at what is
-  owed. Nothing is drafted, issued or voided on a phone.
+  owed and the method that customer last paid with. Nothing is drafted, issued or voided on
+  a phone.
 - Crew, admins only: today's crew by person or by job, WhatsApp, move someone to another
   job, set a jobsite's location. Adding a shift opens Schedule's form.
 
@@ -66,12 +73,14 @@ and `www` only send a visitor to `app.jpteq.app`.
 sees their own Today, Week and Me, read only, and clocks on the phone.
 
 - Sign in: one field for a mobile number or an email, and a texted or emailed code; or
-  Google; then by passkey on a device where the admin added one.
+  Google; then by passkey on a device where the admin added one. The address last used on
+  the device is offered, shown by its ending alone and kept on that device.
 - Today: who is on the clock, who is expected and late, sessions left open, money owed.
 - Schedule: weekly; one person, one job, one day, start to end; one shift on several days at
-  once; Copy last week. Workers only, the person's last job offered, a jobsite with no
-  location marked. An admin can end a started shift early to move someone. Removing a shift
-  asks nothing: Undo brings it back.
+  once; Copy last week. Workers only, the person's last job and hours offered, a jobsite
+  with no location marked. A shift's person, job, day and hours can be changed until it
+  starts. An admin can end a started shift early to move someone. Removing a shift asks
+  nothing: Undo brings it back.
 - Hours: a week of people by days. Every entry counts. Flags are badges. A day opens in a
   side panel, where a mistake is fixed with a correcting entry and missing hours start from
   that day's shift. Payroll hours export as CSV for any date range.
@@ -81,11 +90,13 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
   100 m at least, and decides the notification and the flag alike. Customers beside Jobs.
 - Invoices, and one invoice: draft → issued → void, numbered in D'Sierra's series, with a
   due date and how to pay, PDF, emailed to the customer, payments recorded from what is
-  owed. The list says Not sent until an email has gone.
+  owed and the method that customer last paid with. The main button is the invoice's next
+  step: Issue, then Send, then Record a payment. The list says Not sent until an email has
+  gone.
 - People: invite by mobile number, by email or both; send the invitation by WhatsApp or by
   email and see where it stands (not sent, sent, verified); change a worker's email and
   sign-in number, which signs them out and is kept on record; make admin, deactivate,
-  reactivate, location on or off per person.
+  reactivate, location on or off per person, the clock by notification on or off per worker.
 - Settings: the company's details as they print on an invoice, schedule enforcement,
   location, Me, language and passkeys.
 
@@ -131,6 +142,8 @@ office changes the moment a release merges.
   early, from a build that talks to staging; an Android release goes out without the
   permission, on the reminders by time, while Play has not answered.
 - Later: a public Play listing first needs a closed test of 12 testers for 14 straight days.
+- A build the server no longer accepts says so on a screen of its own, with the way to Get
+  the app. The clock keeps working and the entries wait on the phone.
 
 **What follows from these choices**
 
@@ -165,8 +178,9 @@ office changes the moment a release merges.
     harmless.
 11. The clock by notification is an offer. The entry is the worker's own confirmed tap, at
     the tap's time; arriving and leaving are never recorded, and nothing about them leaves
-    the phone. It is off until the worker turns it on, and the office's location switch
-    turns it off.
+    the phone. It is off for a person until an admin turns it on for them, and then until
+    that person allows it on their phone. An admin turns it off, and so does the office's
+    location switch.
 12. An admin never clocks and is never scheduled. A person who runs the office and paints
     holds two logins, on two addresses.
 13. A jobsite's location comes from Google's Geocoding, asked by the server. The place's id
@@ -216,8 +230,8 @@ here until the Markdown commit that finishes its batch, after it is seen working
 **Location said before it is asked** (interface-change)
 
 - Two pages in both languages, each before its prompt: what a stamp is, and what the clock
-  by notification reads while the app is closed. Me's switch. The purpose strings, the
-  privacy policy and the terms change with them.
+  by notification reads while the app is closed. Me's line, and its way back to the page.
+  The purpose strings, the privacy policy and the terms change with them.
 - Done when: each page is seen before its prompt on both phones, and refusing either
   leaves the manual clock as it was.
 
@@ -226,10 +240,14 @@ here until the Markdown commit that finishes its batch, after it is seen working
 - `arrival.ts`, one pure decision; regions for today's and tomorrow's shifts after each
   pull; tap, Face ID or fingerprint, `capture()`; leaving and the shift's end for clock out.
   On Today: one tap to switch when one job is left, the job offered when no schedule chooses.
+  An admin turns it on for a worker in People; the phone then shows the page, lists what it
+  will ask and, after a refusal, opens the phone's settings. One offer to clock out at a
+  time.
 - Failure tests: tapped twice, offline, hours late, after the shift moved; a position that
-  jumps; no location; two jobsites in one radius; a wrong clock; Face ID refused; a restart.
+  jumps; no location; two jobsites in one radius; a wrong clock; Face ID refused; a restart;
+  turned off while a notification shows; turned off with no signal; a dropped pull.
 - Done when: each has a test that failed first, a flow with a set position passes on both
-  phones, and "The field check" passed.
+  phones, "The field check" passed, and People's switch turns it on and off on both phones.
 
 **Office look: the top bar** (interface-change)
 
@@ -249,6 +267,54 @@ here until the Markdown commit that finishes its batch, after it is seen working
   seen on a phone.
 - Done when: each line is built, or closed on the owner's word.
 
+**Office and public: what the drawing found** (interface-change)
+
+- A visitor's own 404 and failure page. Get the app's link to the other store. Hours:
+  Export for payroll the main button, in one row with the dates. People: the fitting send
+  the main button. A worker's Today: Get the app the main button. Add shift: the last job
+  and hours, a job with no location marked. Missing hours open from that day's shift.
+- Done when: each is seen at 390 and 1280 in both languages on staging, and the office
+  suite is green.
+
+**A shift's person and job** (backend-change)
+
+- `shift.update` takes a new person and a new job until the shift starts; the office's panel
+  and the phone's sheet change them, with Undo.
+- Done when: each rule has a test that failed first, and both screens change both, the
+  phone's on both phones.
+
+**An invoice's next step** (backend-change)
+
+- `invoice.read` answers the method that customer last paid with, and Record a payment
+  starts there. The main button follows the invoice on both surfaces; the office shows
+  Draft, Issued, Paid as steps and its actions in one bar.
+- Done when: the answer has a test that failed first; every state is seen at 390 and 1280
+  in both languages; the phone's flow is green on both phones.
+
+**Sign in remembers the address** (interface-change)
+
+- Phone and office offer the address last used on the device. The phone says a new code
+  went out, and Face ID leads where the phone holds a key. The privacy policy says it.
+- Done when: the sign-in suite is green against Clerk's development instance, the phone's
+  sign-in flows are green in both languages on both phones, and choosing another address
+  removes the kept one.
+
+**The worker's phone: what the drawing found** (interface-change)
+
+- Update required as a screen with the way to Get the app. Week's next shift on its band.
+  Today says why a jobsite is chosen. Send now greyed with no signal. A failure's reference
+  is its report's id.
+- Done when: each is seen in both languages on both phones, and a build under the minimum
+  shows the screen and still clocks.
+
+**The admin's phone: what the drawing found** (interface-change)
+
+- The bands carry the day's counts and no entries chip. Crew: one main button and the
+  toast. With no signal a change is greyed and says why. Me is kept. Add a shift fills the
+  last hours. Crew's sheet says 250 m.
+- Done when: the admin's flows are green in both languages on both phones, and airplane
+  mode shows each kept screen with its buttons greyed.
+
 **The whole-app sweep** (interface-change)
 
 - `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,
@@ -258,10 +324,18 @@ here until the Markdown commit that finishes its batch, after it is seen working
   fingerprint leaves out `.claude/` and the tests. A suite or sweep run that ends whole
   deletes Maestro's own output. `scripts/sweep/known-faults.json`, should a whole run write
   one, only shrinks. Its phone flows are recorded anew for the admin's five tabs, the two
-  pages and Me's switch; sign-in's new-code state is pictured once Clerk's development
+  pages and Me's line; sign-in's new-code state is pictured once Clerk's development
   instance sends codes again.
 - Done when: a whole run is clean on `main` with no fault listed as known, and the release
   refuses a tree without one.
+
+**The Figma file follows the code**
+
+- One pass over file `JLn0KvAnXG472OJwwblb4t`: what was built is marked "As built", the clock
+  by notification's frames follow the admin's switch, the frames where the code was right
+  are corrected, and the after pictures are placed.
+- Done when: the Index's counts are read from the file and no frame built here is marked
+  "Proposed change".
 
 **Validate the widened address check** (backend-change)
 
@@ -378,7 +452,7 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
 | 27  | A, Me: press and hold the build's number. Send Claude the first sentence below                                                                                                                                                                                                                                  | "Test report sent." Claude reads Sentry and Clerk back and names the report in `trader-phone`                                                                                                                                                        |
 | 28  | L: read `/privacy` and `/terms` in both languages. Send the second sentence                                                                                                                                                                                                                                     | Claude deletes the draft band. No build                                                                                                                                                                                                              |
 | 29  | L: issue an invoice on job 1. A, Invoices: open it, Email to customer with `<an inbox on MAIL_ALLOWLIST>`, then Record a payment                                                                                                                                                                                | Not sent on A and on L until the email goes. The amount starts at what is owed. L shows the payment                                                                                                                                                  |
-| 30  | A: sign out, sign in as Walk Painter. A and B, Me: turn on the clock by notification. L: both on job 1 from twenty minutes from now. Swipe both apps away, walk 300 m off, walk back                                                                                                                            | Each page shows before its prompt. Inside the shift's hours each phone shows the notification; a tap and Face ID or fingerprint, and Today has the clock running with nothing else asked                                                             |
+| 30  | A: sign out, sign in as Walk Painter. L, People: turn on the clock by notification for both. A and B: open the app. L: both on job 1 from twenty minutes from now. Swipe both apps away, walk 300 m off, walk back                                                                                              | Each page shows before its prompt. Inside the shift's hours each phone shows the notification; a tap and Face ID or fingerprint, and Today has the clock running with nothing else asked                                                             |
 | 31  | A and B: tap the same notification again if it is still listed. Then walk 300 m off and tap what arrives                                                                                                                                                                                                        | Still one clock-in each. The offer to clock out arrives; a tap and Face ID or fingerprint end the clock. Hours on L shows one session each, with no location flag                                                                                    |
 | 32  | A and B: restart the phone, open the app once, swipe it away; B: battery saver on. L: both on job 1 again. Walk back in. That evening, each phone's battery page                                                                                                                                                | The notification arrives on both. TRADER's share of the battery, told to Claude                                                                                                                                                                      |
 | 33  | L, People: deactivate Walk Worker. B: open the app, sign in by fingerprint                                                                                                                                                                                                                                      | B is signed out. Fingerprint is refused and the key is gone                                                                                                                                                                                          |
@@ -435,7 +509,7 @@ shows>`." Claude puts it in `apps/mobile/eas.json` as `submit.production.ios.asc
 - Camera originals and a mark with no white background: block nothing. Claude swaps the files
   in before or after the release.
 - Their word, through the owner, before the crew is invited: that they want the clock by
-  notification offered to their crew; who is an admin and who a worker; a second address
+  notification, and for which of their crew; who is an admin and who a worker; a second address
   for anyone who is both.
 
 ### Vendors'
@@ -516,6 +590,6 @@ In the order it would come back. The owner reorders at will.
 - One main button a screen, on the phone: Me, the sync sheet when only a refusal is listed.
 - Office steps: a forgotten clock-out closed in one action (Hours); New invoice's job list
   marks archived jobs and tells like names apart.
-- Sign in on the phone: say that a new code went out; the refusal sits beside the code field.
+- Sign in on the phone: the refusal sits beside the code field.
 - Phone polish: choices are spoken as choices (Me, Today); On the clock has its icon (Week).
 - The theme test compares sizes as well as colours.
