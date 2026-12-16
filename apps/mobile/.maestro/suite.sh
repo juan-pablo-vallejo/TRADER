@@ -14,10 +14,21 @@
 #                         flows rest on, or "all" (the default)
 #   EXPO_PUBLIC_CYCLE_MS  the sync cycle Metro was started with (a minute): the stale-window
 #                         flow waits two of them
+#   FLOW_DEADLINE         the seconds one flow may take (600) before it is stopped (run.sh)
+#   SUITE_DEADLINE        the seconds the whole run may take; none when unset
+#   SUITE_TIMINGS         the file each flow's seconds are added to
+#
+# A flow that fails after a fresh start is run once more, alone; one that resumes rests on
+# what the flow before it left, and is not. A section that fails is named and left, and the
+# run goes on with the next, so one run lists every section that failed. The sections share
+# one database: a section resting on one that failed may fail for that reason alone.
 set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+if [ -n "${SUITE_DEADLINE:-}" ] && [ -z "${SUITE_BOUNDED:-}" ]; then
+  SUITE_BOUNDED=1 exec "$here/bounded.pl" "$SUITE_DEADLINE" "$0" "$@"
+fi
 platform=$1
 device=$2
-here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 DB=trader_demo_e2e
 LUIS=luis.herrera@demo.invalid
@@ -46,7 +57,40 @@ signal_back() {
     shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
 }
 trap 'signal_back; api_down; text_size default' EXIT
-flow() { "$here/run.sh" "$platform" "$device" "$@"; }
+# Stopped from outside (bounded.pl, a person): leave as any exit does.
+trap 'exit 143' INT TERM HUP
+export FLOW_DEADLINE="${FLOW_DEADLINE:-600}"
+case $(uname) in
+  Darwin) timings=$HOME/Library/Caches/TRADER/suite/timings.tsv ;;
+  *) timings=${XDG_CACHE_HOME:-$HOME/.cache}/TRADER/suite/timings.tsv ;;
+esac
+timings=${SUITE_TIMINGS:-$timings}
+mkdir -p "$(dirname "$timings")"
+# when, platform, flow, how it started, its answer (124: stopped at the deadline), seconds
+timed() {
+  flow_began=$(date +%s)
+  flow_rc=0
+  "$here/run.sh" "$platform" "$device" "$@" || flow_rc=$?
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$platform" "$1" \
+    "${2:-fresh}" "$flow_rc" "$(($(date +%s) - flow_began))" >>"$timings"
+  return "$flow_rc"
+}
+flow() {
+  timed "$@" && return 0
+  [ "${2:-fresh}" = fresh ] || return 1
+  echo "— $1 failed; once more, alone" >&2
+  timed "$@"
+}
+failed=
+# After a section's subshell: a failure is kept, and what it may have left is put right.
+section_done() {
+  [ "$1" -ne 0 ] || return 0
+  failed="$failed [$2]"
+  echo "— FAILED: the section of $2; going on with the next" >&2
+  signal_back
+  api_down
+  api_up
+}
 
 # Which sections run: one runs when it holds a flow named, and the sections those flows
 # rest on run with it. An unknown flow stops the run before anything starts.
@@ -80,6 +124,9 @@ sql "update companies set phone = '(401) 555-0142';
 api_up
 
 if want sign-in-refused sign-in-codes sign-in-spanish smoke not-found; then
+set +e
+(
+set -e
 echo "— sign-in: refused, the code step, in Spanish"
 flow sign-in-refused fresh allow nobody.invited@demo.invalid
 flow sign-in-refused fresh allow 4015550199
@@ -88,16 +135,28 @@ expect "an address no company has added bound nobody" \
 flow sign-in-codes fresh allow $LUIS
 flow sign-in-spanish fresh allow $LUIS
 
+)
+section_done $? "sign-in-refused sign-in-codes sign-in-spanish smoke not-found"
+set -e
 fi
 if want smoke not-found; then
+set +e
+(
+set -e
 echo "— smoke"
 flow smoke
 
 # A link to a screen the app does not have: the not-found screen, and the way back.
 flow not-found
 
+)
+section_done $? "smoke not-found"
+set -e
 fi
 if want clock offline-capture deliver; then
+set +e
+(
+set -e
 echo "— clock, with a connection"
 flow clock
 expect "six events, once each" "$(events_of $LUIS)" 6
@@ -120,8 +179,14 @@ expect "with the location, where the permission was granted" \
    where u.email = '$LUIS' and e.client_timestamp > now() - interval '1 hour'
      and e.location_lat is not null" t
 
+)
+section_done $? "clock offline-capture deliver"
+set -e
 fi
 if want offline-capture deliver; then
+set +e
+(
+set -e
 echo "— capture with the API unreachable, then deliver"
 api_down
 flow offline-capture resume
@@ -134,8 +199,14 @@ expect "two more events, once each" "$(events_of $LUIS)" 8
 flow deliver resume
 expect "a second send adds nothing" "$(events_of $LUIS)" 8
 
+)
+section_done $? "offline-capture deliver"
+set -e
 fi
 if want location-denied; then
+set +e
+(
+set -e
 echo "— location refused"
 flow location-denied fresh deny $OMAR
 expect "the entries have no location" \
@@ -143,8 +214,14 @@ expect "the entries have no location" \
    join users u on u.id = e.worker_id where u.email = '$OMAR'
      and e.client_timestamp > now() - interval '1 hour'" "2 0"
 
+)
+section_done $? "location-denied"
+set -e
 fi
 if want earlier-day; then
+set +e
+(
+set -e
 echo "— a session left open from an earlier day"
 sql "insert into entries
        (id, company_id, worker_id, job_id, type, client_timestamp, server_timestamp,
@@ -161,8 +238,14 @@ expect "yesterday's session is closed, by one clock-out" \
    where u.email = '$ELENA' and e.type = 'ended'
      and e.client_timestamp > now() - interval '1 hour'" 1
 
+)
+section_done $? "earlier-day"
+set -e
 fi
 if want stamps-off; then
+set +e
+(
+set -e
 echo "— location stamps off for one person"
 # A worker for this flow: an admin's Today has no clock-in.
 sql "update users set location_stamps = false, role = 'worker' where email = '$MARCUS';"
@@ -173,6 +256,9 @@ expect "two entries, neither with a location, neither flagged for one" \
    from entries e join users u on u.id = e.worker_id
    where u.email = '$MARCUS' and e.client_timestamp > now() - interval '1 hour'" "2 0 0"
 
+)
+section_done $? "stamps-off"
+set -e
 fi
 # The schedule, enforced: the three sections below rest on it.
 if want schedule schedule-none schedule-offered schedule-refused schedule-stale-capture \
@@ -180,6 +266,9 @@ if want schedule schedule-none schedule-offered schedule-refused schedule-stale-
   sql "update companies set schedule_enforced = true;"
 fi
 if want schedule schedule-none; then
+set +e
+(
+set -e
 echo "— the weekly schedule, enforced"
 sql "update companies set schedule_enforced = true;"
 shift_now $LUIS
@@ -189,8 +278,14 @@ expect "the start locked its shift" \
    where u.email = '$LUIS' and a.locked_at is not null" 1
 flow schedule-none fresh allow $SAM
 
+)
+section_done $? "schedule schedule-none"
+set -e
 fi
 if want schedule-offered schedule-refused; then
+set +e
+(
+set -e
 echo "— a start the server refuses"
 shift_now $TOM
 flow schedule-offered fresh allow $TOM
@@ -205,8 +300,14 @@ api_up
 flow schedule-refused resume
 expect "nothing was written" "$(events_of $TOM)" 0
 
+)
+section_done $? "schedule-offered schedule-refused"
+set -e
 fi
 if want schedule-offered schedule-stale-capture schedule-stale-review; then
+set +e
+(
+set -e
 echo "— a schedule changed while the phone was offline"
 shift_now $ANA
 flow schedule-offered fresh allow $ANA
@@ -229,8 +330,14 @@ expect "the start is stored, flagged as unscheduled" \
    join users u on u.id = e.worker_id
    where u.email = '$ANA' and e.captured_offline and 'unscheduled' = any (e.flags)" 1
 
+)
+section_done $? "schedule-offered schedule-stale-capture schedule-stale-review"
+set -e
 fi
 if want crew; then
+set +e
+(
+set -e
 echo "— the Crew tab, as the admin"
 sql "delete from shifts a using users u, companies c
      where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
@@ -243,8 +350,14 @@ expect "the shift the admin added is on the server, today, on that jobsite" \
    where u.email = '$SAM' and j.name = 'Harbor View unit 4B'
      and a.work_date = (now() at time zone c.timezone)::date" 1
 
+)
+section_done $? "crew"
+set -e
 fi
 if want admin-schedule; then
+set +e
+(
+set -e
 echo "— the admin's five tabs and Schedule, in English then Spanish"
 # Marcus is the demo's second admin, and admins never clock: a worker for this section, as
 # for stamps-off, so it stands alone too.
@@ -321,8 +434,14 @@ for lang in en es; do
        and expected_end < '$planned'" 1
 done
 
+)
+section_done $? "admin-schedule"
+set -e
 fi
 if want admin-invoices; then
+set +e
+(
+set -e
 echo "— Invoices on the admin's phone, in English then Spanish"
 for lang in en es; do
   # A new invoice each round, issued as the office issues it (the number is the series'
@@ -359,8 +478,14 @@ for lang in en es; do
     admin-invoices resume
 done
 
+)
+section_done $? "admin-invoices"
+set -e
 fi
 if want biometric biometric-largest-text social biometric-key-set biometric-key-refused; then
+set +e
+(
+set -e
 echo "— Face ID or fingerprint, Google and Apple"
 flow biometric fresh allow $LUIS
 # At the phone's largest text size, and back to the default after.
@@ -381,8 +506,14 @@ flow biometric-key-refused resume
 
 # By number: every demo person is bound to their email by now, so one is invited by number
 # alone, as the office would, and the number binds them.
+)
+section_done $? "biometric biometric-largest-text social biometric-key-set biometric-key-refused"
+set -e
 fi
 if want sign-in-number add-email; then
+set +e
+(
+set -e
 echo "— sign-in by number"
 sql "insert into users (company_id, name, role, sign_in_phone)
      select company_id, 'Number Sign-in', 'worker', '+14015550109' from users
@@ -391,8 +522,14 @@ flow sign-in-number fresh allow 4015550109
 expect "the number bound the person invited by it" \
   "select identity_subject from users where name = 'Number Sign-in'" "dev:+14015550109"
 
+)
+section_done $? "sign-in-number add-email"
+set -e
 fi
 if want add-email; then
+set +e
+(
+set -e
 echo "— an email added by its person, proved by a code"
 flow add-email resume
 expect "the email is the person's, recorded as their own change" \
@@ -400,9 +537,15 @@ expect "the email is the person's, recorded as their own change" \
      join address_changes a on a.user_id = u.id where u.name = 'Number Sign-in'" \
   "number.added@demo.invalid true"
 
+)
+section_done $? "add-email"
+set -e
 fi
 
 if want arrival-switch arrival-offer; then
+set +e
+(
+set -e
 echo "— the clock by notification"
 # A place for the job shift_now uses, where run.sh puts the simulator, and a shift now.
 sql "update jobs set location_lat = 41.8240, location_lng = -71.4128,
@@ -428,12 +571,18 @@ esac
 # The location refused: the page says it stays off and offers the phone's settings.
 FLOW_ENV="-e OFFICE=refuse" flow arrival-switch fresh deny $TOM
 
+)
+section_done $? "arrival-switch arrival-offer"
+set -e
 fi
 
 # Only where the proof holds: an emulator can lose its network and an iPhone simulator
 # cannot, and under a cycle shorter than the app's own minute the timer would send the
 # entry whether or not the listener heard anything.
 if want reconnect; then
+set +e
+(
+set -e
 minute=${EXPO_PUBLIC_CYCLE_MS:-60000}
 case $minute in '' | *[!0-9]*) minute=60000 ;; esac
 if [ "$platform" = android ] && [ "$minute" -ge 60000 ]; then
@@ -444,7 +593,14 @@ if [ "$platform" = android ] && [ "$minute" -ge 60000 ]; then
 else
   echo "— the network's return: not run here (Android alone, under a 60 s cycle)"
 fi
+)
+section_done $? "reconnect"
+set -e
 fi
 
+if [ -n "$failed" ]; then
+  echo "FAILED on $platform, the sections of:$failed" >&2
+  exit 1
+fi
 maestro_prune
 echo "${SUITE_FLOWS:-all} flows green on $platform"

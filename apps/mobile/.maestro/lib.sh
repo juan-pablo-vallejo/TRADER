@@ -72,6 +72,9 @@ api_up() {
     ./node_modules/.bin/next dev --webpack -H 127.0.0.1 -p "$api_port" \
     >"${TMPDIR:-/tmp}/trader-e2e-api-$api_port.log" 2>&1) &
   api_pid=$!
+  # Kept beside its log: suite.sh runs a section in a subshell, and the shell that stops
+  # the API is then not the one that started it.
+  echo "$api_pid" >"${TMPDIR:-/tmp}/trader-e2e-api-$api_port.pid"
   n=0
   until curl -fs -o /dev/null "http://localhost:$api_port/api/ready"; do
     n=$((n + 1))
@@ -93,11 +96,16 @@ port_pids() {
   fi
 }
 api_down() {
-  if [ -n "${api_pid:-}" ]; then
-    kill "$api_pid" 2>/dev/null || true
-    wait "$api_pid" 2>/dev/null || true
-    api_pid=
-  fi
+  # This shell's own, and the one kept by whichever shell started it last, when that id is
+  # still a `next dev` (an id is used again once its process has gone).
+  kept=$(cat "${TMPDIR:-/tmp}/trader-e2e-api-$api_port.pid" 2>/dev/null || true)
+  case $(ps -o command= -p "${kept:-0}" 2>/dev/null) in *next*) ;; *) kept= ;; esac
+  for p in ${api_pid:-} $kept; do
+    kill "$p" 2>/dev/null || true
+    wait "$p" 2>/dev/null || true
+  done
+  api_pid=
+  rm -f "${TMPDIR:-/tmp}/trader-e2e-api-$api_port.pid"
   # `next dev` leaves a child holding the port, and its parent starts another when only the
   # child is killed: the holder's whole process group goes, when it is not this shell's
   # (scripts/sweep/phone.mjs starts the API in a group of its own).
