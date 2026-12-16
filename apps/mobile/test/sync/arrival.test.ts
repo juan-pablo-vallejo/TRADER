@@ -30,7 +30,6 @@ import {
   regionsFor,
   settingsStep,
   signOutWith,
-  step,
   strongEnough,
   updateKept,
   type ArrivalKept,
@@ -114,8 +113,13 @@ const paused = (jobId: string): ClockState => ({
 });
 
 const S1 = shift(1, TODAY, "07:00", "15:00");
-// S1's end, set for later as its own offer to clock out while the clock runs on its job.
-const END = `schedule arrival-out:${J} ${at(TODAY, "15:00")}`;
+// S1's end while the clock runs on its job: set for later as the offer to clock out, or as
+// a plain reminder while another offer to clock out stands; and its removal.
+const END = `schedule arrival-end:${id(1)} ${at(TODAY, "15:00")}`;
+const END_PLAIN = `${END} plain`;
+const RM_END = `remove arrival-end:${id(1)}`;
+const LEFT = (time: string) => `show arrival-out:${J} ${at(TODAY, time)}`;
+const RM_LEFT = `remove arrival-out:${J}`;
 const entered = (s: Shift) => ({ kind: "entered" as const, regionId: s.id });
 const left = (s: Shift) => ({ kind: "left" as const, regionId: s.id });
 const reconcile = { kind: "reconcile" as const };
@@ -140,7 +144,9 @@ const record = (type: "started" | "ended", jobId: string, time: number): OutboxR
   }) as unknown as OutboxRecord;
 const did = (notices: ReturnType<typeof decide>["notices"]) =>
   notices.map((n) =>
-    n.do === "remove" ? `remove ${n.id}` : `${n.do} ${n.offer.id} ${n.offer.at}`,
+    n.do === "remove"
+      ? `remove ${n.id}`
+      : `${n.do} ${n.offer.id} ${n.offer.at}${n.offer.plain ? " plain" : ""}`,
   );
 
 // One decision after another, each from the kept state the one before left.
@@ -335,7 +341,7 @@ describe("the arrival offer", () => {
     expect(out).toEqual([
       [`show arrival-in:${id(1)} ${at(TODAY, "07:05")}`],
       [`remove arrival-in:${id(1)}`, END],
-      [`remove arrival-out:${J}`],
+      [RM_END],
       [],
     ]);
   });
@@ -448,16 +454,16 @@ describe("the leaving offer", () => {
       { event: left(S1), now: at(TODAY, "12:00"), clock: working(J) },
       { event: entered(S1), now: at(TODAY, "12:05"), clock: working(J) },
     ]);
-    // The shift's end is set as its own offer from the clock-in. Leaving takes its place,
-    // and coming back sets it again: one offer to clock out stands at a time.
+    // The shift's end is set as the offer from the clock-in. Leaving is then the offer, and
+    // the end stays as a plain reminder; coming back makes the end the offer again.
     expect(out).toEqual([
       [END],
-      [`remove arrival-out:${J}`, `show arrival-out:${J} ${at(TODAY, "12:00")}`],
-      [`remove arrival-out:${J}`, END],
+      [RM_END, LEFT("12:00"), END_PLAIN],
+      [RM_LEFT, RM_END, END],
     ]);
   });
 
-  it("is never made on a break, and one standing goes when a break starts", () => {
+  it("is never made on a break, and everything standing goes when a break starts", () => {
     const { out } = run(pull([S1]), [
       { event: entered(S1), now: at(TODAY, "08:00"), clock: paused(J) },
       { event: left(S1), now: at(TODAY, "12:00"), clock: paused(J) },
@@ -468,11 +474,8 @@ describe("the leaving offer", () => {
       { event: left(S1), now: at(TODAY, "12:00"), clock: working(J) },
       { event: reconcile, now: at(TODAY, "12:01"), clock: paused(J) },
     ]);
-    expect(then).toEqual([
-      [END],
-      [`remove arrival-out:${J}`, `show arrival-out:${J} ${at(TODAY, "12:00")}`],
-      [`remove arrival-out:${J}`],
-    ]);
+    // On a break the shift's end is the plain reminder's (reminders.ts).
+    expect(then).toEqual([[END], [RM_END, LEFT("12:00"), END_PLAIN], [RM_LEFT, RM_END]]);
   });
 
   it("needs the phone to have been inside: registering a region the phone is outside reports leaving it, and that shows nothing", () => {
@@ -488,19 +491,20 @@ describe("the leaving offer", () => {
       { event: entered(S1), now: at(TODAY, "08:00"), clock: working(J) },
       { event: left(S1), now: at(TODAY, "12:00"), clock: working(J) },
     ]);
-    expect(first.out[1]).toEqual([
-      `remove arrival-out:${J}`,
-      `show arrival-out:${J} ${at(TODAY, "12:00")}`,
-    ]);
-    // Clocked out by the offer: the next decision, off the clock, takes it off the phone.
+    expect(first.out[1]).toEqual([RM_END, LEFT("12:00"), END_PLAIN]);
+    // Clocked out by the offer: the next decision, off the clock, takes all of it off the
+    // phone, the reminder of the end with it.
+    const records = [
+      record("started", J, at(TODAY, "08:00")),
+      record("ended", J, at(TODAY, "12:00")),
+    ];
     const lunch = run(
       pull([S1]),
-      [{ event: reconcile, now: at(TODAY, "12:01") }],
+      [{ event: reconcile, now: at(TODAY, "12:01"), records }],
       markUsed(first.kept, ref("out", S1)),
     );
-    expect(lunch.out).toEqual([[`remove arrival-out:${J}`]]);
+    expect(lunch.out).toEqual([[RM_LEFT, RM_END]]);
     // Then in again by the button after lunch.
-    const after = lunch.kept;
     const back = { ...working(J), since: new Date(at(TODAY, "12:30")) };
     const { out } = run(
       pull([S1]),
@@ -508,12 +512,9 @@ describe("the leaving offer", () => {
         { event: entered(S1), now: at(TODAY, "12:30"), clock: back },
         { event: left(S1), now: at(TODAY, "14:30"), clock: back },
       ],
-      after,
+      lunch.kept,
     );
-    expect(out).toEqual([
-      [END],
-      [`remove arrival-out:${J}`, `show arrival-out:${J} ${at(TODAY, "14:30")}`],
-    ]);
+    expect(out).toEqual([[END], [RM_END, LEFT("14:30"), END_PLAIN]]);
   });
 
   it("is not made on leaving a jobsite the clock is not on", () => {
@@ -681,22 +682,42 @@ describe("turned on and off by the office", () => {
   });
 });
 
-// Leaving the jobsite and the shift's end both offer clock out: one offer stands at a time,
-// under one identifier a job, and every change of it is a notice the phone is told.
+// Leaving the jobsite and the shift's end both offer clock out. Every shift's end has its
+// notification, as the reminder of it always did; one notification at most is an offer.
 describe("one offer to clock out at a time", () => {
-  const OUT = `arrival-out:${J}`;
   const on = working(J);
-  const offers = (kept: ArrivalKept) => kept.offers.map((o) => [o.id, o.at, o.wall]);
+  const offers = (kept: ArrivalKept) =>
+    kept.offers.map((o) => [o.id, o.at, o.plain ? "plain" : "offer"]);
+  const END_ID = `arrival-end:${id(1)}`;
+  const OUT_ID = `arrival-out:${J}`;
 
-  it("holds one offer a job, whatever happened: never the end's and the leaving one together", () => {
-    const { kept } = run(pull([S1]), [
+  it("an unanswered leaving offer stays the one offer, and the shift's end still comes, as a plain reminder", () => {
+    const { out, kept } = run(pull([S1]), [
       { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
-      { event: left(S1), now: at(TODAY, "14:50"), clock: on },
+      { event: left(S1), now: at(TODAY, "09:00"), clock: on },
+      { event: reconcile, now: at(TODAY, "12:00"), clock: on },
       { event: reconcile, now: at(TODAY, "15:01"), clock: on },
     ]);
-    // Left before the end and not answered: the leaving offer still stands at the end,
-    // and the end makes no second one.
-    expect(offers(kept)).toEqual([[OUT, at(TODAY, "14:50"), null]]);
+    expect(out).toEqual([[END], [RM_END, LEFT("09:00"), END_PLAIN], [], []]);
+    expect(offers(kept)).toEqual([
+      [OUT_ID, at(TODAY, "09:00"), "offer"],
+      [END_ID, at(TODAY, "15:00"), "plain"],
+    ]);
+  });
+
+  it("two shifts on one job, the clock running across the first end: each end has its notification, the first as the offer", () => {
+    const S2 = shift(2, TODAY, "15:00", "18:00");
+    const LATER = `schedule arrival-end:${id(2)} ${at(TODAY, "18:00")} plain`;
+    const { out, kept } = run(pull([S1, S2]), [
+      { event: reconcile, now: at(TODAY, "08:00"), clock: on },
+      { event: reconcile, now: at(TODAY, "15:01"), clock: on },
+      { event: reconcile, now: at(TODAY, "18:01"), clock: on },
+    ]);
+    expect(out).toEqual([[END, LATER], [], []]);
+    expect(offers(kept)).toEqual([
+      [END_ID, at(TODAY, "15:00"), "offer"],
+      [`arrival-end:${id(2)}`, at(TODAY, "18:00"), "plain"],
+    ]);
   });
 
   it("the second clock-out offer replaces the first: leaving after the shift's end takes the end's offer away and shows its own", () => {
@@ -705,26 +726,8 @@ describe("one offer to clock out at a time", () => {
       { event: reconcile, now: at(TODAY, "15:05"), clock: on },
       { event: left(S1), now: at(TODAY, "15:20"), clock: on },
     ]);
-    expect(out).toEqual([
-      [END],
-      [],
-      [`remove ${OUT}`, `show ${OUT} ${at(TODAY, "15:20")}`],
-    ]);
-    expect(offers(kept)).toEqual([[OUT, at(TODAY, "15:20"), null]]);
-  });
-
-  it("the second clock-out offer replaces the first: leaving before the end takes the end's, and coming back sets the end's again", () => {
-    const { out, kept } = run(pull([S1]), [
-      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
-      { event: left(S1), now: at(TODAY, "14:50"), clock: on },
-      { event: entered(S1), now: at(TODAY, "14:55"), clock: on },
-    ]);
-    expect(out).toEqual([
-      [END],
-      [`remove ${OUT}`, `show ${OUT} ${at(TODAY, "14:50")}`],
-      [`remove ${OUT}`, END],
-    ]);
-    expect(offers(kept)).toEqual([[OUT, at(TODAY, "15:00"), "15:00"]]);
+    expect(out).toEqual([[END], [], [RM_END, LEFT("15:20")]]);
+    expect(offers(kept)).toEqual([[OUT_ID, at(TODAY, "15:20"), "offer"]]);
   });
 
   it("never twice inside ten minutes, a job: leaving right after the end's offer showed changes nothing", () => {
@@ -734,12 +737,14 @@ describe("one offer to clock out at a time", () => {
       { event: left(S1), now: at(TODAY, "15:02"), clock: on },
     ]);
     expect(out).toEqual([[END], [], []]);
-    expect(offers(kept)).toEqual([[OUT, at(TODAY, "15:00"), "15:00"]]);
+    expect(offers(kept)).toEqual([[END_ID, at(TODAY, "15:00"), "offer"]]);
   });
 
   it("never twice inside ten minutes, a job: two shifts on one job, left one after the other: the second leaving offer is held back ten minutes", () => {
     const morning = shift(1, TODAY, "07:00", "11:00");
     const afternoon = shift(2, TODAY, "12:00", "16:00", { place: NEAR });
+    const end1 = `schedule arrival-end:${id(1)} ${at(TODAY, "11:00")}`;
+    const end2 = `schedule arrival-end:${id(2)} ${at(TODAY, "16:00")} plain`;
     const { out } = run(pull([morning, afternoon]), [
       { event: entered(morning), now: at(TODAY, "08:00"), clock: on },
       { event: entered(afternoon), now: at(TODAY, "08:00"), clock: on },
@@ -748,16 +753,15 @@ describe("one offer to clock out at a time", () => {
       { event: entered(morning), now: at(TODAY, "09:02"), clock: on },
       { event: left(morning), now: at(TODAY, "09:04"), clock: on },
     ]);
-    const MORNING_END = `schedule ${OUT} ${at(TODAY, "11:00")}`;
     expect(out).toEqual([
-      [MORNING_END],
+      [end1, end2],
       [],
       // Still inside the other's radius, at the same job: nothing yet.
       [],
-      [`remove ${OUT}`, `show ${OUT} ${at(TODAY, "09:00")}`],
-      [`remove ${OUT}`, MORNING_END],
+      [RM_END, LEFT("09:00"), `${end1} plain`],
+      [RM_LEFT, RM_END, end1],
       // Four minutes after the last one showed, for the same job: set for ten after it.
-      [`remove ${OUT}`, `schedule ${OUT} ${at(TODAY, "09:10")}`],
+      [RM_END, `schedule arrival-out:${J} ${at(TODAY, "09:10")}`, `${end1} plain`],
     ]);
   });
 
@@ -770,7 +774,7 @@ describe("one offer to clock out at a time", () => {
       [{ event: reconcile, now: at(TODAY, "12:01"), clock: on }],
       first.kept,
     );
-    expect(out).toEqual([[`remove ${OUT}`, `schedule ${OUT} ${at(TODAY, "16:00")}`]]);
+    expect(out).toEqual([[RM_END, `schedule ${END_ID} ${at(TODAY, "16:00")}`]]);
   });
 
   it("a shift the office ended early: the offer set for the old end goes, and the new end is offered now", () => {
@@ -782,8 +786,8 @@ describe("one offer to clock out at a time", () => {
       [{ event: reconcile, now: at(TODAY, "12:01"), clock: on }],
       first.kept,
     );
-    expect(out).toEqual([[`remove ${OUT}`, `show ${OUT} ${at(TODAY, "12:00")}`]]);
-    expect(offers(kept)).toEqual([[OUT, at(TODAY, "12:00"), "12:00"]]);
+    expect(out).toEqual([[RM_END, `show ${END_ID} ${at(TODAY, "12:00")}`]]);
+    expect(kept.offers.map((o) => o.wall)).toEqual(["12:00"]);
   });
 
   it("a restart while on the clock: the end's offer is set again from nothing kept, once", () => {
@@ -800,32 +804,31 @@ describe("one offer to clock out at a time", () => {
       { event: entered(S1), now: at(TODAY, "15:30"), clock: on },
       { event: left(S1), now: at(TODAY, "15:40"), clock: on },
     ]);
-    expect(out).toEqual([[], [`show ${OUT} ${at(TODAY, "15:40")}`]]);
+    expect(out).toEqual([[], [LEFT("15:40")]]);
   });
 
-  it("tapped: the clock-out leaves the offer for the next decision, which takes every notification of it off the phone", () => {
+  it("tapped: the clock-out leaves what is kept for the next decision, which takes every notification of it off the phone", () => {
     const first = run(pull([S1]), [
       { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: left(S1), now: at(TODAY, "12:00"), clock: on },
     ]);
-    // The end's offer is set for 15:00; the person clocks out by Today's button or by an
-    // offer at 12:00. Off the clock, the decision that follows removes it, so nothing
-    // fires at 15:00.
     const records = [
       record("started", J, at(TODAY, "08:00")),
       record("ended", J, at(TODAY, "12:00")),
     ];
-    for (const kept of [first.kept, markUsed(first.kept, ref("out", S1))]) {
-      const { out, kept: after } = run(
-        pull([S1]),
-        [
-          { event: reconcile, now: at(TODAY, "12:01"), records },
-          { event: reconcile, now: at(TODAY, "15:01"), records },
-        ],
-        kept,
-      );
-      expect(out).toEqual([[`remove ${OUT}`], []]);
-      expect(after.offers).toEqual([]);
-    }
+    // Clocked out at 12:00 by the leaving offer: the reminder set for 15:00 goes too.
+    const tapped = markUsed(first.kept, ref("out", S1));
+    expect(tapped).toEqual(first.kept);
+    const { out, kept: after } = run(
+      pull([S1]),
+      [
+        { event: reconcile, now: at(TODAY, "12:01"), records },
+        { event: reconcile, now: at(TODAY, "15:01"), records },
+      ],
+      tapped,
+    );
+    expect(out).toEqual([[RM_LEFT, RM_END], []]);
+    expect(after.offers).toEqual([]);
   });
 
   it("tapped twice: the second finds the clock off", () => {
@@ -844,51 +847,82 @@ describe("one offer to clock out at a time", () => {
 });
 
 // The failure: a pull sets the snapshot and then the records, so the app decides twice in a
-// row. The first decision keeps what it decided; were its notices dropped because a second
-// run had begun, the second would find nothing left to change and the phone would never
-// be told.
+// row; and the background task decides beside it. A decision is kept only once the phone
+// has been handed it, and the next is not made until then.
 describe("a decision carried out", () => {
-  it("reaches the phone whole, each in turn, though the next was asked for before it ended", async () => {
+  const stored = async () => {
     const store = memoryStore();
     await store.write(
       SNAPSHOT_KEY,
       superjson.stringify({ shape: SNAPSHOT_SHAPE, pulledAt: 0, data: pull([S1]) }),
     );
-    const told: string[][] = [];
-    const watched: number[] = [];
-    const phone = {
-      notices: (notices: Parameters<typeof did>[0]) => {
-        told.push(did(notices));
-        return Promise.resolve();
+    return store;
+  };
+  const deps = { now: at(TODAY, "07:05"), enabled: ON };
+  const SHOWN = `show arrival-in:${id(1)} ${at(TODAY, "07:05")}`;
+
+  it("reaches the phone whole and in turn: the second is not decided until the first has been handed over", async () => {
+    const store = await stored();
+    const log: string[] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const phone = (name: string, wait: Promise<void>) => ({
+      notices: async (notices: Parameters<typeof did>[0]) => {
+        log.push(`${name} notices ${did(notices).join(", ")}`);
+        await wait;
       },
       regions: (regions: unknown[]) => {
-        watched.push(regions.length);
+        log.push(`${name} regions ${String(regions.length)}`);
         return Promise.resolve();
       },
-    };
-    const decided = () =>
-      step(store, entered(S1), { now: at(TODAY, "07:05"), enabled: ON });
-    // Two runs, the second asked for before the first has ended.
-    const first = carryOut(decided, phone);
-    const second = carryOut(decided, phone);
+    });
+    const first = carryOut(store, entered(S1), deps, phone("first", held));
+    const second = carryOut(store, entered(S1), deps, phone("second", Promise.resolve()));
+    // The first is held at the phone: the second has decided nothing yet.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(log).toEqual([`first notices ${SHOWN}`]);
+    release();
     await Promise.all([first, second]);
-    expect(told).toEqual([[`show arrival-in:${id(1)} ${at(TODAY, "07:05")}`], []]);
-    expect(watched).toEqual([1, 1]);
+    // The second finds what the first kept, and has nothing to change.
+    expect(log).toEqual([
+      `first notices ${SHOWN}`,
+      "first regions 1",
+      "second notices ",
+      "second regions 1",
+    ]);
   });
 
-  it("a phone that will not show or watch stops nothing: the next decision is made from what is kept", async () => {
+  it("a phone that would not take it: nothing is kept of the decision, and the next makes it again", async () => {
+    const store = await stored();
+    const told: string[][] = [];
     await expect(
-      carryOut(() => Promise.resolve({ regions: [], notices: [] }), {
+      carryOut(store, entered(S1), deps, {
         notices: () => Promise.reject(new Error("no notifications")),
         regions: () => Promise.resolve(),
       }),
     ).resolves.toBeUndefined();
-    await expect(
-      carryOut(() => Promise.reject(new Error("no store")), {
-        notices: () => Promise.resolve(),
-        regions: () => Promise.resolve(),
-      }),
-    ).resolves.toBeUndefined();
+    expect(await readKept(store, ME)).toEqual(EMPTY_KEPT);
+    await carryOut(store, entered(S1), deps, {
+      notices: (notices) => {
+        told.push(did(notices));
+        return Promise.resolve();
+      },
+      regions: () => Promise.resolve(),
+    });
+    expect(told).toEqual([[SHOWN]]);
+    expect((await readKept(store, ME)).offers).toHaveLength(1);
+  });
+
+  it("with nobody signed in, watches nothing", async () => {
+    const watched: number[] = [];
+    await carryOut(memoryStore(), reconcile, deps, {
+      notices: () => Promise.reject(new Error("nothing to say")),
+      regions: (regions) => {
+        watched.push(regions.length);
+        return Promise.resolve();
+      },
+    });
+    expect(watched).toEqual([0]);
   });
 });
 
@@ -1465,13 +1499,17 @@ describe("signing out", () => {
     expect(
       atSignOut([
         `arrival-in:${id(1)}`,
-        `shift-end:${id(1)}:1765000000000:offer`,
+        `arrival-out:${J}`,
+        `arrival-end:${id(1)}`,
+        `shift-end:${id(1)}:1765000000000`,
         `shift-start:${id(2)}:1765000000000`,
         "something-else",
       ]),
     ).toEqual([
       `arrival-in:${id(1)}`,
-      `shift-end:${id(1)}:1765000000000:offer`,
+      `arrival-out:${J}`,
+      `arrival-end:${id(1)}`,
+      `shift-end:${id(1)}:1765000000000`,
       `shift-start:${id(2)}:1765000000000`,
     ]);
   });

@@ -18,7 +18,7 @@
 // turns the feature off without waiting for the app to come forward.
 import * as LocalAuthentication from "expo-local-authentication";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import {
   createContext,
   useCallback,
@@ -50,7 +50,6 @@ import {
   noteAfter,
   onceEach,
   opensPage,
-  step,
   strongEnough,
   type ArrivalNote,
   type Enabled,
@@ -187,18 +186,16 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
 
   // The regions and offers follow the pull, the clock and what is on, once what the phone
   // allows has been read: a decision made before that would take for off what is on. Each
-  // decision is carried out whole, one after another: step() keeps what it decided, so a
-  // run that decided and was then passed over by the next render would leave the phone
-  // unlike what is kept, with nothing left for the next decision to change (a pull sets
-  // the snapshot and then the records, two renders).
-  const applying = useRef<Promise<void>>(Promise.resolve());
+  // decision is carried out whole, whatever this screen does meanwhile: a pull sets the
+  // snapshot and then the records, two renders, and a decision dropped half-way would
+  // leave the phone unlike what is kept (sync/arrival.ts, step).
   useEffect(() => {
     if (data === null || !read) return;
-    applying.current = applying.current.then(() =>
-      carryOut(
-        () => step(deviceStore, { kind: "reconcile" }, { now: Date.now(), enabled }),
-        { notices: applyNotices, regions: registerRegions },
-      ),
+    void carryOut(
+      deviceStore,
+      { kind: "reconcile" },
+      { now: Date.now(), enabled },
+      { notices: applyNotices, regions: registerRegions },
     );
   }, [data, clock, enabled, read]);
 
@@ -220,7 +217,9 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   // Once a start of the app at most, whatever the store then holds: a mark that would not
   // write must not open the page each time the app comes forward. And page 1 is not opened
   // under page 2 by an answer that comes after it.
-  const opens = read && opensPage(status, asked);
+  // While page 1 is up, page 2 waits for it to close, and then brings no page 1 inside.
+  const onPageOne = usePathname() === "/location-page";
+  const opens = read && !onPageOne && opensPage(status, asked);
   const paged = useRef(false);
   const opened = useRef(false);
   useEffect(() => {

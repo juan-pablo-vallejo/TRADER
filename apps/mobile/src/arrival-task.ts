@@ -41,8 +41,8 @@ import {
   atSignOut,
   EMPTY_KEPT,
   enabledFrom,
+  carryOut,
   heldKey,
-  step,
   updateKept,
   type Enabled,
   type Notice,
@@ -104,13 +104,18 @@ export async function enabledHere(me: string): Promise<Enabled> {
   });
 }
 
+// A request set for a time this near is shown at once.
+const SOON_MS = 1000;
+
 const remove = async (id: string) => {
   await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
   await Notifications.dismissNotificationAsync(id).catch(() => undefined);
 };
 
-// Shows, sets for later or takes away the offers, on their own Android channel, in the order
-// decided: an offer that takes another's place comes after that one's removal.
+// Shows, sets for later or takes away the notifications, on their own Android channel, in
+// the order decided: one that takes another's place comes after that one's removal. One
+// set for a time already here is shown: Android drops a request whose time has passed
+// (expo-notifications 58.1.9's source, ExpoSchedulingDelegate.kt, read 2026-12-15).
 export async function applyNotices(notices: readonly Notice[]): Promise<void> {
   if (notices.length === 0) return;
   const language = await chosenLanguage();
@@ -129,14 +134,19 @@ export async function applyNotices(notices: readonly Notice[]): Promise<void> {
       continue;
     }
     const { offer } = n;
-    const data: { arrival: OfferRef } = {
-      arrival: {
-        act: offer.act,
-        shiftId: offer.shiftId,
-        jobId: offer.jobId,
-        personId: offer.personId,
-      },
-    };
+    // A plain reminder of the shift's end carries no offer: a tap on it opens Today.
+    const data: { arrival: OfferRef } | undefined = offer.plain
+      ? undefined
+      : {
+          arrival: {
+            act: offer.act,
+            shiftId: offer.shiftId,
+            jobId: offer.jobId,
+            personId: offer.personId,
+          },
+        };
+    const now = n.do === "show" || offer.at <= Date.now() + SOON_MS;
+    const ended = offer.wall === null ? "" : wallTime(offer.wall, language);
     await Notifications.scheduleNotificationAsync({
       identifier: offer.id,
       content: {
@@ -150,22 +160,23 @@ export async function applyNotices(notices: readonly Notice[]): Promise<void> {
         body:
           offer.act === "in"
             ? t.arrival.inBody
-            : offer.wall !== null
-              ? t.arrival.endBody(wallTime(offer.wall, language))
-              : t.arrival.outBody,
+            : offer.wall === null
+              ? t.arrival.outBody
+              : offer.plain
+                ? t.reminders.endBody(ended)
+                : t.arrival.endBody(ended),
         data,
         sound: true,
       },
-      trigger:
-        n.do === "show"
-          ? Platform.OS === "android"
-            ? { channelId: ARRIVAL_CHANNEL }
-            : null
-          : {
-              type: Notifications.SchedulableTriggerInputTypes.DATE,
-              date: offer.at,
-              channelId: ARRIVAL_CHANNEL,
-            },
+      trigger: now
+        ? Platform.OS === "android"
+          ? { channelId: ARRIVAL_CHANNEL }
+          : null
+        : {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: offer.at,
+            channelId: ARRIVAL_CHANNEL,
+          },
     });
   }
 }
@@ -192,24 +203,31 @@ export async function registerRegions(regions: readonly Region[]): Promise<void>
 }
 
 // Signing out: every region, every arrival notification and every shift reminder gone, and
-// nothing kept of the offers.
+// nothing kept of the offers. In the kept state's own queue, so a decision still being
+// carried out ends first and nothing it shows or watches outlives the sweep.
 export async function stopArrival(): Promise<void> {
-  await registerRegions([]);
-  try {
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    const presented = await Notifications.getPresentedNotificationsAsync();
-    const ids = [
-      ...new Set([
-        ...scheduled.map((n) => n.identifier),
-        ...presented.map((n) => n.request.identifier),
-      ]),
-    ];
-    for (const id of atSignOut(ids)) await remove(id);
-  } catch {
-    // Nothing more the phone will do.
-  }
+  const sweep = async () => {
+    await registerRegions([]);
+    try {
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      const presented = await Notifications.getPresentedNotificationsAsync();
+      const ids = [
+        ...new Set([
+          ...scheduled.map((n) => n.identifier),
+          ...presented.map((n) => n.request.identifier),
+        ]),
+      ];
+      for (const id of atSignOut(ids)) await remove(id);
+    } catch {
+      // Nothing more the phone will do.
+    }
+  };
   const me = (await readSnapshot(deviceStore))?.data.me.id;
-  if (me !== undefined) await updateKept(deviceStore, me, () => EMPTY_KEPT);
+  if (me === undefined) return sweep();
+  await updateKept(deviceStore, me, async () => {
+    await sweep();
+    return EMPTY_KEPT;
+  });
 }
 
 type GeofenceData = {
@@ -226,9 +244,12 @@ TaskManager.defineTask<GeofenceData>(ARRIVAL_TASK, async ({ data, error }) => {
     data.eventType === Location.LocationGeofencingEventType.Enter
       ? ({ kind: "entered", regionId } as const)
       : ({ kind: "left", regionId } as const);
-  const { notices } = await step(deviceStore, event, {
-    now: Date.now(),
-    enabled: await enabledHere(me),
-  });
-  await applyNotices(notices);
+  // The notices, and never the regions: the app registers those as it comes forward, and
+  // registering from inside a region's own event would report the region again.
+  await carryOut(
+    deviceStore,
+    event,
+    { now: Date.now(), enabled: await enabledHere(me) },
+    { notices: applyNotices, regions: () => Promise.resolve() },
+  );
 });

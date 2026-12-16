@@ -52,9 +52,10 @@ export function reminders(input: {
   role: Role;
   shifts: readonly Shift[];
   clock: ClockState;
-  // The clock by notification is on: while working, the shift's end is its own offer to
-  // clock out (sync/arrival.ts, the one offer at a time), and no reminder of the end is set
-  // beside it. On a break it offers nothing, and the plain reminder stands.
+  // The clock by notification is on: while working, it says every end of the shifts on the
+  // clock's job itself, as the one offer to clock out or as a plain reminder beside
+  // another offer (sync/arrival.ts), and no reminder of an end is set here beside it. On a
+  // break it says nothing, and the plain reminder here stands.
   offersOut: boolean;
   timeZone: string;
   now: number;
