@@ -25,21 +25,11 @@ appId: app.jpteq.trader
 # The counts come first, and at the largest text the view switch is below the screen's
 # foot: scrolled down to from the page's top, not centred. Centred, it was scrolled up
 # under the band, where Maestro still counts it in view (the scroll view clips it, the tree
-# does not), and the tap at its middle opened the chip's sheet: closed then, and tried again.
+# does not), and the tap at its middle missed it: tried again from the top. An admin's band
+# has no chip, so such a tap opens nothing.
 - retry:
     maxRetries: 2
     commands:
-      - runFlow:
-          when:
-            visible:
-              id: "sync-sheet"
-          commands:
-            - scrollUntilVisible:
-                element:
-                  id: "sync-close"
-                timeout: 30000
-            - tapOn:
-                id: "sync-close"
       - runFlow:
           file: scroll-top.yaml
           env:

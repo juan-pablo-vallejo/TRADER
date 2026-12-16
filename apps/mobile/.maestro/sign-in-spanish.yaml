@@ -1,5 +1,6 @@
 # The sign-in screen in Spanish: chosen in Me, it is kept on the phone through a sign-out,
-# so the screen after it is in Spanish, with its trouble lines, a refused code's sentence
+# so the screen after it is in Spanish: the address kept from the sign-in, offered again,
+# then the field with its trouble lines, a refused code's sentence
 # and a sign-in, then the key's offer. ${EMAIL} signs in first, Ana Ruiz second.
 appId: app.jpteq.trader
 ---
@@ -15,6 +16,17 @@ appId: app.jpteq.trader
     centerElement: true
 - tapOn:
     id: "sign-out"
+# The address just signed in with is offered again, in Spanish; a different one brings the
+# field back.
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-last"
+    timeout: 30000
+- assertVisible: "La última vez en este teléfono iniciaste sesión con este .*"
+- assertVisible: "Enviar un código a.*"
+- takeScreenshot: sign-in-kept-es
+- tapOn:
+    id: "sign-in-different"
 - extendedWaitUntil:
     visible:
       id: "sign-in-address"
