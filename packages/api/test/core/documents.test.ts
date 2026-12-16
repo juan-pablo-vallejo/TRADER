@@ -88,7 +88,6 @@ describe("the five documents", () => {
       "SAMPLE_FILE",
       "SHA",
       "SWEEP_BROWSERS",
-      "SWEEP_COMPARE",
       "SWEEP_CELLS",
       "SWEEP_DRIVER",
       "SWEEP_DRIVER_PORT",
