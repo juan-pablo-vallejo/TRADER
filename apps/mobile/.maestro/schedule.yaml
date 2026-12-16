@@ -26,6 +26,11 @@ appId: app.jpteq.trader
 # A shift opens the same job sheet as Today.
 - tapOn:
     id: "week-shift-0-0"
+# The sheet slides in: wait for it, then read it.
+- extendedWaitUntil:
+    visible:
+      id: "job-sheet"
+    timeout: 10000
 - assertVisible:
     id: "job-notes"
 - takeScreenshot: week-job-sheet

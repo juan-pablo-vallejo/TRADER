@@ -21,13 +21,25 @@ appId: app.jpteq.trader
       id: "sync-synced"
     timeout: 30000
 - takeScreenshot: today-working
+# The sheet slides in: wait for it, then read it. The tap is near the card's top, where the
+# tab bar never covers it (sweep/06-job-sheet.yaml).
 - tapOn:
     id: "job-card"
+    point: "50%,10%"
+- extendedWaitUntil:
+    visible:
+      id: "job-sheet"
+    timeout: 10000
 - assertVisible:
     id: "job-notes"
 - takeScreenshot: today-job-sheet
 - tapOn:
     id: "job-close"
+# Gone before the next tap, which would land on it.
+- extendedWaitUntil:
+    notVisible:
+      id: "job-sheet"
+    timeout: 10000
 - tapOn:
     id: "clock-switch"
 - takeScreenshot: today-switch-sheet
