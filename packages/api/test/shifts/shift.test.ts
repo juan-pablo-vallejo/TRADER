@@ -504,6 +504,167 @@ describe("shift.update", () => {
   });
 });
 
+describe("shift.update: the person and the job", () => {
+  const AT = { workDate: MON, ...HOURS };
+
+  it("gives a shift to another person and another job, held to the add's rules; again is `unchanged`", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, plan } = await office(tx);
+      const { id } = await shift(plan, day, "07:00", "15:30");
+      const change = { shiftId: id, ...AT, userId: day.w2, jobId: day.K };
+      expect(await plan.update(change)).toEqual({ result: "updated" });
+      expect(await plan.update(change)).toEqual({ result: "unchanged" });
+      expect(await plansOf(tx, day.companyId)).toEqual([
+        {
+          id,
+          userId: day.w2,
+          jobId: day.K,
+          workDate: MON,
+          expectedStart: "07:00:00",
+          expectedEnd: "15:30:00",
+        },
+      ]);
+      // One of the two alone, with the day and the times in the same call.
+      expect(
+        await plan.update({
+          shiftId: id,
+          workDate: TUE,
+          expectedStart: "08:00",
+          expectedEnd: "12:00",
+          userId: day.w1,
+        }),
+      ).toEqual({ result: "updated" });
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        { userId: day.w1, jobId: day.K, workDate: TUE, expectedStart: "08:00:00" },
+      ]);
+    });
+  });
+
+  it("leaves the person and the job alone in a call that names neither", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, plan } = await office(tx);
+      const { id } = await shift(plan, day, "07:00", "15:30");
+      expect(
+        await plan.update({
+          shiftId: id,
+          workDate: MON,
+          expectedStart: "08:00",
+          expectedEnd: "15:30",
+        }),
+      ).toEqual({ result: "updated" });
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        { userId: day.w1, jobId: day.J, expectedStart: "08:00:00" },
+      ]);
+    });
+  });
+
+  it("judges the new person's day: an overlap there is refused and nothing is written", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, plan } = await office(tx);
+      const mine = await shift(plan, day, "07:00", "15:30");
+      const theirs = uuidv7();
+      await plan.create({
+        userId: day.w2,
+        jobId: day.K,
+        expectedStart: "12:00",
+        expectedEnd: "17:00",
+        days: [{ id: theirs, workDate: MON }],
+      });
+      const before = await plansOf(tx, day.companyId);
+      expect(await plan.update({ shiftId: mine.id, ...AT, userId: day.w2 })).toEqual({
+        result: "rejected",
+        code: "schedule",
+        issues: [
+          {
+            code: "overlap",
+            shiftIds: [mine.id, theirs].sort(),
+            start: "12:00",
+            end: "15:30",
+          },
+        ],
+      });
+      expect(await plansOf(tx, day.companyId)).toEqual(before);
+    });
+  });
+
+  it("refuses an admin, a deactivated person and an archived job as the add does, writing nothing", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, admin, gone, plan } = await office(tx);
+      const { id } = await shift(plan, day, "07:00", "15:30");
+      await appCallerIn(tx, admin.who).job.setStatus({
+        jobId: day.K,
+        status: "archived",
+      });
+      const before = await plansOf(tx, day.companyId);
+      expect(await plan.update({ shiftId: id, ...AT, userId: admin.id })).toEqual({
+        result: "rejected",
+        code: "user_admin",
+      });
+      expect(await plan.update({ shiftId: id, ...AT, userId: gone.id })).toEqual({
+        result: "rejected",
+        code: "user_inactive",
+      });
+      expect(await plan.update({ shiftId: id, ...AT, jobId: day.K })).toEqual({
+        result: "rejected",
+        code: "job_archived",
+      });
+      expect(await plansOf(tx, day.companyId)).toEqual(before);
+    });
+  });
+
+  it("names the shift's own person and job freely, whatever has become of them since", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, admin, plan } = await office(tx);
+      const { id } = await shift(plan, day, "07:00", "15:30");
+      await appCallerIn(tx, admin.who).job.setStatus({
+        jobId: day.J,
+        status: "archived",
+      });
+      await tx.execute(sql`reset role`);
+      await tx
+        .update(users)
+        .set({ deactivatedAt: new Date() })
+        .where(eq(users.id, day.w1));
+      await becomeApp(tx);
+      expect(
+        await plan.update({
+          shiftId: id,
+          workDate: WED,
+          ...HOURS,
+          userId: day.w1,
+          jobId: day.J,
+        }),
+      ).toEqual({ result: "updated" });
+    });
+  });
+
+  it("refuses a started shift `locked`, and another company's person or job FORBIDDEN", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, other, plan } = await office(tx);
+      const free = await shift(plan, day, "07:00", "15:30", { workDate: TUE });
+      for (const change of [{ userId: other.w1 }, { jobId: other.J }]) {
+        expect(
+          await outcome(
+            plan.update({ shiftId: free.id, workDate: TUE, ...HOURS, ...change }),
+          ),
+        ).toBe("FORBIDDEN");
+      }
+      const { id } = await shift(plan, day, "07:00", "15:30");
+      await punched(tx, day, id, "2026-11-16T12:05:00Z");
+      for (const change of [{ userId: day.w2 }, { jobId: day.K }]) {
+        expect(await plan.update({ shiftId: id, ...AT, ...change })).toEqual({
+          result: "rejected",
+          code: "locked",
+        });
+      }
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        { id, userId: day.w1, jobId: day.J },
+        { id: free.id, userId: day.w1, jobId: day.J },
+      ]);
+    });
+  });
+});
+
 describe("shift.remove", () => {
   it("removes a shift once; again, or for one that never was, it is `unchanged`", async () => {
     await rolledBack(owner, async (tx) => {

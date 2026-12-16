@@ -1,7 +1,8 @@
 # The admin's five tabs, and Schedule, signed in as the demo admin, in ${LANG} ("en" or
 # "es", chosen in Me first). The admin has Today, Schedule, Invoices, Crew and Me, and no
 # Week; Invoices opens on its list. On Schedule the admin adds a shift today for Sam
-# Carter on Harbor View unit 4B, moves it to another day of the week, removes it there and
+# Carter on Harbor View unit 4B, gives it to Whitmore exterior repaint on another day of the
+# week, removes it there and
 # brings it back with Undo; then ends Marcus Bell's started shift early (suite.sh gives him
 # one a clock-in has locked, on the job whose name starts with ${JOB}: each round its own,
 # as the round before's stays on today). People and jobsites are chosen by their names, the
@@ -106,13 +107,24 @@ appId: app.jpteq.trader
       id: "toast-undo"
     timeout: 30000
 - takeScreenshot: schedule-added-${LANG}
-# Move: the row opens its sheet, another day is chosen, saved.
+# Move: the row opens its sheet, another job and another day are chosen, saved.
 - scrollUntilVisible:
     element: "Sam Carter, Harbor View unit 4B, .*"
     centerElement: true
 - tapOn: "Sam Carter, Harbor View unit 4B, .*"
 - assertVisible:
     id: "shift-sheet"
+# The shift is given to another job in the same save: its row reads the new one after.
+- scrollUntilVisible:
+    element: "Whitmore exterior repaint"
+    centerElement: true
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Whitmore exterior repaint"
+      - assertVisible:
+          text: "Whitmore exterior repaint"
+          selected: true
 - scrollUntilVisible:
     element:
       id: '${"shift-day-" + output.other}'
@@ -165,9 +177,9 @@ appId: app.jpteq.trader
           id: '${"schedule-day-" + output.other}'
           selected: true
 - scrollUntilVisible:
-    element: "Sam Carter, Harbor View unit 4B, .*"
+    element: "Sam Carter, Whitmore exterior repaint, .*"
     centerElement: true
-- tapOn: "Sam Carter, Harbor View unit 4B, .*"
+- tapOn: "Sam Carter, Whitmore exterior repaint, .*"
 - scrollUntilVisible:
     element:
       id: "shift-remove"
@@ -187,7 +199,7 @@ appId: app.jpteq.trader
       id: "toast-undo"
     timeout: 30000
 - scrollUntilVisible:
-    element: "Sam Carter, Harbor View unit 4B, .*"
+    element: "Sam Carter, Whitmore exterior repaint, .*"
     centerElement: true
     timeout: 30000
 - takeScreenshot: schedule-undone-${LANG}

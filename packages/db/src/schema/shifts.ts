@@ -38,8 +38,9 @@ import { entries } from "./entries";
 // exact duplicate is refused here, and two that overlap are refused by the writers (api
 // shifts/eligibility.ts). locked_at and locked_by_event_id are the punch lock: set
 // once, by the push that admits a `started` on the shift, to that event; from then the row's
-// day, start and job never change and it is never removed; its end may only move earlier,
-// to a minute after that clock-in (a trigger). copy_id marks the
+// day, start, person and job never change and it is never removed; its end may only move
+// earlier, to a minute after that clock-in. Until then its person and its job may change,
+// its company never (a trigger). copy_id marks the
 // rows one Copy Last Week created, so the copy is undone whole.
 export const shifts = pgTable(
   "shifts",

@@ -272,7 +272,15 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   type Sent = { result: string } & Partial<Refusal>;
   const send = async (change: Change): Promise<Sent> => {
     if (change.kind === "update")
-      return update.mutateAsync({ shiftId: change.shift.id, ...change.to });
+      return update.mutateAsync({
+        shiftId: change.shift.id,
+        workDate: change.to.workDate,
+        expectedStart: change.to.expectedStart,
+        expectedEnd: change.to.expectedEnd,
+        // Named only when they change: the server then holds them to a new shift's rules.
+        userId: change.to.worker?.id,
+        jobId: change.to.job?.id,
+      });
     if (change.kind === "remove") return remove.mutateAsync({ shiftId: change.shift.id });
     // Planned again under its own id: the same shift, not a new one.
     const { shift } = change;
@@ -307,7 +315,10 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       result.outcome === "refused"
         ? refusalText(s, result.answer as Refusal, label, f)
         : t.requestFailed;
-    const name = asked.shift.worker.name;
+    // The person the shift is for once the change is made.
+    const name =
+      (asked.kind === "update" ? asked.to.worker : undefined)?.name ??
+      asked.shift.worker.name;
     const what = said(asked);
     const id = (toasts.current += 1);
     setPanel(null);
@@ -656,7 +667,10 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           key={editing.id}
           shift={editing}
           week={week.data}
-          jobs={jobs.data.filter((j) => j.status !== "archived")}
+          people={people.filter((p) => p.active && p.role === "worker")}
+          jobs={jobs.data
+            .filter((j) => j.status !== "archived")
+            .map((j) => ({ ...j, located: j.location !== null }))}
           onClose={closed}
           onChange={(asked) => change(asked, week.data)}
         />

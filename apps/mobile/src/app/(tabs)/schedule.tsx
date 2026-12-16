@@ -1,6 +1,6 @@
 // Schedule, admins only: the crew's week a day at a time, as the office's Schedule keeps it.
-// A shift nobody has started is edited (its day and hours; its person and job are fixed, as
-// the office's are) or removed with no question; a started one can only end early. Undo
+// A shift nobody has started is edited (its person, its job, its day and its hours, as the
+// office's is) or removed with no question; a started one can only end early. Undo
 // sends the opposite change, the removed shift planned again under its own id
 // (admin/schedule.ts, restoreOf). The week is a kept read (admin/kept.ts). Every write is
 // the office's own procedure, made with a connection; the server's refusal is said in the
@@ -14,6 +14,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import { READS } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import {
+  editOf,
   endEarlyOffered,
   endEarlyProblem,
   restoreOf,
@@ -30,7 +31,7 @@ import { useSpeech, useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
 import { CYCLE_MS } from "../../sync/clock";
-import { offeredEnd, type Refusal } from "../../sync/crew";
+import { offeredEnd, schedulable, type Refusal } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
 import { border, color, icon, size, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
@@ -94,11 +95,15 @@ export default function Schedule() {
     { every: CYCLE_MS },
   );
   const week = kept.value;
+  // Whom a shift can be given to: the active workers, from the kept people.
+  const listed = useKept(admin ? READS.people : null, (a) => a.people.list.query());
 
   const [open, setOpen] = useState<Open>(null);
   const [workDate, setWorkDate] = useState(day);
   const [start, setStart] = useState("07:00");
   const [end, setEnd] = useState("15:30");
+  const [userId, setUserId] = useState("");
+  const [jobId, setJobId] = useState("");
   const [endAt, setEndAt] = useState("15:30");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
@@ -111,6 +116,13 @@ export default function Schedule() {
   const openJobs = (snapshot?.data.jobs ?? [])
     .filter((j) => j.status === "open")
     .sort((a, b) => compareNames(a.name, b.name));
+  // The shift's own person and job stay in their lists whatever has become of them since:
+  // keeping them is always allowed (api shifts/write.ts).
+  const workers = schedulable(listed.value ?? []);
+  const whom = (x: WeekShift) =>
+    workers.some((p) => p.id === x.worker.id) ? workers : [x.worker, ...workers];
+  const where = (x: WeekShift) =>
+    openJobs.some((j) => j.id === x.job.id) ? openJobs : [x.job, ...openJobs];
   const rows = week === null ? [] : shiftsOn(week, day);
   const count = (d: string) => week?.shifts.filter((x) => x.workDate === d).length ?? 0;
   const hours = (x: { expectedStart: string; expectedEnd: string }) =>
@@ -176,6 +188,8 @@ export default function Schedule() {
     setWorkDate(x.workDate);
     setStart(x.expectedStart);
     setEnd(x.expectedEnd);
+    setUserId(x.worker.id);
+    setJobId(x.job.id);
     setEndAt(endEarlyOffered(x, wall));
     setProblem(null);
     setOpen({ kind: "shift", id: x.id });
@@ -183,21 +197,23 @@ export default function Schedule() {
 
   const saveEdit = async (x: WeekShift) => {
     if (api === null) return refuse("failed");
-    const to = { workDate, expectedStart: start, expectedEnd: end };
-    if (
-      to.workDate === x.workDate &&
-      to.expectedStart === x.expectedStart &&
-      to.expectedEnd === x.expectedEnd
-    ) {
+    const { same, to, back } = editOf(x, {
+      workDate,
+      expectedStart: start,
+      expectedEnd: end,
+      userId,
+      jobId,
+    });
+    // The person the shift is for once it is saved.
+    const name = whom(x).find((p) => p.id === userId)?.name ?? x.worker.name;
+    if (same) {
       close();
       say({ text: s.unchanged }, null);
       return;
     }
     setSaving(true);
     try {
-      const refusal = writeRefusal(
-        await api.shift.update.mutate({ shiftId: x.id, ...to }),
-      );
+      const refusal = writeRefusal(await api.shift.update.mutate(to));
       if (refusal !== null) return refuse(refusal);
       close();
       void wrote("edit");
@@ -206,20 +222,9 @@ export default function Schedule() {
         {
           text:
             to.workDate !== x.workDate
-              ? s.did.moved(x.worker.name, dayName(to.workDate, language))
-              : s.did.changed(x.worker.name, hours(to)),
-          undo: undoing(
-            id,
-            () =>
-              api.shift.update.mutate({
-                shiftId: x.id,
-                workDate: x.workDate,
-                expectedStart: x.expectedStart,
-                expectedEnd: x.expectedEnd,
-              }),
-            s.undoneChange,
-            "edit",
-          ),
+              ? s.did.moved(name, dayName(to.workDate, language))
+              : s.did.changed(name, hours(to)),
+          undo: undoing(id, () => api.shift.update.mutate(back), s.undoneChange, "edit"),
         },
         "success",
       );
@@ -514,11 +519,11 @@ export default function Schedule() {
         )}
         {opened !== null && (
           <>
-            <Text testID="shift-job" style={text.bodyStrong}>
-              {opened.job.name}
-            </Text>
             {opened.locked ? (
               <>
+                <Text testID="shift-job" style={text.bodyStrong}>
+                  {opened.job.name}
+                </Text>
                 <Text style={[text.body, styles.figures]}>
                   {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
                 </Text>
@@ -557,6 +562,30 @@ export default function Schedule() {
               </>
             ) : (
               <>
+                <Text style={text.label}>{t.crew.form.who}</Text>
+                <View accessibilityRole="radiogroup" style={styles.choices}>
+                  {whom(opened).map((p, i) => (
+                    <Choice
+                      key={p.id}
+                      testID={`shift-person-${i}`}
+                      label={p.name}
+                      chosen={userId === p.id}
+                      onPress={() => setUserId(p.id)}
+                    />
+                  ))}
+                </View>
+                <Text style={text.label}>{t.crew.form.job}</Text>
+                <View accessibilityRole="radiogroup" style={styles.choices}>
+                  {where(opened).map((j, i) => (
+                    <Choice
+                      key={j.id}
+                      testID={`shift-job-${i}`}
+                      label={j.name}
+                      chosen={jobId === j.id}
+                      onPress={() => setJobId(j.id)}
+                    />
+                  ))}
+                </View>
                 <Text style={text.label}>{s.day}</Text>
                 <View accessibilityRole="radiogroup" style={styles.choices}>
                   {days.map((d, i) => (

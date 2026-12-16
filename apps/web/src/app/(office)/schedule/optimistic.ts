@@ -3,14 +3,32 @@
 // still decides: a refusal, or no answer at all, puts the week back exactly as it was and
 // hands the answer back so the screen can say why from its own code. Undo is the opposite
 // change sent the same way, never a write withheld: an update back to what the shift
-// was, or the removed shift planned again under its own id.
+// was (its person and job with it, where they changed), or the removed shift planned again
+// under its own id.
 //
 // Only these three. A started shift, Copy last week, adding a shift, and everything
 // outside Schedule wait for the server; nothing append-only is ever drawn before it is
 // written. Pure but for the cache it is handed.
 import type { Week, WeekShift } from "./schedule-view";
 
-type Plan = { workDate: string; expectedStart: string; expectedEnd: string };
+// Where a shift is put. Its person and its job are named only when they change.
+export type Plan = {
+  workDate: string;
+  expectedStart: string;
+  expectedEnd: string;
+  worker?: WeekShift["worker"];
+  job?: WeekShift["job"];
+};
+
+// The shift as it reads once it is put there.
+const put = (shift: WeekShift, to: Plan): WeekShift => ({
+  ...shift,
+  workDate: to.workDate,
+  expectedStart: to.expectedStart,
+  expectedEnd: to.expectedEnd,
+  worker: to.worker ?? shift.worker,
+  job: to.job ?? shift.job,
+});
 export type Change =
   | { kind: "update"; shift: WeekShift; to: Plan }
   | { kind: "remove"; shift: WeekShift }
@@ -31,7 +49,9 @@ export const said = (change: Change): "moved" | "changed" | "removed" | "restore
 export const sameAs = (shift: WeekShift, to: Plan) =>
   shift.workDate === to.workDate &&
   shift.expectedStart === to.expectedStart &&
-  shift.expectedEnd === to.expectedEnd;
+  shift.expectedEnd === to.expectedEnd &&
+  (to.worker ?? shift.worker).id === shift.worker.id &&
+  (to.job ?? shift.job).id === shift.job.id;
 
 // The week as it reads once the change is made.
 export function applied(week: Week, change: Change): Week {
@@ -40,7 +60,7 @@ export function applied(week: Week, change: Change): Week {
       return {
         ...week,
         shifts: week.shifts.map((s) =>
-          s.id === change.shift.id ? { ...s, ...change.to } : s,
+          s.id === change.shift.id ? put(s, change.to) : s,
         ),
       };
     case "remove":
@@ -58,11 +78,13 @@ export function inverse(change: Change): Change {
     case "update":
       return {
         kind: "update",
-        shift: { ...change.shift, ...change.to },
+        shift: put(change.shift, change.to),
         to: {
           workDate: change.shift.workDate,
           expectedStart: change.shift.expectedStart,
           expectedEnd: change.shift.expectedEnd,
+          ...(change.to.worker === undefined ? {} : { worker: change.shift.worker }),
+          ...(change.to.job === undefined ? {} : { job: change.shift.job }),
         },
       };
     case "remove":

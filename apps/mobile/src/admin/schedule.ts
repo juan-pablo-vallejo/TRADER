@@ -11,6 +11,7 @@ import { size, space } from "../theme";
 export type Week = Awaited<ReturnType<Api["shift"]["week"]["query"]>>;
 export type WeekShift = Week["shifts"][number];
 type CreateInput = Parameters<Api["shift"]["create"]["mutate"]>[0];
+type UpdateInput = Parameters<Api["shift"]["update"]["mutate"]>[0];
 type Now = { day: string; minute: string };
 
 const USUAL = { start: "07:00", end: "15:30" };
@@ -120,6 +121,47 @@ export function restoreOf(shift: WeekShift, mint: () => string): CreateInput {
     expectedStart: shift.expectedStart,
     expectedEnd: shift.expectedEnd,
     days: [{ id: V7.test(shift.id) ? shift.id : mint(), workDate: shift.workDate }],
+  };
+}
+
+// A shift's sheet, saved: what is sent, and what Undo sends to put it back. The person
+// and the job are named only when they change, there and back: named, the server holds
+// them to a new shift's rules, and keeping them is always allowed.
+export function editOf(
+  shift: WeekShift,
+  form: {
+    workDate: string;
+    expectedStart: string;
+    expectedEnd: string;
+    userId: string;
+    jobId: string;
+  },
+): { same: boolean; to: UpdateInput; back: UpdateInput } {
+  const person = form.userId !== shift.worker.id;
+  const job = form.jobId !== shift.job.id;
+  return {
+    same:
+      !person &&
+      !job &&
+      form.workDate === shift.workDate &&
+      form.expectedStart === shift.expectedStart &&
+      form.expectedEnd === shift.expectedEnd,
+    to: {
+      shiftId: shift.id,
+      workDate: form.workDate,
+      expectedStart: form.expectedStart,
+      expectedEnd: form.expectedEnd,
+      ...(person ? { userId: form.userId } : {}),
+      ...(job ? { jobId: form.jobId } : {}),
+    },
+    back: {
+      shiftId: shift.id,
+      workDate: shift.workDate,
+      expectedStart: shift.expectedStart,
+      expectedEnd: shift.expectedEnd,
+      ...(person ? { userId: shift.worker.id } : {}),
+      ...(job ? { jobId: shift.job.id } : {}),
+    },
   };
 }
 

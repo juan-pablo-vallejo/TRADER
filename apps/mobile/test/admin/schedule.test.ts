@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ useWindowDimensions: () => ({}) }));
 
 import {
+  editOf,
   endEarlyOffered,
   endEarlyProblem,
   lastJob,
@@ -189,6 +190,56 @@ describe("a removed shift planned again", () => {
       id: "6f1c8a10-2b3d-4c5e-8f60-718293a4b5c6",
     });
     expect(restoreOf(old, () => "minted").days[0]!.id).toBe("minted");
+  });
+});
+
+describe("a shift changed in its sheet", () => {
+  const x = shift(ana, J, "2026-12-16", "08:00", "12:00");
+  const kept = {
+    workDate: "2026-12-16",
+    expectedStart: "08:00",
+    expectedEnd: "12:00",
+    userId: ANA,
+    jobId: J,
+  };
+
+  it("is no change when everything is as it was", () => {
+    expect(editOf(x, kept).same).toBe(true);
+  });
+
+  it("names neither the person nor the job when only the day or the hours change", () => {
+    const edit = editOf(x, { ...kept, workDate: "2026-12-17", expectedEnd: "13:00" });
+    expect(edit.same).toBe(false);
+    expect(edit.to).toEqual({
+      shiftId: x.id,
+      workDate: "2026-12-17",
+      expectedStart: "08:00",
+      expectedEnd: "13:00",
+    });
+    expect(edit.back).toEqual({
+      shiftId: x.id,
+      workDate: "2026-12-16",
+      expectedStart: "08:00",
+      expectedEnd: "12:00",
+    });
+  });
+
+  it("names the person and the job that change, and Undo names the ones it had", () => {
+    const edit = editOf(x, { ...kept, userId: LUIS, jobId: K });
+    expect(edit.same).toBe(false);
+    expect(edit.to).toEqual({ shiftId: x.id, ...kept, userId: LUIS, jobId: K });
+    expect(edit.back).toEqual({ shiftId: x.id, ...kept });
+    // One of the two alone.
+    const person = editOf(x, { ...kept, userId: LUIS });
+    expect(person.to).toEqual({
+      shiftId: x.id,
+      workDate: "2026-12-16",
+      expectedStart: "08:00",
+      expectedEnd: "12:00",
+      userId: LUIS,
+    });
+    expect(person.back).not.toHaveProperty("jobId");
+    expect(person.back).toHaveProperty("userId", ANA);
   });
 });
 

@@ -198,6 +198,37 @@ describe("a schedule change shown at once", () => {
     ).toBe(false);
   });
 
+  it("gives a shift to another person and job, and Undo gives it back", () => {
+    const pat = { id: id(2), name: "Pat", active: true };
+    const porch = { id: id(12), name: "Porch", status: "open", located: false } as const;
+    const hours = {
+      workDate: MONDAY.workDate,
+      expectedStart: MONDAY.expectedStart,
+      expectedEnd: MONDAY.expectedEnd,
+    };
+    const give: Change = {
+      kind: "update",
+      shift: MONDAY,
+      to: { ...hours, worker: pat, job: porch },
+    };
+    const after = applied(week([MONDAY, TUESDAY]), give);
+    expect(after.shifts[0]).toEqual({ ...MONDAY, worker: pat, job: porch });
+    expect(after.shifts[1]).toEqual(TUESDAY);
+    // The same hours for another person or another job is a change.
+    expect(sameAs(MONDAY, { ...hours, worker: pat })).toBe(false);
+    expect(sameAs(MONDAY, { ...hours, job: porch })).toBe(false);
+    expect(sameAs(MONDAY, { ...hours, worker: MONDAY.worker, job: MONDAY.job })).toBe(
+      true,
+    );
+    const back = inverse(give);
+    expect(back).toMatchObject({ to: { worker: MONDAY.worker, job: MONDAY.job } });
+    expect(applied(after, back)).toEqual(week([MONDAY, TUESDAY]));
+    // A change of hours alone names neither, there and back.
+    const [, move] = CHANGES[0]!;
+    expect(inverse(move)).not.toHaveProperty("to.worker");
+    expect(inverse(move)).not.toHaveProperty("to.job");
+  });
+
   it("sends even when the week is not in the cache, and draws nothing", async () => {
     const client = new QueryClient();
     const cache: WeekCache = {

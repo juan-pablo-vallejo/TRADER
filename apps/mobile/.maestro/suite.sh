@@ -307,11 +307,11 @@ for lang in en es; do
   # Run straight, not by `flow`: an assignment before a shell function is not passed on.
   FLOW_ENV="-e LANG=$lang -e JOB=$first" "$here/run.sh" "$platform" "$device" \
     admin-schedule fresh allow $OFFICE admin-today
-  expect "($lang) Sam's shift was moved off today, removed, and is back on that day" \
+  expect "($lang) Sam's shift was given to another job off today, removed, and is back there" \
     "select count(*) from shifts a
      join users u on u.id = a.user_id join companies c on c.id = u.company_id
      join jobs j on j.id = a.job_id
-     where u.email = '$SAM' and j.name = 'Harbor View unit 4B'
+     where u.email = '$SAM' and j.name = 'Whitmore exterior repaint'
        and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
          and date_trunc('week', now() at time zone c.timezone)::date + 6
        and a.work_date <> (now() at time zone c.timezone)::date" 1

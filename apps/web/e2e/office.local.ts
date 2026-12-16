@@ -864,6 +864,56 @@ test("Schedule: Add shift opens on the person's last job and hours, and says so"
   await add.getByRole("button", { name: "Close" }).click();
 });
 
+test("Schedule: a shift nobody has started is given to another job, and Undo gives it back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/schedule");
+  const cards = page.getByRole("main").locator("[data-shift]");
+  await expect(cards.first()).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  const job = dialog.getByLabel("Job", { exact: true });
+  let id = "";
+  let was = "";
+  let now = "";
+  for (let i = (await cards.count()) - 1; i >= 0; i--) {
+    await cards.nth(i).click();
+    if (await job.isVisible()) {
+      id = (await cards.nth(i).getAttribute("data-shift")) ?? "";
+      // The shift's own person and job stand in the form.
+      await expect(dialog.getByLabel("Person")).not.toHaveValue("");
+      was = await job.inputValue();
+      const other = await job
+        .locator("option")
+        .evaluateAll(
+          (options, own) =>
+            (options as HTMLOptionElement[]).find((o) => o.value !== own)?.value ?? "",
+          was,
+        );
+      await job.selectOption(other);
+      now = other;
+      await dialog.getByRole("button", { name: "Save shift" }).click();
+      break;
+    }
+    await dialog.getByRole("button", { name: "Close" }).click();
+  }
+  expect(id).not.toBe("");
+  const toast = page.locator("[data-toast]");
+  const undo = toast.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+  // Opened again, it is on the job it was given to.
+  const card = page.locator(`[data-shift="${id}"]`);
+  await card.click();
+  await expect(job).toHaveValue(now);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await undo.click();
+  await expect(toast.getByText("Undone: the shift is as it was.")).toBeVisible();
+  await card.click();
+  await expect(job).toHaveValue(was);
+  await dialog.getByRole("button", { name: "Close" }).click();
+});
+
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
   page,
 }) => {

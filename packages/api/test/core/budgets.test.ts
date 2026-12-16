@@ -82,7 +82,7 @@ const WRITES = {
   "job.setLocation": 10,
   "shift.create": 12,
   "shift.moveToday": 14,
-  "shift.update": 12,
+  "shift.update": 15,
   "shift.endEarly": 12,
   "shift.remove": 12,
   "invoice.send": 23,
@@ -362,7 +362,8 @@ describe("statement budgets", () => {
         }),
       );
       // Schedule on the admin's phone: the shift just planned, edited, ended early and
-      // removed, each down the path that writes.
+      // removed, each down the path that writes. The edit is the widest one: given to
+      // another person and another job.
       out["shift.update"] = await asAdmin(
         (api) =>
           api.shift.update({
@@ -370,6 +371,8 @@ describe("statement budgets", () => {
             workDate: w.today,
             expectedStart: "08:00",
             expectedEnd: "15:00",
+            userId: w.w2,
+            jobId: w.J,
           }),
         { result: "updated" },
       );

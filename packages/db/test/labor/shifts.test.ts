@@ -146,16 +146,32 @@ describe("shifts", () => {
     });
   });
 
-  it("never changes a shift's person or job", async () => {
+  it("gives an unlocked shift to another job; a locked one keeps its person and job, and none changes company", async () => {
     await rolledBack(db, async (tx) => {
       const refs = await fixture(tx);
+      const other = await fixture(tx);
       const shift = await insertShift(tx, plan(refs));
       const job = await secondJob(tx, refs);
-      const moved = await raised(
-        tx,
+      const given = await tx.execute(
         sql`update shifts set job_id = ${job} where id = ${shift}`,
       );
-      expect(moved).toEqual({ code: "23000", constraint: "shifts_identity" });
+      expect(given.rowCount).toBe(1);
+      expect(
+        await raised(
+          tx,
+          sql`update shifts set company_id = ${other.companyId} where id = ${shift}`,
+        ),
+      ).toEqual({ code: "23000", constraint: "shifts_identity" });
+
+      const held = await insertShift(tx, plan(refs, { workDate: "2026-11-17" }));
+      const event = started(refs);
+      await tx.insert(entries).values(event);
+      await tx.execute(
+        sql`update shifts set locked_at = now(), locked_by_event_id = ${event.id} where id = ${held}`,
+      );
+      expect(
+        await raised(tx, sql`update shifts set job_id = ${job} where id = ${held}`),
+      ).toEqual({ code: "23000", constraint: "shifts_locked" });
     });
   });
 

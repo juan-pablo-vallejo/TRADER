@@ -29,6 +29,13 @@
       "when": 1797385750023,
       "tag": "0003_arrival_offer",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797398740882,
+      "tag": "0004_shift_given",
+      "breakpoints": true
     }
   ]
 }
