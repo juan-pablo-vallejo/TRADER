@@ -2,8 +2,11 @@
 # apps/mobile). An excluded path is never sent, and never deleted on the workstation either
 # (no --delete-excluded), so the workstation's own node_modules, android/ and .env stay.
 # The parity check in trader-ws proves every run that this list and git agree.
+# `.git` is a folder in a clone and a file in a worktree; other worktrees are git's own
+# to ignore (.git/info/exclude), so they are named here.
 + /.env.example
-- .git/
+- .git
+- /.claude/worktrees/
 - node_modules/
 - .env
 - .env.*
