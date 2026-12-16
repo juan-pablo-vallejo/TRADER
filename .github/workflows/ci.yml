@@ -305,7 +305,7 @@ jobs:
           exit 1
 
       # The smoke test's browser, kept between runs: installing it takes 21 s to 8 m 47 s
-      # (measured).
+      # (timed).
       # The key is Playwright's own version, which decides the browser's build, so a bump
       # installs afresh. A restored browser skips the install whole, system libraries
       # included: the ubuntu-24.04 image carries every one `--with-deps` asks for, each
