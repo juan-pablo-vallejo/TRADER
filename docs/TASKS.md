@@ -276,13 +276,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 - Done when: each is seen at 390 and 1280 in both languages on staging, and the office
   suite is green.
 
-**A shift's person and job** (backend-change)
-
-- `shift.update` takes a new person and a new job until the shift starts; the office's panel
-  and the phone's sheet change them, with Undo.
-- Done when: each rule has a test that failed first, and both screens change both, the
-  phone's on both phones.
-
 **An invoice's next step** (backend-change)
 
 - `invoice.read` answers the method that customer last paid with, and Record a payment
