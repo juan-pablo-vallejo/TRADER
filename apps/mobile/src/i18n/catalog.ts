@@ -31,6 +31,13 @@ export type Catalog = {
     resend: string;
     resendIn: (seconds: number) => string;
     change: string;
+    // The address the last code sign-in on this phone was for, offered again.
+    lastNumber: string;
+    lastEmail: string;
+    sendToNumber: (number: string) => string;
+    sendToEmail: (email: string) => string;
+    // Said once another code has gone out.
+    codeResent: string;
     notAdded: string;
     // An Apple account no login holds: Hide My Email sends an address nobody added. The
     // Settings path and its words are Apple's (support.apple.com/en-us/102571 and

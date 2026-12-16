@@ -62,8 +62,9 @@ export const FIELD: Form = { at: "field" };
 export const keepsKeyboard = (note: Note): boolean =>
   note !== "expired_code" && note !== "too_many" && note !== "locked";
 
-// A step's outcome: where the form is now, and what it says.
-export type Step = { form: Form; note: Note | null };
+// A step's outcome: where the form is now, and what it says. `said` is good news the step
+// has to tell: another code went out.
+export type Step = { form: Form; note: Note | null; said?: "new_code" };
 
 const refused = (form: Form, answer: { code: string | undefined }): Step => ({
   form,
@@ -94,8 +95,23 @@ export async function resend(
 ): Promise<Step> {
   if (secondsLeft(form.sentAt, now) > 0) return { form, note: null };
   const sent = await p.sendCode(form.to);
-  return sent.ok ? { form: { ...form, sentAt: now }, note: null } : refused(form, sent);
+  return sent.ok
+    ? { form: { ...form, sentAt: now }, note: null, said: "new_code" }
+    : refused(form, sent);
 }
+
+// The address a code sign-in was admitted for, as this phone keeps it to offer the next
+// time (key-store.ts, LAST_ADDRESS): the number or the email itself, read back by the same
+// function that reads the field. It stays through a sign-out and goes when the person
+// chooses a different one. Kept on the phone only; nothing sends it anywhere.
+export const keptOf = (to: SignInIdentifier): string =>
+  to.kind === "phone" ? to.phone : to.email;
+export const keptFrom = (stored: string | null): SignInIdentifier | null =>
+  stored === null ? null : signInIdentifier(stored);
+
+// The screen's one main button: the phone's own lock where this phone holds a key that
+// signs someone in, else the code.
+export const mainWay = (keyReady: boolean): "key" | "code" => (keyReady ? "key" : "code");
 
 // The code, once it has all its digits: the last one sends it, as the office's form does.
 // `complete` is the provider's verified sign-in, for `finish` to make a session of.

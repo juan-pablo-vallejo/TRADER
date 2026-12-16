@@ -587,6 +587,12 @@ export const es: Catalog = {
     codeResent: "Te enviamos un código nuevo.",
     resendIn: (seconds) => `Enviar otro código en ${seconds} s`,
     change: "Usar otro número o correo",
+    lastNumber: "La última vez en este dispositivo iniciaste sesión con este número.",
+    lastEmail: "La última vez en este dispositivo iniciaste sesión con este correo.",
+    sendToNumber: (ending: string) =>
+      `Enviar un código al número que termina en ${ending}`,
+    sendToEmail: (ending: string) =>
+      `Enviar un código al correo que termina en ${ending}`,
     codeWrong: "Ese código no funcionó. Revísalo o pide uno nuevo.",
     codeExpired: "Ese código venció. Pide uno nuevo.",
     tooMany: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",

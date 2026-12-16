@@ -637,6 +637,11 @@ export const en = {
     codeResent: "We sent a new code.",
     resendIn: (seconds: number) => `Send another code in ${seconds} s`,
     change: "Use a different number or email",
+    // The address the last code sign-in in this browser was for, offered by its ending.
+    lastNumber: "Last time on this device you signed in with this number.",
+    lastEmail: "Last time on this device you signed in with this email.",
+    sendToNumber: (ending: string) => `Send a code to the number ending ${ending}`,
+    sendToEmail: (ending: string) => `Send a code to the email ending ${ending}`,
     codeWrong: "That code did not work. Check it, or ask for a new one.",
     codeExpired: "That code has expired. Ask for a new one.",
     tooMany: "Too many tries. Wait a few minutes, then try again.",

@@ -1,6 +1,15 @@
 # From the sign-in field: ${ADDRESS} typed and sent, then ${CODE} typed into the code step.
 appId: app.jpteq.trader
 ---
+# A phone someone signed in on by code offers that address again in place of the field: a
+# flow that types its own asks for a different one first.
+- runFlow:
+    when:
+      visible:
+        id: "sign-in-different"
+    commands:
+      - tapOn:
+          id: "sign-in-different"
 - tapOn:
     id: "sign-in-address"
 - inputText: ${ADDRESS}

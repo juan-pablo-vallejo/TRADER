@@ -35,6 +35,11 @@ export const es: Catalog = {
     resend: "Enviar otro código",
     resendIn: (seconds) => `Enviar otro código en ${seconds} s`,
     change: "Usar otro número o correo",
+    lastNumber: "La última vez en este teléfono iniciaste sesión con este número.",
+    lastEmail: "La última vez en este teléfono iniciaste sesión con este correo.",
+    sendToNumber: (number) => `Enviar un código al ${number}`,
+    sendToEmail: (email) => `Enviar un código a ${email}`,
+    codeResent: "Te enviamos un código nuevo.",
     notAdded: "Ninguna empresa ha agregado este acceso. Pregunta en la oficina.",
     notAddedApple:
       "Apple no compartió un correo que tenga la oficina. Si usaste Ocultar mi correo, abre Configuración, toca tu nombre y luego Iniciar sesión con Apple, TRADER y Eliminar. Después inténtalo de nuevo y comparte tu correo. O inicia sesión con tu número o tu correo.",

@@ -10,6 +10,10 @@
 // get the same sentence: ask your office. What was typed and what a refusal means are read
 // by the functions the phone shares (`@trader/api/contract`, sign-in.ts).
 //
+// The address a code sign-in was for is kept in this browser and offered the next time, by
+// its ending (last-address.ts): one press sends its code, and "Use a different number or
+// email" removes it.
+//
 // Rendered only inside Clerk's provider: the page draws it only where Clerk is this
 // server's identity and its keys are present (page.tsx, session-frame.tsx).
 import { useClerk, useSignIn } from "@clerk/nextjs";
@@ -31,6 +35,7 @@ import { signInPhone as shownNumber } from "../../format";
 import { useStrings } from "../../i18n";
 import styles from "../auth.module.css";
 import google from "./google-button.module.css";
+import { endingOf, keptFrom, readKept, writeKept } from "./last-address";
 
 // What the form says under its field. A refusal from Clerk, by name; a field that is
 // neither a number nor an email; or a sign-in Clerk left at a step this form has none for.
@@ -105,6 +110,12 @@ export function SignInForm({
   const [resent, setResent] = useState(false);
   const address = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
+  // What this browser kept from the last code sign-in: the browser's to say, and nothing
+  // on the server, so it is offered once the page is the browser's. `different` is the
+  // person asking for another address: the kept one is gone and the field shows.
+  const stored = useSyncExternalStore(unchanging, readKept, () => null);
+  const [different, setDifferent] = useState(false);
+  const kept = different ? null : keptFrom(stored);
 
   // The field a person is about to type in takes the focus. The first one only where a
   // keyboard is there to be typed on: on a phone it would open the keyboard over the page
@@ -178,10 +189,11 @@ export function SignInForm({
 
   const send = (event: { preventDefault(): void }) => {
     event.preventDefault();
-    // The field keeps its own value (below), and this is where it is read.
+    // The kept address, at its button; else the field, which keeps its own value (below)
+    // and is read here.
     const value = address.current?.value ?? "";
-    setTyped(value);
-    const to = signInIdentifier(value);
+    if (kept === null) setTyped(value);
+    const to = kept ?? signInIdentifier(value);
     if (to === null) {
       setNote("bad_address");
       return;
@@ -246,6 +258,8 @@ export function SignInForm({
         setCode("");
         return signInFailure(signInErrorCode(error));
       }
+      // The code was taken: its address is offered here the next time.
+      writeKept(sentTo);
       return finish();
     }, "verify");
   };
@@ -307,6 +321,14 @@ export function SignInForm({
     }, "resend");
   };
 
+  // A different number or email: the kept one goes from this browser.
+  const forget = () => {
+    backToField.current = true;
+    writeKept(null);
+    setDifferent(true);
+    setNote(null);
+  };
+
   const startOver = () => {
     backToField.current = true;
     void signIn.reset();
@@ -351,38 +373,65 @@ export function SignInForm({
           <span>{s.google}</span>
         </button>
         <p className={styles.or}>{s.or}</p>
-        <p className={styles.helper}>{s.helper}</p>
-        <label className={styles.label} htmlFor="sign-in-address">
-          {s.address}
-        </label>
-        <input
-          ref={address}
-          id="sign-in-address"
-          name="identifier"
-          className={styles.field}
-          // Letters, digits and an @: a number and an email are both typed here.
-          type="text"
-          inputMode="email"
-          // `webauthn`: the browser lists the person's passkey for this site here too.
-          autoComplete="username webauthn"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          maxLength={254}
-          // The field's value is the browser's, not this component's: React empties a
-          // field whose value it holds as it takes the page over, so an address typed,
-          // pasted or filled in before the script arrives would be erased under the
-          // person. `typed` is only what the field starts from when it is
-          // drawn again, after "Use a different number or email".
-          defaultValue={typed}
-          aria-invalid={invalid}
-          aria-describedby={shown !== null ? "sign-in-note" : undefined}
-        />
-        {problem}
-        {getting}
-        <button type="submit" className={styles.send} disabled={idle}>
-          {doing === "send" ? s.sending : s.send}
-        </button>
+        {kept !== null ? (
+          <>
+            <p className={styles.helper}>
+              {kept.kind === "phone" ? s.lastNumber : s.lastEmail}
+            </p>
+            {problem}
+            {getting}
+            <button type="submit" className={styles.send} disabled={idle}>
+              {doing === "send"
+                ? s.sending
+                : kept.kind === "phone"
+                  ? s.sendToNumber(endingOf(kept))
+                  : s.sendToEmail(endingOf(kept))}
+            </button>
+            <button
+              type="button"
+              className={styles.textButton}
+              disabled={busy}
+              onClick={forget}
+            >
+              {s.change}
+            </button>
+          </>
+        ) : (
+          <>
+            <p className={styles.helper}>{s.helper}</p>
+            <label className={styles.label} htmlFor="sign-in-address">
+              {s.address}
+            </label>
+            <input
+              ref={address}
+              id="sign-in-address"
+              name="identifier"
+              className={styles.field}
+              // Letters, digits and an @: a number and an email are both typed here.
+              type="text"
+              inputMode="email"
+              // `webauthn`: the browser lists the person's passkey for this site here too.
+              autoComplete="username webauthn"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={254}
+              // The field's value is the browser's, not this component's: React empties a
+              // field whose value it holds as it takes the page over, so an address typed,
+              // pasted or filled in before the script arrives would be erased under the
+              // person. `typed` is only what the field starts from when it is
+              // drawn again, after "Use a different number or email".
+              defaultValue={typed}
+              aria-invalid={invalid}
+              aria-describedby={shown !== null ? "sign-in-note" : undefined}
+            />
+            {problem}
+            {getting}
+            <button type="submit" className={styles.send} disabled={idle}>
+              {doing === "send" ? s.sending : s.send}
+            </button>
+          </>
+        )}
         {passkeys && (
           <button
             type="button"

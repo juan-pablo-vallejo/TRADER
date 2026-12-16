@@ -30,6 +30,11 @@ export const en: Catalog = {
     resend: "Send another code",
     resendIn: (seconds) => `Send another code in ${seconds} s`,
     change: "Use a different number or email",
+    lastNumber: "Last time on this phone you signed in with this number.",
+    lastEmail: "Last time on this phone you signed in with this email.",
+    sendToNumber: (number) => `Send a code to ${number}`,
+    sendToEmail: (email) => `Send a code to ${email}`,
+    codeResent: "We sent a new code.",
     notAdded: "No company has added this sign-in. Ask the office.",
     notAddedApple:
       "Apple did not share an email the office has. If you used Hide My Email, open Settings, tap your name, then Sign in with Apple, TRADER and Delete. Then try again and share your email. Or sign in with your number or email.",

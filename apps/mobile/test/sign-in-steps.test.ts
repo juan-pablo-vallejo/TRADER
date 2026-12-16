@@ -6,6 +6,9 @@ import {
   demoDoor,
   FIELD,
   keepsKeyboard,
+  keptFrom,
+  keptOf,
+  mainWay,
   resend,
   secondsLeft,
   sendCode,
@@ -139,6 +142,7 @@ describe("another code", () => {
     expect(await resend(p, AT_CODE, later)).toEqual({
       form: { ...AT_CODE, sentAt: later },
       note: null,
+      said: "new_code",
     });
     expect(asked).toEqual(["send +14015550108"]);
   });
@@ -219,5 +223,42 @@ describe("the keyboard after a refusal", () => {
     for (const note of ["expired_code", "too_many", "locked"] as const) {
       expect([note, keepsKeyboard(note)]).toEqual([note, false]);
     }
+  });
+});
+
+describe("the address kept on the phone", () => {
+  it("is what the code sign-in was for, and is read back as the same number or email", () => {
+    const phone = { kind: "phone", phone: "+14015550101" } as const;
+    const email = { kind: "email", email: "ana@example.com" } as const;
+    expect(keptFrom(keptOf(phone))).toEqual(phone);
+    expect(keptFrom(keptOf(email))).toEqual(email);
+  });
+
+  it("is nothing when none was kept, or what was kept is neither", () => {
+    expect(keptFrom(null)).toBeNull();
+    expect(keptFrom("")).toBeNull();
+    expect(keptFrom("not an address")).toBeNull();
+  });
+});
+
+describe("the screen's main button", () => {
+  it("is the phone's own lock where it holds a key, else the code", () => {
+    expect(mainWay(true)).toBe("key");
+    expect(mainWay(false)).toBe("code");
+  });
+});
+
+describe("another code, said", () => {
+  it("says a new code went out once it has, and nothing while it waits or is refused", async () => {
+    const form: Form = {
+      at: "code",
+      to: { kind: "phone", phone: "+14015550101" },
+      sentAt: 0,
+    };
+    expect((await resend(provider().p, form, 31_000)).said).toBe("new_code");
+    expect((await resend(provider().p, form, 5_000)).said).toBeUndefined();
+    expect(
+      (await resend(provider({ send: no("too_many_requests") }).p, form, 31_000)).said,
+    ).toBeUndefined();
   });
 });

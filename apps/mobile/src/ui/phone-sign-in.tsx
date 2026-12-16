@@ -6,6 +6,11 @@
 // screens are not used: they are in beta, and their language would not follow the app's own
 // choice. After a wrong code the keyboard stays and the field keeps its focus.
 //
+// The number or email a code sign-in was admitted for is kept on the phone and offered the
+// next time, through a sign-out, until the person chooses a different one
+// (sign-in-steps.ts, keptOf). The one main button is the phone's own lock where this phone
+// holds a key, else the code (mainWay).
+//
 // Google's button carries Google's "G" in its standard colors on white, at the size of
 // Google's own assets: "The button must always include the standard color for the Google
 // "G"", and the rules are for "your website or app", with a padding for iOS and one for
@@ -43,6 +48,7 @@ import {
   type SignedInBy,
 } from "../biometric-rules";
 import { DECLINED_BY, KEY_FOR, KEY_MADE_AT, useBiometrics } from "../biometrics";
+import { LAST_ADDRESS } from "../key-store";
 import { announce, felt } from "../feedback";
 import { useSpeech, useStrings } from "../i18n";
 import type { Catalog } from "../i18n/catalog";
@@ -51,6 +57,9 @@ import {
   demoDoor,
   FIELD,
   keepsKeyboard,
+  keptFrom,
+  keptOf,
+  mainWay,
   resend,
   secondsLeft,
   sendCode,
@@ -126,12 +135,19 @@ export function PhoneSignIn({
   const biometrics = useBiometrics();
   // Whether this phone holds a key that signs someone in: asked once, as the screen opens.
   const [keyReady, setKeyReady] = useState(false);
+  // The address the last code sign-in here was for, until a different one is asked for.
+  const [kept, setKept] = useState<SignInIdentifier | null>(null);
+  // Good news a step told: another code went out.
+  const [said, setSaid] = useState<"new_code" | null>(null);
   useEffect(() => {
     let live = true;
     void (async () => {
       const reason = await biometrics.availability();
       const keyFor = await deviceStore.read(KEY_FOR);
-      if (live) setKeyReady(offersKeySignIn(reason, keyFor));
+      const last = keptFrom(await deviceStore.read(LAST_ADDRESS));
+      if (!live) return;
+      setKeyReady(offersKeySignIn(reason, keyFor));
+      setKept(last);
     })();
     return () => {
       live = false;
@@ -154,17 +170,22 @@ export function PhoneSignIn({
   ) => {
     setBusy(true);
     setNote(null);
+    setSaid(null);
     try {
       const done = await step();
       if (done === "incomplete") return;
       if (done === "complete") {
-        await admit(await provider.finish(to), by);
+        await admit(await provider.finish(to), by, to);
         return;
       }
       // A refused code is cleared, and so is any code when the step changes.
       if (done.form.at !== form.at || done.note !== null) setCode("");
       setForm(done.form);
       setNote(done.note);
+      if (done.said === "new_code") {
+        setSaid("new_code");
+        announce(s.codeResent);
+      }
       if (done.note !== null) {
         felt("error");
         announce(sentence(s, done.note));
@@ -188,7 +209,11 @@ export function PhoneSignIn({
   // (deactivated, no longer added by a company, or the address changed since the key was
   // made), the key goes too. Admitted after a code, a phone that can is offered a key;
   // everyone else goes to Today.
-  const admit = async (session: Session, by: SignedInBy) => {
+  const admit = async (
+    session: Session,
+    by: SignedInBy,
+    to: SignInIdentifier | null = null,
+  ) => {
     let who: string;
     try {
       const check = keyCheck(by, await deviceStore.read(KEY_MADE_AT));
@@ -212,6 +237,8 @@ export function PhoneSignIn({
       return;
     }
     await keep(session);
+    // Admitted by a code: its address is offered here the next time.
+    if (by === "code" && to !== null) await deviceStore.write(LAST_ADDRESS, keptOf(to));
     if (by === "code") {
       const offered = offersBiometric({
         by,
@@ -278,6 +305,16 @@ export function PhoneSignIn({
     Keyboard.dismiss();
     void run(() => sendCode(provider, typed, Date.now()));
   };
+  const sendToKept = () => {
+    if (kept !== null) void run(() => sendCode(provider, keptOf(kept), Date.now()));
+  };
+  // A different number or email: the kept one goes from the phone, and the field shows.
+  const forget = () => {
+    setKept(null);
+    setNote(null);
+    void deviceStore.write(LAST_ADDRESS, null);
+  };
+  const main = mainWay(keyReady);
   const check = (entered: string) => {
     if (form.at !== "code") return;
     void run(() => verifyCode(provider, form, entered), form.to);
@@ -352,7 +389,7 @@ export function PhoneSignIn({
               {keyReady && (
                 <Button
                   testID="sign-in-key"
-                  kind="secondary"
+                  kind={main === "key" ? "brand" : "secondary"}
                   label={s.keySignIn(t.biometric.names[biometrics.name])}
                   disabled={busy}
                   onPress={() => void withKey()}
@@ -389,6 +426,37 @@ export function PhoneSignIn({
                 </View>
               )}
               <Text style={[text.secondary, styles.or]}>{s.or}</Text>
+              {kept !== null && (
+                <>
+                  <Text testID="sign-in-last" style={text.body}>
+                    {kept.kind === "phone" ? s.lastNumber : s.lastEmail}
+                  </Text>
+                  {noteLine}
+                  <Button
+                    testID="sign-in-send-last"
+                    kind={main === "code" ? "brand" : "secondary"}
+                    label={
+                      busy
+                        ? s.sending
+                        : kept.kind === "phone"
+                          ? s.sendToNumber(shown(kept.phone))
+                          : s.sendToEmail(kept.email)
+                    }
+                    disabled={busy}
+                    onPress={sendToKept}
+                  />
+                  <TextButton
+                    testID="sign-in-different"
+                    label={s.change}
+                    disabled={busy}
+                    onPress={forget}
+                  />
+                </>
+              )}
+            </>
+          )}
+          {form.at === "field" && kept === null && (
+            <>
               <Text style={text.body}>{s.helper}</Text>
               <Text style={text.label}>{s.address}</Text>
               <Field
@@ -413,7 +481,7 @@ export function PhoneSignIn({
               {noteLine}
               <Button
                 testID="sign-in-send"
-                kind="brand"
+                kind={main === "code" ? "brand" : "secondary"}
                 label={busy ? s.sending : s.send}
                 disabled={busy}
                 onPress={send}
@@ -462,6 +530,15 @@ export function PhoneSignIn({
                 onSubmitEditing={() => check(code)}
               />
               {noteLine}
+              {said === "new_code" && note === null && (
+                <Text
+                  testID="sign-in-resent"
+                  style={text.secondary}
+                  accessibilityRole="text"
+                >
+                  {s.codeResent}
+                </Text>
+              )}
               <Button
                 testID="sign-in-verify"
                 kind="brand"

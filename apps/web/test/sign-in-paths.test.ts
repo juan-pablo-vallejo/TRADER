@@ -229,10 +229,9 @@ describe("the sign-in form", () => {
 
   it("leaves the address field's value to the browser, so one typed before the script arrived stays", () => {
     // A field whose value React holds is emptied as React takes the page over.
-    const field = form.slice(
-      form.indexOf('id="sign-in-address"'),
-      form.indexOf("{problem}"),
-    );
+    // From the field to the note under it: the kept address's own note comes before both.
+    const at = form.indexOf('id="sign-in-address"');
+    const field = form.slice(at, form.indexOf("{problem}", at));
     expect(field).toContain("defaultValue={typed}");
     expect(field).not.toMatch(/\bvalue=\{/);
     expect(form).toContain('address.current?.value ?? ""');

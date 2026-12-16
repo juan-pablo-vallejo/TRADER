@@ -1,7 +1,9 @@
 # Sign-in by mobile number: the code step says where the code went, as the number is read,
 # and the person lands on Today. ${EMAIL} is the number here (run.sh's address argument):
 # a person suite.sh invited by number alone, whom the number binds. Every selector is a
-# testID, save the sentence this flow is about.
+# testID, save the sentences this flow is about. Then the number is remembered: signed out,
+# the screen offers it again and sends its code at one press; signed out once more, "Use a
+# different number or email" takes it off the phone and the field is back.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -22,3 +24,32 @@ appId: app.jpteq.trader
 - inputText: "123456"
 - runFlow:
     file: parts/landed.yaml
+# Signed out: the number is offered again, and one press sends its code.
+- runFlow:
+    file: parts/sign-out.yaml
+- assertVisible:
+    id: "sign-in-last"
+- assertNotVisible:
+    id: "sign-in-address"
+- assertVisible: "Send a code to \\(401\\) 555-0109"
+- takeScreenshot: sign-in-kept-number
+- tapOn:
+    id: "sign-in-send-last"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-code"
+    timeout: 30000
+- tapOn:
+    id: "sign-in-code"
+- inputText: "123456"
+- runFlow:
+    file: parts/landed.yaml
+# A different one: the kept number goes, and the field is back.
+- runFlow:
+    file: parts/sign-out.yaml
+- tapOn:
+    id: "sign-in-different"
+- assertVisible:
+    id: "sign-in-address"
+- assertNotVisible:
+    id: "sign-in-last"
