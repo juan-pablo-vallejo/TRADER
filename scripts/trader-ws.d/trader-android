@@ -14,8 +14,8 @@
 # ("trader": its six cells, the mid text's two among them, are the longest lane), each on its
 # own port (trader-emulator), and installs the app on each before any lane starts; each is a
 # lane of scripts/sweep/lanes.mjs, which shares the profile's cells among them. Measured: one
-# a profile, four lanes kept swap at nothing and a cell within 16% of alone; two a profile,
-# eight grew swap by 7.5G and lost an emulator to its 8G cap. A lane has
+# a profile, four lanes keep swap at nothing and a cell within 16% of alone; two a profile,
+# eight grow swap by 7.5G and lose an emulator to its 8G cap. A lane has
 # its own API (behind phone.mjs's proxy on 3001, 3002…) from its own copy of apps/web
 # (`next dev` locks the folder it runs in), and its own demo database; all share one Metro.
 # The app asks the device's localhost:3000, which run.sh reverses to its lane's port. Before
@@ -54,7 +54,7 @@ boot() {
   # Assisted GPS on, as an emulator that answered Google's Location Accuracy offer has it:
   # one that never did puts the offer over the app at some moment of its first minute.
   adb -s "$emu" shell settings put global assisted_gps_enabled 1 || true
-  # Ten minutes at most: Android 7's emulator once hung here for an hour beside three
+  # Ten minutes at most: Android 7's emulator can hang here for an hour beside three
   # others, and a lane that hangs holds the whole sweep.
   timeout 600 adb -s "$emu" install -r "$apk" >/dev/null || {
     echo "the app did not install on $emu in ten minutes" >&2
@@ -63,8 +63,8 @@ boot() {
 }
 
 # Before each of a lane's cells: its emulator answers and has booted, or it is reconnected,
-# or, that failing, restarted once with the app installed again. A device that dropped
-# ended the lane before (7dbf97d's run lost three cells so).
+# or, that failing, restarted once with the app installed again: without this a device
+# that drops ends its lane and loses the lane's remaining cells.
 if [[ $what == ready ]]; then
   instance=${3:?usage: trader-android <checkout> ready <instance>}
   emu=emulator-$(port "$instance")
@@ -146,7 +146,7 @@ systemctl --user stop "trader-emulator@*" 2>/dev/null || true
 # own race for its port, and the losers fail.
 adb start-server
 # Every instance booted and installed before a lane starts: an install beside a booting
-# emulator is what dropped every device from the adb server in 7dbf97d's run.
+# emulator drops every device from the adb server.
 instances=()
 for p in "${profiles[@]}"; do
   instances+=("$p.1")

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # ~/bin/trader-avds on the workstation's job account: the emulator profiles the layout sweep
-# runs on, made once and left alone after. The screen sizes are the plan's matrix: a small
-# phone (720x1600 at 320 dpi, 360 points wide), the Moto g04s's shape (720x1612 at 280), and
+# runs on, made once and left alone after. The screen sizes are the sweep's matrix
+# (docs/ARCHITECTURE.md, Local): a small phone (720x1600 at 320 dpi, 360 points wide), a
+# budget phone's shape (720x1612 at 280), and
 # the oldest Android the app supports (API 24, its floor), at a common size, and the
 # narrowest a phone comes (640x1386 at 320 dpi, 320 points wide). `trader` is the
 # phone flows' own (1080x2400 at 420). A system image not yet under /opt is installed by
 # the admin account (sdkmanager), never here: this account cannot write /opt.
-#   trader-avds
+#   trader-avds [again]
 set -euo pipefail
 export ANDROID_HOME=/opt/android-sdk ANDROID_AVD_HOME=$HOME/.android/avd
 avdmanager=$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager

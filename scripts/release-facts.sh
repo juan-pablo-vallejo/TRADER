@@ -13,7 +13,7 @@ git rev-parse -q --verify "$base^{commit}" >/dev/null || { echo "no such base: $
 echo "## Range"
 echo "$base ($(git rev-parse --short "$base")) -> $head ($(git rev-parse --short "$head")): $(git rev-list --count "$range") commits"
 # A signature's presence, read from the commit itself: verifying it needs the owner's
-# allowed-signers file, which only the Mac has (GitHub shows "Verified" for the same thing).
+# allowed-signers file, which is not in the repository (GitHub shows "Verified" for the same thing).
 unsigned=0
 for c in $(git rev-list "$range"); do
   git cat-file commit "$c" | sed '/^$/q' | grep -q '^gpgsig' || unsigned=$((unsigned + 1))

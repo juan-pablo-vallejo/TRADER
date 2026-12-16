@@ -8,7 +8,7 @@ description: The lifecycle for a TRADER batch that changes what a person sees or
 Runs inline: a forked skill cannot start agents. `docs/TASKS.md` and `CLAUDE.md` decide what
 is built and when to stop and ask; this carries out rule 3's sentence on interface batches.
 The method and its reviewer (the `frontend-excellence` skill, the `visual-qa` agent) are the
-owner's, installed on this Mac. TRADER's own tokens and rules come first.
+owner's, kept outside this repository. TRADER's own tokens and rules come first.
 
 Three layouts (`apps/web/src/app`, one route group each):
 
@@ -32,7 +32,7 @@ Three layouts (`apps/web/src/app`, one route group each):
 3. **Server.** From `apps/web`:
    `POSTGRES_DB=trader_demo DATABASE_URL= TRADER_DEV_IDENTITY=enabled pnpm exec next dev --webpack`.
    Kill only listeners on the port (`lsof -ti :3000 -sTCP:LISTEN`). `--webpack` because the
-   default bundler has looped on "Fast Refresh rebuilding" at the first page load.
+   default bundler can loop on "Fast Refresh rebuilding" at the first page load.
 4. **Sign in** at `/dev-signin` as `office@demo.invalid`. It lands on `/today`.
 5. **Build** on the tokens (`theme.css` and `theme.ts`, held equal by a test) and the shared
    pieces. A string lands in English and Spanish in the same commit.
