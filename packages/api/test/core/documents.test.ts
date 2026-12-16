@@ -102,6 +102,11 @@ describe("the five documents", () => {
       "TARGET",
       "TRADER_API_DIR",
       "TRADER_API_PORT",
+      "TRADER_DEVICE_API_PORT",
+      "TRADER_STAGING_OUT",
+      "TRADER_SWEEP_OUT",
+      "TRADER_SWEEP_TPL",
+      "TRADER_SWEEP_TREE",
       "TRADER_METRO_PORT",
       "TRADER_MIGRATE_PURPOSE",
       "TRADER_SWEEP_DB",
@@ -113,9 +118,11 @@ describe("the five documents", () => {
     const named = new Set(
       [
         ...sources.matchAll(
-          /(?:process\.env|\benv)(?:\.|\[["'])([A-Z][A-Z0-9_]+)|\$\{\{\s*(?:secrets|vars)\.([A-Z][A-Z0-9_]+)/g,
+          // A program's read, a workflow's secret or variable, and a shell script's own
+          // `$TRADER_…`: the one prefix that is this repository's, among a shell's many.
+          /(?:process\.env|\benv)(?:\.|\[["'])([A-Z][A-Z0-9_]+)|\$\{\{\s*(?:secrets|vars)\.([A-Z][A-Z0-9_]+)|\$\{?(TRADER_[A-Z0-9_]+)/g,
         ),
-      ].map((m) => m[1] ?? m[2]!),
+      ].map((m) => m[1] ?? m[2] ?? m[3]!),
     );
     const listed = new Set(
       [...read(".env.example").matchAll(/^#?\s*([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]!),
@@ -123,7 +130,10 @@ describe("the five documents", () => {
     // Listed, and read by a tool rather than this repository's code: Sentry's build
     // plugin uploads a build's source maps with it.
     const TOOLS = ["SENTRY_AUTH_TOKEN"];
-    const skip = new Set([...PLATFORM, ...PER_RUN]);
+    // Which machine trader-ws drives: the owner's own file outside the repository
+    // (~/.config/trader-ws/env), so the script names no machine.
+    const MACHINE = ["TRADER_WS_ADMIN", "TRADER_WS_HOST"];
+    const skip = new Set([...PLATFORM, ...PER_RUN, ...MACHINE]);
     expect([...named].filter((n) => !skip.has(n) && !listed.has(n)).sort()).toEqual([]);
     expect(
       [...listed]
