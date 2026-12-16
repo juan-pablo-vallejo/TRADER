@@ -923,6 +923,52 @@ test("Schedule: a shift nobody has started is given to another job, and Undo giv
   await dialog.getByRole("button", { name: "Close" }).click();
 });
 
+test("Schedule: a shift nobody has started is given to another person, and Undo gives it back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  // A week nobody is planned in, so no day of the other person's can overlap.
+  await page.goto("/schedule?week=2027-03-01");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Person").selectOption({ index: 1 });
+  await dialog.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByRole("button", { name: "Add 1 shift" }).click();
+  const toast = page.locator("[data-toast]");
+  await expect(toast).toContainText("1 shift added.");
+  const card = page.getByRole("main").locator("[data-shift]").first();
+  await expect(card).toBeVisible();
+  const id = (await card.getAttribute("data-shift")) ?? "";
+  await card.click();
+  const person = dialog.getByLabel("Person");
+  const was = await person.inputValue();
+  const other = await person
+    .locator("option")
+    .evaluateAll(
+      (options, own) =>
+        (options as HTMLOptionElement[]).find((o) => o.value !== own)?.value ?? "",
+      was,
+    );
+  expect(other).not.toBe("");
+  await person.selectOption(other);
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  const undo = toast.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+  // Opened again, it is the other person's.
+  const moved = page.locator(`[data-shift="${id}"]`);
+  await moved.click();
+  await expect(person).toHaveValue(other);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await undo.click();
+  await expect(toast.getByText("Undone: the shift is as it was.")).toBeVisible();
+  await moved.click();
+  await expect(person).toHaveValue(was);
+  await dialog.getByRole("button", { name: "Close" }).click();
+});
+
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
   page,
 }) => {

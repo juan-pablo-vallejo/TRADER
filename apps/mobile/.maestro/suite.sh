@@ -371,7 +371,8 @@ for lang in en es; do
     *) job='Harbor View unit 4B' ;;
   esac
   first=${job%% *}
-  # Sam's week starts empty of what a run before added.
+  # Sam's week starts empty of what a run before added, and so does Marcus's, who is given
+  # Sam's shift on another day.
   sql "delete from shifts a using users u, companies c
        where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
          and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
@@ -379,7 +380,9 @@ for lang in en es; do
          and a.locked_at is null;
        delete from shifts a using users u, companies c
        where u.id = a.user_id and c.id = u.company_id and u.email = '$MARCUS'
-         and a.work_date = (now() at time zone c.timezone)::date and a.locked_at is null;"
+         and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
+           and date_trunc('week', now() at time zone c.timezone)::date + 6
+         and a.locked_at is null;"
   # Marcus clocked in on a shift of today's from this minute to two hours on, as a phone's
   # clock-in locks it: the shift is created unlocked, the start is stored, and the lock
   # names it. A session still open from the round before is closed first. Under way, so
@@ -420,11 +423,11 @@ for lang in en es; do
   # Run straight, not by `flow`: an assignment before a shell function is not passed on.
   FLOW_ENV="-e LANG=$lang -e JOB=$first" "$here/run.sh" "$platform" "$device" \
     admin-schedule fresh allow $OFFICE admin-today
-  expect "($lang) Sam's shift was given to another job off today, removed, and is back there" \
+  expect "($lang) Sam's shift was given to Marcus on another job off today, removed, and is back there" \
     "select count(*) from shifts a
      join users u on u.id = a.user_id join companies c on c.id = u.company_id
      join jobs j on j.id = a.job_id
-     where u.email = '$SAM' and j.name = 'Whitmore exterior repaint'
+     where u.email = '$MARCUS' and j.name = 'Whitmore exterior repaint'
        and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
          and date_trunc('week', now() at time zone c.timezone)::date + 6
        and a.work_date <> (now() at time zone c.timezone)::date" 1

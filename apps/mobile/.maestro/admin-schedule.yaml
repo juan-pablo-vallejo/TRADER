@@ -1,8 +1,8 @@
 # The admin's five tabs, and Schedule, signed in as the demo admin, in ${LANG} ("en" or
 # "es", chosen in Me first). The admin has Today, Schedule, Invoices, Crew and Me, and no
 # Week; Invoices opens on its list. On Schedule the admin adds a shift today for Sam
-# Carter on Harbor View unit 4B, gives it to Whitmore exterior repaint on another day of the
-# week, removes it there and
+# Carter on Harbor View unit 4B, gives it to Marcus Bell on Whitmore exterior repaint on
+# another day of the week, removes it there and
 # brings it back with Undo; then ends Marcus Bell's started shift early (suite.sh gives him
 # one a clock-in has locked, on the job whose name starts with ${JOB}: each round its own,
 # as the round before's stays on today). People and jobsites are chosen by their names, the
@@ -114,7 +114,18 @@ appId: app.jpteq.trader
 - tapOn: "Sam Carter, Harbor View unit 4B, .*"
 - assertVisible:
     id: "shift-sheet"
-# The shift is given to another job in the same save: its row reads the new one after.
+# The shift is given to another person and another job in the same save: its row reads
+# both after. Marcus Bell has nothing planned on that day (suite.sh empties his week).
+- scrollUntilVisible:
+    element: "Marcus Bell"
+    centerElement: true
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Marcus Bell"
+      - assertVisible:
+          text: "Marcus Bell"
+          selected: true
 - scrollUntilVisible:
     element: "Whitmore exterior repaint"
     centerElement: true
@@ -177,9 +188,9 @@ appId: app.jpteq.trader
           id: '${"schedule-day-" + output.other}'
           selected: true
 - scrollUntilVisible:
-    element: "Sam Carter, Whitmore exterior repaint, .*"
+    element: "Marcus Bell, Whitmore exterior repaint, .*"
     centerElement: true
-- tapOn: "Sam Carter, Whitmore exterior repaint, .*"
+- tapOn: "Marcus Bell, Whitmore exterior repaint, .*"
 - scrollUntilVisible:
     element:
       id: "shift-remove"
@@ -199,7 +210,7 @@ appId: app.jpteq.trader
       id: "toast-undo"
     timeout: 30000
 - scrollUntilVisible:
-    element: "Sam Carter, Whitmore exterior repaint, .*"
+    element: "Marcus Bell, Whitmore exterior repaint, .*"
     centerElement: true
     timeout: 30000
 - takeScreenshot: schedule-undone-${LANG}
