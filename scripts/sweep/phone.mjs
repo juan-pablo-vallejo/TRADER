@@ -124,6 +124,9 @@ const today = (who) => `a.user_id = u.id and c.id = u.company_id and u.email = '
 const FIXTURES = {
   "luis-shift": () => lib("shift_now", PEOPLE.LUIS),
   "tom-shift": () => lib("shift_now", PEOPLE.TOM),
+  // An admin turned the clock by notification on for the worker (People's switch).
+  "luis-arrival": () =>
+    lib("sql", `update users set arrival_offer = true where email = '${PEOPLE.LUIS}';`),
   // The worker on a break on his shift, for the admin's Today and Crew: started twenty
   // minutes ago and paused five, as his phone would have sent (suite.sh's earlier-day).
   "luis-on-break": () =>

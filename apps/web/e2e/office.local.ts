@@ -816,6 +816,58 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
   await expect(copy).toBeFocused();
 });
 
+test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+
+  // One's own row, an admin's: an admin never clocks, and the panel offers nothing.
+  const own = (await page.locator("header summary").innerText()).trim();
+  await main
+    .getByRole("button", { name: `Open ${own}`, exact: true })
+    .first()
+    .click();
+  await expect(panel.getByLabel("Location stamps")).toBeVisible();
+  await expect(panel.getByLabel("Clock by notification")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close" }).click();
+
+  // A worker's: off until an admin turns it on, and it says what the phone then does.
+  await main
+    .getByRole("button", { name: "Open Luis Herrera", exact: true })
+    .first()
+    .click();
+  const choice = panel.getByLabel("Clock by notification");
+  await expect(choice).toHaveValue("off");
+  await expect(
+    panel.getByText("Their phone asks them before it starts.", { exact: false }),
+  ).toBeVisible();
+  const section = panel
+    .locator("section")
+    .filter({ hasText: "Their phone asks them before it starts." });
+  const save = section.getByRole("button", { name: "Save", exact: true });
+  await choice.selectOption("on");
+  await save.click();
+  await expect(section.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  // The same again writes nothing and says so.
+  await save.click();
+  await expect(
+    section.getByRole("status").filter({ hasText: "No change." }),
+  ).toBeVisible();
+
+  // Kept: the panel opens on it after a reload. Then off again, as the demo holds it.
+  await page.reload();
+  await expect(choice).toHaveValue("on");
+  await choice.selectOption("off");
+  await save.click();
+  await expect(section.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  expect(wrong).toEqual([]);
+});
+
 test("a worker's office is their Today, Week and Me, read only, and asks for nothing an admin's gate would refuse", async ({
   page,
 }) => {

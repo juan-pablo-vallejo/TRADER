@@ -69,6 +69,7 @@ const EXPECTED: Record<string, Gate> = {
   "company.get": ADMIN,
   "company.update": ADMIN,
   "people.setLocationStamps": ADMIN,
+  "people.setArrival": ADMIN,
   "job.setStatus": ADMIN,
   "labor.export": ADMIN,
   "labor.hours": ADMIN,

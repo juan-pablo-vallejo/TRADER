@@ -6170,6 +6170,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -6310,6 +6313,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -6374,6 +6378,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -6514,6 +6521,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -6643,6 +6651,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -6783,6 +6794,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -6870,6 +6882,9 @@
                 "boolean",
                 "null"
               ]
+            },
+            "arrivalOffer": {
+              "type": "boolean"
             },
             "invited": {
               "type": "boolean"
@@ -7011,6 +7026,7 @@
             "signInPhone",
             "role",
             "locationStamps",
+            "arrivalOffer",
             "invited",
             "invitedAt",
             "deactivatedAt",
@@ -7181,6 +7197,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -7321,6 +7340,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -7385,6 +7405,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -7525,6 +7548,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -7656,6 +7680,467 @@
         ]
       }
     },
+    "people.setArrival": {
+      "type": "mutation",
+      "input": [
+        {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "arrivalOffer": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "userId",
+            "arrivalOffer"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "output": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "updated"
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signInPhone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "admin",
+                      "worker"
+                    ]
+                  },
+                  "locationStamps": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
+                  "invited": {
+                    "type": "boolean"
+                  },
+                  "invitedAt": {
+                    "x-type": "date"
+                  },
+                  "deactivatedAt": {
+                    "anyOf": [
+                      {
+                        "x-type": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "invitation": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "not_sent",
+                          "sent",
+                          "verified"
+                        ]
+                      },
+                      "sends": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "channel": {
+                              "type": "string",
+                              "enum": [
+                                "whatsapp",
+                                "email"
+                              ]
+                            },
+                            "at": {
+                              "x-type": "date"
+                            },
+                            "by": {
+                              "type": "string"
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "enum": [
+                                "sent",
+                                "failed",
+                                "copied",
+                                "opened"
+                              ]
+                            },
+                            "failure": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "channel",
+                            "at",
+                            "by",
+                            "outcome",
+                            "failure"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "sends"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "addressChanges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "email",
+                            "sign_in_phone"
+                          ]
+                        },
+                        "from": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "x-type": "date"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "field",
+                        "from",
+                        "to",
+                        "by",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "email",
+                  "phone",
+                  "signInPhone",
+                  "role",
+                  "locationStamps",
+                  "arrivalOffer",
+                  "invited",
+                  "invitedAt",
+                  "deactivatedAt",
+                  "invitation",
+                  "addressChanges"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "result",
+              "user"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "unchanged"
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signInPhone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "admin",
+                      "worker"
+                    ]
+                  },
+                  "locationStamps": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
+                  "invited": {
+                    "type": "boolean"
+                  },
+                  "invitedAt": {
+                    "x-type": "date"
+                  },
+                  "deactivatedAt": {
+                    "anyOf": [
+                      {
+                        "x-type": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "invitation": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "not_sent",
+                          "sent",
+                          "verified"
+                        ]
+                      },
+                      "sends": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "channel": {
+                              "type": "string",
+                              "enum": [
+                                "whatsapp",
+                                "email"
+                              ]
+                            },
+                            "at": {
+                              "x-type": "date"
+                            },
+                            "by": {
+                              "type": "string"
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "enum": [
+                                "sent",
+                                "failed",
+                                "copied",
+                                "opened"
+                              ]
+                            },
+                            "failure": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "channel",
+                            "at",
+                            "by",
+                            "outcome",
+                            "failure"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "sends"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "addressChanges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "email",
+                            "sign_in_phone"
+                          ]
+                        },
+                        "from": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "x-type": "date"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "field",
+                        "from",
+                        "to",
+                        "by",
+                        "at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "email",
+                  "phone",
+                  "signInPhone",
+                  "role",
+                  "locationStamps",
+                  "arrivalOffer",
+                  "invited",
+                  "invitedAt",
+                  "deactivatedAt",
+                  "invitation",
+                  "addressChanges"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "result",
+              "user"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "rejected"
+              },
+              "code": {
+                "type": "string",
+                "const": "not_a_worker"
+              }
+            },
+            "required": [
+              "result",
+              "code"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "people.setEmail": {
       "type": "mutation",
       "input": [
@@ -7739,6 +8224,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -7879,6 +8367,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -7943,6 +8432,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -8083,6 +8575,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -8147,6 +8640,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -8287,6 +8783,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -8408,6 +8905,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -8548,6 +9048,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -8612,6 +9113,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -8752,6 +9256,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -8847,6 +9352,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -8987,6 +9495,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -9057,6 +9566,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -9197,6 +9709,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -9317,6 +9830,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -9457,6 +9973,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -9521,6 +10038,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -9661,6 +10181,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -9725,6 +10246,9 @@
                       "null"
                     ]
                   },
+                  "arrivalOffer": {
+                    "type": "boolean"
+                  },
                   "invited": {
                     "type": "boolean"
                   },
@@ -9865,6 +10389,7 @@
                   "signInPhone",
                   "role",
                   "locationStamps",
+                  "arrivalOffer",
                   "invited",
                   "invitedAt",
                   "deactivatedAt",
@@ -12218,6 +12743,9 @@
           "locationStamps": {
             "type": "boolean"
           },
+          "arrivalOffer": {
+            "type": "boolean"
+          },
           "shifts": {
             "type": "array",
             "items": {
@@ -12555,6 +13083,7 @@
           "company",
           "scheduleEnforced",
           "locationStamps",
+          "arrivalOffer",
           "shifts",
           "jobs",
           "sessions",

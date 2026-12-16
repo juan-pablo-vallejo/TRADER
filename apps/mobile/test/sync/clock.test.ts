@@ -47,6 +47,7 @@ const snapshot = (over: Partial<PullOutput> = {}): PullOutput => ({
   company: { name: "Co", timezone: "America/New_York", phone: null },
   scheduleEnforced: false,
   locationStamps: true,
+  arrivalOffer: false,
   shifts: [],
   jobs: [],
   sessions: [],

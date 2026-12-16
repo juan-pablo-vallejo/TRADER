@@ -10,7 +10,7 @@ import { createMinter } from "../../src/ids";
 import {
   actOnTap,
   allowsGeofence,
-  arrivalSwitch,
+  arrivalStatus,
   atSignOut,
   confirmWith,
   decide,
@@ -23,6 +23,8 @@ import {
   MAX_REGIONS,
   noteAfter,
   onceEach,
+  opensPage,
+  pageAsks,
   readKept,
   regionsFor,
   settingsStep,
@@ -82,6 +84,7 @@ const pull = (shifts: Shift[], o: Partial<PullOutput> = {}): PullOutput => ({
   company: { name: "Co", timezone: NY, phone: null },
   scheduleEnforced: true,
   locationStamps: true,
+  arrivalOffer: true,
   shifts,
   jobs: [],
   sessions: [],
@@ -90,11 +93,11 @@ const pull = (shifts: Shift[], o: Partial<PullOutput> = {}): PullOutput => ({
 });
 
 const ON: Enabled = {
-  switchOn: true,
   keyOn: true,
   accepted: true,
   background: true,
   build: true,
+  strong: true,
 };
 const off: ClockState = { status: "off" };
 const working = (jobId: string): ClockState => ({
@@ -109,6 +112,8 @@ const paused = (jobId: string): ClockState => ({
 });
 
 const S1 = shift(1, TODAY, "07:00", "15:00");
+// S1's end, set for later as its own offer to clock out while the clock runs on its job.
+const END = `schedule arrival-out:${J} ${at(TODAY, "15:00")}`;
 const entered = (s: Shift) => ({ kind: "entered" as const, regionId: s.id });
 const left = (s: Shift) => ({ kind: "left" as const, regionId: s.id });
 const reconcile = { kind: "reconcile" as const };
@@ -133,7 +138,9 @@ const record = (type: "started" | "ended", jobId: string, time: number): OutboxR
   }) as unknown as OutboxRecord;
 const did = (notices: ReturnType<typeof decide>["notices"]) =>
   notices.map((n) =>
-    n.do === "remove" ? `remove ${n.id}` : `${n.do} ${n.offer.id} ${n.offer.at}`,
+    n.do === "remove"
+      ? `remove ${n.id}${n.only === undefined ? "" : ` ${n.only}`}`
+      : `${n.do} ${n.offer.id} ${n.offer.at}`,
   );
 
 // One decision after another, each from the kept state the one before left.
@@ -272,11 +279,11 @@ describe("the arrival offer", () => {
     ]);
   });
 
-  it("is not made while on the clock", () => {
+  it("is not made while on the clock: only the shift's end is set, to offer clock out", () => {
     const { out } = run(pull([S1]), [
       { event: entered(S1), now: at(TODAY, "07:05"), clock: working(J) },
     ]);
-    expect(out).toEqual([[]]);
+    expect(out).toEqual([[END]]);
   });
 
   it("a position that jumps in and out: leaving takes it away, coming back sets it again, never twice inside ten minutes", () => {
@@ -327,8 +334,8 @@ describe("the arrival offer", () => {
     ]);
     expect(out).toEqual([
       [`show arrival-in:${id(1)} ${at(TODAY, "07:05")}`],
-      [`remove arrival-in:${id(1)}`],
-      [],
+      [`remove arrival-in:${id(1)}`, END],
+      [`remove arrival-out:${J}`],
       [],
     ]);
   });
@@ -441,10 +448,12 @@ describe("the leaving offer", () => {
       { event: left(S1), now: at(TODAY, "12:00"), clock: working(J) },
       { event: entered(S1), now: at(TODAY, "12:05"), clock: working(J) },
     ]);
+    // The shift's end is set as its own offer from the clock-in; showing the leaving one
+    // sets it again under their one identifier, and coming back takes only the one shown.
     expect(out).toEqual([
-      [],
-      [`show arrival-out:${id(1)} ${at(TODAY, "12:00")}`],
-      [`remove arrival-out:${id(1)}`],
+      [END],
+      [`show arrival-out:${J} ${at(TODAY, "12:00")}`, END],
+      [`remove arrival-out:${J} shown`],
     ]);
   });
 
@@ -460,9 +469,9 @@ describe("the leaving offer", () => {
       { event: reconcile, now: at(TODAY, "12:01"), clock: paused(J) },
     ]);
     expect(then).toEqual([
-      [],
-      [`show arrival-out:${id(1)} ${at(TODAY, "12:00")}`],
-      [`remove arrival-out:${id(1)}`],
+      [END],
+      [`show arrival-out:${J} ${at(TODAY, "12:00")}`, END],
+      [`remove arrival-out:${J}`],
     ]);
   });
 
@@ -470,7 +479,7 @@ describe("the leaving offer", () => {
     const { out, kept } = run(pull([S1]), [
       { event: left(S1), now: at(TODAY, "12:00"), clock: working(J) },
     ]);
-    expect(out).toEqual([[]]);
+    expect(out).toEqual([[END]]);
     expect(kept.inside).toEqual([]);
   });
 
@@ -479,7 +488,7 @@ describe("the leaving offer", () => {
       { event: entered(S1), now: at(TODAY, "08:00"), clock: working(J) },
       { event: left(S1), now: at(TODAY, "12:00"), clock: working(J) },
     ]);
-    expect(first.out[1]).toEqual([`show arrival-out:${id(1)} ${at(TODAY, "12:00")}`]);
+    expect(first.out[1]).toEqual([`show arrival-out:${J} ${at(TODAY, "12:00")}`, END]);
     // Clocked out by the offer, then in again by the button after lunch.
     const after = markUsed(first.kept, ref("out", S1));
     const back = { ...working(J), since: new Date(at(TODAY, "12:30")) };
@@ -491,7 +500,7 @@ describe("the leaving offer", () => {
       ],
       after,
     );
-    expect(out).toEqual([[], [`show arrival-out:${id(1)} ${at(TODAY, "14:30")}`]]);
+    expect(out).toEqual([[END], [`show arrival-out:${J} ${at(TODAY, "14:30")}`, END]]);
   });
 
   it("is not made on leaving a jobsite the clock is not on", () => {
@@ -499,7 +508,7 @@ describe("the leaving offer", () => {
     const { out } = run(pull([S1, S2]), [
       { event: left(S2), now: at(TODAY, "12:00"), clock: working(J) },
     ]);
-    expect(out).toEqual([[]]);
+    expect(out).toEqual([[END]]);
   });
 });
 
@@ -507,7 +516,8 @@ describe("what turns it all off", () => {
   const standing = () =>
     run(pull([S1]), [{ event: entered(S1), now: at(TODAY, "07:05") }]).kept;
   const cases: [string, PullOutput, Enabled][] = [
-    ["the switch", pull([S1]), { ...ON, switchOn: false }],
+    ["the office, by the next pull", pull([S1], { arrivalOffer: false }), ON],
+    ["a phone that cannot confirm", pull([S1]), { ...ON, strong: false }],
     ["the key", pull([S1]), { ...ON, keyOn: false }],
     ["the session the server refused", pull([S1]), { ...ON, accepted: false }],
     [
@@ -535,6 +545,240 @@ describe("what turns it all off", () => {
       expect(d.kept.offers).toEqual([]);
     });
   }
+});
+
+// The office turns it on and off, a worker at a time, and the phone learns of it by a pull.
+describe("turned on and off by the office", () => {
+  const OFF = pull([S1], { arrivalOffer: false });
+
+  it("off until an admin turns it on: nothing watched and nothing offered, whatever the phone allows", () => {
+    const d = decide({
+      event: entered(S1),
+      data: OFF,
+      clock: off,
+      records: [],
+      kept: EMPTY_KEPT,
+      enabled: ON,
+      now: at(TODAY, "07:05"),
+    });
+    expect([d.regions, d.notices]).toEqual([[], []]);
+  });
+
+  it("turned off while a notification shows: the tap records nothing, and says it is off", async () => {
+    // The offer was made while it was on; the pull since says off.
+    expect(
+      decideTap({
+        offer: ref("in", S1),
+        data: OFF,
+        clock: off,
+        records: [],
+        kept: EMPTY_KEPT,
+        enabled: ON,
+        now: at(TODAY, "07:06"),
+      }),
+    ).toEqual({ do: "nothing", reason: "off" });
+    const store = memoryStore();
+    await store.write(
+      SNAPSHOT_KEY,
+      superjson.stringify({ shape: SNAPSHOT_SHAPE, pulledAt: 0, data: OFF }),
+    );
+    const asked: string[] = [];
+    const done = await actOnTap(store, ref("in", S1), {
+      now: () => at(TODAY, "07:06"),
+      enabled: ON,
+      confirm: (act) => {
+        asked.push(act);
+        return Promise.resolve({ success: true });
+      },
+      capture: () => Promise.reject(new Error("nothing is written")),
+    });
+    expect(done).toEqual({ done: "nothing", reason: "off" });
+    // Face ID is not even asked for.
+    expect(asked).toEqual([]);
+    expect(await store.records(ME)).toEqual([]);
+  });
+
+  it("turned off with no signal: the phone keeps offering on the setting it last heard, and the regions and offers go at the next pull", () => {
+    const before = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "07:05") },
+      // No pull since: decided again from the same snapshot, nothing changes.
+      { event: reconcile, now: at(TODAY, "07:06") },
+    ]);
+    expect(before.out).toEqual([[`show arrival-in:${id(1)} ${at(TODAY, "07:05")}`], []]);
+    expect(regionsFor(pull([S1]), off, at(TODAY, "07:06"))).toHaveLength(1);
+    // The pull lands and says off.
+    const d = decide({
+      event: reconcile,
+      data: OFF,
+      clock: off,
+      records: [],
+      kept: before.kept,
+      enabled: ON,
+      now: at(TODAY, "07:07"),
+    });
+    expect(d.regions).toEqual([]);
+    expect(did(d.notices)).toEqual([`remove arrival-in:${id(1)}`]);
+    expect(d.kept.offers).toEqual([]);
+  });
+
+  it("on for a person whose stamps are off stays off, should a pull ever say both", () => {
+    const d = decide({
+      event: entered(S1),
+      data: pull([S1], { locationStamps: false }),
+      clock: off,
+      records: [],
+      kept: EMPTY_KEPT,
+      enabled: ON,
+      now: at(TODAY, "07:05"),
+    });
+    expect([d.regions, d.notices]).toEqual([[], []]);
+  });
+
+  it("a restart with it off: nothing comes back", () => {
+    const d = decide({
+      event: reconcile,
+      data: OFF,
+      clock: off,
+      records: [],
+      kept: EMPTY_KEPT,
+      enabled: ON,
+      now: at(TODAY, "07:05"),
+    });
+    expect([d.regions, d.notices, d.kept]).toEqual([[], [], EMPTY_KEPT]);
+  });
+
+  it("turned on again: the regions come back with that pull, and an offer used before stays used", () => {
+    const used = markUsed(EMPTY_KEPT, ref("in", S1));
+    const gone = decide({
+      event: reconcile,
+      data: OFF,
+      clock: off,
+      records: [],
+      kept: used,
+      enabled: ON,
+      now: at(TODAY, "07:10"),
+    });
+    const { out } = run(
+      pull([S1]),
+      [{ event: entered(S1), now: at(TODAY, "07:20") }],
+      gone.kept,
+    );
+    expect(out).toEqual([[]]);
+    expect(regionsFor(pull([S1]), off, at(TODAY, "07:20"))).toHaveLength(1);
+  });
+});
+
+// Leaving the jobsite and the shift's end both offer clock out: one offer stands at a time.
+describe("one offer to clock out at a time", () => {
+  const OUT = `arrival-out:${J}`;
+  const on = working(J);
+
+  it("both offers carry one identifier, a job's, so the phone shows the second in the first one's place", () => {
+    const first = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: left(S1), now: at(TODAY, "14:50"), clock: on },
+    ]);
+    expect(first.kept.offers.map((o) => [o.id, o.at, o.wall])).toEqual([
+      [OUT, at(TODAY, "14:50"), null],
+      [OUT, at(TODAY, "15:00"), "15:00"],
+    ]);
+  });
+
+  it("the second clock-out offer replaces the first: the shift's end after leaving", () => {
+    const { out, kept } = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: left(S1), now: at(TODAY, "14:50"), clock: on },
+      // The end's time has come: the phone showed it under the leaving offer's identifier.
+      // Nothing is taken away, which would take the one now showing with it.
+      { event: reconcile, now: at(TODAY, "15:01"), clock: on },
+    ]);
+    expect(out).toEqual([[END], [`show ${OUT} ${at(TODAY, "14:50")}`, END], []]);
+    expect(kept.offers.map((o) => [o.at, o.wall])).toEqual([
+      [at(TODAY, "15:00"), "15:00"],
+    ]);
+  });
+
+  it("the second clock-out offer replaces the first: leaving after the shift's end", () => {
+    const { out, kept } = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: reconcile, now: at(TODAY, "15:05"), clock: on },
+      { event: left(S1), now: at(TODAY, "15:20"), clock: on },
+    ]);
+    expect(out).toEqual([[END], [], [`show ${OUT} ${at(TODAY, "15:20")}`]]);
+    expect(kept.offers.map((o) => [o.at, o.wall])).toEqual([[at(TODAY, "15:20"), null]]);
+  });
+
+  it("never twice inside ten minutes: leaving right after the end's offer showed is set for later", () => {
+    const { out } = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: reconcile, now: at(TODAY, "15:01"), clock: on },
+      { event: left(S1), now: at(TODAY, "15:02"), clock: on },
+    ]);
+    expect(out).toEqual([[END], [], [`schedule ${OUT} ${at(TODAY, "15:10")}`]]);
+  });
+
+  it("a shift's end the office moved: the offer set for it moves, and the one showing stays", () => {
+    const first = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: left(S1), now: at(TODAY, "12:00"), clock: on },
+    ]);
+    const moved = pull([shift(1, TODAY, "07:00", "16:00")]);
+    const { out } = run(
+      moved,
+      [{ event: reconcile, now: at(TODAY, "12:01"), clock: on }],
+      first.kept,
+    );
+    expect(out).toEqual([[`schedule ${OUT} ${at(TODAY, "16:00")}`]]);
+  });
+
+  it("a restart while on the clock: the end's offer is set again from nothing kept, once", () => {
+    const { out } = run(pull([S1]), [
+      { event: reconcile, now: at(TODAY, "09:00"), clock: on },
+      { event: reconcile, now: at(TODAY, "09:01"), clock: on },
+    ]);
+    expect(out).toEqual([[END], []]);
+  });
+
+  it("a wrong clock on the phone: an end already past by the phone's clock is not offered late, and leaving still is", () => {
+    // The phone's clock runs two hours fast: by it the shift ended at 15:00.
+    const { out } = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "15:30"), clock: on },
+      { event: left(S1), now: at(TODAY, "15:40"), clock: on },
+    ]);
+    expect(out).toEqual([[], [`show ${OUT} ${at(TODAY, "15:40")}`]]);
+  });
+
+  it("tapped twice: the first clocks out and takes every offer for the job with it; the second finds the clock off", () => {
+    const first = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: left(S1), now: at(TODAY, "14:50"), clock: on },
+    ]);
+    expect(markUsed(first.kept, ref("out", S1)).offers).toEqual([]);
+    expect(
+      decideTap({
+        offer: ref("out", S1),
+        data: pull([S1]),
+        clock: off,
+        records: [],
+        kept: EMPTY_KEPT,
+        enabled: ON,
+        now: at(TODAY, "14:51"),
+      }),
+    ).toEqual({ do: "nothing", reason: "offClock" });
+  });
+
+  it("clocking out takes both away at once", () => {
+    const first = run(pull([S1]), [
+      { event: entered(S1), now: at(TODAY, "08:00"), clock: on },
+      { event: left(S1), now: at(TODAY, "14:50"), clock: on },
+    ]);
+    const { out } = run(
+      pull([S1]),
+      [{ event: reconcile, now: at(TODAY, "14:55") }],
+      first.kept,
+    );
+    expect(out).toEqual([[`remove ${OUT}`]]);
+  });
 });
 
 describe("a tap on an offer", () => {
@@ -952,75 +1196,106 @@ describe("a tap carried out on the phone", () => {
   });
 });
 
-describe("Me's switch", () => {
+describe("Me's line", () => {
   const input = {
     role: "worker" as const,
-    locationStamps: true,
+    offered: true,
     keyOn: true,
     build: true,
     strong: true,
-    switchOn: false,
     background: true,
     notifications: true,
   };
   it("is shown to a worker only", () => {
-    expect(arrivalSwitch({ ...input, role: "admin" }).shown).toBe(false);
-    expect(arrivalSwitch(input)).toEqual({
+    expect(arrivalStatus({ ...input, role: "admin" }).shown).toBe(false);
+    expect(arrivalStatus(input)).toEqual({ shown: true, state: "on", why: null });
+  });
+
+  it("is off until the office turns it on, whatever the phone allows", () => {
+    expect(arrivalStatus({ ...input, offered: false })).toEqual({
       shown: true,
-      disabled: null,
       state: "off",
-      warning: null,
+      why: null,
     });
   });
 
-  it("is greyed with its reason: the key, then the office's location, then the build", () => {
-    expect(
-      arrivalSwitch({ ...input, keyOn: false, locationStamps: false }).disabled,
-    ).toBe("key");
-    expect(arrivalSwitch({ ...input, locationStamps: false }).disabled).toBe("location");
-    expect(arrivalSwitch({ ...input, build: false }).disabled).toBe("build");
-    // Greyed reads off whatever was kept.
-    expect(arrivalSwitch({ ...input, keyOn: false, switchOn: true }).state).toBe("off");
+  it("turned on by the office, waits to be set up until the phone allows location all the time and notifications", () => {
+    expect(arrivalStatus({ ...input, background: false }).state).toBe("setUp");
+    expect(arrivalStatus({ ...input, notifications: false }).state).toBe("setUp");
+    expect(arrivalStatus({ ...input, background: false }).why).toBe(null);
   });
 
-  it("is greyed on an Android phone whose only face or finger is too weak to confirm", () => {
-    expect(arrivalSwitch({ ...input, strong: false })).toEqual({
+  it("says why it cannot be set up yet: the key, then the build, then a face unlock too weak to confirm", () => {
+    expect(arrivalStatus({ ...input, keyOn: false, build: false })).toEqual({
       shown: true,
-      disabled: "weak",
-      state: "off",
-      warning: null,
+      state: "setUp",
+      why: "key",
     });
-    expect(arrivalSwitch({ ...input, strong: false, switchOn: true }).state).toBe("off");
+    expect(arrivalStatus({ ...input, build: false }).why).toBe("build");
+    expect(arrivalStatus({ ...input, strong: false })).toEqual({
+      shown: true,
+      state: "setUp",
+      why: "weak",
+    });
     // expo-local-authentication's SecurityLevel: 2 a weak biometric at best, 3 a strong one;
     // an iPhone has no weak one.
     expect(strongEnough("android", 2)).toBe(false);
     expect(strongEnough("android", 3)).toBe(true);
     expect(strongEnough("ios", 2)).toBe(true);
   });
+});
 
-  it("on, says why nothing comes when the permission was cut back or notifications are off", () => {
-    expect(arrivalSwitch({ ...input, switchOn: true, background: false }).warning).toBe(
-      "permission",
-    );
-    expect(
-      arrivalSwitch({ ...input, switchOn: true, notifications: false }).warning,
-    ).toBe("notifications");
-    expect(arrivalSwitch({ ...input, switchOn: true }).warning).toBe(null);
+describe("the page before the phone's prompts", () => {
+  const waiting = arrivalStatus({
+    role: "worker",
+    offered: true,
+    keyOn: true,
+    build: true,
+    strong: true,
+    background: false,
+    notifications: true,
+  });
+  it("opens by itself once the office turns it on, and never again on that phone", () => {
+    expect(opensPage(waiting, false)).toBe(true);
+    expect(opensPage(waiting, true)).toBe(false);
+  });
+
+  it("does not open while it is off, already on, an admin's, or held back by a reason the page cannot help", () => {
+    expect(opensPage({ shown: true, state: "off", why: null }, false)).toBe(false);
+    expect(opensPage({ shown: true, state: "on", why: null }, false)).toBe(false);
+    expect(opensPage({ ...waiting, shown: false }, false)).toBe(false);
+    expect(opensPage({ ...waiting, why: "key" }, false)).toBe(false);
+  });
+
+  it("lists only what this phone will ask for, the next one marked, each allowed as it is", () => {
+    const none = { notifications: false, whileUsing: false, always: false };
+    expect(pageAsks(none, none)).toEqual([
+      { ask: "notifications", state: "next" },
+      { ask: "whileUsing", state: "later" },
+      { ask: "always", state: "later" },
+    ]);
+    // Notifications were allowed as the page opened (the reminders ask at the first
+    // sign-in): not listed. Location while in use is then allowed on the way.
+    const told = { ...none, notifications: true };
+    expect(pageAsks(told, { ...told, whileUsing: true })).toEqual([
+      { ask: "whileUsing", state: "allowed" },
+      { ask: "always", state: "next" },
+    ]);
+    const all = { notifications: true, whileUsing: true, always: true };
+    expect(pageAsks(all, all)).toEqual([]);
   });
 });
 
 describe("what is on, read where no screen is", () => {
   const reads = {
     me: ME,
-    switchValue: "on",
     keyFor: ME,
     held: null,
     background: true,
     build: true,
   };
-  it("is on with the switch, this person's key, and nothing the app last heard against it", () => {
+  it("is on with this person's key and nothing the app last heard against it; the office's setting is the snapshot's", () => {
     expect(enabledFrom(reads)).toEqual(ON);
-    expect(enabledFrom({ ...reads, switchValue: null }).switchOn).toBe(false);
     expect(enabledFrom({ ...reads, keyFor: id(99) }).keyOn).toBe(false);
   });
 

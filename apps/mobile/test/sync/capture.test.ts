@@ -19,6 +19,7 @@ const data: PullOutput = {
   company: { name: "Co", timezone: "America/New_York", phone: null },
   scheduleEnforced: false,
   locationStamps: false,
+  arrivalOffer: false,
   shifts: [],
   jobs: [],
   sessions: [],

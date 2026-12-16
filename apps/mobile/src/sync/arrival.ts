@@ -45,7 +45,10 @@ export type Region = {
 
 export type Act = "in" | "out";
 // An offer the phone shows (`at` now or past) or has set for later (`at` ahead). Its id is
-// the notification's identifier: one a shift and act. It names the person it was made for.
+// the notification's identifier: one a shift to clock in, and one a job to clock out, so a
+// second offer to clock out takes the first one's place on the phone as it is delivered. It
+// names the person it was made for. `wall` is the shift's end, `HH:MM`, on the offer made
+// for that end, and null on one made for arriving or leaving.
 export type Offer = {
   id: string;
   act: Act;
@@ -54,6 +57,7 @@ export type Offer = {
   jobName: string;
   personId: string;
   at: number;
+  wall: string | null;
 };
 // What a notification carries back to the app when it is tapped.
 export type OfferRef = { act: Act; shiftId: string; jobId: string; personId: string };
@@ -69,15 +73,17 @@ export type ArrivalKept = {
 };
 export const EMPTY_KEPT: ArrivalKept = { inside: [], offers: [], shown: {}, used: [] };
 
-// What the person and the phone have turned on. `accepted`: the server has not refused this
-// person's session; `background`: location allowed all the time, precisely; `build`: this
-// build carries the background permission at all.
+// What the phone holds of what the feature needs; whether it is on at all is the office's,
+// and comes with the pull (`arrivalOffer`). `accepted`: the server has not refused this
+// person's session; `background`: location allowed all the time, precisely, which is how
+// the person allows it on this phone; `build`: this build carries the background permission
+// at all; `strong`: the phone can confirm (strongEnough).
 export type Enabled = {
-  switchOn: boolean;
   keyOn: boolean;
   accepted: boolean;
   background: boolean;
   build: boolean;
+  strong: boolean;
 };
 
 export type ArrivalEvent =
@@ -86,27 +92,33 @@ export type ArrivalEvent =
   // A pull landed, or the switch, the key, the permission or the clock changed.
   | { kind: "reconcile" };
 
+// `remove` takes an offer off the phone, shown and set for later alike; with `only`, the one
+// that is shown or the one set for later, leaving the other of the same id as it is.
 export type Notice =
   | { do: "show"; offer: Offer }
   | { do: "schedule"; offer: Offer }
-  | { do: "remove"; id: string };
+  | { do: "remove"; id: string; only?: "shown" | "pending" };
 
-export const offerId = (act: Act, shiftId: string) => `arrival-${act}:${shiftId}`;
+export const offerId = (act: Act, o: { shiftId: string; jobId: string }) =>
+  act === "in" ? `arrival-in:${o.shiftId}` : `arrival-out:${o.jobId}`;
 const usedKey = (act: Act, shiftId: string) => `${act}:${shiftId}`;
 
-// On only for a worker whose taps are stamped (the office's location switch, theirs or the
-// company's), with the switch, the key and "Always" all on, a session the server still
-// takes, on a build that carries it.
+// On only where the last pull says the office has it on for this person (a worker whose
+// taps are stamped: sync/pull.ts on the server), with the key and "Always" on, a session
+// the server still takes, on a build that carries it and a phone that can confirm. The
+// setting is the last pull's: a pull that never answered changes nothing, and an admin's
+// Off reaches the phone with its next pull.
 export function active(data: PullOutput | null, enabled: Enabled): boolean {
   return (
     data !== null &&
     data.me.role === "worker" &&
     data.locationStamps &&
-    enabled.switchOn &&
+    data.arrivalOffer &&
     enabled.keyOn &&
     enabled.accepted &&
     enabled.background &&
-    enabled.build
+    enabled.build &&
+    enabled.strong
   );
 }
 
@@ -116,21 +128,22 @@ export function active(data: PullOutput | null, enabled: Enabled): boolean {
 export const heldKey = (me: string) => `arrival-held:${me}`;
 export type Held = "key" | "session";
 
-// What is on, from what the phone holds alone: the background task's reading.
+// What the phone holds, read with no screen mounted: the background task's reading. Whether
+// the phone can confirm is the app's to read as it comes forward (arrival.tsx): a phone that
+// cannot has no regions left for the task to wake for.
 export function enabledFrom(reads: {
   me: string;
-  switchValue: string | null;
   keyFor: string | null;
   held: string | null;
   background: boolean;
   build: boolean;
 }): Enabled {
   return {
-    switchOn: reads.switchValue === "on",
     keyOn: reads.keyFor === reads.me && reads.held !== "key",
     accepted: reads.held !== "session",
     background: reads.background,
     build: reads.build,
+    strong: true,
   };
 }
 
@@ -239,22 +252,29 @@ export function decide(input: {
   const standing = (act: Act, shiftId: string) =>
     kept.offers.find((o) => o.act === act && o.shiftId === shiftId);
   // A new offer comes no sooner than `from`, nor sooner than ten minutes after the last.
+  const offerFor = (act: Act, s: Shift, at: number, wall: string | null): Offer => ({
+    id: offerId(act, { shiftId: s.id, jobId: s.job.id }),
+    act,
+    shiftId: s.id,
+    jobId: s.job.id,
+    jobName: s.job.name,
+    personId: data.me.id,
+    at,
+    wall,
+  });
   const make = (act: Act, s: Shift, from: number): Offer => {
     const last = kept.shown[usedKey(act, s.id)];
-    return {
-      id: offerId(act, s.id),
+    return offerFor(
       act,
-      shiftId: s.id,
-      jobId: s.job.id,
-      jobName: s.job.name,
-      personId: data.me.id,
-      at: last === undefined ? from : Math.max(from, last + AGAIN_MS),
-    };
+      s,
+      last === undefined ? from : Math.max(from, last + AGAIN_MS),
+      null,
+    );
   };
 
   const wanted: Offer[] = [];
+  const { day, minute } = wallClock(new Date(now), zone);
   if (clock.status === "off") {
-    const { day, minute } = wallClock(new Date(now), zone);
     const offer = offerAt(data.shifts, day, minute);
     let target: { shift: Shift; from: number } | null = null;
     if (offer.kind === "eligible" && inside.has(offer.shift.id)) {
@@ -278,39 +298,77 @@ export function decide(input: {
       );
     }
   } else if (clock.status === "working") {
-    // Leaving the jobsite the clock is on, having been inside it. Coming back inside takes
-    // the offer away; on a break nothing is offered, and one standing goes.
-    const atJob = [...inside].some((r) => shiftOf(r)?.job.id === clock.jobId);
+    // On a break nothing is offered, and one standing goes. While working, two things offer
+    // to clock out of the job the clock is on, and one offer stands at a time.
+    const jobId = clock.jobId;
+    const mine = kept.offers.filter((o) => o.act === "out" && o.jobId === jobId);
+    const offers: Offer[] = [];
+    // The end of each of today's shifts on this job: set for that time, and left standing
+    // after it for as long as the clock runs.
+    for (const s of data.shifts) {
+      if (s.workDate !== day || s.job.id !== jobId) continue;
+      const end = endOf(s, zone);
+      const had = mine.find((o) => o.wall !== null && o.shiftId === s.id);
+      if (end > now) offers.push(had?.at === end ? had : offerFor("out", s, end, s.end));
+      else if (had !== undefined) offers.push(had);
+    }
+    // Leaving the jobsite, having been inside it. Coming back inside takes that offer away.
+    const atJob = [...inside].some((r) => shiftOf(r)?.job.id === jobId);
     if (!atJob) {
-      const keep = kept.offers.filter((o) => o.act === "out" && o.jobId === clock.jobId);
-      wanted.push(...keep);
+      const leaving = mine.filter((o) => o.wall === null);
+      offers.push(...leaving);
       const gone =
         event.kind === "left" && wasInside.has(event.regionId)
           ? shiftOf(event.regionId)
           : undefined;
-      if (gone !== undefined && gone.job.id === clock.jobId && keep.length === 0) {
-        wanted.push(make("out", gone, now));
+      if (gone !== undefined && gone.job.id === jobId && leaving.length === 0) {
+        offers.push(make("out", gone, now));
       }
     }
+    // One at a time: of those whose time has come, the latest, which took the earlier one's
+    // place as the phone delivered it; and the next one still ahead, which will take its.
+    const come = offers.filter((o) => o.at <= now).sort((a, b) => b.at - a.at)[0];
+    const ahead = offers.filter((o) => o.at > now).sort((a, b) => a.at - b.at)[0];
+    if (come !== undefined) wanted.push(come);
+    if (ahead !== undefined) wanted.push(ahead);
   }
 
+  // What to change on the phone, an id at a time: an id holds at most one offer whose time
+  // has come and one still ahead. One whose time came while it was set for later was shown
+  // by the phone itself, in the place of any shown before it under the same id.
   const same = (a: Offer, b: Offer) => a.id === b.id && a.at === b.at;
   const notices: Notice[] = [];
-  for (const o of kept.offers) {
-    if (!wanted.some((w) => same(w, o))) notices.push({ do: "remove", id: o.id });
+  for (const id of new Set([...kept.offers, ...wanted].map((o) => o.id))) {
+    const had = kept.offers.filter((o) => o.id === id);
+    const want = wanted.filter((o) => o.id === id);
+    if (want.length === 0) {
+      notices.push({ do: "remove", id });
+      continue;
+    }
+    const come = want.find((o) => o.at <= now);
+    const ahead = want.find((o) => o.at > now);
+    let showing = false;
+    if (come === undefined) {
+      if (had.some((o) => o.at <= now)) notices.push({ do: "remove", id, only: "shown" });
+    } else if (!had.some((o) => same(o, come))) {
+      notices.push({ do: "show", offer: come });
+      showing = true;
+    }
+    if (ahead === undefined) {
+      if (had.some((o) => o.at > now))
+        notices.push({ do: "remove", id, only: "pending" });
+    } else if (showing || !had.some((o) => same(o, ahead))) {
+      // Showing one now may take the one set for later under the same id with it (an
+      // iPhone replaces a pending request of the same identifier): it is set again.
+      notices.push({ do: "schedule", offer: ahead });
+    }
   }
   // When each offer last showed: one set for later counts once its time has come, so one
   // taken away before then leaves the last real showing as it was.
   const shown = { ...kept.shown };
-  const showed = (o: Offer) => {
+  for (const o of [...kept.offers, ...wanted]) {
     const key = usedKey(o.act, o.shiftId);
     if (o.at <= now) shown[key] = Math.max(shown[key] ?? 0, o.at);
-  };
-  kept.offers.forEach(showed);
-  for (const w of wanted) {
-    if (kept.offers.some((o) => same(o, w))) continue;
-    notices.push({ do: w.at <= now ? "show" : "schedule", offer: w });
-    showed(w);
   }
   // What is kept of shifts the pull no longer holds is let go; an arrival offer's time also
   // when its shift's window has closed.
@@ -389,7 +447,7 @@ export function decideTap(input: {
 // offering it again after a clock-in following lunch.
 export const markUsed = (kept: ArrivalKept, offer: OfferRef): ArrivalKept => ({
   ...kept,
-  offers: kept.offers.filter((o) => o.id !== offerId(offer.act, offer.shiftId)),
+  offers: kept.offers.filter((o) => o.id !== offerId(offer.act, offer)),
   used:
     offer.act === "in"
       ? [...new Set([...kept.used, usedKey("in", offer.shiftId)])]
@@ -397,9 +455,10 @@ export const markUsed = (kept: ArrivalKept, offer: OfferRef): ArrivalKept => ({
 });
 
 // Kept in the phone's key-value table under the signed-in person: a second person on the
-// phone starts with nothing, and with the switch off.
+// phone starts with nothing. `askedKey`: this phone has shown the person the page once, so
+// it does not open by itself again; whether the feature is on is never kept here.
 export const keptKey = (me: string) => `arrival:${me}`;
-export const switchKey = (me: string) => `arrival-switch:${me}`;
+export const askedKey = (me: string) => `arrival-asked:${me}`;
 
 export async function readKept(store: Store, me: string): Promise<ArrivalKept> {
   const raw = await store.read(keptKey(me));
@@ -663,44 +722,58 @@ export function settingsStep(input: {
 export const strongEnough = (platform: string, level: number): boolean =>
   platform !== "android" || level !== 2;
 
-// Me's switch: shown to a worker only; greyed with its reason where it cannot be on; on, with
-// a warning where the phone took back what it needs.
-export function arrivalSwitch(input: {
+// Me's line, a worker's only. The office turns the feature on and off: "off" until the pull
+// says it is on for this person; then "setUp" until this phone allows what it needs, with
+// the reason where the page cannot help yet (`why`); then "on".
+export function arrivalStatus(input: {
   role: Role;
-  locationStamps: boolean;
+  // The last pull's `arrivalOffer`.
+  offered: boolean;
   keyOn: boolean;
   build: boolean;
   // The phone can confirm (strongEnough).
   strong: boolean;
-  switchOn: boolean;
   background: boolean;
   notifications: boolean;
 }): {
   shown: boolean;
-  disabled: "key" | "location" | "build" | "weak" | null;
-  state: "on" | "off";
-  warning: "permission" | "notifications" | null;
+  state: "off" | "setUp" | "on";
+  why: "key" | "build" | "weak" | null;
 } {
-  const disabled = !input.keyOn
+  const shown = input.role === "worker";
+  if (!input.offered) return { shown, state: "off", why: null };
+  const why = !input.keyOn
     ? "key"
-    : !input.locationStamps
-      ? "location"
-      : !input.build
-        ? "build"
-        : !input.strong
-          ? "weak"
-          : null;
-  const on = disabled === null && input.switchOn;
-  return {
-    shown: input.role === "worker",
-    disabled,
-    state: on ? "on" : "off",
-    warning: !on
-      ? null
-      : !input.background
-        ? "permission"
-        : !input.notifications
-          ? "notifications"
-          : null,
-  };
+    : !input.build
+      ? "build"
+      : !input.strong
+        ? "weak"
+        : null;
+  const allowed = input.background && input.notifications;
+  return { shown, state: why === null && allowed ? "on" : "setUp", why };
+}
+
+// The page opens by itself once: when the office has turned the feature on, nothing but the
+// phone's own permissions stands in its way, and this phone has never shown it to the person.
+export const opensPage = (
+  status: ReturnType<typeof arrivalStatus>,
+  asked: boolean,
+): boolean => status.shown && status.state === "setUp" && status.why === null && !asked;
+
+// What the page says the phone will ask for: only what was not allowed as the page opened,
+// in the order it is asked; each then reads allowed once it is, and the first that is not
+// is the next.
+export const ASKS = ["notifications", "whileUsing", "always"] as const;
+export type Ask = (typeof ASKS)[number];
+export type Allowed = Record<Ask, boolean>;
+export function pageAsks(
+  atOpen: Allowed,
+  now: Allowed,
+): { ask: Ask; state: "allowed" | "next" | "later" }[] {
+  const asked = ASKS.filter((ask) => !atOpen[ask]);
+  const next = asked.find((ask) => !now[ask]);
+  return asked.map((ask) => ({
+    ask,
+    state: now[ask] ? "allowed" : ask === next ? "next" : "later",
+  }));
 }

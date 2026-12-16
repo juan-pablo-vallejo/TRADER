@@ -53,7 +53,11 @@ export const SNAPSHOT_KEY = "snapshot";
 // answers (packages/api, contract/pull.ts) raises it, with a step that reads the shape
 // before as this one, so a phone that updates overnight keeps its jobs to clock in to until
 // its first pull.
-export const SNAPSHOT_SHAPE = 1;
+//
+// 2: `arrivalOffer`, whether the office has the clock by notification on for the person. A
+// shape 1 snapshot is read with it off, which is what every pull answered before an admin
+// could turn it on.
+export const SNAPSHOT_SHAPE = 2;
 
 export const READING_KEY = "reachability";
 
@@ -100,10 +104,11 @@ export async function readSnapshot(store: Store): Promise<Snapshot | null> {
   } catch {
     // Not a snapshot at all: gone, like one of a shape this build does not read.
   }
+  const shape: unknown = kept?.shape;
   if (
     kept === null ||
     typeof kept !== "object" ||
-    kept.shape !== SNAPSHOT_SHAPE ||
+    (shape !== SNAPSHOT_SHAPE && shape !== 1) ||
     typeof kept.pulledAt !== "number" ||
     typeof kept.data !== "object" ||
     kept.data === null
@@ -111,7 +116,8 @@ export async function readSnapshot(store: Store): Promise<Snapshot | null> {
     await store.write(SNAPSHOT_KEY, null);
     return null;
   }
-  return { shape: SNAPSHOT_SHAPE, pulledAt: kept.pulledAt, data: kept.data };
+  const data = shape === 1 ? { ...kept.data, arrivalOffer: false } : kept.data;
+  return { shape: SNAPSHOT_SHAPE, pulledAt: kept.pulledAt, data };
 }
 
 export async function runCycle(

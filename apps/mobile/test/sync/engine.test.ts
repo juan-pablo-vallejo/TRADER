@@ -43,6 +43,8 @@ function server() {
     pullDown: false,
     // The flags the server judged for an id, written with the entry.
     flagged: new Map<string, PullOutput["events"][number]["flags"]>(),
+    // What the office has set for the clock by notification, as the next pull answers it.
+    offered: false,
     // Applied to the next push only.
     dropResponse: false,
     failBefore: false,
@@ -62,6 +64,7 @@ function server() {
     company: { name: "Co", timezone: "America/New_York", phone: null },
     scheduleEnforced: false,
     locationStamps: true,
+    arrivalOffer: s.offered,
     shifts: [],
     jobs: [],
     sessions: [],
@@ -240,7 +243,28 @@ describe("a cycle", () => {
     expect(newlyRefused(await p.cycle())).toBe(1);
   });
 
-  it("throws a snapshot with no shape away and pulls again, and reads shape 1 as stored", async () => {
+  // The failure: the admin turns the clock by notification off, and the pull that would say
+  // so never answers. The phone keeps the last setting it was told, in either direction,
+  // and takes the new one with the next pull that does answer.
+  it("a pull whose answer is dropped keeps the last known setting of the clock by notification", async () => {
+    const p = await phone();
+    p.srv.offered = true;
+    await p.cycle();
+    expect((await readSnapshot(p.store))?.data.arrivalOffer).toBe(true);
+    p.srv.offered = false;
+    p.srv.pullDown = true;
+    expect(await p.cycle()).toMatchObject({ pulled: false });
+    expect((await readSnapshot(p.store))?.data.arrivalOffer).toBe(true);
+    p.srv.pullDown = false;
+    p.srv.hang = "pull";
+    await p.cycle();
+    expect((await readSnapshot(p.store))?.data.arrivalOffer).toBe(true);
+    p.srv.hang = null;
+    await p.cycle();
+    expect((await readSnapshot(p.store))?.data.arrivalOffer).toBe(false);
+  });
+
+  it("throws a snapshot with no shape away and pulls again, and reads the shape before with the clock by notification off", async () => {
     const p = await phone();
     const [id] = await p.capture(1);
     await p.cycle();
@@ -283,8 +307,19 @@ describe("a cycle", () => {
       await p.cycle();
       expect(await readSnapshot(p.store)).toMatchObject({ shape: SNAPSHOT_SHAPE });
     }
-    // This build's shape is the first: no older one is read.
-    expect(SNAPSHOT_SHAPE).toBe(1);
+    // The shape before this one answered nothing of the clock by notification: it is read
+    // with it off, so a phone that updates keeps its jobs to clock in to until its first pull.
+    expect(SNAPSHOT_SHAPE).toBe(2);
+    const { arrivalOffer: _none, ...before } = fresh!.data;
+    await p.store.write(
+      SNAPSHOT_KEY,
+      superjson.stringify({ shape: 1, pulledAt: fresh!.pulledAt, data: before }),
+    );
+    expect(await readSnapshot(p.store)).toMatchObject({
+      shape: SNAPSHOT_SHAPE,
+      pulledAt: fresh!.pulledAt,
+      data: { arrivalOffer: false, me: { id: ME } },
+    });
   });
 
   // The failure: a settled record the pull no longer shows (older than its window) is never

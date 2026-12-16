@@ -22,6 +22,13 @@
       "when": 1797302785764,
       "tag": "0002_places",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797385750023,
+      "tag": "0003_arrival_offer",
+      "breakpoints": true
     }
   ]
 }

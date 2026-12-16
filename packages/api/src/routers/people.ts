@@ -22,6 +22,7 @@ import {
   setEmailInput,
   setSignInPhoneInput,
 } from "../people/address";
+import { setArrival, setArrivalInput, setArrivalOutput } from "../people/arrival";
 import { inviteInput, inviteOutput, peopleInvite } from "../people/invite";
 import { listOutput, peopleList } from "../people/list";
 import {
@@ -93,6 +94,10 @@ export const peopleRouter = router({
     .input(setLocationStampsInput)
     .output(setLocationStampsOutput)
     .mutation(({ ctx, input }) => setLocationStamps(ctx.tx, ctx.user, input)),
+  setArrival: roleProcedure("admin")
+    .input(setArrivalInput)
+    .output(setArrivalOutput)
+    .mutation(({ ctx, input }) => setArrival(ctx.tx, ctx.user, input)),
   deactivate: roleProcedure("admin")
     .input(targetInput)
     .output(changeOutput)

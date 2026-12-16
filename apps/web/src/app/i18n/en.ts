@@ -775,6 +775,11 @@ export const en = {
       "Whether their clock taps record where the phone is. “As the company” follows the setting for everyone.",
     locationAs: { company: "As the company", on: "On", off: "Off" },
     saveLocation: "Save location",
+    // A worker's only: the office turns the clock by notification on and off, and is not
+    // told what the phone answered. The owner's approved words.
+    arrival: "Clock by notification",
+    arrivalExplain:
+      "Whether their phone offers the clock when they reach or leave a scheduled jobsite. Their phone asks them before it starts.",
     numbers: "Numbers",
     signInNumber: (number: string) => `Sign-in: ${number}`,
     contactNumber: (number: string) => `Contact: ${number}`,

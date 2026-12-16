@@ -29,9 +29,6 @@ type Reminder = {
   // pending and never set again (reconcile below). Without this the next pull would cancel
   // a reminder the phone was about to show.
   due: boolean;
-  // An end reminder that also offers to clock out (the clock by notification, reminders.tsx):
-  // its id says so, so a pending one is set again with the right words when that changes.
-  offer: boolean;
 };
 
 // How long after its time a reminder is still left for the phone to deliver.
@@ -55,8 +52,9 @@ export function reminders(input: {
   role: Role;
   shifts: readonly Shift[];
   clock: ClockState;
-  // The clock by notification is on: the end reminder offers to clock out, but only while
-  // working, never on a break.
+  // The clock by notification is on: while working, the shift's end is its own offer to
+  // clock out (sync/arrival.ts, the one offer at a time), and no reminder of the end is set
+  // beside it. On a break it offers nothing, and the plain reminder stands.
   offersOut: boolean;
   timeZone: string;
   now: number;
@@ -76,16 +74,15 @@ export function reminders(input: {
       shift.workDate === today &&
       end.getTime() > now - LATE_MS;
     if (working) {
-      const offer = input.offersOut && clock.status === "working";
+      if (input.offersOut && clock.status === "working") continue;
       out.push({
-        id: offer ? `${idOf("end", shift, end)}:offer` : idOf("end", shift, end),
+        id: idOf("end", shift, end),
         kind: "end",
         at: end,
         shiftId: shift.id,
         jobName: shift.job.name,
         wall: shift.end,
         due: end.getTime() <= now,
-        offer,
       });
       continue;
     }
@@ -101,7 +98,6 @@ export function reminders(input: {
       jobName: shift.job.name,
       wall: shift.start,
       due: ahead.getTime() <= now,
-      offer: false,
     });
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, MAX_REMINDERS);

@@ -23,7 +23,7 @@ import type { Language } from "../i18n/language";
 
 export const APPROVED = true;
 // The day the words below last changed.
-export const LAST_CHANGED = "2026-12-14";
+export const LAST_CHANGED = "2026-12-15";
 
 // The legal name of whoever operates TRADER, and where a person writes about privacy.
 export const OPERATOR: string | null = "JPTEQ LLC";
@@ -58,7 +58,7 @@ export const PRIVACY: Record<Language, Document> = {
         heading: "Location",
         paragraphs: [
           "At the moment you tap to clock in, clock out, switch jobsite, or start or end a break, the app records where the phone is: one position, with how accurate it is. The app does not follow you between taps, and nothing about where you are is sent anywhere except with an entry you make.",
-          "The clock by notification is off until you turn it on in the app, and it needs Face ID or fingerprint sign-in. With it on, your phone itself watches for the jobsites of your shifts of today and tomorrow, also while the app is closed. When you reach one in your shift's hours, or leave it while on the clock, the phone shows you a notification. Arriving and leaving are not recorded and are not sent to your office or to anyone: nothing leaves the phone until you tap the notification and confirm with Face ID or your fingerprint, and then it is one entry with its one position, like any other tap. You can turn it off in the app or in the phone's settings at any time, and the clock works without it.",
+          "The clock by notification is off until your office turns it on for you and you then allow it on your phone, and it needs Face ID or fingerprint sign-in. With it on, your phone itself watches for the jobsites of your shifts of today and tomorrow, also while the app is closed. When you reach one in your shift's hours, or leave it while on the clock, the phone shows you a notification. Arriving and leaving are not recorded and are not sent to your office or to anyone: nothing leaves the phone until you tap the notification and confirm with Face ID or your fingerprint, and then it is one entry with its one position, like any other tap. Your office can turn it off, and you can stop it in the phone's settings at any time; the clock works without it.",
           "The position is kept with the entry so the office can tell whether a tap was at the jobsite. The office sees a mark on an entry that had no location or was away from the jobsite; it is not shown a map of where you were.",
           "Your office can switch location off for the whole company or for you alone, and the app then neither asks for a location nor records one, and the clock by notification is off. You can also refuse the phone's location permission: the clock still works, and your entries are marked as having no location.",
           "An admin can also set a jobsite's location from where their own phone is. That position is saved as the jobsite's place, not as a record about the admin.",
@@ -124,7 +124,7 @@ export const PRIVACY: Record<Language, Document> = {
         heading: "Ubicación",
         paragraphs: [
           "En el momento en que tocas para marcar entrada, marcar salida, cambiar de obra, o empezar o terminar un descanso, la aplicación anota dónde está el teléfono: una sola posición, con qué tan exacta es. La aplicación no te sigue entre un toque y otro, y nada sobre dónde estás se envía a ningún lado si no es con un registro que tú haces.",
-          "El reloj por notificación está apagado hasta que lo activas en la aplicación, y necesita el inicio de sesión con Face ID o huella. Con él activado, tu propio teléfono vigila las obras de tus turnos de hoy y de mañana, también con la aplicación cerrada. Cuando llegas a una dentro del horario de tu turno, o te vas de ella con el reloj corriendo, el teléfono te muestra una notificación. Llegar e irte no se registran ni se envían a tu oficina ni a nadie: nada sale del teléfono hasta que tocas la notificación y confirmas con Face ID o tu huella, y entonces es un registro con su única posición, como cualquier otro toque. Puedes apagarlo en la aplicación o en los ajustes del teléfono cuando quieras, y el reloj funciona sin él.",
+          "El reloj por notificación está apagado hasta que tu oficina lo activa para ti y tú lo permites en tu teléfono, y necesita el inicio de sesión con Face ID o huella. Con él activado, tu propio teléfono vigila las obras de tus turnos de hoy y de mañana, también con la aplicación cerrada. Cuando llegas a una dentro del horario de tu turno, o te vas de ella con el reloj corriendo, el teléfono te muestra una notificación. Llegar e irte no se registran ni se envían a tu oficina ni a nadie: nada sale del teléfono hasta que tocas la notificación y confirmas con Face ID o tu huella, y entonces es un registro con su única posición, como cualquier otro toque. Tu oficina puede apagarlo, y tú puedes detenerlo en los ajustes del teléfono cuando quieras; el reloj funciona sin él.",
           "La posición se guarda con el registro para que la oficina sepa si marcaste en la obra. La oficina ve una señal en un registro que no tuvo ubicación o que fue lejos de la obra; no se le muestra un mapa de dónde estuviste.",
           "Tu oficina puede desactivar la ubicación para toda la empresa o solo para ti, y entonces la aplicación ni pide la ubicación ni la anota, y el reloj por notificación queda apagado. También puedes negar el permiso de ubicación del teléfono: el reloj sigue funcionando, y tus registros quedan señalados como sin ubicación.",
           "Un administrador también puede fijar la ubicación de una obra desde donde está su propio teléfono. Esa posición se guarda como el lugar de la obra, no como un registro sobre el administrador.",
@@ -206,7 +206,7 @@ export const TERMS: Record<Language, Document> = {
       {
         heading: "The clock by notification",
         paragraphs: [
-          "A notification that offers to clock you in or out is only an offer. The entry is your own confirmed tap, at the time you tap, and it is yours like any other. Nothing requires you to turn it on, and the clock in the app is always there.",
+          "A notification that offers to clock you in or out is only an offer. The entry is your own confirmed tap, at the time you tap, and it is yours like any other. Nothing requires you to allow it on your phone, and the clock in the app is always there.",
         ],
       },
       {
@@ -261,7 +261,7 @@ export const TERMS: Record<Language, Document> = {
       {
         heading: "El reloj por notificación",
         paragraphs: [
-          "Una notificación que te ofrece marcar entrada o salida es solo una oferta. El registro es tu propio toque confirmado, a la hora en que tocas, y es tuyo como cualquier otro. Nada te obliga a activarla, y el reloj de la aplicación siempre está ahí.",
+          "Una notificación que te ofrece marcar entrada o salida es solo una oferta. El registro es tu propio toque confirmado, a la hora en que tocas, y es tuyo como cualquier otro. Nada te obliga a permitirla en tu teléfono, y el reloj de la aplicación siempre está ahí.",
         ],
       },
       {

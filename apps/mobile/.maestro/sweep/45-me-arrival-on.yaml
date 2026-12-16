@@ -1,5 +1,5 @@
 # Page 2's button: the system's own questions, answered by their words since they are the
-# system's (notifications, then location all the time), then Me with the switch on.
+# system's (notifications, then location all the time), then Me with its line reading on.
 appId: app.jpteq.trader
 ---
 - tapOn:
@@ -31,5 +31,5 @@ appId: app.jpteq.trader
     element:
       id: "arrival-me-on"
     centerElement: true
-- assertVisible:
-    id: "arrival-me-help"
+- assertNotVisible:
+    id: "arrival-me-set-up"

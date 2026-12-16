@@ -4,7 +4,8 @@
 // mutation invalidates it, so the table refetches and nothing is edited in the cache by
 // hand. The page header's action opens the invite form. A row's name opens the person in
 // the side panel, and which person is in the address: their role (making an admin asks
-// first), whether their taps are stamped with a location, their numbers as links that
+// first), whether their taps are stamped with a location, for a worker whether the clock by
+// notification is on, their numbers as links that
 // dial, their week in Hours, the invitation and where it stands, and, last and alone,
 // Deactivate. A `rejected` answer reads beneath the control it came from.
 //
@@ -444,6 +445,7 @@ function PersonPanel({ row, onClose }: { row: Row; onClose: () => void }) {
       <Addresses row={row} />
       <Role row={row} />
       <Location row={row} />
+      {row.role === "worker" && <Arrival row={row} />}
       <EditorFooter>
         <Access row={row} />
       </EditorFooter>
@@ -1012,6 +1014,64 @@ function Location({ row }: { row: Row }) {
         }
       >
         {t.personPanel.saveLocation}
+      </WriteButton>
+      <Note text={note} />
+    </EditorSection>
+  );
+}
+
+// Whether the clock by notification is on for this worker: off until an admin turns it on.
+// Their phone asks them before it starts, and nothing tells the office what it answered. An
+// admin never clocks, so the section is a worker's alone and the server refuses it for one.
+function Arrival({ row }: { row: Row }) {
+  const { t } = useStrings();
+  const trpc = useTRPC();
+  const refresh = useRefresh();
+  const [on, setOn] = useState(row.arrivalOffer);
+  const [note, setNote] = useState<string | null>(null);
+  const save = useMutation(
+    trpc.people.setArrival.mutationOptions({
+      onSuccess: async (answer) => {
+        setNote(
+          answer.result === "updated"
+            ? t.saved
+            : answer.result === "unchanged"
+              ? t.unchanged
+              : t.requestFailed,
+        );
+        await refresh();
+      },
+      onError: () => setNote(t.requestFailed),
+    }),
+  );
+  const id = `arrival-${row.id}`;
+  return (
+    <EditorSection heading={t.personPanel.arrival}>
+      <p className="secondary">{t.personPanel.arrivalExplain}</p>
+      <Field id={id} label={t.personPanel.arrival}>
+        <select
+          id={id}
+          className={controls.select}
+          value={on ? "on" : "off"}
+          onChange={(e) => {
+            setNote(null);
+            setOn(e.target.value === "on");
+          }}
+        >
+          {(["on", "off"] as const).map((c) => (
+            <option key={c} value={c}>
+              {t.personPanel.locationAs[c]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <WriteButton
+        type="button"
+        className={controls.secondary}
+        pending={save.isPending}
+        onClick={() => save.mutate({ userId: row.id, arrivalOffer: on })}
+      >
+        {t.save}
       </WriteButton>
       <Note text={note} />
     </EditorSection>

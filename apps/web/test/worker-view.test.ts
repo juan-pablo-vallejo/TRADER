@@ -77,6 +77,7 @@ const pull = (over: Partial<PullOutput> = {}): PullOutput => ({
   company: { name: "D'Sierra Painting", timezone: ZONE, phone: "+14015550100" },
   scheduleEnforced: true,
   locationStamps: true,
+  arrivalOffer: false,
   shifts: [],
   jobs: [
     { ...ELM, status: "open" },

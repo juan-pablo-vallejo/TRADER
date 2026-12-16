@@ -391,33 +391,45 @@ export type Catalog = {
     meOpen: string;
   };
   // The clock by notification (sync/arrival.ts, arrival.tsx): page 2, before "Always", in the
-  // owner's approved words; Me's switch; the notifications; the Face ID or fingerprint
-  // prompt; and Today's one line when a tap recorded nothing.
+  // owner's approved words, with what the phone will ask for; Me's line; the notifications;
+  // the Face ID or fingerprint prompt; and Today's one line when a tap recorded nothing.
   arrival: {
     title: string;
     body: string;
     continue: string;
     // Android 11 and later open the system's settings for "Allow all the time".
     toSettings: string;
-    help: string;
-    // Why the switch is greyed: the key off (its name as Me says it), location off for the
-    // person, a build made without it, an Android phone whose face unlock is too weak to
-    // confirm.
+    // What the phone will ask for, each with where it stands.
+    asks: {
+      heading: string;
+      notifications: string;
+      whileUsing: string;
+      always: string;
+      next: string;
+      allowed: string;
+    };
+    // Me, in the owner's approved words: on, turned on by the office and not set up on this
+    // phone yet, and off.
+    me: {
+      on: string;
+      setUp: string;
+      setUpAction: string;
+      off: string;
+    };
+    // Why it cannot be set up yet: the key off (its name as Me says it), a build made
+    // without it, an Android phone whose face unlock is too weak to confirm.
     needsKey: (name: string) => string;
-    locationOff: string;
     buildOff: string;
     weakOff: string;
-    // On, but the phone took back what it needs.
-    needsAlways: (platform: string) => string;
-    needsNotifications: string;
-    // Stopped on the way to on: what was refused.
+    // Stopped on the way to on: what was refused, and the way to the phone's settings.
     refused: string;
+    openSettings: string;
     channel: string;
     inTitle: (job: string) => string;
     inBody: string;
     outTitle: (job: string) => string;
     outBody: string;
-    // The shift's end, for a person with the switch on: the same offer.
+    // The shift's end, for a person it is on for: the same offer.
     endBody: (time: string) => string;
     promptIn: (job: string) => string;
     promptOut: (job: string) => string;

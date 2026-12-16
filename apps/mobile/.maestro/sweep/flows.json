@@ -212,7 +212,7 @@
     },
     {
       "name": "arrival",
-      "fixture": ["luis-shift"],
+      "fixture": ["luis-shift", "luis-arrival"],
       "opening": {
         "address": "LUIS",
         "lands": "today"

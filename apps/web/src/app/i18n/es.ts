@@ -716,6 +716,9 @@ export const es: Catalog = {
       "Si al marcar se anota dónde está el teléfono. “Como la empresa” sigue el ajuste de todos.",
     locationAs: { company: "Como la empresa", on: "Activado", off: "Desactivado" },
     saveLocation: "Guardar ubicación",
+    arrival: "Reloj por notificación",
+    arrivalExplain:
+      "Si su teléfono le ofrece el reloj cuando llega a una obra programada o se va de ella. Su teléfono le pregunta antes de empezar.",
     numbers: "Números",
     signInNumber: (number) => `Acceso: ${number}`,
     contactNumber: (number) => `Contacto: ${number}`,

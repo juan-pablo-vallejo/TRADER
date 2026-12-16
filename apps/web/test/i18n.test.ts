@@ -120,6 +120,11 @@ const RETIRED = {
 };
 const PLACE = word("location|away from|standing at");
 
+// The owner's approved words, written exactly as approved: no word rule rewrites them. The
+// clock by notification's sentence in a worker's panel says "a scheduled jobsite", the place
+// the phone watches.
+const APPROVED = new Set(["personPanel.arrivalExplain"]);
+
 describe("the office's words", () => {
   it("leave out every retired word, in both languages", () => {
     const found: string[] = [];
@@ -129,6 +134,7 @@ describe("the office's words", () => {
     ] as const) {
       const rules = [...RETIRED.both, ...RETIRED[language]];
       for (const [key, leaf] of leaves(catalog as unknown as Tree)) {
+        if (APPROVED.has(key)) continue;
         for (const text of wordings(leaf)) {
           for (const rule of rules) {
             if (rule.test(text)) found.push(`${language} ${key}: ${text}`);

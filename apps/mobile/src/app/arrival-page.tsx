@@ -1,34 +1,46 @@
-// Page 2, "The clock by notification": shown when a worker turns the switch on in Me, before
-// anything is asked. Its button then asks, in order, for what is missing: notifications;
+// Page 2, "The clock by notification": shown once by itself when the office has turned it on
+// for the worker (arrival.tsx), and again from Me's "Set it up", before anything is asked.
+// It lists what this phone will ask for, from what the phone allows as the page opens, and
+// marks the next one. Its button then asks, in order, for what is missing: notifications;
 // location while in use, through page 1 when the phone was never asked; then location all
 // the time ("Always" on an iPhone; on Android 11 and later the system's settings page opens,
 // and the button says so: Expo's Location page, read 2026-12-14, "On Android 11 or higher:
 // this method will open the system settings page"). Precise location is needed too: a
-// geofence cannot work on an approximate one. Stopped anywhere, the switch stays off and
-// nothing is registered; the page says so and can be tried again. On Android's settings page
-// the request's answer may come before the person has chosen: what is allowed is read again
-// when the app comes back to the front, and only then does the switch turn on or stay off;
-// an answer that came without the app leaving at all is settled at once (sync/arrival.ts,
-// settingsStep).
+// geofence cannot work on an approximate one. Stopped anywhere, it stays off and nothing is
+// registered; the page says so and opens the phone's settings, where a refusal is undone.
+// On Android's settings page the request's answer may come before the person has chosen:
+// what is allowed is read again when the app comes back to the front, and only then is it
+// settled; an answer that came without the app leaving at all is settled at once
+// (sync/arrival.ts, settingsStep). Nothing is kept here: allowing it on the phone is the
+// person's answer, and arrival.tsx reads it.
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 
 import { arrivalChanged } from "../arrival";
 import { backgroundAllowed } from "../arrival-task";
 import { useStrings } from "../i18n";
 import { askLocation } from "../location";
-import { deviceStore } from "../store/device";
-import { settingsStep, switchKey } from "../sync/arrival";
-import { readSnapshot } from "../sync/engine";
+import { pageAsks, settingsStep, type Allowed } from "../sync/arrival";
 import { Disclosure } from "../ui/disclosure";
 
 const opensSettings =
   Platform.OS === "android" &&
   typeof Platform.Version === "number" &&
   Platform.Version >= 30;
+
+// What the phone allows now, of the three things the page asks for.
+async function readAllowed(): Promise<Allowed> {
+  const granted = (p: Promise<{ granted: boolean }>) =>
+    p.then((answer) => answer.granted).catch(() => false);
+  return {
+    notifications: await granted(Notifications.getPermissionsAsync()),
+    whileUsing: await granted(Location.getForegroundPermissionsAsync()),
+    always: await backgroundAllowed(),
+  };
+}
 
 export default function ArrivalPage() {
   const { t } = useStrings();
@@ -37,6 +49,9 @@ export default function ArrivalPage() {
   const [refused, setRefused] = useState(false);
   // Page 1 comes inside this one when the phone was never asked for location.
   const [first, setFirst] = useState(false);
+  // What the phone allowed as the page opened, and what it allows now.
+  const [atOpen, setAtOpen] = useState<Allowed | null>(null);
+  const [allowed, setAllowed] = useState<Allowed | null>(null);
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/me"));
 
   // Whether the app has left for the settings page since the request, and whether it is
@@ -44,21 +59,16 @@ export default function ArrivalPage() {
   const away = useRef(false);
   const awaiting = useRef(false);
 
+  const reread = async (): Promise<Allowed> => {
+    const now = await readAllowed();
+    setAllowed(now);
+    return now;
+  };
+
   // What is allowed now decides: on, off, or wait for the settings page.
   const settle = async (left: boolean, back: boolean): Promise<"on" | "wait" | "off"> => {
-    const me = (await readSnapshot(deviceStore))?.data.me.id;
-    if (me === undefined) return "off";
-    const next = settingsStep({
-      allowed: await backgroundAllowed(),
-      opensSettings,
-      left,
-      back,
-    });
-    if (next === "on") {
-      await deviceStore.write(switchKey(me), "on");
-      arrivalChanged();
-    }
-    return next;
+    const now = await reread();
+    return settingsStep({ allowed: now.always, opensSettings, left, back });
   };
 
   const always = async (): Promise<"on" | "wait" | "off"> => {
@@ -77,24 +87,40 @@ export default function ArrivalPage() {
       return;
     }
     setBusy(false);
-    if (next === true || next === "on") leave();
-    else setRefused(true);
+    void reread().catch(() => undefined);
+    if (next === true || next === "on") {
+      arrivalChanged();
+      leave();
+    } else setRefused(true);
   };
 
   useEffect(() => {
+    void readAllowed().then((now) => {
+      setAtOpen(now);
+      setAllowed(now);
+    });
     const change = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         away.current = true;
         return;
       }
-      if (!awaiting.current) return;
-      awaiting.current = false;
-      void settle(true, true)
-        .catch(() => "off" as const)
-        .then(finish);
+      if (awaiting.current) {
+        awaiting.current = false;
+        void settle(true, true)
+          .catch(() => "off" as const)
+          .then(finish);
+        return;
+      }
+      // Back from the phone's settings after a refusal: what was allowed there is read,
+      // and the page is done once nothing is missing.
+      void reread()
+        .then((now) => {
+          if (now.notifications && now.always) finish("on");
+        })
+        .catch(() => undefined);
     });
     return () => change.remove();
-    // Once: settle and finish read refs, the store and the router, never a stale value.
+    // Once: settle and finish read refs, the phone and the router, never a stale value.
   }, []);
 
   const go = async () => {
@@ -110,6 +136,7 @@ export default function ArrivalPage() {
       if (!told.granted) return finish(false);
       const fore = await Location.getForegroundPermissionsAsync();
       if (fore.status === "undetermined" && fore.canAskAgain) {
+        await reread();
         setBusy(false);
         setFirst(true);
         return;
@@ -145,11 +172,30 @@ export default function ArrivalPage() {
     );
   }
 
+  const asks =
+    atOpen === null || allowed === null
+      ? null
+      : {
+          heading: t.arrival.asks.heading,
+          rows: pageAsks(atOpen, allowed).map(({ ask, state }) => ({
+            key: ask,
+            label: t.arrival.asks[ask],
+            state:
+              state === "allowed"
+                ? t.arrival.asks.allowed
+                : state === "next"
+                  ? t.arrival.asks.next
+                  : null,
+            next: state === "next",
+          })),
+        };
+
   return (
     <Disclosure
       testID="arrival-page"
       title={t.arrival.title}
       body={t.arrival.body}
+      asks={asks}
       busy={busy}
       action={{
         label: opensSettings ? t.arrival.toSettings : t.arrival.continue,
@@ -157,6 +203,10 @@ export default function ArrivalPage() {
       }}
       other={{ label: t.biometric.notNow, onPress: leave }}
       refused={refused ? t.arrival.refused : null}
+      settings={{
+        label: t.arrival.openSettings,
+        onPress: () => void Linking.openSettings().catch(() => undefined),
+      }}
     />
   );
 }

@@ -61,6 +61,8 @@ export const person = z.strictObject({
   role: z.enum(ROLES),
   // Whether their clock taps are stamped with a location; null is "as the company".
   locationStamps: z.boolean().nullable(),
+  // Whether an admin turned the clock by notification on for them (people/arrival.ts).
+  arrivalOffer: z.boolean(),
   invited: z.boolean(),
   // When the office invited them: when their row was made.
   invitedAt: z.date(),
@@ -86,6 +88,7 @@ const columns = {
   signInPhone: users.signInPhone,
   role: users.role,
   locationStamps: users.locationStamps,
+  arrivalOffer: users.arrivalOffer,
   bound: sql<boolean>`${users.identitySubject} is not null`,
   invitedAt: users.createdAt,
   deactivatedAt: users.deactivatedAt,
@@ -99,6 +102,7 @@ type Row = {
   signInPhone: string | null;
   role: Person["role"];
   locationStamps: boolean | null;
+  arrivalOffer: boolean;
   bound: boolean;
   invitedAt: Date;
   deactivatedAt: Date | null;
@@ -173,6 +177,7 @@ const toUser = (row: Row, sends: Send[], changes: Changed[]): Person => ({
   signInPhone: row.signInPhone,
   role: row.role,
   locationStamps: row.locationStamps,
+  arrivalOffer: row.arrivalOffer,
   invited: !row.bound,
   invitedAt: row.invitedAt,
   deactivatedAt: row.deactivatedAt,

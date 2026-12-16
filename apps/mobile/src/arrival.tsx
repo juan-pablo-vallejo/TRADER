@@ -1,6 +1,8 @@
-// The clock by notification inside the signed-in app: what is turned on, the regions and
-// offers kept equal to what sync/arrival.ts decides after every pull, tap and change, the
-// page before the phone's first location prompt, and the tap on an offer.
+// The clock by notification inside the signed-in app: whether the office has it on (the last
+// pull says) and what this phone allows, the regions and offers kept equal to what
+// sync/arrival.ts decides after every pull, tap and change, the pages before the phone's
+// prompts, and the tap on an offer. The phone keeps no switch of its own: only that it has
+// shown the person the page once (askedKey).
 //
 // A tap on an offer, with the app warm or launched cold by it, goes to one handler: it opens
 // Today, decides again from the phone's own state, asks for Face ID or fingerprint naming
@@ -29,12 +31,7 @@ import {
 } from "react";
 import { AppState, Platform } from "react-native";
 
-import {
-  applyNotices,
-  backgroundAllowed,
-  registerRegions,
-  stopArrival,
-} from "./arrival-task";
+import { applyNotices, backgroundAllowed, registerRegions } from "./arrival-task";
 import { keySwitch } from "./biometric-rules";
 import { KEY_FOR, useBiometrics } from "./biometrics";
 import { arrivalBuild } from "./config";
@@ -44,15 +41,16 @@ import { deviceStore } from "./store/device";
 import {
   active,
   actOnTap,
-  arrivalSwitch,
+  arrivalStatus,
+  askedKey,
   confirmWith,
   heldKey,
   heldSession,
   noteAfter,
   onceEach,
+  opensPage,
   step,
   strongEnough,
-  switchKey,
   type ArrivalNote,
   type Enabled,
   type Held,
@@ -64,17 +62,16 @@ import { stampsOn } from "./sync/today";
 export type { ArrivalNote };
 
 type Value = {
-  status: ReturnType<typeof arrivalSwitch>;
+  status: ReturnType<typeof arrivalStatus>;
   active: boolean;
   note: ArrivalNote | null;
   clearNote: () => void;
-  // Read again what is on: after Me or a page changed the switch or the key.
+  // Read again what the phone allows: after Me changed the key or the page was answered.
   refresh: () => void;
-  turnOff: () => Promise<void>;
 };
 const ArrivalContext = createContext<Value | null>(null);
 
-// The pages outside the tabs (app/arrival-page.tsx) say the switch changed.
+// The pages outside the tabs (app/arrival-page.tsx) say what the phone allows changed.
 const listeners = new Set<() => void>();
 export const arrivalChanged = () => listeners.forEach((l) => l());
 
@@ -102,7 +99,8 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   const data = snapshot?.data ?? null;
   const me = data?.me.id ?? null;
 
-  const [switchOn, setSwitchOn] = useState(false);
+  // This phone has shown the person the page: it does not open by itself again.
+  const [asked, setAsked] = useState(false);
   const [keyOn, setKeyOn] = useState(false);
   const [background, setBackground] = useState(false);
   const [strong, setStrong] = useState(true);
@@ -119,7 +117,7 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
     if (me === null) return;
     let live = true;
     void (async () => {
-      const on = (await deviceStore.read(switchKey(me))) === "on";
+      const shown = (await deviceStore.read(askedKey(me))) !== null;
       const key =
         keySwitch(
           await biometrics.availability(),
@@ -137,7 +135,7 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
       if (!live) return;
       setStrong(strongEnough(Platform.OS, level));
       setKeptHeld(held);
-      setSwitchOn(on);
+      setAsked(shown);
       setKeyOn(key);
       setBackground(always);
       setNotifications(told);
@@ -174,13 +172,13 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   // the task then has nothing to wake for.
   const enabled: Enabled = useMemo(
     () => ({
-      switchOn: switchOn && strong,
       keyOn,
       accepted: !sessionHeld,
       background,
       build: arrivalBuild,
+      strong,
     }),
-    [switchOn, strong, keyOn, sessionHeld, background],
+    [strong, keyOn, sessionHeld, background],
   );
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -205,18 +203,38 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
     };
   }, [data, clock, enabled]);
 
-  // The page before the phone's first location prompt, for a worker whose taps are stamped:
+  const status = arrivalStatus({
+    role: data?.me.role ?? "worker",
+    offered: data?.arrivalOffer ?? false,
+    keyOn,
+    build: arrivalBuild,
+    strong,
+    background,
+    notifications,
+  });
+
+  // The pages before the phone's prompts. Page 2 opens by itself once the office has turned
+  // the clock by notification on and nothing but the phone's permissions stands in its way,
+  // once a phone and person (opensPage); it brings page 1 inside it where the phone was
+  // never asked for location. Otherwise page 1 alone, for a worker whose taps are stamped:
   // shown once, when the phone has never been asked.
+  const opens = read && opensPage(status, asked);
   const paged = useRef(false);
   useEffect(() => {
-    if (paged.current || data === null || data.me.role !== "worker" || !stampsOn(data)) {
+    if (me === null || data === null || !read) return;
+    if (opens) {
+      paged.current = true;
+      setAsked(true);
+      void deviceStore.write(askedKey(me), "yes").catch(() => undefined);
+      router.push("/arrival-page");
       return;
     }
+    if (paged.current || data.me.role !== "worker" || !stampsOn(data)) return;
     paged.current = true;
     void nextLocationStep().then((next) => {
       if (next === "page") router.push("/location-page");
     });
-  }, [data, router]);
+  }, [me, data, read, opens, router]);
 
   // One handler for a tap on an offer, warm or cold.
   const snapshotRef = useRef(data);
@@ -304,38 +322,11 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
     if (ready) drain();
   }, [ready, drain]);
 
-  const turnOff = useCallback(async () => {
-    if (me === null) return;
-    await deviceStore.write(switchKey(me), null);
-    await stopArrival();
-    refresh();
-  }, [me, refresh]);
-
-  const status = arrivalSwitch({
-    role: data?.me.role ?? "worker",
-    locationStamps: data?.locationStamps ?? false,
-    keyOn,
-    build: arrivalBuild,
-    strong,
-    switchOn,
-    background,
-    notifications,
-  });
   const clearNote = useCallback(() => setNote(null), []);
   const value = useMemo(
-    () => ({ status, active: on, note, clearNote, refresh, turnOff }),
-    // `status` is rebuilt each render: its four fields say when it changed.
-    [
-      status.shown,
-      status.disabled,
-      status.state,
-      status.warning,
-      on,
-      note,
-      clearNote,
-      refresh,
-      turnOff,
-    ],
+    () => ({ status, active: on, note, clearNote, refresh }),
+    // `status` is rebuilt each render: its three fields say when it changed.
+    [status.shown, status.state, status.why, on, note, clearNote, refresh],
   );
   return <ArrivalContext.Provider value={value}>{children}</ArrivalContext.Provider>;
 }

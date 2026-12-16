@@ -124,7 +124,16 @@ export async function setRole(
       return { result: "rejected", code: "on_the_clock" };
     }
   }
-  await tx.update(users).set({ role: input.role }).where(eq(users.id, target.id));
+  // An admin never clocks: the clock by notification goes off with the promotion, and stays
+  // off for a person made a worker again until an admin turns it on (arrival.ts).
+  await tx
+    .update(users)
+    .set(
+      input.role === "admin"
+        ? { role: input.role, arrivalOffer: false }
+        : { role: input.role },
+    )
+    .where(eq(users.id, target.id));
   const shiftsRemoved =
     input.role === "admin" ? await removeComingShifts(tx, user, target.id) : 0;
   return { ...(await answerWith(tx, "updated", target.id)), shiftsRemoved };

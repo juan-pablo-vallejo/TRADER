@@ -1,6 +1,6 @@
-# Me, as a worker: the clock by notification's switch, first greyed with its reason when
-# Face ID or fingerprint sign-in is off, then off once the key is on (the development
-# stand-in's, src/biometrics.ts). The picture is the switch off.
+# Me, as a worker the office turned the clock by notification on for (the flow's fixture):
+# its line says to set it up on this phone, greyed with its reason while Face ID or
+# fingerprint sign-in is off. The picture is that line.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -14,26 +14,12 @@ appId: app.jpteq.trader
           visible:
             id: "me"
           timeout: 10000
-- runFlow:
-    when:
-      visible:
-        id: "biometric-me-off"
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "arrival-me-why-key"
-          centerElement: true
-      - takeScreenshot: 43-me-arrival-greyed
-      - scrollUntilVisible:
-          element:
-            id: "biometric-me-on"
-          centerElement: true
-      - tapOn:
-          id: "biometric-me-on"
 - scrollUntilVisible:
     element:
-      id: "arrival-me-help"
+      id: "arrival-me-setUp"
     centerElement: true
+- assertVisible:
+    id: "arrival-me-why-key"
 - runFlow:
     when:
       true: ${LANG == "es"}

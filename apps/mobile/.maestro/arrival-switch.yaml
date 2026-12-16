@@ -1,85 +1,153 @@
-# The clock by notification turned on in Me (src/arrival.tsx, app/arrival-page.tsx): greyed
-# until Face ID or fingerprint sign-in is on (the development stand-in's key here,
-# src/biometrics.ts); then its page, before anything is asked; then the system's own
-# questions, answered here by their words since they are the system's: notifications
-# (launch.yaml grants them already), and location all the time ("Change to Always Allow" on
-# an iPhone, "Allow all the time" on Android's settings page). The switch reads on after.
-# Run with the location allowed while in use (run.sh `allow`), so page 1 does not come in
-# between: parts/landed.yaml answers page 1 on its own.
+# The clock by notification, turned on and off by the office (src/arrival.tsx,
+# app/arrival-page.tsx). suite.sh runs this three times, saying in ${OFFICE} what it did
+# first:
+#   off     nobody turned it on: Me says so, and no page comes.
+#   on      an admin turned it on in the database since (resumed: the app learns of it by its
+#           next pull). Me says to set it up, greyed with its reason until Face ID or
+#           fingerprint sign-in is on (the development stand-in's key, src/biometrics.ts);
+#           the key on, the page opens by itself, once, with what the phone will ask for;
+#           closed, Me keeps the way back to it; then the system's own questions, answered
+#           here by their words since they are the system's: location all the time ("Change
+#           to Always Allow" on an iPhone, "Allow all the time" on Android's settings page).
+#           Me reads on after.
+#   refuse  on, started fresh with the location refused (run.sh `deny`): the page says it
+#           stays off and offers the phone's settings.
+# Run with the location allowed while in use for the first two (run.sh `allow`), so page 1
+# does not come in between: parts/landed.yaml answers page 1 on its own.
 appId: app.jpteq.trader
 ---
 - runFlow:
-    file: parts/sign-in.yaml
+    when:
+      true: ${OFFICE != "on"}
+    commands:
+      - runFlow:
+          file: parts/sign-in.yaml
 - tapOn:
     id: "tab-me"
-# Greyed with its reason while the key is off.
-- scrollUntilVisible:
-    element:
-      id: "arrival-me-why-key"
-    centerElement: true
-- takeScreenshot: arrival-me-greyed
-- scrollUntilVisible:
-    element:
-      id: "biometric-me-on"
-    centerElement: true
-- tapOn:
-    id: "biometric-me-on"
-- scrollUntilVisible:
-    element:
-      id: "arrival-me-help"
-    centerElement: true
-- takeScreenshot: arrival-me-off
-- tapOn:
-    id: "arrival-me-on"
-- extendedWaitUntil:
-    visible:
-      id: "arrival-page"
-    timeout: 10000
-- takeScreenshot: arrival-page
-- tapOn:
-    id: "arrival-page-continue"
-# Page 1 inside page 2, when the phone was never asked for location.
 - runFlow:
     when:
-      visible:
-        id: "location-page"
+      true: ${OFFICE == "off"}
     commands:
-      - takeScreenshot: arrival-location-page
+      - scrollUntilVisible:
+          element:
+            id: "arrival-me-off"
+          centerElement: true
+      - assertNotVisible:
+          id: "arrival-me-set-up"
+      - takeScreenshot: arrival-me-off
+- runFlow:
+    when:
+      true: ${OFFICE != "off"}
+    commands:
+      # Turned on by the office: the next pull says so, a sync cycle away at most.
+      - extendedWaitUntil:
+          visible:
+            id: "me"
+          timeout: 10000
+      - scrollUntilVisible:
+          element:
+            id: "arrival-me-setUp"
+          centerElement: true
+          timeout: 120000
+      # Greyed with its reason while the key is off, and no page yet.
+      - assertVisible:
+          id: "arrival-me-why-key"
+      - takeScreenshot: arrival-me-needs-key
+      - scrollUntilVisible:
+          element:
+            id: "biometric-me-on"
+          centerElement: true
       - tapOn:
-          id: "location-page-continue"
+          id: "biometric-me-on"
+      # The page, by itself, before anything is asked, with what the phone will ask for.
+      - extendedWaitUntil:
+          visible:
+            id: "arrival-page"
+          timeout: 10000
+- runFlow:
+    when:
+      true: ${OFFICE == "on"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "arrival-page-asks"
+          centerElement: true
+      - takeScreenshot: arrival-page
+      # Closed: it does not open by itself again, and Me keeps the way back.
+      - scrollUntilVisible:
+          element:
+            id: "arrival-page-not-now"
+          centerElement: true
+      - tapOn:
+          id: "arrival-page-not-now"
+      - extendedWaitUntil:
+          visible:
+            id: "me"
+          timeout: 10000
+      - scrollUntilVisible:
+          element:
+            id: "arrival-me-set-up"
+          centerElement: true
+      - assertNotVisible:
+          id: "arrival-me-why-key"
+      - takeScreenshot: arrival-me-set-up
+      - tapOn:
+          id: "arrival-me-set-up"
+      - extendedWaitUntil:
+          visible:
+            id: "arrival-page"
+          timeout: 10000
+      - scrollUntilVisible:
+          element:
+            id: "arrival-page-continue"
+          centerElement: true
+      - tapOn:
+          id: "arrival-page-continue"
       - runFlow:
-          file: parts/location.yaml
-          env:
-            LOCATION: allow
+          when:
+            visible: "Allow"
+          commands:
+            - tapOn: "Allow"
+      - extendedWaitUntil:
+          visible: "Change to Always Allow|Allow all the time"
+          timeout: 10000
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn: "Change to Always Allow"
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn: "Allow all the time"
+            - back
+      - extendedWaitUntil:
+          visible:
+            id: "me"
+          timeout: 10000
+      - scrollUntilVisible:
+          element:
+            id: "arrival-me-on"
+          centerElement: true
+      - assertNotVisible:
+          id: "arrival-me-set-up"
+      - takeScreenshot: arrival-me-on
 - runFlow:
     when:
-      visible: "Allow"
+      true: ${OFFICE == "refuse"}
     commands:
-      - tapOn: "Allow"
-- extendedWaitUntil:
-    visible: "Change to Always Allow|Allow all the time"
-    timeout: 10000
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn: "Change to Always Allow"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - tapOn: "Allow all the time"
-      - back
-- extendedWaitUntil:
-    visible:
-      id: "me"
-    timeout: 10000
-- scrollUntilVisible:
-    element:
-      id: "arrival-me-on"
-    centerElement: true
-- assertVisible:
-    id: "arrival-me-help"
-- assertNotVisible:
-    id: "arrival-me-warning-permission"
-- takeScreenshot: arrival-me-on
+      - scrollUntilVisible:
+          element:
+            id: "arrival-page-continue"
+          centerElement: true
+      - tapOn:
+          id: "arrival-page-continue"
+      # The location was refused: nothing is asked again, and the page says where to allow it.
+      - scrollUntilVisible:
+          element:
+            id: "arrival-page-settings"
+          centerElement: true
+      - assertVisible:
+          id: "arrival-page-refused"
+      - takeScreenshot: arrival-page-refused

@@ -384,23 +384,30 @@ export const en: Catalog = {
   },
   arrival: {
     title: "The clock by notification",
-    body: "TRADER collects location data to offer you clock in and clock out when you arrive at or leave a scheduled jobsite, even when the app is closed or not in use. Your phone does the watching, for the jobsites of your shifts of today and tomorrow. Arriving and leaving are not recorded, and nothing is sent to your office until you tap the notification and confirm with Face ID or your fingerprint. On the next screen choose Always (iPhone) or Allow all the time (Android). You can turn this off in Me at any time.",
+    body: "TRADER collects location data to offer you clock in and clock out when you arrive at or leave a scheduled jobsite, even when the app is closed or not in use. Your phone does the watching, for the jobsites of your shifts of today and tomorrow. Arriving and leaving are not recorded, and nothing is sent to your office until you tap the notification and confirm with Face ID or your fingerprint. On the next screen choose Always (iPhone) or Allow all the time (Android). Your office turns this on and off for you. You can stop it at any time in the phone's settings.",
     continue: "Continue",
     toSettings: "Continue to settings",
-    help: "Where you have a shift, in its hours, the phone offers the clock. Nothing is recorded until you tap and confirm.",
+    asks: {
+      heading: "The phone will ask for:",
+      notifications: "Notifications",
+      whileUsing: "Location while you use the app",
+      always: "Location always, for your jobsites",
+      next: "Next",
+      allowed: "Allowed",
+    },
+    me: {
+      on: "The clock by notification is on. Your office turns it on and off.",
+      setUp: "Your office turned on the clock by notification. Set it up on this phone.",
+      setUpAction: "Set it up",
+      off: "The clock by notification is off. Your office turns it on.",
+    },
     needsKey: (name) => `Turn on ${name} sign-in first.`,
-    locationOff: "The office has location off.",
     buildOff: "This version of TRADER does not have it yet.",
     weakOff:
       "This phone's face unlock is not strong enough to confirm the clock. Use a fingerprint.",
-    needsAlways: (platform) =>
-      platform === "ios"
-        ? "No notification can come: location is not set to Always with Precise Location on. Change it in the phone's settings."
-        : "No notification can come: location is not set to Allow all the time with precise location on. Change it in the phone's settings.",
-    needsNotifications:
-      "No notification can come: this phone is not letting TRADER send them. Allow them in the phone's settings.",
     refused:
-      "It stays off: the phone did not allow what it needs. You can try again, or allow it in the phone's settings.",
+      "It stays off: the phone did not allow what it needs. Allow it in the phone's settings.",
+    openSettings: "Open the phone's settings",
     channel: "Clock by notification",
     inTitle: (job) => `You are at ${job}`,
     inBody: "Tap to clock in.",

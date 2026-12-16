@@ -145,6 +145,71 @@ describe("people.setLocationStamps", () => {
   });
 });
 
+describe("people.setArrival", () => {
+  it("is off until an admin turns it on for a worker, and the same call twice writes once", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const worker = await member(owner, w, "a", "worker");
+    expect(await userRow(owner, worker.id)).toMatchObject({ arrival_offer: false });
+    for (const arrivalOffer of [true, false]) {
+      expect(
+        await people(admin.who).setArrival({ userId: worker.id, arrivalOffer }),
+      ).toMatchObject({ result: "updated", user: { id: worker.id, arrivalOffer } });
+      expect(await userRow(owner, worker.id)).toMatchObject({
+        arrival_offer: arrivalOffer,
+      });
+      expect(
+        await people(admin.who).setArrival({ userId: worker.id, arrivalOffer }),
+      ).toMatchObject({ result: "unchanged", user: { arrivalOffer } });
+    }
+  });
+
+  it("is never turned on for an admin, and making a worker an admin turns theirs off", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const second = await member(owner, w, "a", "admin", { label: "second" });
+    const worker = await member(owner, w, "a", "worker");
+    const on = { arrivalOffer: true };
+    expect(await people(admin.who).setArrival({ userId: second.id, ...on })).toEqual({
+      result: "rejected",
+      code: "not_a_worker",
+    });
+    expect(await people(admin.who).setArrival({ userId: admin.id, ...on })).toEqual({
+      result: "rejected",
+      code: "not_a_worker",
+    });
+    expect(await userRow(owner, second.id)).toMatchObject({ arrival_offer: false });
+    await people(admin.who).setArrival({ userId: worker.id, ...on });
+    expect(
+      await people(admin.who).setRole({ userId: worker.id, role: "admin" }),
+    ).toMatchObject({ result: "updated", user: { arrivalOffer: false } });
+    expect(await userRow(owner, worker.id)).toMatchObject({ arrival_offer: false });
+    // Made a worker again, it is off until an admin turns it on again.
+    expect(
+      await people(admin.who).setRole({ userId: worker.id, role: "worker" }),
+    ).toMatchObject({ result: "updated", user: { arrivalOffer: false } });
+  });
+
+  it("is the admin's alone, and never reaches another company's person", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const worker = await member(owner, w, "a", "worker");
+    const other = await member(owner, w, "b", "worker");
+    const on = { arrivalOffer: true };
+    expect(
+      await outcome(people(worker.who).setArrival({ userId: worker.id, ...on })),
+    ).toBe("FORBIDDEN");
+    expect(await outcome(people(null).setArrival({ userId: worker.id, ...on }))).toBe(
+      "UNAUTHORIZED",
+    );
+    expect(await outcome(people(admin.who).setArrival({ userId: other.id, ...on }))).toBe(
+      "FORBIDDEN",
+    );
+    expect(
+      await outcome(people(admin.who).setArrival({ userId: crypto.randomUUID(), ...on })),
+    ).toBe("FORBIDDEN");
+    expect(await userRow(owner, worker.id)).toMatchObject({ arrival_offer: false });
+    expect(await userRow(owner, other.id)).toMatchObject({ arrival_offer: false });
+  });
+});
+
 describe("people.setRole", () => {
   it("changes a role, answers unchanged for the same one, and shows the row", async () => {
     const admin = await member(owner, w, "a", "admin");

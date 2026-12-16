@@ -120,22 +120,8 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
       }
       for (const r of schedule) {
         const time = wallTime(r.wall, language);
-        // The shift's end, while working with the clock by notification on, carries its
-        // offer to clock out, for the person signed in (arrival.tsx): a tap on it asks for
-        // Face ID or fingerprint and clocks out. On a break, or with it off, it is a plain
-        // reminder, and a tap opens Today.
-        const jobId = data?.shifts.find((s) => s.id === r.shiftId)?.job.id;
-        const offer =
-          r.offer && jobId !== undefined && data !== null
-            ? {
-                arrival: {
-                  act: "out",
-                  shiftId: r.shiftId,
-                  jobId,
-                  personId: data.me.id,
-                },
-              }
-            : undefined;
+        // A plain reminder: a tap opens Today. While working with the clock by notification
+        // on, the shift's end is that feature's own offer (arrival-task.ts), not one of these.
         await Notifications.scheduleNotificationAsync({
           identifier: r.id,
           content: {
@@ -146,10 +132,7 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
             body:
               r.kind === "start"
                 ? t.reminders.startBody(time)
-                : r.offer
-                  ? t.arrival.endBody(time)
-                  : t.reminders.endBody(time),
-            data: offer,
+                : t.reminders.endBody(time),
             sound: true,
           },
           trigger: {

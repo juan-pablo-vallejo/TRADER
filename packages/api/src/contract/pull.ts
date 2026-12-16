@@ -40,6 +40,10 @@ export const pullOutput = z.strictObject({
   // company's. Off, the phone neither asks for a location nor sends one; the server drops
   // one sent all the same (sync/labor.ts).
   locationStamps: z.boolean(),
+  // Whether the clock by notification is on for the caller: an admin turned it on for them
+  // in People, they are a worker and their taps are stamped. On, the phone asks the person
+  // before it starts; off, it watches nothing and offers nothing from this pull on.
+  arrivalOffer: z.boolean(),
   // The caller's own shifts, from the Monday of the company's current week for fourteen days
   // each with its jobsite. Nobody else's shift.
   shifts: z.array(

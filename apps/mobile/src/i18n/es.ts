@@ -404,23 +404,30 @@ export const es: Catalog = {
   },
   arrival: {
     title: "El reloj por notificación",
-    body: "TRADER recopila datos de ubicación para ofrecerte marcar entrada y salida cuando llegas a una obra programada o te vas de ella, incluso con la aplicación cerrada o sin usar. Tu teléfono es el que vigila, para las obras de tus turnos de hoy y de mañana. Llegar e irte no se registran, y nada se envía a tu oficina hasta que tocas la notificación y confirmas con Face ID o tu huella. En la siguiente pantalla elige Siempre (iPhone) o Permitir todo el tiempo (Android). Puedes apagarlo en Yo cuando quieras.",
+    body: "TRADER recopila datos de ubicación para ofrecerte marcar entrada y salida cuando llegas a una obra programada o te vas de ella, incluso con la aplicación cerrada o sin usar. Tu teléfono es el que vigila, para las obras de tus turnos de hoy y de mañana. Llegar e irte no se registran, y nada se envía a tu oficina hasta que tocas la notificación y confirmas con Face ID o tu huella. En la siguiente pantalla elige Siempre (iPhone) o Permitir todo el tiempo (Android). Tu oficina lo activa y lo desactiva para ti. Puedes detenerlo cuando quieras en los ajustes del teléfono.",
     continue: "Continuar",
     toSettings: "Continuar a los ajustes",
-    help: "Donde tienes un turno, dentro de su horario, el teléfono te ofrece el reloj. No se anota nada hasta que tocas y confirmas.",
+    asks: {
+      heading: "El teléfono te va a pedir:",
+      notifications: "Notificaciones",
+      whileUsing: "Ubicación mientras usas la aplicación",
+      always: "Ubicación siempre, para tus obras",
+      next: "Sigue",
+      allowed: "Permitido",
+    },
+    me: {
+      on: "El reloj por notificación está activado. Tu oficina lo activa y lo desactiva.",
+      setUp: "Tu oficina activó el reloj por notificación. Configúralo en este teléfono.",
+      setUpAction: "Configurar",
+      off: "El reloj por notificación está apagado. Tu oficina lo activa.",
+    },
     needsKey: (name) => `Primero activa el inicio de sesión con ${name}.`,
-    locationOff: "La oficina tiene la ubicación apagada.",
     buildOff: "Esta versión de TRADER todavía no lo tiene.",
     weakOff:
       "El desbloqueo facial de este teléfono no es lo bastante seguro para confirmar el reloj. Usa una huella.",
-    needsAlways: (platform) =>
-      platform === "ios"
-        ? "No puede llegar ninguna notificación: la ubicación no está en Siempre con Ubicación exacta activada. Cámbialo en los ajustes del teléfono."
-        : "No puede llegar ninguna notificación: la ubicación no está en Permitir todo el tiempo con la ubicación precisa activada. Cámbialo en los ajustes del teléfono.",
-    needsNotifications:
-      "No puede llegar ninguna notificación: este teléfono no deja que TRADER las envíe. Permítelas en los ajustes del teléfono.",
     refused:
-      "Se queda apagado: el teléfono no permitió lo que necesita. Puedes intentarlo de nuevo, o permitirlo en los ajustes del teléfono.",
+      "Se queda apagado: el teléfono no permitió lo que necesita. Permítelo en los ajustes del teléfono.",
+    openSettings: "Abrir los ajustes del teléfono",
     channel: "Reloj por notificación",
     inTitle: (job) => `Estás en ${job}`,
     inBody: "Toca para marcar entrada.",

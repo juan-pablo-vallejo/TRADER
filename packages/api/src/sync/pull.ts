@@ -14,7 +14,7 @@ import { readWorkerEvents } from "../labor/timeline";
 import { deriveSessions, workDate } from "../labor/work-date";
 import type { AppUser } from "../core/resolve-user";
 import type { PullOutput } from "../contract/pull";
-import { stampsOn } from "./scope";
+import { arrivalOn, stampsOn } from "./scope";
 import { addDays, mondayOf } from "../contract/calendar";
 
 // Today and the 13 days before it in the company's zone, plus any
@@ -64,10 +64,11 @@ export async function pullSnapshot(tx: Tx, user: AppUser): Promise<PullOutput> {
     .where(eq(companies.id, user.companyId));
   if (company === undefined) throw new Error("the caller's company is not visible");
   const [self] = await tx
-    .select({ locationStamps: users.locationStamps })
+    .select({ locationStamps: users.locationStamps, arrivalOffer: users.arrivalOffer })
     .from(users)
     .where(eq(users.id, user.id));
   if (self === undefined) throw new Error("the caller's own row is not visible");
+  const stamps = stampsOn(self.locationStamps, company.locationStamps);
   const today = workDate(serverNow, company.timezone);
   const from = addDays(today, 1 - PULL_WINDOW_DAYS);
 
@@ -155,7 +156,8 @@ export async function pullSnapshot(tx: Tx, user: AppUser): Promise<PullOutput> {
     me: { id: user.id, role: user.role, name: user.name },
     company: { name: company.name, timezone: company.timezone, phone: company.phone },
     scheduleEnforced: company.scheduleEnforced,
-    locationStamps: stampsOn(self.locationStamps, company.locationStamps),
+    locationStamps: stamps,
+    arrivalOffer: arrivalOn(self.arrivalOffer, user.role, stamps),
     shifts: ownShifts,
     jobs: jobRows,
     sessions: kept.map((s) => ({

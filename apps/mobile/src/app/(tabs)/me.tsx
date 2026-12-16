@@ -404,59 +404,41 @@ export default function Me() {
             </>
           )}
 
-          {/* The clock by notification: a worker's only. Greyed with its reason where it
-              cannot be on; turning it on opens its page, which asks for what it needs. */}
+          {/* The clock by notification: a worker's only, and the office's to turn on and
+              off. One line says where it stands; turned on and not set up on this phone,
+              the way to its page, greyed with its reason where the page cannot help yet. */}
           {arrival.status.shown && (
             <>
               <Text style={text.label}>{t.arrival.title}</Text>
-              <Pair>
-                {(["on", "off"] as const).map((value) => {
-                  const selected = arrival.status.state === value;
-                  return (
-                    <Side key={value}>
-                      <Button
-                        testID={`arrival-me-${value}`}
-                        kind={selected ? "primary" : "secondary"}
-                        selected={selected}
-                        label={value === "on" ? t.biometric.on : t.biometric.off}
-                        disabled={arrival.status.disabled !== null}
-                        onPress={() => {
-                          if (selected) return;
-                          if (value === "on") router.push("/arrival-page");
-                          else void arrival.turnOff();
-                        }}
-                      />
-                    </Side>
-                  );
-                })}
-              </Pair>
-              <Text
-                testID={
-                  arrival.status.disabled !== null
-                    ? `arrival-me-why-${arrival.status.disabled}`
-                    : "arrival-me-help"
-                }
-                style={text.secondary}
-              >
-                {arrival.status.disabled === "key"
-                  ? t.arrival.needsKey(t.biometric.names[biometrics.name])
-                  : arrival.status.disabled === "location"
-                    ? t.arrival.locationOff
-                    : arrival.status.disabled === "build"
-                      ? t.arrival.buildOff
-                      : arrival.status.disabled === "weak"
-                        ? t.arrival.weakOff
-                        : t.arrival.help}
+              <Text testID={`arrival-me-${arrival.status.state}`} style={text.secondary}>
+                {arrival.status.state === "on"
+                  ? t.arrival.me.on
+                  : arrival.status.state === "setUp"
+                    ? t.arrival.me.setUp
+                    : t.arrival.me.off}
               </Text>
-              {arrival.status.warning !== null && (
-                <Text
-                  testID={`arrival-me-warning-${arrival.status.warning}`}
-                  style={text.attention}
-                >
-                  {arrival.status.warning === "permission"
-                    ? t.arrival.needsAlways(Platform.OS)
-                    : t.arrival.needsNotifications}
-                </Text>
+              {arrival.status.state === "setUp" && (
+                <>
+                  {arrival.status.why !== null && (
+                    <Text
+                      testID={`arrival-me-why-${arrival.status.why}`}
+                      style={text.secondary}
+                    >
+                      {arrival.status.why === "key"
+                        ? t.arrival.needsKey(t.biometric.names[biometrics.name])
+                        : arrival.status.why === "build"
+                          ? t.arrival.buildOff
+                          : t.arrival.weakOff}
+                    </Text>
+                  )}
+                  <Button
+                    testID="arrival-me-set-up"
+                    kind="secondary"
+                    label={t.arrival.me.setUpAction}
+                    disabled={arrival.status.why !== null}
+                    onPress={() => router.push("/arrival-page")}
+                  />
+                </>
               )}
             </>
           )}

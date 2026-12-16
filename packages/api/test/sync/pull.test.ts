@@ -318,6 +318,59 @@ describe("sync.pull — reference data", () => {
   });
 });
 
+describe("sync.pull: the clock by notification", () => {
+  it("is on only for a worker an admin turned it on for, whose taps are stamped", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      const offered = async (set: {
+        arrivalOffer: boolean;
+        company: boolean;
+        person: boolean | null;
+        role?: "worker" | "admin";
+      }) => {
+        await tx.execute(sql`reset role`);
+        await tx
+          .update(companies)
+          .set({ locationStamps: set.company })
+          .where(eq(companies.id, d.companyId));
+        await tx
+          .update(users)
+          .set({
+            arrivalOffer: set.arrivalOffer,
+            locationStamps: set.person,
+            role: set.role ?? "worker",
+          })
+          .where(eq(users.id, d.w.id));
+        await asTenant(tx, d.companyId);
+        return (await pull(tx, d.w.who)).arrivalOffer;
+      };
+      // Off until an admin turns it on.
+      expect(await offered({ arrivalOffer: false, company: true, person: null })).toBe(
+        false,
+      );
+      expect(await offered({ arrivalOffer: true, company: true, person: null })).toBe(
+        true,
+      );
+      // On for a person whose stamps are off, the company's switch or their own, it stays off.
+      expect(await offered({ arrivalOffer: true, company: false, person: null })).toBe(
+        false,
+      );
+      expect(await offered({ arrivalOffer: true, company: true, person: false })).toBe(
+        false,
+      );
+      expect(await offered({ arrivalOffer: true, company: false, person: true })).toBe(
+        true,
+      );
+      // An admin never clocks, whatever the column holds.
+      expect(
+        await offered({ arrivalOffer: true, company: true, person: null, role: "admin" }),
+      ).toBe(false);
+      // Another person's setting is their own.
+      expect((await pull(tx, d.who)).arrivalOffer).toBe(false);
+    });
+  });
+});
+
 describe("sync.pull: places", () => {
   it("carries each job's place, on the job list and on a shift's job, or null", async () => {
     await rolledBack(owner, async (tx) => {

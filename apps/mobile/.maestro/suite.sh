@@ -409,7 +409,11 @@ sql "update jobs set location_lat = 41.8240, location_lng = -71.4128,
        location_radius_m = 250, location_source = 'pasted', located_at = now()
      where name = 'Whitmore exterior repaint';"
 shift_now $TOM
-flow arrival-switch fresh allow $TOM
+# Off until an admin turns it on (People's switch, here by its column): the app, left
+# running, learns of it by its next pull.
+FLOW_ENV="-e OFFICE=off" flow arrival-switch fresh allow $TOM
+sql "update users set arrival_offer = true where email = '$TOM';"
+FLOW_ENV="-e OFFICE=on" flow arrival-switch resume allow $TOM
 # Arriving needs Face ID or a fingerprint matched while the system's sheet shows, which no
 # step here does yet: run only when named, with someone at the simulator's Features menu.
 case " ${SUITE_FLOWS:-} " in
@@ -421,6 +425,8 @@ case " ${SUITE_FLOWS:-} " in
          and e.type = 'started' and e.client_timestamp > now() - interval '10 minutes'" "1 true"
     ;;
 esac
+# The location refused: the page says it stays off and offers the phone's settings.
+FLOW_ENV="-e OFFICE=refuse" flow arrival-switch fresh deny $TOM
 
 fi
 

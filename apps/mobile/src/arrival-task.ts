@@ -30,6 +30,7 @@ import { Platform } from "react-native";
 
 import { KEY_FOR } from "./key-store";
 import { arrivalBuild } from "./config";
+import { wallTime } from "./format";
 import type { Catalog, Language } from "./i18n/catalog";
 import { en } from "./i18n/en";
 import { es } from "./i18n/es";
@@ -42,7 +43,6 @@ import {
   enabledFrom,
   heldKey,
   step,
-  switchKey,
   updateKept,
   type Enabled,
   type Notice,
@@ -58,13 +58,11 @@ export const ARRIVAL_CHANNEL = "arrival";
 const REGIONS_KEY = "arrival-regions";
 
 // The language chosen in the app (i18n/index.tsx keeps it under this key), else the phone's.
-async function strings(): Promise<Catalog> {
+async function chosenLanguage(): Promise<Language> {
   const kept = await deviceStore.read("language");
-  const language: Language =
-    kept === "en" || kept === "es"
-      ? kept
-      : preferred(getLocales().map((l) => l.languageCode));
-  return language === "es" ? es : en;
+  return kept === "en" || kept === "es"
+    ? kept
+    : preferred(getLocales().map((l) => l.languageCode));
 }
 
 // Allowed all the time, and precisely: geofencing needs both (sync/arrival.ts, allowsGeofence).
@@ -79,7 +77,9 @@ export async function backgroundAllowed(): Promise<boolean> {
   }
 }
 
-// What is on, read from the phone alone. The key is this person's when the phone's key was
+// What the phone holds of what the feature needs, read from the phone alone; whether the
+// office has it on is in the last pull's snapshot, which the decision reads itself
+// (sync/arrival.ts, active). The key is this person's when the phone's key was
 // made for them (biometrics.ts), and neither it nor the session is held against them by what
 // the app last heard: the provider saying the key no longer works, or the server refusing
 // the session (arrival.tsx writes it as soon as it hears either).
@@ -97,7 +97,6 @@ export async function backgroundAllowed(): Promise<boolean> {
 export async function enabledHere(me: string): Promise<Enabled> {
   return enabledFrom({
     me,
-    switchValue: await deviceStore.read(switchKey(me)),
     keyFor: await deviceStore.read(KEY_FOR),
     held: await deviceStore.read(heldKey(me)),
     background: await backgroundAllowed(),
@@ -105,15 +104,24 @@ export async function enabledHere(me: string): Promise<Enabled> {
   });
 }
 
-const remove = async (id: string) => {
-  await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
-  await Notifications.dismissNotificationAsync(id).catch(() => undefined);
+// The one set for later, the one shown, or both: two offers to clock out of a job share an
+// identifier, so one may go while the other stays (sync/arrival.ts, Notice).
+const remove = async (id: string, only?: "shown" | "pending") => {
+  if (only !== "shown") {
+    await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+  }
+  if (only !== "pending") {
+    await Notifications.dismissNotificationAsync(id).catch(() => undefined);
+  }
 };
 
-// Shows, sets for later or takes away the offers, on their own Android channel.
+// Shows, sets for later or takes away the offers, on their own Android channel. A notice is
+// carried out in the order decided: one shown now comes before the one set for later under
+// its identifier, which showing may have taken with it.
 export async function applyNotices(notices: readonly Notice[]): Promise<void> {
   if (notices.length === 0) return;
-  const t = await strings();
+  const language = await chosenLanguage();
+  const t: Catalog = language === "es" ? es : en;
   const adding = notices.some((n) => n.do !== "remove");
   if (adding && Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync(ARRIVAL_CHANNEL, {
@@ -124,7 +132,7 @@ export async function applyNotices(notices: readonly Notice[]): Promise<void> {
   }
   for (const n of notices) {
     if (n.do === "remove") {
-      await remove(n.id);
+      await remove(n.id, n.only);
       continue;
     }
     const { offer } = n;
@@ -139,11 +147,19 @@ export async function applyNotices(notices: readonly Notice[]): Promise<void> {
     await Notifications.scheduleNotificationAsync({
       identifier: offer.id,
       content: {
+        // The shift's end reads as the reminder of it does, with the offer in its sentence.
         title:
           offer.act === "in"
             ? t.arrival.inTitle(offer.jobName)
-            : t.arrival.outTitle(offer.jobName),
-        body: offer.act === "in" ? t.arrival.inBody : t.arrival.outBody,
+            : offer.wall !== null
+              ? t.reminders.endTitle(offer.jobName)
+              : t.arrival.outTitle(offer.jobName),
+        body:
+          offer.act === "in"
+            ? t.arrival.inBody
+            : offer.wall !== null
+              ? t.arrival.endBody(wallTime(offer.wall, language))
+              : t.arrival.outBody,
         data,
         sound: true,
       },

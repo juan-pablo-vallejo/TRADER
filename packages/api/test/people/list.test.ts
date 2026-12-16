@@ -53,6 +53,7 @@ describe("people.list", () => {
       signInPhone: null,
       role: "worker",
       locationStamps: null,
+      arrivalOffer: false,
       invited: true,
       invitedAt: expect.any(Date) as Date,
       deactivatedAt: null,

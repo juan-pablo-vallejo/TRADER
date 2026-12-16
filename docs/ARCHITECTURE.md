@@ -119,6 +119,7 @@ is mapped here and nowhere else.
 | Break started, Break ended             | `paused`, `resumed`                                    | the same                                                |
 | entered by hand                        | `timeSetByUser`, flag `user_timed`                     | `time_set_by_user`                                      |
 | the Demo company's refusal             | `company_closed`                                       | `companies.demo`                                        |
+| the clock by notification, on or off   | `arrivalOffer`; `people.setArrival`                    | `users.arrival_offer`                                   |
 
 **Schema rule.** Free to change. Once production's database exists, a migration that drops or
 rewrites data needs the owner's OK (`CLAUDE.md`, Stop and ask).

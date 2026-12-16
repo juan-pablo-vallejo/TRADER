@@ -46,6 +46,10 @@ export const users = pgTable(
     // Whether this person's clock taps are stamped with a location. NULL is "as the
     // company" (companies.location_stamps). Written by people.setLocationStamps and nothing else.
     locationStamps: boolean("location_stamps"),
+    // Whether an admin turned the clock by notification on for this worker. The phone still
+    // asks the person before it starts, and the office is never told what they answered.
+    // Written by people.setArrival, and turned off by people.setRole as a person is made admin.
+    arrivalOffer: boolean("arrival_offer").notNull().default(false),
     // An email the person is adding to a login that has none, until they prove it: the
     // address, a hash of the code sent to it, when the code stops working and how many wrong
     // codes have been tried. Written by me.sendEmailCode and me.addEmail and by nothing else

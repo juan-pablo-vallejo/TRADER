@@ -30,6 +30,12 @@ type PushScope = {
 export const stampsOn = (person: boolean | null, company: boolean): boolean =>
   person ?? company;
 
+// The clock by notification is on for a person an admin turned it on for (people/arrival.ts),
+// while they are a worker and their taps are stamped: it reads the phone's location, so the
+// office's location switch turns it off too.
+export const arrivalOn = (offered: boolean, role: Role, stamps: boolean): boolean =>
+  offered && role === "worker" && stamps;
+
 export async function lockPushScope(
   tx: Tx,
   user: AppUser,

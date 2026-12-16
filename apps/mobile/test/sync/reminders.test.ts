@@ -224,30 +224,30 @@ describe("the reminders", () => {
   });
 });
 
-describe("the end reminder's offer to clock out", () => {
+describe("the shift's end with the clock by notification on", () => {
   const shifts = [shift(1, "2026-11-16", "07:00", "15:30")];
   const now = at("2026-11-16", "12:00");
   const since = at("2026-11-16", "07:00");
   const end = (r: ReturnType<typeof reminders>) => r.find((x) => x.kind === "end");
 
-  it("is carried with the clock by notification on, while working", () => {
-    const r = end(
-      reminders({ ...base, shifts, now, clock: on(J, since), offersOut: true }),
-    );
-    expect([r?.offer, r?.id.endsWith(":offer")]).toEqual([true, true]);
+  it("is that feature's own offer while working: no reminder of the end is set beside it", () => {
+    expect(
+      end(reminders({ ...base, shifts, now, clock: on(J, since), offersOut: true })),
+    ).toBeUndefined();
   });
 
-  it("is not carried on a break, nor with it off: a plain reminder", () => {
+  it("is a plain reminder on a break, and with it off", () => {
     const paused: ClockState = { status: "paused", jobId: J, since: new Date(since) };
     for (const r of [
       end(reminders({ ...base, shifts, now, clock: paused, offersOut: true })),
       end(reminders({ ...base, shifts, now, clock: on(J, since), offersOut: false })),
     ]) {
-      expect([r?.offer, r?.id.endsWith(":offer")]).toEqual([false, false]);
+      expect(r?.id.startsWith("shift-end:")).toBe(true);
     }
   });
 
-  it("a pending one is set again with the right words when the switch, the key or a break changes what it offers", () => {
+  it("a pending reminder goes when the offer takes its place, and comes back when a break starts", () => {
+    const plain = reminders({ ...base, shifts, now, clock: on(J, since) });
     const offered = reminders({
       ...base,
       shifts,
@@ -255,13 +255,13 @@ describe("the end reminder's offer to clock out", () => {
       clock: on(J, since),
       offersOut: true,
     });
-    const plain = reminders({ ...base, shifts, now, clock: on(J, since) });
-    const change = reconcile(
-      offered.map((r) => r.id),
-      plain,
-    );
-    expect(change.cancel).toEqual([end(offered)!.id]);
-    expect(change.schedule.map((r) => r.id)).toEqual([end(plain)!.id]);
+    expect(
+      reconcile(
+        plain.map((r) => r.id),
+        offered,
+      ),
+    ).toEqual({ cancel: [end(plain)!.id], schedule: [] });
+    expect(reconcile([], plain).schedule.map((r) => r.id)).toEqual([end(plain)!.id]);
   });
 });
 
