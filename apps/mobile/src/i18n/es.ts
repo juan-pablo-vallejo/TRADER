@@ -90,6 +90,7 @@ export const es: Catalog = {
     me: "Yo",
   },
   kept: {
+    needsConnection: "Un cambio necesita conexión.",
     asOf: (time) =>
       `Sin conexión. Así estaba a ${las(time)} ${nb(time)}. Se vuelve a leer cuando este teléfono llegue a la oficina.`,
     asOfDay: (day, time) =>
@@ -523,7 +524,7 @@ export const es: Catalog = {
       cancel: "Cancelar",
       pickPerson: "Elige una persona.",
       pickJob: "Elige una obra.",
-      lastJob: "Está elegida su última obra. Elige otra para cambiarla.",
+      lastFilled: "Están puestas su última obra y sus horas. Cambia lo que sea distinto.",
       noPeople: "No se pudo leer el equipo. Revisa tu conexión e inténtalo de nuevo.",
     },
     refusal: {
@@ -548,8 +549,8 @@ export const es: Catalog = {
       notLocated: "Esta obra todavía no tiene ubicación.",
       setLocation: "Fijar aquí la ubicación de la obra",
       confirmTitle: "¿Fijar la ubicación aquí?",
-      confirmBody: (job) =>
-        `Donde estás parado pasa a ser la ubicación de ${job}. Marcar entrada a más de 200 m deja un aviso para la oficina.`,
+      confirmBody: (job, metres) =>
+        `Donde estás parado pasa a ser la ubicación de ${job}. Marcar entrada a más de ${metres} m deja un aviso para la oficina.`,
       confirm: "Fijarla aquí",
       locating: "Buscando dónde estás…",
       noFix:

@@ -18,7 +18,7 @@ import {
 } from "@trader/api/contract";
 import * as Crypto from "expo-crypto";
 import { Redirect } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 
 import { READS, type Write } from "../../admin/kept";
@@ -50,7 +50,7 @@ import { Button, Pair, Screen, Side, text } from "../../ui/controls";
 import { KeptOffline } from "../../ui/kept-offline";
 import { Sheet } from "../../ui/sheet";
 import { Band } from "../../ui/band";
-import { SyncChip } from "../../ui/sync-chip";
+import { Toast, type ToastState } from "../../ui/toast";
 import { useLayout } from "../../layout";
 import { Press } from "../../ui/press";
 import { Text } from "../../ui/text";
@@ -126,7 +126,14 @@ export default function CrewTab() {
   const [view, setView] = useState<"person" | "job">("person");
   const [open, setOpen] = useState<Open>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [note, setNote] = useState<string | null>(null);
+  // What a write came to (Moved, Location set, Shift added): a toast, as Schedule's is.
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toasts = useRef(0);
+  const dismiss = useCallback(() => setToast(null), []);
+  const setNote = (text: string | null) => {
+    toasts.current += 1;
+    setToast(text === null ? null : { id: toasts.current, text });
+  };
   // The move form's fields; adding a shift is Schedule's form (ui/add-shift.tsx).
   const [jobId, setJobId] = useState<string | null>(null);
   const [end, setEnd] = useState("15:30");
@@ -385,7 +392,9 @@ export default function CrewTab() {
   const sheet = open === null ? null : sheets[open.kind];
 
   return (
-    <Screen testID="crew" band={<Band title={t.crew.title} beside={<SyncChip />} />}>
+    // The counts stand right under the band, each with its mark: the band carries the
+    // title alone here.
+    <Screen testID="crew" band={<Band title={t.crew.title} />}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* The counts first, the main fact; then how fresh they are with a small Check now
             beside it, as Week has. "On the clock" counts a person on a break too, as the
@@ -427,15 +436,6 @@ export default function CrewTab() {
             timeZone={zone}
             nothing={t.crew.offline}
           />
-        )}
-        {note !== null && (
-          <Text
-            testID="crew-note"
-            style={[text.secondary, styles.note]}
-            accessibilityRole="alert"
-          >
-            {note}
-          </Text>
         )}
         {crew !== null && (
           <>
@@ -553,15 +553,23 @@ export default function CrewTab() {
                 </Press>
               ))}
 
+            {/* The screen's main button. With no connection nothing can be changed:
+                greyed, and said why. */}
             <Button
               testID="crew-add"
-              kind="secondary"
               label={t.crew.addAny}
+              disabled={kept.failed}
               onPress={() => openAdd(null)}
             />
+            {kept.failed && (
+              <Text testID="crew-needs-connection" style={text.secondary}>
+                {t.kept.needsConnection}
+              </Text>
+            )}
           </>
         )}
       </ScrollView>
+      <Toast toast={toast} onClose={dismiss} />
 
       {/* One sheet, whose content changes: two modals trading places do not both show. */}
       <Sheet
@@ -624,12 +632,14 @@ export default function CrewTab() {
                   testID="person-add"
                   kind="secondary"
                   label={t.crew.person.add}
+                  disabled={kept.failed}
                   onPress={() => openAdd(opened.person.id)}
                 />
                 <Button
                   testID="person-move"
                   kind="secondary"
                   label={t.crew.person.move}
+                  disabled={kept.failed}
                   onPress={() => openMove(opened)}
                 />
               </>
@@ -761,6 +771,7 @@ export default function CrewTab() {
                   testID="job-set-location"
                   kind="secondary"
                   label={t.crew.job.setLocation}
+                  disabled={kept.failed}
                   onPress={() => {
                     setProblem(null);
                     setOpen({ kind: "locate", id: openedJob.job.id });
@@ -781,7 +792,7 @@ export default function CrewTab() {
             {open?.kind === "locate" && openedJob !== null && (
               <>
                 <Text testID="locate-body" style={text.body}>
-                  {t.crew.job.confirmBody(openedJob.job.name)}
+                  {t.crew.job.confirmBody(openedJob.job.name, SET_RADIUS_M)}
                 </Text>
                 {said}
                 <Button
@@ -808,7 +819,6 @@ export default function CrewTab() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { gap: space[4], paddingBottom: space[6] },
-  note: { color: color.doneInk },
   counts: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   // A count never runs past the screen: at the largest text its words wrap inside it.
   pill: {

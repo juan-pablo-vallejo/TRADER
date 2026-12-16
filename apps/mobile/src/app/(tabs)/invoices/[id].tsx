@@ -323,12 +323,22 @@ export default function InvoiceScreen() {
       <Stack.Screen options={{ title }} />
       <ScrollView contentContainerStyle={styles.page}>
         {kept.failed && (
-          <KeptOffline
-            testID="invoice-offline"
-            at={kept.at}
-            timeZone={zone}
-            nothing={s.invoiceOffline}
-          />
+          <>
+            <KeptOffline
+              testID="invoice-offline"
+              at={kept.at}
+              timeZone={zone}
+              nothing={s.invoiceOffline}
+            />
+            {/* The way to ask again, as the lists have it. */}
+            <Button
+              testID="invoice-refresh"
+              kind="secondary"
+              label={kept.reading ? t.sync.checking : t.crew.refresh}
+              disabled={kept.reading}
+              onPress={() => void kept.refresh()}
+            />
+          </>
         )}
         {invoice === null && !kept.failed && (
           <Text style={text.secondary}>{t.loading}</Text>
@@ -368,6 +378,7 @@ export default function InvoiceScreen() {
                 testID="invoice-pay"
                 kind={nextStep(invoice) === "record" ? "primary" : "secondary"}
                 label={s.pay}
+                disabled={kept.failed}
                 onPress={() => openPay(invoice)}
               />
             )}
@@ -376,8 +387,15 @@ export default function InvoiceScreen() {
                 testID="invoice-email"
                 kind={nextStep(invoice) === "send" ? "primary" : "secondary"}
                 label={s.email}
+                disabled={kept.failed}
                 onPress={() => openEmail(invoice)}
               />
+            )}
+            {/* With no connection neither can be done: greyed, and said why. */}
+            {kept.failed && (canPay(invoice) || canEmail(invoice)) && (
+              <Text testID="invoice-needs-connection" style={text.secondary}>
+                {t.kept.needsConnection}
+              </Text>
             )}
             {invoice.state !== "draft" && (
               <Button

@@ -92,6 +92,8 @@ export type Catalog = {
   // An admin's screen with no connection, showing the last answer it kept and its time
   // (admin/kept.ts): with the day too when that answer is not today's.
   kept: {
+    // Under a button that changes something, greyed while the office is not reached.
+    needsConnection: string;
     asOf: (time: string) => string;
     asOfDay: (day: string, time: string) => string;
   };
@@ -524,7 +526,7 @@ export type Catalog = {
       pickPerson: string;
       pickJob: string;
       // Under the job offered first: the job of the person's latest shift.
-      lastJob: string;
+      lastFilled: string;
       // The people could not be read: nobody to choose.
       noPeople: string;
     };
@@ -550,7 +552,8 @@ export type Catalog = {
       notLocated: string;
       setLocation: string;
       confirmTitle: string;
-      confirmBody: (job: string) => string;
+      // `metres`: the radius a jobsite gets when it is set from the phone.
+      confirmBody: (job: string, metres: number) => string;
       confirm: string;
       locating: string;
       noFix: string;

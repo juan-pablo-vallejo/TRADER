@@ -9,8 +9,8 @@ import {
   editOf,
   endEarlyOffered,
   endEarlyProblem,
-  lastJob,
   offeredJob,
+  offeredShift,
   offeredTimes,
   restoreOf,
   shiftsOn,
@@ -111,18 +111,6 @@ describe("the week's strip", () => {
 });
 
 describe("the job a new shift offers", () => {
-  it("is the job of the person's latest shift in the weeks kept", () => {
-    const before = week("2026-12-07", [shift(ana, K, "2026-12-11", "07:00", "15:30")]);
-    const now = week("2026-12-14", [
-      shift(ana, J, "2026-12-14", "07:00", "12:00"),
-      shift(ana, K, "2026-12-14", "12:00", "15:30"),
-      shift(luis, J, "2026-12-16", "07:00", "15:30"),
-    ]);
-    expect(lastJob([before, now], ANA)).toBe(K);
-    expect(lastJob([now, before, null], LUIS)).toBe(J);
-    expect(lastJob([before], LUIS)).toBeNull();
-  });
-
   it("is offered only while that job is open", () => {
     expect(offeredJob(K, [J, K])).toBe(K);
     expect(offeredJob(K, [J])).toBeNull();
@@ -280,5 +268,43 @@ describe("a schedule write's refusal", () => {
       }),
     ).toBe("schedule");
     expect(writeRefusal({ result: "planned", days: [] })).toBe("failed");
+  });
+});
+
+describe("what a new shift opens with", () => {
+  const before = week("2026-12-07", [shift(ana, K, "2026-12-11", "06:30", "14:00")]);
+  const NOW = { day: "2026-12-14", minute: "05:00" };
+
+  it("is the job and the hours of the person's latest shift, and says they were filled", () => {
+    expect(offeredShift([before], ANA, [J, K], "2026-12-15", NOW)).toEqual({
+      jobId: K,
+      start: "06:30",
+      end: "14:00",
+      filled: true,
+    });
+  });
+
+  it("keeps the hours and leaves the job to choose once that job is no longer open", () => {
+    expect(offeredShift([before], ANA, [J], "2026-12-15", NOW)).toEqual({
+      jobId: null,
+      start: "06:30",
+      end: "14:00",
+      filled: true,
+    });
+  });
+
+  it("is the usual day with no job for a person with no shift kept, or nobody chosen", () => {
+    const usual = { jobId: null, start: "07:00", end: "15:30", filled: false };
+    expect(offeredShift([before], LUIS, [J, K], "2026-12-15", NOW)).toEqual(usual);
+    expect(offeredShift([before], null, [J, K], "2026-12-15", NOW)).toEqual(usual);
+  });
+
+  it("starts from now today, once the last shift's start has passed", () => {
+    expect(
+      offeredShift([before], ANA, [K], "2026-12-14", {
+        day: "2026-12-14",
+        minute: "10:10",
+      }),
+    ).toMatchObject({ start: "10:15", end: "14:00", filled: true });
   });
 });

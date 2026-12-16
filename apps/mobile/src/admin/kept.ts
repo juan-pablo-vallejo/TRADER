@@ -22,6 +22,8 @@ export const READS = {
   invoices: "invoice.list",
   totals: "invoice.totals",
   invoice: (invoiceId: string) => `invoice.read:${invoiceId}`,
+  // The admin's own name, contact phone and sign-in addresses, as Me shows them.
+  me: "me.get",
 } as const;
 const isWeek = (key: string) => key.startsWith("shift.week:");
 const isInvoice = (key: string) => key.startsWith("invoice.read:");
@@ -39,8 +41,10 @@ export type Kept<T> = {
 
 // The writes an admin makes on the phone, and the reads each one changes.
 export type Write =
-  "add" | "edit" | "remove" | "endEarly" | "move" | "locate" | "pay" | "send";
+  "add" | "edit" | "remove" | "endEarly" | "move" | "locate" | "pay" | "send" | "profile";
 export function changedBy(write: Write): (key: string) => boolean {
+  // Me's own Save: nothing else shows what it changed.
+  if (write === "profile") return (key) => key === READS.me;
   // A jobsite's location is in today's answer; no week shows it.
   if (write === "locate") return (key) => key === READS.today;
   // A payment changes what is owed: the list, its figures, the invoice and Today's money.
@@ -223,3 +227,18 @@ export function createKept(now: () => number) {
 }
 
 export type KeptStore = ReturnType<typeof createKept>;
+
+// The day's counts as an admin's band carries them, in Crew's own words: who is on the
+// clock (a break among them, as the office's Today counts it), who is late and who is
+// expected. Nothing before the day's answer has come.
+export function bandCounts(
+  counts: { working: number; break: number; late: number; expected: number } | null,
+  labels: { working: string; late: string; expected: string },
+): string | undefined {
+  if (counts === null) return undefined;
+  return [
+    `${counts.working + counts.break} ${labels.working}`,
+    `${counts.late} ${labels.late}`,
+    `${counts.expected} ${labels.expected}`,
+  ].join(" · ");
+}

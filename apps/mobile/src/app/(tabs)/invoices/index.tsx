@@ -26,7 +26,6 @@ import { Button, Screen, text } from "../../../ui/controls";
 import { InvoiceMarks } from "../../../ui/invoice-status";
 import { KeptOffline } from "../../../ui/kept-offline";
 import { Press } from "../../../ui/press";
-import { SyncChip } from "../../../ui/sync-chip";
 import { Text } from "../../../ui/text";
 
 export default function Invoices() {
@@ -79,14 +78,7 @@ export default function Invoices() {
   const items = list.value?.items ?? [];
 
   return (
-    <Screen
-      testID="invoices"
-      band={
-        <Band title={s.title} beside={<SyncChip />}>
-          {fact}
-        </Band>
-      }
-    >
+    <Screen testID="invoices" band={<Band title={s.title}>{fact}</Band>}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* At the largest text the band keeps its title alone: the fact is here instead. */}
         {huge && figures !== null && (

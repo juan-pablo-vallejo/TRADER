@@ -1,8 +1,8 @@
 // Schedule's add form, which Crew opens too: one person, one job, one day, start to end.
 // Who is an active worker from the kept `people.list` (an admin is never scheduled); the
 // job is an open one, the person's last offered and chosen already (admin/schedule.ts,
-// lastJob, over the weeks this phone has kept, the day's own week read as the form opens);
-// the hours are offeredTimes' (admin/schedule.ts). Its id is minted when the form opens
+// offeredShift, over the weeks this phone has kept, the day's own week read as the form
+// opens), with that shift's hours. Its id is minted when the form opens
 // and kept across tries with what it sent (sync/crew.ts, nextSend): a try again with
 // nothing changed is the same shift. Online only: with no connection the write fails and says so.
 //
@@ -14,13 +14,7 @@ import { StyleSheet, View } from "react-native";
 
 import { READS } from "../admin/kept";
 import { useAdminApi, useKept, useKeptAll, useWrote } from "../admin/kept-provider";
-import {
-  lastJob,
-  offeredJob,
-  offeredTimes,
-  writeRefusal,
-  type Week,
-} from "../admin/schedule";
+import { offeredShift, writeRefusal, type Week } from "../admin/schedule";
 import { announce, felt } from "../feedback";
 import { useStrings } from "../i18n";
 import { createMinter } from "../ids";
@@ -79,33 +73,51 @@ export function AddShiftForm({
   );
   const weeks = useKeptAll<Week>(isWeek);
   const candidates = schedulable(people.value ?? []);
-  const offered = (id: string) =>
-    offeredJob(
-      lastJob(weeks, id),
+  // What the form opens with for a person: the job and hours of their latest shift in the
+  // weeks kept (admin/schedule.ts, offeredShift).
+  const offered = (id: string | null) =>
+    offeredShift(
+      weeks,
+      id,
       jobs.map((j) => j.id),
+      day,
+      now,
     );
 
-  const hours = offeredTimes(day, now);
+  const [first] = useState(() => offered(person?.id ?? null));
   const [personId, setPersonId] = useState<string | null>(person?.id ?? null);
-  const [jobId, setJobId] = useState<string | null>(() =>
-    person === null ? null : offered(person.id),
-  );
-  // The job chosen by the person's last shift, until the admin chooses one.
-  const [byLast, setByLast] = useState(jobId !== null);
-  const [start, setStart] = useState(hours.start);
-  const [end, setEnd] = useState(hours.end);
+  const [jobId, setJobId] = useState<string | null>(first.jobId);
+  // What stands in the job and the hours is still what the person's last shift gave: said
+  // under the job's label, until the admin chooses a job or moves a time. What the admin
+  // set is never written over.
+  const [byLast, setByLast] = useState(first.filled);
+  const [touched, setTouched] = useState({ job: false, hours: false });
+  const [start, setStart] = useState(first.start);
+  const [end, setEnd] = useState(first.end);
+  const fill = (id: string) => {
+    const next = offered(id);
+    if (!touched.job) setJobId(next.jobId);
+    if (!touched.hours) {
+      setStart(next.start);
+      setEnd(next.end);
+    }
+    setByLast(next.filled && !(touched.job && touched.hours));
+    return next;
+  };
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
   const held = useRef<HeldWrite>(heldWrite(mint(Date.now())));
 
-  // The weeks arrive after the form opened: the last job is offered once known, unless the
-  // admin has chosen one.
-  if (personId !== null && jobId === null && !byLast) {
-    const last = offered(personId);
-    if (last !== null) {
-      setJobId(last);
-      setByLast(true);
-    }
+  // The weeks arrive after the form opened: the last shift is offered once known, unless
+  // the admin has set something meanwhile.
+  if (
+    personId !== null &&
+    !byLast &&
+    !touched.job &&
+    !touched.hours &&
+    offered(personId).filled
+  ) {
+    fill(personId);
   }
 
   const problemText = (p: Problem): string =>
@@ -175,13 +187,9 @@ export function AddShiftForm({
                   chosen={personId === u.id}
                   onPress={() => {
                     setPersonId(u.id);
-                    // Another person: their own last job, chosen already, unless the admin
-                    // chose one for the person before.
-                    if (byLast || jobId === null) {
-                      const last = offered(u.id);
-                      setJobId(last);
-                      setByLast(last !== null);
-                    }
+                    // Another person: their own last job and hours, unless the admin set
+                    // them for the person before.
+                    fill(u.id);
                   }}
                 />
               ))}
@@ -194,9 +202,9 @@ export function AddShiftForm({
         </Text>
       )}
       <Text style={text.label}>{t.crew.form.job}</Text>
-      {byLast && jobId !== null && (
+      {byLast && (
         <Text testID="form-last-job" style={text.secondary}>
-          {t.crew.form.lastJob}
+          {t.crew.form.lastFilled}
         </Text>
       )}
       {jobs.length === 0 ? (
@@ -210,6 +218,7 @@ export function AddShiftForm({
               label={j.name}
               chosen={jobId === j.id}
               onPress={() => {
+                setTouched((was) => ({ ...was, job: true }));
                 setJobId(j.id);
                 setByLast(false);
               }}
@@ -225,6 +234,8 @@ export function AddShiftForm({
         earlier={t.crew.form.earlier(t.crew.form.start)}
         later={t.crew.form.later(t.crew.form.start)}
         onChange={(next) => {
+          setTouched((was) => ({ ...was, hours: true }));
+          setByLast(false);
           setStart(next);
           if (end <= next) setEnd(offeredEnd(next));
         }}
@@ -236,7 +247,11 @@ export function AddShiftForm({
         language={language}
         earlier={t.crew.form.earlier(t.crew.form.end)}
         later={t.crew.form.later(t.crew.form.end)}
-        onChange={(next) => setEnd(next > start ? next : end)}
+        onChange={(next) => {
+          setTouched((was) => ({ ...was, hours: true }));
+          setByLast(false);
+          setEnd(next > start ? next : end);
+        }}
       />
       {problem !== null && (
         <Text testID="crew-problem" style={text.attention} accessibilityRole="alert">

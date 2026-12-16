@@ -35,13 +35,12 @@ import { offeredEnd, schedulable, type Refusal } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
 import { border, color, icon, size, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
-import { Band } from "../../ui/band";
+import { AdminBand } from "../../ui/admin-band";
 import { Choice, Pill, TimeStepper } from "../../ui/choice";
 import { Button, Screen, text } from "../../ui/controls";
 import { KeptOffline } from "../../ui/kept-offline";
 import { Press } from "../../ui/press";
 import { Sheet } from "../../ui/sheet";
-import { SyncChip } from "../../ui/sync-chip";
 import { Text } from "../../ui/text";
 import { Toast, type ToastState } from "../../ui/toast";
 import * as Crypto from "expo-crypto";
@@ -309,7 +308,7 @@ export default function Schedule() {
         : "";
 
   return (
-    <Screen testID="schedule" band={<Band title={s.title} beside={<SyncChip />} />}>
+    <Screen testID="schedule" band={<AdminBand title={s.title} />}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* The week, with the ones before and after. */}
         <View style={styles.weekHead}>
@@ -471,14 +470,21 @@ export default function Schedule() {
             ))}
           </View>
         )}
+        {/* With no connection nothing can be changed: greyed, and said why. */}
         <Button
           testID="schedule-add"
           label={s.add}
+          disabled={kept.failed}
           onPress={() => {
             setProblem(null);
             setOpen({ kind: "add" });
           }}
         />
+        {kept.failed && (
+          <Text testID="schedule-needs-connection" style={text.secondary}>
+            {t.kept.needsConnection}
+          </Text>
+        )}
       </ScrollView>
       <Toast toast={toast} onClose={dismiss} />
 
@@ -550,7 +556,7 @@ export default function Schedule() {
                 <Button
                   testID="end-early-save"
                   label={saving ? t.saving : s.endEarly}
-                  disabled={saving}
+                  disabled={saving || kept.failed}
                   onPress={() => void endEarly(opened)}
                 />
                 <Button
@@ -623,14 +629,14 @@ export default function Schedule() {
                 <Button
                   testID="shift-save"
                   label={saving ? t.saving : s.save}
-                  disabled={saving}
+                  disabled={saving || kept.failed}
                   onPress={() => void saveEdit(opened)}
                 />
                 <Button
                   testID="shift-remove"
                   kind="secondary"
                   label={s.remove}
-                  disabled={saving}
+                  disabled={saving || kept.failed}
                   onPress={() => void remove(opened)}
                 />
                 <Button

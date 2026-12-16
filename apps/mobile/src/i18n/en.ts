@@ -82,6 +82,7 @@ export const en: Catalog = {
     me: "Me",
   },
   kept: {
+    needsConnection: "A change needs a connection.",
     asOf: (time) =>
       `No connection. This is how it stood at ${nb(time)}. It reads again when this phone reaches the office.`,
     asOfDay: (day, time) =>
@@ -500,7 +501,7 @@ export const en: Catalog = {
       cancel: "Cancel",
       pickPerson: "Choose a person.",
       pickJob: "Choose a job.",
-      lastJob: "Their last job is chosen. Choose another to change it.",
+      lastFilled: "Their last job and hours are filled in. Change what differs.",
       noPeople: "The crew could not be read. Check your connection and try again.",
     },
     refusal: {
@@ -526,8 +527,8 @@ export const en: Catalog = {
       notLocated: "This jobsite has no location yet.",
       setLocation: "Set the jobsite's location here",
       confirmTitle: "Set the location here?",
-      confirmBody: (job) =>
-        `Where you are standing becomes the location of ${job}. A clock-in more than 200 m away is flagged for the office.`,
+      confirmBody: (job, metres) =>
+        `Where you are standing becomes the location of ${job}. A clock-in more than ${metres} m away is flagged for the office.`,
       confirm: "Set it here",
       locating: "Finding where you are…",
       noFix:

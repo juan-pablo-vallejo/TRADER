@@ -23,6 +23,8 @@ import {
   View,
 } from "react-native";
 
+import { READS } from "../../admin/kept";
+import { useKept, useWrote } from "../../admin/kept-provider";
 import { createApi } from "../../api";
 import { useArrival } from "../../arrival";
 import { keySwitch } from "../../biometric-rules";
@@ -40,6 +42,7 @@ import { useSync } from "../../sync/provider";
 import { stampsOn } from "../../sync/today";
 import { border, color, grows, size, space, type } from "../../theme";
 import { Band } from "../../ui/band";
+import { KeptOffline } from "../../ui/kept-offline";
 import { Button, Pair, Screen, Side, text } from "../../ui/controls";
 import { AddEmail } from "../../ui/add-email";
 import { SyncChip } from "../../ui/sync-chip";
@@ -62,6 +65,8 @@ export default function Me() {
     () => (apiUrl === null ? null : createApi(apiUrl, () => headersFor(session))),
     [session],
   );
+  // A worker's name is the office's, as both addresses are: greyed, and no Save.
+  const admin = snapshot?.data.me.role === "admin";
   const pulledName = snapshot?.data.me.name ?? "";
   const [name, setName] = useState(pulledName);
   const [phone, setPhone] = useState("");
@@ -158,6 +163,18 @@ export default function Me() {
           ),
     [api],
   );
+  // An admin's own details are a kept read (admin/kept.ts): when the server is not
+  // reached, the last answer stands in the fields under the card that says when it was
+  // read. Save still waits for the server's own answer, so nothing kept is sent back.
+  const mine = useKept(admin ? READS.me : null, (a) => a.me.get.query());
+  const wrote = useWrote();
+  const keptContact = contact === "failed" ? mine.value : null;
+  useEffect(() => {
+    if (keptContact === null) return;
+    setName((typed) => (typed === "" ? keptContact.name : typed));
+    setPhone(keptContact.phone ?? "");
+    setSignIn(signInRows(keptContact));
+  }, [keptContact]);
   // Asked as Me comes into focus and as the app comes back to the front.
   useFocusEffect(
     useCallback(() => {
@@ -185,8 +202,9 @@ export default function Me() {
       setNote("saved");
       felt("success");
       announce(t.me.saved);
-      // The pull carries the name to the rest of the app.
+      // The pull carries the name to the rest of the app, and the kept answer is read again.
       void sync();
+      if (admin) void wrote("profile");
     } catch {
       setNote("failed");
       felt("error");
@@ -196,8 +214,6 @@ export default function Me() {
     }
   };
 
-  // A worker's name is the office's, as both addresses are: greyed, and no Save.
-  const admin = snapshot?.data.me.role === "admin";
   const hasEmail = signIn.some((row) => row.kind === "email");
   const pairs = mePairs({ language, key });
   const unsent = records.filter(
@@ -207,7 +223,7 @@ export default function Me() {
     <Screen
       testID="me"
       band={
-        <Band title={t.me.title} beside={<SyncChip />}>
+        <Band title={t.me.title} beside={admin ? undefined : <SyncChip />}>
           {name.trim() !== "" && (
             <Text style={styles.heroName} maxFontSizeMultiplier={grows.display}>
               {name}
@@ -317,13 +333,22 @@ export default function Me() {
           )}
           {contact === "failed" && (
             <>
-              <Text
-                testID="me-not-loaded"
-                accessibilityLiveRegion="polite"
-                style={text.attention}
-              >
-                {t.me.notLoaded}
-              </Text>
+              {keptContact !== null ? (
+                <KeptOffline
+                  testID="me-offline"
+                  at={mine.at}
+                  timeZone={snapshot?.data.company.timezone ?? "UTC"}
+                  nothing={t.me.notLoaded}
+                />
+              ) : (
+                <Text
+                  testID="me-not-loaded"
+                  accessibilityLiveRegion="polite"
+                  style={text.attention}
+                >
+                  {t.me.notLoaded}
+                </Text>
+              )}
               <Button
                 testID="me-retry"
                 kind="secondary"

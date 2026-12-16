@@ -16,9 +16,8 @@ import { CYCLE_MS } from "../sync/clock";
 import { useSync } from "../sync/provider";
 import { color, size, space } from "../theme";
 import { Button, Screen, text } from "./controls";
-import { Band } from "./band";
+import { AdminBand } from "./admin-band";
 import { KeptOffline } from "./kept-offline";
-import { SyncChip } from "./sync-chip";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
 
@@ -46,10 +45,7 @@ export function AdminToday() {
     today?.people.filter((p) => crewStatus(p, minute) === "expected") ?? [];
 
   return (
-    <Screen
-      testID="admin-today"
-      band={<Band title={t.today.title} beside={<SyncChip />} />}
-    >
+    <Screen testID="admin-today" band={<AdminBand title={t.today.title} />}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* No connection, said as Crew says it, with the last answer kept under it and
             Check now to ask again. */}

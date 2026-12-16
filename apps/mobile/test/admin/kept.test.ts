@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bandCounts,
   changedBy,
   createKept,
   FRESH_MS,
@@ -233,5 +234,32 @@ describe("the day an answer is as of", () => {
     // 03:00 UTC on the 14th is the evening of the 13th in New York.
     const now = Date.UTC(2026, 11, 14, 20, 0);
     expect(keptDay(Date.UTC(2026, 11, 14, 3, 0), now, zone)).toBe("2026-12-13");
+  });
+});
+
+describe("an admin's own details", () => {
+  it("are a kept read, and the one a change to them marks stale", () => {
+    const match = changedBy("profile");
+    expect(match(READS.me)).toBe(true);
+    expect(match(READS.today)).toBe(false);
+    expect(match(READS.week("2026-12-14"))).toBe(false);
+    // No other write touches them.
+    for (const write of ["add", "move", "locate", "pay", "send"] as const) {
+      expect(changedBy(write)(READS.me)).toBe(false);
+    }
+  });
+});
+
+describe("the day's counts on an admin's band", () => {
+  const labels = { working: "On the clock", late: "Late", expected: "Expected" };
+
+  it("are who is on the clock, a break among them, who is late and who is expected", () => {
+    expect(bandCounts({ working: 2, break: 1, late: 1, expected: 4 }, labels)).toBe(
+      "3 On the clock · 1 Late · 4 Expected",
+    );
+  });
+
+  it("are nothing before the day's answer has come", () => {
+    expect(bandCounts(null, labels)).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 // What the Schedule tab works out from `shift.week`'s answers and the minute, on the
 // company's clock. Pure: the screen draws what these answer, and the server judges every
 // write (the office's own procedures, as apps/web's schedule-view.ts reads them).
-import { addDays, compareNames } from "@trader/api/contract";
+import { addDays, compareNames, lastShift } from "@trader/api/contract";
 
 import type { Api } from "../api";
 import { textClass } from "../layout";
@@ -44,28 +44,6 @@ export function shiftsOn(week: Week, day: string): WeekShift[] {
     );
 }
 
-// The job of the person's latest shift in the weeks this phone has kept: the one a new
-// shift for them is offered. Days and times are `YYYY-MM-DD` and `HH:MM`, so text order is
-// time order.
-export function lastJob(
-  weeks: readonly (Week | null | undefined)[],
-  personId: string,
-): string | null {
-  let latest: WeekShift | null = null;
-  for (const week of weeks) {
-    for (const s of week?.shifts ?? []) {
-      if (s.worker.id !== personId) continue;
-      if (
-        latest === null ||
-        `${s.workDate} ${s.expectedStart}` > `${latest.workDate} ${latest.expectedStart}`
-      ) {
-        latest = s;
-      }
-    }
-  }
-  return latest?.job.id ?? null;
-}
-
 // Offered only while it is a job a shift may still name.
 export const offeredJob = (
   last: string | null,
@@ -74,10 +52,36 @@ export const offeredJob = (
 
 // The hours a new shift opens with: the usual day on any other day; today, Crew's, from
 // the quarter hour at or after now once the usual start has passed.
-export function offeredTimes(day: string, now: Now): { start: string; end: string } {
-  if (day !== now.day || now.minute <= USUAL.start) return USUAL;
+export function offeredTimes(
+  day: string,
+  now: Now,
+  usual = USUAL,
+): { start: string; end: string } {
+  if (day !== now.day || now.minute <= usual.start) return usual;
   const start = quarterAfter(now.minute);
-  return { start, end: offeredEnd(start, USUAL.end) };
+  return { start, end: offeredEnd(start, usual.end) };
+}
+
+// What a new shift for a person opens with, as the office's form has it (apps/web's
+// schedule-view.ts, offeredShift): the job and the hours of their latest shift in the weeks
+// this phone has kept (the contract's lastShift), the job only while it is one a shift may
+// still name. Today the hours still start from now once that start has passed. With no
+// shift of theirs kept, or nobody chosen yet: no job, and the usual day. `filled` is what
+// the form then says.
+export function offeredShift(
+  weeks: readonly (Week | null | undefined)[],
+  personId: string | null,
+  openJobIds: readonly string[],
+  day: string,
+  now: Now,
+): { jobId: string | null; start: string; end: string; filled: boolean } {
+  const last = personId === null ? null : lastShift(weeks, personId);
+  if (last === null) return { jobId: null, ...offeredTimes(day, now), filled: false };
+  return {
+    jobId: offeredJob(last.job.id, openJobIds),
+    ...offeredTimes(day, now, { start: last.expectedStart, end: last.expectedEnd }),
+    filled: true,
+  };
 }
 
 const QUARTER = 15;
