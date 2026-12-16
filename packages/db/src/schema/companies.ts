@@ -15,8 +15,8 @@ export const companies = pgTable(
     // the boundary (Intl.supportedValuesOf("timeZone")), not a database check.
     timezone: text("timezone").notNull(),
     // Whether a clock-in is judged by the weekly schedule. Off until an admin turns it on in
-    // Settings (company.update): the application role holds UPDATE on this column since
-    // migration 0001. The phone is told and never believed about it (sync/schedule.ts).
+    // Settings (company.update): the application role holds UPDATE on this column.
+    // The phone is told and never believed about it (sync/schedule.ts).
     scheduleEnforced: boolean("schedule_enforced").notNull().default(false),
     // What prints on an invoice, typed by an admin in Settings. An invoice takes its own
     // copy at issue, so a change here never reaches one already issued.

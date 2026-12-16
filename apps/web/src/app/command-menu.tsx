@@ -39,7 +39,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  // A worker's menu holds their one screen and reads none of the office's lists.
+  // A worker's menu holds their three screens and reads none of the office's lists.
   const role = useRole();
   const reads = { enabled: role !== "worker" };
   const people = useQuery(trpc.people.list.queryOptions(undefined, reads));

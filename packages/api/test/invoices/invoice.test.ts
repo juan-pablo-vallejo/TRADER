@@ -3,7 +3,7 @@
 // the company's series and freezes the invoice; a void is the one change after it; a retry
 // answers what the first call did; another company's invoice is one FORBIDDEN on every
 // procedure. Rolled-back transactions; fifty issues at once are invoice-commit.test.ts's,
-// the database's own guards the db suite's (billing/invoice-guards.test.ts).
+// the database's own guards the db suite's (invoices/invoice-guards.test.ts).
 import { invoiceCounters, invoiceLineItems, invoices } from "@trader/db/schema";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";

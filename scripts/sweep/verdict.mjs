@@ -7,8 +7,8 @@
 // means: every cell of cells.json is in the folder (a missing cell is a fault), no fault
 // outside known-faults.json, every listed fault still seen, and no listed fault that
 // origin/main's copy of the list does not hold, so the list only shrinks. Exit 0 when
-// clean, 1 when not, 64 on a usage error. --partial: a run of some cells (`sweep phone`,
-// `sweep web`, one profile) reads only the cells it holds and is never clean.
+// clean, 1 when not, 64 on a usage error. --partial: a run of some cells (`sweep ws`,
+// `sweep mac`, `sweep web`, one profile) reads only the cells it holds and is never clean.
 // --write-known: the first whole run writes the list; refused once origin/main has one.
 import { execFileSync } from "node:child_process";
 import {

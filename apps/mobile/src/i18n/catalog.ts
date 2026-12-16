@@ -128,7 +128,7 @@ export type Catalog = {
     notUndone: (why: string) => string;
   };
   // Invoices, admins only: the list, one invoice, Email to customer and Record a payment
-  // (app/(tabs)/invoices.tsx, app/invoice/[id].tsx), in the office's words (apps/web's
+  // (app/(tabs)/invoices/index.tsx and [id].tsx), in the office's words (apps/web's
   // invoices). What an invoice itself says (its lines) is the office's English.
   invoices: {
     title: string;

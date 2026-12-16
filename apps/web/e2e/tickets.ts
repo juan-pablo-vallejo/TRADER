@@ -1,7 +1,7 @@
 // Sign-in tickets for the staging browser suite. Clerk's fixed test code signs anyone in as any fictional number, and the
 // suite's numbers are in this public repository; a ticket is made with the development
 // instance's secret key, for one named user, used once and dead in ten minutes. So the
-// suite keeps signing in unattended once the owner turns Clerk's test mode off.
+// suite signs in unattended with Clerk's test mode off.
 //
 // Run by the deploy job (.github/workflows/ci.yml), by `node`, with no package beneath it and
 // apart from the step that runs the browser: the key reaches this file and nothing else.

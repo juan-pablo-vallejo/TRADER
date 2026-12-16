@@ -5,8 +5,7 @@
 // closes it. Focus goes back to what opened it when it closes: the cell, the shift, the
 // button; for a record, its own row, the control `returnTo` names (data-table.tsx, `data-open`). Whether a
 // panel is open is the screen's to keep, in the address where a panel
-// should be linkable (use-url-filters.ts). Lifted from the schedule's drawer; consumed by
-// the Schedule and Hours screens.
+// should be linkable (use-url-filters.ts).
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import controls from "./controls.module.css";

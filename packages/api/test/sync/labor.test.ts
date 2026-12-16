@@ -70,7 +70,7 @@ function record(
 
 // One record in a savepoint, as its own transaction would run it. Unless a test reads the
 // device's clock itself, the record is sent as it is tapped, by a device whose clock is
-// right: a push later than its tap is an offline capture (reasons.ts, capturedOfflineIn).
+// right: a push later than its tap is an offline capture (flags.ts, capturedOfflineIn).
 const atTap = (r: LaborRecord) =>
   measureSkew(r.payload.clientTimestamp, r.payload.clientTimestamp);
 const push = (tx: Tx, user: AppUser, r: LaborRecord, skew = atTap(r)) =>

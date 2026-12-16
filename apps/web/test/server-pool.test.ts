@@ -1,4 +1,4 @@
-// The server's pool (server/db.ts, the Schema rule's "Pool" in docs/ARCHITECTURE.md): at
+// The server's pool (server/db.ts; "Pool" in docs/ARCHITECTURE.md): at
 // least twice the calls one request may batch, since each holds a connection and the role
 // check takes another; idle clients closed after five seconds, which Vercel's
 // attachDatabasePool needs to see to keep a suspended function from holding them.

@@ -2,7 +2,7 @@
 // A payment changes no invoice row; payments never total more than the
 // invoice; a void invoice takes no payment; another company's invoice is FORBIDDEN.
 // Rolled-back transactions; the database's own guards are the db suite's
-// (billing/invoice-payments.test.ts).
+// (invoices/invoice-payments.test.ts).
 import { invoiceCounters, invoices } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";

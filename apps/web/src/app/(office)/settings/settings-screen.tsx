@@ -10,7 +10,7 @@
 // sentence what it does as it stands, and what changing it will do before it changes it:
 // both reach every phone at its next sync, and one of them can stop a person clocking in.
 //
-// Me: the person's own name, contact phone and language (me-form.tsx), and, where Clerk
+// Me: the person's own name, sign-in addresses and language (me-form.tsx), and, where Clerk
 // signs people in, their passkeys (clerk-passkeys.tsx).
 //
 // The first two are the company's and an admin's alone (`company.get`, `company.update`,
