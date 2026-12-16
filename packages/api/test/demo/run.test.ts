@@ -47,7 +47,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await target.drop();
-});
+}, 60_000);
 
 const admin = () =>
   createCallerFactory(appRouter)(

@@ -36,7 +36,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await D.drop();
-});
+}, 60_000);
 
 const HOUR = 3_600_000;
 const T = (hhmm: string) => `2026-10-05T${hhmm}:00.000Z`;

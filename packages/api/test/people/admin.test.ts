@@ -38,7 +38,7 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await D.drop();
-});
+}, 60_000);
 
 const people = (who: unknown) => appCaller(app, who).people;
 const me = (who: unknown) => appCaller(app, who).me.get();
