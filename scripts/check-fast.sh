@@ -63,8 +63,13 @@ if [ -n "$filters" ]; then
   # shellcheck disable=SC2086
   step pnpm $filters exec vitest run --changed "$base" --passWithNoTests
 fi
-# They read the documents, .env.example and the other packages' source from disk.
-step pnpm --filter @trader/api exec vitest run test/core/documents.test.ts \
-  test/core/structure.test.ts test/contract/phone.test.ts
-step pnpm --filter @trader/mobile exec vitest run test/calls.test.ts
+# Tests that read source, documents or recorded data from disk: `--changed` follows imports
+# and cannot tie them to what changed, so they run every time. They are found by what they
+# import, not listed; the phone's recorded calls are a file snapshot, named.
+for pkg in apps/web apps/mobile packages/api packages/db; do
+  reads=$(grep -rl --include='*.test.ts' 'node:fs' "$pkg/test" | sed "s|^$pkg/||" | sort | tr '\n' ' ')
+  [ "$pkg" != apps/mobile ] || reads="$reads test/calls.test.ts"
+  # shellcheck disable=SC2086 # one word a file
+  [ -z "$reads" ] || step pnpm --filter "@trader/$(basename "$pkg")" exec vitest run $reads
+done
 echo "check:fast: green on what changed since $(git rev-parse --short "$base")"
