@@ -26,6 +26,8 @@ export default tseslint.config(
   globalIgnores([
     "**/.next/**",
     "**/next-env.d.ts",
+    // Other checkouts of this repository (Claude Code's worktrees), each linted in itself.
+    ".claude/worktrees/**",
     "apps/mobile/.expo/**",
     "apps/mobile/ios/**",
     "apps/mobile/android/**",

@@ -1,6 +1,10 @@
 # Dependencies
 node_modules/
 
+# Other checkouts of this repository, each its own working tree (Claude Code's worktrees).
+# Prettier reads this file; eslint.config.mjs and scripts/trader-ws.d/exclude name it too.
+.claude/worktrees/
+
 # Environment & secrets
 .env
 .env.*
