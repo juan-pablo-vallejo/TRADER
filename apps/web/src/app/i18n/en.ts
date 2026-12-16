@@ -581,6 +581,10 @@ export const en = {
       other: "Other",
     },
     recordPayment: "Record a payment",
+    // Under Method while it stands at the customer's last one; the method in its own
+    // word, in lower case.
+    lastMethod: (method: string) =>
+      `Their last payment was by ${method}, so it is chosen.`,
     recordExplain:
       "A note of money the customer paid. TRADER takes no payment and moves no money.",
     paymentAmount: "Amount",

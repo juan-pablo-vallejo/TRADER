@@ -10,6 +10,7 @@ import {
   canPay,
   centsOf,
   looksLikeEmail,
+  nextStep,
   notSent,
   paidOnStep,
   paymentProblem,
@@ -186,5 +187,25 @@ describe("an email's answer", () => {
     for (const code of ["not_issued", "void", "id_conflict"] as const)
       expect(sendVerdict({ result: "rejected", code })).toBe(code);
     expect(sendVerdict(undefined)).toBe("failed");
+  });
+});
+
+describe("an invoice's main button", () => {
+  const sends = (...outcomes: ("sent" | "failed")[]) =>
+    outcomes.map((outcome) => ({ outcome }));
+
+  it("is the email until one has gone, then the payment, as the office has it", () => {
+    expect(nextStep({ status: "issued", sends: [] })).toBe("send");
+    // A send that failed is not one that went.
+    expect(nextStep({ status: "overdue", sends: sends("failed") })).toBe("send");
+    expect(nextStep({ status: "partly_paid", sends: sends("failed", "sent") })).toBe(
+      "record",
+    );
+  });
+
+  it("is none on a paid or a void invoice, and a draft's is the office's to press", () => {
+    expect(nextStep({ status: "paid", sends: sends("sent") })).toBeNull();
+    expect(nextStep({ status: "void", sends: [] })).toBeNull();
+    expect(nextStep({ status: "draft", sends: [] })).toBe("issue");
   });
 });

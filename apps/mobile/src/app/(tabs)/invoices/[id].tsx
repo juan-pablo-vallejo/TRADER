@@ -1,17 +1,25 @@
 // One invoice, admins only, pushed over the list with the platform's own back. The phone
 // reads it, emails it and records a payment on it; nothing is drafted, issued or voided
-// here, so a draft is read only and says where it is written. Each write is the office's
-// own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted when its sheet
-// opens; how a write whose answer is lost is kept and tried again is admin/invoices.ts
-// (reopenWrite, trySend). After a write the list, its figures, this invoice and Today's
-// money are read again (admin/kept.ts).
+// here, so a draft is read only and says where it is written. The one main button follows
+// the invoice, as the office's does (admin/invoices.ts, nextStep), and Record a payment's
+// method starts at the one the customer last paid with, and says so. Each write is the
+// office's own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted when
+// its sheet opens; how a write whose answer is lost is kept and tried again is
+// admin/invoices.ts (reopenWrite, trySend). After a write the list, its figures, this
+// invoice and Today's money are read again (admin/kept.ts).
 //
 // The PDF is the office's page (`invoice.pdf`), written to the app's cache and shown by the
 // phone's own viewer: Quick Look on iOS, an installed PDF app on Android, each with its own
 // share. `File.write` with base64 and `File.preview` are expo-file-system's
 // (docs.expo.dev/versions/latest/sdk/filesystem, "Previewing files", read 2026-12-14; the
 // installed SDK 58 module's typings say the same).
-import { dayIn, wallClock } from "@trader/api/contract";
+import {
+  dayIn,
+  offeredMethod,
+  PAYMENT_METHODS,
+  type PaymentMethod,
+  wallClock,
+} from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
@@ -28,6 +36,7 @@ import {
   centsOf,
   type Invoice,
   looksLikeEmail,
+  nextStep,
   notSent,
   paidOnStep,
   paymentProblem,
@@ -59,12 +68,19 @@ import { Toast, type ToastState } from "../../../ui/toast";
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
 const newId = () => mint(Date.now());
 
-const METHODS = ["check", "cash", "card", "bank_transfer", "other"] as const;
-type Method = (typeof METHODS)[number];
+const METHODS = PAYMENT_METHODS;
+type Method = PaymentMethod;
 
 // Each invoice's payment and email in flight, by invoice id. Held outside the screen, so
 // leaving the invoice and coming back keeps a send whose answer was lost.
-type PayForm = { paid: string; paidOn: string; method: Method; memo: string };
+// `byLast`: the method stands at the customer's last one, which the sheet then says.
+type PayForm = {
+  paid: string;
+  paidOn: string;
+  method: Method;
+  byLast: boolean;
+  memo: string;
+};
 const payWrites = new Map<string, SheetWrite<PayForm>>();
 const emailWrites = new Map<string, SheetWrite<{ to: string }>>();
 
@@ -101,7 +117,8 @@ export default function InvoiceScreen() {
   const [method, setMethod] = useState<Method>("check");
   const [memo, setMemo] = useState("");
   const [payProblem, setPayProblem] = useState<PayProblem | null>(null);
-  const form = (): PayForm => ({ paid, paidOn, method, memo });
+  const [byLast, setByLast] = useState(false);
+  const form = (): PayForm => ({ paid, paidOn, method, byLast, memo });
   // Email to customer's field, and its problem.
   const [to, setTo] = useState("");
   const [sendProblem, setSendProblem] = useState<SendVerdict | "bad_address" | null>(
@@ -130,13 +147,19 @@ export default function InvoiceScreen() {
   const openPay = (x: Invoice) => {
     const { write, form: shown } = reopenWrite<PayForm>(
       payWrites.get(x.id),
-      { paid: amountText(x.owedCents), paidOn: today, method: "check", memo: "" },
+      {
+        paid: amountText(x.owedCents),
+        paidOn: today,
+        ...offeredMethod(x.customerLastMethod),
+        memo: "",
+      },
       newId,
     );
     payWrites.set(x.id, write);
     setPaid(shown.paid);
     setPaidOn(shown.paidOn);
     setMethod(shown.method);
+    setByLast(shown.byLast);
     setMemo(shown.memo);
     setPayProblem(null);
     setOpen("pay");
@@ -343,6 +366,7 @@ export default function InvoiceScreen() {
             {canPay(invoice) && (
               <Button
                 testID="invoice-pay"
+                kind={nextStep(invoice) === "record" ? "primary" : "secondary"}
                 label={s.pay}
                 onPress={() => openPay(invoice)}
               />
@@ -350,7 +374,7 @@ export default function InvoiceScreen() {
             {canEmail(invoice) && (
               <Button
                 testID="invoice-email"
-                kind="secondary"
+                kind={nextStep(invoice) === "send" ? "primary" : "secondary"}
                 label={s.email}
                 onPress={() => openEmail(invoice)}
               />
@@ -562,6 +586,11 @@ export default function InvoiceScreen() {
               </Press>
             </View>
             <Text style={text.label}>{s.method}</Text>
+            {byLast && (
+              <Text testID="pay-last-method" style={text.secondary}>
+                {s.lastMethod(s.methods[method].toLocaleLowerCase(language))}
+              </Text>
+            )}
             <View accessibilityRole="radiogroup" style={styles.choices}>
               {METHODS.map((m) => (
                 <Choice
@@ -569,7 +598,10 @@ export default function InvoiceScreen() {
                   testID={`pay-method-${m}`}
                   label={s.methods[m]}
                   chosen={method === m}
-                  onPress={() => setMethod(m)}
+                  onPress={() => {
+                    setMethod(m);
+                    setByLast(false);
+                  }}
                 />
               ))}
             </View>

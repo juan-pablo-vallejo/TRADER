@@ -537,6 +537,8 @@ export const es: Catalog = {
       other: "Otro",
     },
     recordPayment: "Anotar un pago",
+    lastMethod: (method: string) =>
+      `Su último pago fue con ${method}, así que está elegido.`,
     recordExplain:
       "Una nota del dinero que pagó el cliente. TRADER no cobra ni mueve dinero.",
     paymentAmount: "Importe",

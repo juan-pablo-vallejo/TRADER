@@ -222,6 +222,7 @@ export const es: Catalog = {
     earlierDay: "Un día antes",
     laterDay: "Un día después",
     method: "Forma de pago",
+    lastMethod: (method) => `Su último pago fue con ${method}, así que está elegido.`,
     methods: {
       check: "Cheque",
       cash: "Efectivo",

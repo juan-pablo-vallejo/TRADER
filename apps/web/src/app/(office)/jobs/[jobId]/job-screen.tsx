@@ -26,6 +26,7 @@ import { LoadingRows } from "../../../loading-rows";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
 import { StatusBadge, type Tone } from "../../../status-badge";
+import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
 import { uuidv7 } from "../../../uuidv7";
 import { locationText } from "../location";
@@ -234,16 +235,15 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         <h2 id="job-steps" className="visually-hidden">
           {s.steps}
         </h2>
-        <ol className={styles.steps}>
-          {steps.map((step: Step) => (
-            <li key={step}>
-              <StatusBadge
-                tone={page.steps[step] ? "done" : "neutral"}
-                label={page.steps[step] ? s.step[step] : s.notYet(s.step[step])}
-              />
-            </li>
-          ))}
-        </ol>
+        <Steps
+          labelledBy="job-steps"
+          notYet={s.notYet}
+          steps={steps.map((step: Step) => ({
+            key: step,
+            label: s.step[step],
+            reached: page.steps[step],
+          }))}
+        />
         {first === "hoursRecorded" && (
           <p className="secondary">
             {closedWithoutHours ? s.noHoursClosed : s.waitingForHours}

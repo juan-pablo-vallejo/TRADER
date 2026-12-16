@@ -110,6 +110,9 @@ export const readOutput = z.strictObject({
   // The customer's address on file, offered as where to send the page; the admin may type
   // another.
   customerEmail: z.string().nullable(),
+  // The method of this customer's latest payment that stands, on any of the company's
+  // invoices to them: where Record a payment starts. Null while they have none.
+  customerLastMethod: z.string().nullable(),
   // Every time the page was sent or failed to be, oldest first.
   sends: z.array(
     z.strictObject({
@@ -431,7 +434,21 @@ export async function readInvoice(
     .where(eq(invoiceSends.invoiceId, row.id))
     .orderBy(asc(invoiceSends.createdAt), asc(invoiceSends.id));
   const [contact] = await tx
-    .select({ email: customers.email })
+    .select({
+      email: customers.email,
+      // Latest by the day paid, then by when it was recorded. The table is named outright:
+      // a select from one table writes its columns bare, and `id` alone is ambiguous here. A reversed payment and a
+      // reversal are passed over, as in what is owed.
+      lastMethod: sql<string | null>`(
+        select p.method from invoice_payments p
+        join invoices i on i.id = p.invoice_id
+        where i.customer_id = customers.id
+          and p.reverses_payment_id is null
+          and not exists (
+            select 1 from invoice_payments r where r.reverses_payment_id = p.id)
+        order by p.paid_on desc, p.created_at desc, p.id desc
+        limit 1)`,
+    })
     .from(customers)
     .where(eq(customers.id, row.customerId));
   const reversedIds = new Set(recorded.map((p) => p.reversesPaymentId));
@@ -467,6 +484,7 @@ export async function readInvoice(
     voidedBy: row.voidedBy,
     lines,
     customerEmail: contact?.email ?? null,
+    customerLastMethod: contact?.lastMethod ?? null,
     sends: sends.map((x) => ({
       ...x,
       outcome: x.outcome === "sent" ? "sent" : "failed",

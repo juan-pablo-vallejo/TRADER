@@ -7,7 +7,15 @@ import { companies, invoiceCounters, invoices } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { invoiceStatus, INVOICE_STATUS_WORDS, OUTSTANDING } from "../../src/contract";
+import {
+  invoiceStatus,
+  INVOICE_STATUS_WORDS,
+  INVOICE_STATUSES,
+  mainAction,
+  offeredMethod,
+  OUTSTANDING,
+  PAYMENT_METHODS,
+} from "../../src/contract";
 import type { Tx } from "../../src/core/context";
 import { invoiceTotals, listInvoices, readInvoice } from "../../src/invoices/read";
 import {
@@ -290,5 +298,42 @@ describe("the three figures above the list", () => {
       expect(later.outstanding).toEqual([{ currency: "USD", cents: 100_000 }]);
       expect(later.overdue).toEqual([{ currency: "USD", cents: 100_000 }]);
     });
+  });
+});
+
+describe("an invoice's next step", () => {
+  it("is to issue a draft, to send what is owed and unsent, then to record a payment", () => {
+    expect(mainAction({ status: "draft", sent: false })).toBe("issue");
+    for (const status of OUTSTANDING) {
+      expect(mainAction({ status, sent: false })).toBe("send");
+      expect(mainAction({ status, sent: true })).toBe("record");
+    }
+  });
+
+  it("is nothing once it is paid or void, sent or not", () => {
+    for (const status of ["paid", "void"] as const) {
+      for (const sent of [true, false]) expect(mainAction({ status, sent })).toBeNull();
+    }
+  });
+
+  it("answers for every status", () => {
+    for (const status of INVOICE_STATUSES) {
+      expect(["issue", "send", "record", null]).toContain(
+        mainAction({ status, sent: false }),
+      );
+    }
+  });
+});
+
+describe("the method Record a payment starts at", () => {
+  it("is the customer's last, and says it was chosen for that", () => {
+    for (const method of PAYMENT_METHODS) {
+      expect(offeredMethod(method)).toEqual({ method, byLast: true });
+    }
+  });
+
+  it("is a check, with nothing said, while they have paid nothing or by a word not known here", () => {
+    expect(offeredMethod(null)).toEqual({ method: "check", byLast: false });
+    expect(offeredMethod("barter")).toEqual({ method: "check", byLast: false });
   });
 });

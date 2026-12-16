@@ -8,6 +8,12 @@
 // one thing left to do with it is to void it. The amounts on screen are worked out as the
 // server works them out (api invoices/lines.ts) and stored by the server alone.
 import type { AppRouter } from "@trader/api";
+import {
+  mainAction,
+  offeredMethod,
+  PAYMENT_METHODS,
+  type PaymentMethod,
+} from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import Link from "next/link";
@@ -28,6 +34,7 @@ import { en } from "../../../i18n/en";
 import { DataTable } from "../../../data-table";
 import { SidePanel } from "../../../side-panel";
 import { StatusBadge } from "../../../status-badge";
+import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
 import { useFreshRows } from "../../../use-fresh-rows";
 import { guardLeaving } from "../../../leave-guard";
@@ -567,84 +574,40 @@ function DraftEditor({
   );
 }
 
-const METHODS = ["check", "cash", "card", "bank_transfer", "other"] as const;
+// A note under one of the issued invoice's blocks: what its act came to.
+type Told = { text: string; tone: "saved" | "error" } | null;
 
-// What the customer has paid, as the office recorded it: what
-// is owed, every payment and reversal, and — while the invoice is issued and something is
-// owed — the form that records one. A payment is reversed, never edited or removed.
-function Payments({ invoice }: { invoice: Invoice }) {
+// What the customer has paid, as the office recorded it: what is owed, and every payment
+// and reversal. A payment is reversed, never edited or removed. Recording one is the
+// invoice's own action, in its bar (Issued, PaymentForm); what it came to is said here.
+function Payments({
+  invoice,
+  said,
+  onSaid,
+}: {
+  invoice: Invoice;
+  said: Told;
+  onSaid: (said: Told) => void;
+}) {
   const { t, f } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
-  const [id, setId] = useState(() => uuidv7());
-  const [paid, setPaid] = useState("");
-  // Set as the form opens (invoices-view.ts, `paymentOpened`): the form is never drawn by
-  // the server, so the date is the browser's own day at that moment.
-  const [paidOn, setPaidOn] = useState("");
-  const [method, setMethod] = useState<(typeof METHODS)[number]>("check");
-  const [memo, setMemo] = useState("");
-  const [note, setNote] = useState<string | null>(null);
-  const [tone, setTone] = useState<"saved" | "error">("error");
-  // The form is a dialog: opened by its button, closed by a payment that was recorded.
-  const [paying, setPaying] = useState(false);
-  // A refused amount, said under its field, which takes the focus.
-  const [amountRefused, setAmountRefused] = useState<string | null>(null);
-  const refuseAmount = (text: string) => {
-    setAmountRefused(text);
-    document.getElementById("pay-amount")?.focus();
-  };
-  // Closed without recording: what was typed and what was said go with it.
-  const discard = () => {
-    setPaying(false);
-    setPaid("");
-    setMemo("");
-    setNote(null);
-    setAmountRefused(null);
-  };
-  const fail = (text: string) => {
-    setTone("error");
-    setNote(text);
-  };
-  const record = useMutation(
-    trpc.invoice.recordPayment.mutationOptions({
-      onSuccess: async (answer) => {
-        if (answer.result === "rejected") {
-          if (answer.code === "overpaid")
-            refuseAmount(s.overpaid(f.money(invoice.owedCents, invoice.currency)));
-          else fail(t.requestFailed);
-          return;
-        }
-        // The next payment is a new record, under an id of its own.
-        setId(uuidv7());
-        setPaid("");
-        setMemo("");
-        setTone("saved");
-        setNote(s.recorded);
-        // Recorded: the dialog closes, and the note stands beneath the button. A payment in
-        // full takes the button away: the focus goes to the payments' heading, above it.
-        setPaying(false);
-        await refresh();
-        requestAnimationFrame(() => document.getElementById("invoice-payments")?.focus());
-      },
-      onError: () => fail(t.requestFailed),
-    }),
-  );
   const reverse = useMutation(
     trpc.invoice.reversePayment.mutationOptions({
       onSuccess: async (answer) => {
-        if (answer.result === "rejected") fail(s.notReversed[answer.code]);
-        else {
-          setTone("saved");
-          setNote(s.reversed);
-        }
+        onSaid(
+          answer.result === "rejected"
+            ? { text: s.notReversed[answer.code], tone: "error" }
+            : { text: s.reversed, tone: "saved" },
+        );
         await refresh();
         // The payment's row, and its Reverse with it, are gone: the focus to Payments.
         requestAnimationFrame(() => document.getElementById("invoice-payments")?.focus());
       },
       onError: () => {
-        fail(s.unknownOutcome);
+        onSaid({ text: s.unknownOutcome, tone: "error" });
         void refresh();
       },
     }),
@@ -703,7 +666,11 @@ function Payments({ invoice }: { invoice: Invoice }) {
                     effect={s.reverseEffect(amountText)}
                     disabled={reverse.isPending}
                     onConfirm={() =>
-                      reverse.mutate({ id: uuidv7(), paymentId: p.id, note: null })
+                      reverse.mutate({
+                        id: uuidv7(),
+                        paymentId: p.id,
+                        note: null,
+                      })
                     }
                   />
                 )}
@@ -712,111 +679,153 @@ function Payments({ invoice }: { invoice: Invoice }) {
           })}
         </ul>
       )}
-      {open && invoice.owedCents > 0 && (
-        <button
-          type="button"
-          className={controls.primary}
-          onClick={() => {
-            setNote(null);
-            // The amount starts at what is owed: the usual payment is the whole of it. The
-            // date, at today's.
-            const opened = paymentOpened(invoice.owedCents, new Date());
-            setPaid(opened.paid);
-            setPaidOn(opened.paidOn);
-            setPaying(true);
-          }}
-        >
-          {s.recordPayment}
-        </button>
-      )}
-      {!paying && <Note text={note} tone={tone} />}
-      {paying && (
-        <SidePanel title={s.recordPayment} onClose={discard}>
-          <form
-            className={styles.payForm}
-            aria-label={s.recordPayment}
-            onSubmit={(e) => {
-              e.preventDefault();
-              setNote(null);
-              setAmountRefused(null);
-              const amountCents = cents(paid);
-              if (amountCents === null || amountCents === 0)
-                return refuseAmount(s.badAmount);
-              record.mutate({
-                id,
-                invoiceId: invoice.id,
-                amountCents,
-                paidOn,
-                method,
-                note: memo.trim() === "" ? null : memo.trim(),
-              });
-            }}
-          >
-            <p className={`secondary ${styles.explain}`}>{s.recordExplain}</p>
-            <div className={styles.payFields}>
-              <Field id="pay-amount" label={s.paymentAmount} error={amountRefused}>
-                <input
-                  id="pay-amount"
-                  className={controls.input}
-                  inputMode="decimal"
-                  value={paid}
-                  onChange={(e) => {
-                    setAmountRefused(null);
-                    setPaid(e.target.value);
-                  }}
-                />
-              </Field>
-              <Field id="pay-day" label={s.paymentDay}>
-                <input
-                  id="pay-day"
-                  className={controls.input}
-                  type="date"
-                  required
-                  value={paidOn}
-                  onChange={(e) => setPaidOn(e.target.value)}
-                />
-              </Field>
-              <Field id="pay-method" label={s.paymentMethod}>
-                <select
-                  id="pay-method"
-                  className={controls.select}
-                  value={method}
-                  onChange={(e) => setMethod(e.target.value as (typeof METHODS)[number])}
-                >
-                  {METHODS.map((m) => (
-                    <option key={m} value={m}>
-                      {s.methods[m]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field id="pay-note" label={s.paymentNote}>
-                <input
-                  id="pay-note"
-                  className={controls.input}
-                  maxLength={500}
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                />
-              </Field>
-            </div>
-            <div className={controls.actions}>
-              <WriteButton
-                type="submit"
-                className={controls.primary}
-                pending={record.isPending}
-              >
-                {s.record}
-              </WriteButton>
-            </div>
-            <Note text={note} tone={tone} />
-          </form>
-        </SidePanel>
-      )}
+      <Note text={said?.text ?? null} tone={said?.tone} />
     </section>
   );
 }
 
+// Record a payment, in its panel: drawn only while it is open, so every opening starts
+// from what the invoice owes now and nothing typed before. `opened` is taken at the press
+// (invoices-view.ts, paymentOpened): the amount owed and the browser's own day.
+function PaymentForm({
+  invoice,
+  opened,
+  onClose,
+  onRecorded,
+}: {
+  invoice: Invoice;
+  opened: { paid: string; paidOn: string };
+  onClose: () => void;
+  onRecorded: () => void;
+}) {
+  const { t, f, language } = useStrings();
+  const s = t.invoices;
+  const trpc = useTRPC();
+  // One record, under one id, however many times this form is sent.
+  const [id] = useState(() => uuidv7());
+  const [paid, setPaid] = useState(opened.paid);
+  const [paidOn, setPaidOn] = useState(opened.paidOn);
+  // The method starts at the one this customer last paid with, and says so until the
+  // admin chooses one.
+  const [offered] = useState(() => offeredMethod(invoice.customerLastMethod));
+  const [method, setMethod] = useState<PaymentMethod>(offered.method);
+  const [byLast, setByLast] = useState(offered.byLast);
+  const [memo, setMemo] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  // A refused amount, said under its field, which takes the focus.
+  const [amountRefused, setAmountRefused] = useState<string | null>(null);
+  const refuseAmount = (text: string) => {
+    setAmountRefused(text);
+    document.getElementById("pay-amount")?.focus();
+  };
+  const record = useMutation(
+    trpc.invoice.recordPayment.mutationOptions({
+      onSuccess: (answer) => {
+        if (answer.result === "rejected") {
+          if (answer.code === "overpaid")
+            refuseAmount(s.overpaid(f.money(invoice.owedCents, invoice.currency)));
+          else setNote(t.requestFailed);
+          return;
+        }
+        onRecorded();
+      },
+      onError: () => setNote(t.requestFailed),
+    }),
+  );
+  return (
+    <SidePanel title={s.recordPayment} onClose={onClose}>
+      <form
+        className={styles.payForm}
+        aria-label={s.recordPayment}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setNote(null);
+          setAmountRefused(null);
+          const amountCents = cents(paid);
+          if (amountCents === null || amountCents === 0) return refuseAmount(s.badAmount);
+          record.mutate({
+            id,
+            invoiceId: invoice.id,
+            amountCents,
+            paidOn,
+            method,
+            note: memo.trim() === "" ? null : memo.trim(),
+          });
+        }}
+      >
+        <p className={`secondary ${styles.explain}`}>{s.recordExplain}</p>
+        <div className={styles.payFields}>
+          <Field id="pay-amount" label={s.paymentAmount} error={amountRefused}>
+            <input
+              id="pay-amount"
+              className={controls.input}
+              inputMode="decimal"
+              value={paid}
+              onChange={(e) => {
+                setAmountRefused(null);
+                setPaid(e.target.value);
+              }}
+            />
+          </Field>
+          <Field id="pay-day" label={s.paymentDay}>
+            <input
+              id="pay-day"
+              className={controls.input}
+              type="date"
+              required
+              value={paidOn}
+              onChange={(e) => setPaidOn(e.target.value)}
+            />
+          </Field>
+          <Field
+            id="pay-method"
+            label={s.paymentMethod}
+            hint={
+              byLast
+                ? s.lastMethod(s.methods[method].toLocaleLowerCase(language))
+                : undefined
+            }
+          >
+            <select
+              id="pay-method"
+              className={controls.select}
+              value={method}
+              onChange={(e) => {
+                setMethod(e.target.value as PaymentMethod);
+                setByLast(false);
+              }}
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {s.methods[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="pay-note" label={s.paymentNote}>
+            <input
+              id="pay-note"
+              className={controls.input}
+              maxLength={500}
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className={controls.actions}>
+          <WriteButton
+            type="submit"
+            className={controls.primary}
+            pending={record.isPending}
+          >
+            {s.record}
+          </WriteButton>
+        </div>
+        <Note text={note} tone="error" />
+      </form>
+    </SidePanel>
+  );
+}
 // The invoice as a PDF, made by the server when asked and saved by the browser: the page
 // the customer is sent. Offered for an issued invoice and a void one; a draft has none.
 function PdfFile({ invoiceId, beside = false }: { invoiceId: string; beside?: boolean }) {
@@ -882,48 +891,19 @@ function PdfFile({ invoiceId, beside = false }: { invoiceId: string; beside?: bo
   );
 }
 
-// The page sent to the customer by email, and every time it was. A send that failed is
-// listed as failed with why, and can be sent again; nothing is sent for a void invoice. The
-// address offered is the customer's on file, and the admin may type another.
-function Sends({ invoice }: { invoice: Invoice }) {
+// Every time the page was emailed to the customer, whether it went or not. A send that
+// failed is listed as failed and can be sent again; nothing is sent for a void invoice.
+// Sending is the invoice's own action, in its bar (Issued, SendForm); a send that went is
+// said here.
+function Sends({ invoice, said }: { invoice: Invoice; said: Told }) {
   const { t, f } = useStrings();
   const s = t.invoices;
-  const trpc = useTRPC();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const queryClient = useQueryClient();
-  const [to, setTo] = useState(invoice.customerEmail ?? "");
-  const [id, setId] = useState(() => uuidv7());
-  const [note, setNote] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
-  const send = useMutation(
-    trpc.invoice.send.mutationOptions({
-      onSuccess: async (answer) => {
-        // The next press is a new send; a retry of this one kept its id until answered.
-        setId(uuidv7());
-        const went =
-          answer.result === "sent" ||
-          (answer.result === "duplicate" && answer.outcome === "sent");
-        setSent(went);
-        setNote(
-          went
-            ? s.sendSent
-            : answer.result === "failed"
-              ? s.sendFailures[answer.failure]
-              : answer.result === "duplicate"
-                ? s.sendFailed
-                : t.requestFailed,
-        );
-        await queryClient.invalidateQueries(trpc.invoice.pathFilter());
-      },
-      onError: () => {
-        setSent(false);
-        setNote(t.requestFailed);
-      },
-    }),
-  );
   return (
     <section className={styles.section} aria-label={s.sendHeading}>
-      <h2 className="heading">{s.sendHeading}</h2>
+      <h2 id="invoice-sends" tabIndex={-1} className={`heading ${styles.said}`}>
+        {s.sendHeading}
+      </h2>
       {invoice.sends.length === 0 ? (
         // A void invoice can no longer be sent: "not yet" would promise what cannot come.
         <p className="secondary">{invoice.state === "void" ? s.neverSent : s.noSends}</p>
@@ -938,43 +918,90 @@ function Sends({ invoice }: { invoice: Invoice }) {
           ))}
         </ul>
       )}
-      {invoice.state === "issued" && (
-        <form
-          className={`${controls.card} ${styles.payForm}`}
-          onSubmit={(e) => {
-            e.preventDefault();
-            setNote(null);
-            send.mutate({ id, invoiceId: invoice.id, to });
-          }}
-        >
-          <p className={`secondary ${styles.explain}`}>{s.sendExplain}</p>
-          <Field id="send-to" label={s.sendTo}>
-            <input
-              id="send-to"
-              className={controls.input}
-              type="email"
-              required
-              maxLength={254}
-              autoComplete="off"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </Field>
-          <div className={controls.actions}>
-            {/* Secondary: an issued invoice's one main button is Record a payment. */}
-            <WriteButton
-              type="submit"
-              className={controls.secondary}
-              pending={send.isPending}
-            >
-              {s.send}
-            </WriteButton>
-            <PdfFile invoiceId={invoice.id} beside />
-          </div>
-          <Note text={note} tone={sent ? "saved" : undefined} />
-        </form>
-      )}
+      <Note text={said?.text ?? null} tone={said?.tone} />
     </section>
+  );
+}
+
+// Send invoice, in its panel: the address offered is the customer's on file, and the admin
+// may type another. A send that went closes the panel; one that did not is said in it, and
+// can be sent again.
+function SendForm({
+  invoice,
+  onClose,
+  onSent,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const { t } = useStrings();
+  const s = t.invoices;
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const [to, setTo] = useState(invoice.customerEmail ?? "");
+  const [id, setId] = useState(() => uuidv7());
+  const [note, setNote] = useState<string | null>(null);
+  const send = useMutation(
+    trpc.invoice.send.mutationOptions({
+      onSuccess: async (answer) => {
+        // The next press is a new send; a retry of this one kept its id until answered.
+        setId(uuidv7());
+        if (
+          answer.result === "sent" ||
+          (answer.result === "duplicate" && answer.outcome === "sent")
+        ) {
+          return onSent();
+        }
+        setNote(
+          answer.result === "failed"
+            ? s.sendFailures[answer.failure]
+            : answer.result === "duplicate"
+              ? s.sendFailed
+              : t.requestFailed,
+        );
+        // A send that failed is kept too: the list behind the panel shows it.
+        await queryClient.invalidateQueries(trpc.invoice.pathFilter());
+      },
+      onError: () => setNote(t.requestFailed),
+    }),
+  );
+  return (
+    <SidePanel title={s.send} onClose={onClose}>
+      <form
+        className={styles.payForm}
+        aria-label={s.send}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setNote(null);
+          send.mutate({ id, invoiceId: invoice.id, to });
+        }}
+      >
+        <p className={`secondary ${styles.explain}`}>{s.sendExplain}</p>
+        <Field id="send-to" label={s.sendTo}>
+          <input
+            id="send-to"
+            className={controls.input}
+            type="email"
+            required
+            maxLength={254}
+            autoComplete="off"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </Field>
+        <div className={controls.actions}>
+          <WriteButton
+            type="submit"
+            className={controls.primary}
+            pending={send.isPending}
+          >
+            {s.send}
+          </WriteButton>
+        </div>
+        <Note text={note} tone="error" />
+      </form>
+    </SidePanel>
   );
 }
 
@@ -985,6 +1012,13 @@ function Issued({ invoice }: { invoice: Invoice }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState<string | null>(null);
   const say = useContext(Said);
+  // The panel one of the bar's actions opened. A payment's carries what it opens with.
+  const [panel, setPanel] = useState<
+    null | { kind: "send" } | { kind: "pay"; opened: { paid: string; paidOn: string } }
+  >(null);
+  const [paySaid, setPaySaid] = useState<Told>(null);
+  const [sendSaid, setSendSaid] = useState<Told>(null);
+  const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
   const voidIt = useMutation(
     trpc.invoice.void.mutationOptions({
       onSuccess: async (answer) => {
@@ -993,16 +1027,88 @@ function Issued({ invoice }: { invoice: Invoice }) {
           return;
         }
         say(s.voided);
-        await queryClient.invalidateQueries(trpc.invoice.pathFilter());
+        await refresh();
       },
       onError: () => {
         setNote(s.unknownOutcome);
-        void queryClient.invalidateQueries(trpc.invoice.pathFilter());
+        void refresh();
       },
     }),
   );
+  const issued = invoice.state === "issued";
+  // The invoice's next step is its bar's main button; the others stand beside it in the
+  // same order whatever the step, so each is where it was the last time.
+  const next = mainAction({
+    status: invoice.status,
+    sent: invoice.sends.some((x) => x.outcome === "sent"),
+  });
+  const look = (action: "send" | "record") =>
+    next === action ? controls.primary : controls.secondary;
   return (
     <>
+      {issued && (
+        <div className={controls.actions}>
+          {invoice.owedCents > 0 && (
+            <button
+              type="button"
+              className={look("record")}
+              onClick={() => {
+                setPaySaid(null);
+                setPanel({
+                  kind: "pay",
+                  opened: paymentOpened(invoice.owedCents, new Date()),
+                });
+              }}
+            >
+              {s.recordPayment}
+            </button>
+          )}
+          <button
+            type="button"
+            className={look("send")}
+            onClick={() => {
+              setSendSaid(null);
+              setPanel({ kind: "send" });
+            }}
+          >
+            {s.send}
+          </button>
+          <PdfFile invoiceId={invoice.id} beside />
+        </div>
+      )}
+      {panel?.kind === "pay" && (
+        <PaymentForm
+          invoice={invoice}
+          opened={panel.opened}
+          onClose={() => setPanel(null)}
+          onRecorded={() => {
+            // Recorded: the panel closes and it is said under Payments, whose heading takes
+            // the focus. A payment in full takes the button away, so it cannot go back there.
+            setPanel(null);
+            setPaySaid({ text: s.recorded, tone: "saved" });
+            void refresh().then(() =>
+              requestAnimationFrame(() =>
+                document.getElementById("invoice-payments")?.focus(),
+              ),
+            );
+          }}
+        />
+      )}
+      {panel?.kind === "send" && (
+        <SendForm
+          invoice={invoice}
+          onClose={() => setPanel(null)}
+          onSent={() => {
+            setPanel(null);
+            setSendSaid({ text: s.sendSent, tone: "saved" });
+            void refresh().then(() =>
+              requestAnimationFrame(() =>
+                document.getElementById("invoice-sends")?.focus(),
+              ),
+            );
+          }}
+        />
+      )}
       <section className={styles.section} aria-label={s.lines}>
         <h2 className="heading">{s.lines}</h2>
         {/* The office's one table: a stacked row names each figure at 390. */}
@@ -1012,7 +1118,11 @@ function Issued({ invoice }: { invoice: Invoice }) {
           rowKey={(l) => l.id}
           empty={s.lines}
           columns={[
-            { key: "description", header: s.description, cell: (l) => l.description },
+            {
+              key: "description",
+              header: s.description,
+              cell: (l) => l.description,
+            },
             {
               key: "quantity",
               header: s.quantity,
@@ -1040,10 +1150,10 @@ function Issued({ invoice }: { invoice: Invoice }) {
           currency={invoice.currency}
         />
       </section>
-      <Payments invoice={invoice} />
-      {invoice.state !== "issued" && <PdfFile invoiceId={invoice.id} />}
-      <Sends invoice={invoice} />
-      {invoice.state === "issued" && invoice.number !== null && (
+      <Payments invoice={invoice} said={paySaid} onSaid={setPaySaid} />
+      {!issued && <PdfFile invoiceId={invoice.id} />}
+      <Sends invoice={invoice} said={sendSaid} />
+      {issued && invoice.number !== null && (
         <div className={styles.danger}>
           {/* While a payment stands the invoice cannot be voided: that is said here, in
               place of a question whose answer would be refused. It is read from the
@@ -1069,7 +1179,6 @@ function Issued({ invoice }: { invoice: Invoice }) {
     </>
   );
 }
-
 export function InvoiceScreen({
   invoiceId,
   signInHref,
@@ -1183,6 +1292,19 @@ export function InvoiceScreen({
       </div>
       {/* Every block of the invoice at one width. */}
       <div className={styles.body}>
+        {/* Where it stands, as a job's page says its own: a void invoice has left the
+            row, and its badge says so. */}
+        {invoice.state !== "void" && (
+          <Steps
+            label={s.statusHeader}
+            notYet={t.jobPage.notYet}
+            steps={[
+              { key: "draft", label: s.status.draft, reached: true },
+              { key: "issued", label: s.status.issued, reached: invoice.number !== null },
+              { key: "paid", label: s.status.paid, reached: invoice.status === "paid" },
+            ]}
+          />
+        )}
         {invoice.state === "draft" ? (
           // What is typed stays the editor's own until it is saved: a refetch after a save
           // must not start it afresh and drop the note that said so.

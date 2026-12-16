@@ -3,7 +3,7 @@
 // invoice; a void invoice takes no payment; another company's invoice is FORBIDDEN.
 // Rolled-back transactions; the database's own guards are the db suite's
 // (invoices/invoice-payments.test.ts).
-import { invoiceCounters, invoices } from "@trader/db/schema";
+import { customers, invoiceCounters, invoices, jobs } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -218,6 +218,62 @@ describe("invoice.reversePayment", () => {
       ]);
       // What it had paid is owed again, and can be paid again.
       expect(await o.bill.recordPayment(pay(id, 52000))).toEqual({ result: "recorded" });
+    });
+  });
+});
+
+describe("the method a customer last paid with", () => {
+  it("is null until a payment stands, then the latest one's, across that customer's invoices", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      // Another customer of the same company, with a job and an invoice of their own.
+      await tx.execute(sql`reset role`);
+      const [theirs] = await tx
+        .insert(customers)
+        .values({ companyId: o.day.companyId, name: "Another customer" })
+        .returning({ id: customers.id });
+      const [job] = await tx
+        .insert(jobs)
+        .values({ companyId: o.day.companyId, customerId: theirs!.id, name: "Theirs" })
+        .returning({ id: jobs.id });
+      await becomeApp(tx);
+      const first = await o.invoice();
+      const second = await o.invoice({ jobId: o.day.K });
+      const elsewhere = await o.invoice({ jobId: job!.id });
+      const last = async (invoiceId: string) =>
+        (await o.bill.read({ invoiceId })).customerLastMethod;
+      expect(await last(first)).toBeNull();
+      // Another customer's payment says nothing about this one.
+      await o.bill.recordPayment(pay(elsewhere, 1000, { method: "cash" }));
+      expect(await last(first)).toBeNull();
+      expect(await last(elsewhere)).toBe("cash");
+      // The latest by the day paid, on whichever of the customer's invoices.
+      await o.bill.recordPayment(
+        pay(first, 1000, { method: "card", paidOn: "2026-11-03" }),
+      );
+      await o.bill.recordPayment(
+        pay(second, 1000, { method: "bank_transfer", paidOn: "2026-11-02" }),
+      );
+      expect(await last(first)).toBe("card");
+      expect(await last(second)).toBe("card");
+      // A draft of that customer reads it too: it is the customer's, not the invoice's.
+      expect(await last(await o.invoice({ issue: false }))).toBe("card");
+    });
+  });
+
+  it("passes over a reversed payment and its reversal", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await o.invoice();
+      await o.bill.recordPayment(
+        pay(id, 1000, { method: "check", paidOn: "2026-11-01" }),
+      );
+      const wrong = pay(id, 1000, { method: "cash", paidOn: "2026-11-05" });
+      await o.bill.recordPayment(wrong);
+      const read = () => o.bill.read({ invoiceId: id });
+      expect((await read()).customerLastMethod).toBe("cash");
+      await o.bill.reversePayment({ id: uuidv7(), paymentId: wrong.id, note: null });
+      expect((await read()).customerLastMethod).toBe("check");
     });
   });
 });

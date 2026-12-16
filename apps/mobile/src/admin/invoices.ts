@@ -2,7 +2,13 @@
 // `invoice.send`, `invoice.recordPayment`). Pure: the screens draw what these answer, and
 // the server judges every write as it does the office's. Money is whole cents throughout;
 // a status is the server's (contract/invoice-status.ts), named in the office's tones.
-import { addDays, OUTSTANDING, type InvoiceStatus } from "@trader/api/contract";
+import {
+  addDays,
+  mainAction,
+  OUTSTANDING,
+  type InvoiceAction,
+  type InvoiceStatus,
+} from "@trader/api/contract";
 
 import type { Api } from "../api";
 import { heldWrite, nextSend, type HeldWrite, type Send } from "../sync/crew";
@@ -30,6 +36,18 @@ export const STATUS_TONES: Record<InvoiceStatus, Tone> = {
 // office's list says it (apps/web's invoices-view.ts).
 export const notSent = (row: { status: InvoiceStatus; lastSentAt: Date | null }) =>
   OUTSTANDING.includes(row.status) && row.lastSentAt === null;
+
+// The invoice's next step, which its main button is: the office's own rule
+// (contract/invoice-status.ts, mainAction), read from the sends that went. A draft's is to
+// issue it, which the phone does not do: its screen then has no main button.
+export const nextStep = (invoice: {
+  status: InvoiceStatus;
+  sends: readonly { outcome: "sent" | "failed" }[];
+}): InvoiceAction | null =>
+  mainAction({
+    status: invoice.status,
+    sent: invoice.sends.some((x) => x.outcome === "sent"),
+  });
 
 // An issued invoice is emailed, paid or not; a draft has no page yet and a void one is
 // never sent again.

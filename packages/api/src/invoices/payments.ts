@@ -14,6 +14,7 @@ import { invoicePayments } from "@trader/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { PAYMENT_METHODS } from "../contract/invoice-status";
 import { workDay } from "../shifts/write";
 import type { Tx } from "../core/context";
 import { lockActiveSelf } from "../core/locks";
@@ -23,7 +24,7 @@ import { forbidden } from "../core/trpc";
 import { lockInvoice } from "./draft";
 import { MAX_CENTS } from "./lines";
 
-export const METHODS = ["check", "cash", "card", "bank_transfer", "other"] as const;
+export const METHODS = PAYMENT_METHODS;
 const note = z.string().trim().min(1).max(500).nullable();
 
 export const recordInput = z.strictObject({

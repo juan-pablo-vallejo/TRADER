@@ -1762,6 +1762,12 @@
               "null"
             ]
           },
+          "customerLastMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sends": {
             "type": "array",
             "items": {
@@ -1894,6 +1900,7 @@
           "lines",
           "printed",
           "customerEmail",
+          "customerLastMethod",
           "sends",
           "payments"
         ],
@@ -13432,6 +13439,13 @@
       "issued",
       "partly_paid",
       "overdue"
+    ],
+    "PAYMENT_METHODS": [
+      "check",
+      "cash",
+      "card",
+      "bank_transfer",
+      "other"
     ],
     "PHONE_PROCEDURES": [
       "shift.create",

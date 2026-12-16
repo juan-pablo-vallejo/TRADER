@@ -209,6 +209,7 @@ export const en: Catalog = {
     earlierDay: "A day earlier",
     laterDay: "A day later",
     method: "Method",
+    lastMethod: (method) => `Their last payment was by ${method}, so it is chosen.`,
     methods: {
       check: "Check",
       cash: "Cash",

@@ -51,3 +51,41 @@ export const INVOICE_STATUS_WORDS: Record<InvoiceStatus, string> = {
 
 // The statuses with something still owed: what "Outstanding" means.
 export const OUTSTANDING: readonly InvoiceStatus[] = ["issued", "partly_paid", "overdue"];
+
+// An invoice's next step, the one its page offers as the main button, in the office and on
+// the phone alike: a draft is issued; an invoice something is owed on is sent, and once an
+// email has gone for it a payment is recorded. A paid or a void invoice has none. `sent` is
+// whether a send that went stands for it, as the lists' Not sent reads it.
+export type InvoiceAction = "issue" | "send" | "record";
+
+export function mainAction(invoice: {
+  status: InvoiceStatus;
+  sent: boolean;
+}): InvoiceAction | null {
+  if (invoice.status === "draft") return "issue";
+  if (!OUTSTANDING.includes(invoice.status)) return null;
+  return invoice.sent ? "record" : "send";
+}
+
+// How a payment was made, as it is recorded.
+export const PAYMENT_METHODS = [
+  "check",
+  "cash",
+  "card",
+  "bank_transfer",
+  "other",
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+// Where Record a payment's method starts: the one this customer last paid with
+// (`invoice.read`, customerLastMethod), and whether that is why, which the form then says.
+// A starting value only: the admin chooses, and the server records what is sent.
+export function offeredMethod(last: string | null): {
+  method: PaymentMethod;
+  byLast: boolean;
+} {
+  const known = PAYMENT_METHODS.find((m) => m === last);
+  return known === undefined
+    ? { method: "check", byLast: false }
+    : { method: known, byLast: true };
+}

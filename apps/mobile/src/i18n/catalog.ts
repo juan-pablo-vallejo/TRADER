@@ -218,6 +218,9 @@ export type Catalog = {
     earlierDay: string;
     laterDay: string;
     method: string;
+    // Under Method while it stands at the customer's last one: the method's own word, in
+    // lower case.
+    lastMethod: (method: string) => string;
     methods: {
       check: string;
       cash: string;

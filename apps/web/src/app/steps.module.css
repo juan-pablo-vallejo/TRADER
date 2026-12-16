@@ -1,0 +1,15 @@
+/* A row of steps (steps.tsx): badges side by side, wrapping where they must. */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+/* A step's words may take a second line before the row outgrows a narrow screen. */
+.steps li,
+.steps span {
+  max-width: 100%;
+  white-space: normal;
+}

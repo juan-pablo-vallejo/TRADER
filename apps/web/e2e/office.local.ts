@@ -463,6 +463,15 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await page.getByRole("button", { name: "Issue invoice" }).click();
   await page.getByRole("button", { name: "Issue invoice" }).last().click();
   await expect(page.getByText(/^Issued as invoice \d+\.$/)).toBeVisible();
+  // Where it stands, as steps: issued, not yet paid. Its bar holds its three actions, and
+  // Send invoice opens on the address to send to.
+  await expect(page.locator('[data-step="issued"][data-reached="yes"]')).toBeVisible();
+  await expect(page.locator('[data-step="paid"][data-reached="no"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Send to")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
 
   // A payment: a refused amount is said at its field, which takes the focus; a panel closed
   // without recording forgets what was typed; one recorded hands the focus to Payments.
