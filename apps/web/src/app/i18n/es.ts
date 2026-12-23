@@ -212,7 +212,6 @@ export const es: Catalog = {
     sameJob: "Ya está en esa obra.",
     correctInLabor: "Corregir en Horas",
     shiftOf: (name) => `Turno — ${name}`,
-    openShift: (name, jobsite, hours, day) => `${name}, ${jobsite}, ${hours}, ${day}`,
     days: "Días",
     start: "Empieza",
     end: "Termina",
@@ -316,9 +315,7 @@ export const es: Catalog = {
     nobodyNow: "Nadie por ahora.",
     seeSchedule: "Ver el horario",
     at: (job, since) => `${job}, desde ${las(since)} ${since}`,
-    onBreakAt: (job, since) => `En descanso. ${job}, desde ${las(since)} ${since}`,
     expected: "Por llegar",
-    expectedAt: (job, start) => `${job}, desde ${las(start)} ${start}`,
     done: "Terminaron por hoy",
     worked: (hours) => `${hours} trabajadas`,
     money: "Dinero",
@@ -471,7 +468,6 @@ export const es: Catalog = {
       "Las horas registradas en esta obra, por día. Copiar un día agrega una línea con esas horas como cantidad. El precio lo escribes tú.",
     hoursOf: (quantity) => `${quantity} h`,
     add: "Copiar horas",
-    addOf: (label) => `Copiar ${label} a una línea nueva`,
     nothingToDraw: "Esta obra todavía no tiene horas.",
     issue: "Emitir factura",
     issueEffect: (total) =>
@@ -512,6 +508,10 @@ export const es: Catalog = {
     voided: "Factura anulada.",
     unknownOutcome:
       "No pudimos saber si eso se hizo. La factura se volvió a leer: revísala; intentarlo de nuevo es seguro.",
+    changedMeanwhile:
+      "Este borrador cambió en otra pantalla y no se emitió. Revísalo otra vez y emítelo.",
+    firstTryStands:
+      "El primer intento ya había llegado y aparece aquí. Lo que cambiaste después no se tomó en cuenta.",
     reversed: "Pago revertido.",
     notReversed: {
       void: "Esta factura está anulada, así que sus pagos quedan como están.",
@@ -657,7 +657,6 @@ export const es: Catalog = {
   phoneTakenBy: (name) => `${name} ya tiene ese número de celular. Su fila está abajo.`,
   companyClosed: "Esta empresa de demostración no puede invitar a nadie.",
   mobileNumber: "Número de celular",
-  signInAddress: "Acceso",
   addressNeeded: "Escribe un número de celular o un correo.",
   mobileNumberInvalid: "Escribe un número de diez dígitos de Estados Unidos o Canadá.",
   inviteAddressHint:

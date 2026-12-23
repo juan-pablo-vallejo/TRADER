@@ -16,15 +16,19 @@ export function readFilters<K extends string>(
   return out;
 }
 
-// The query string for some filters: those at their default are left out, the rest are in
-// the defaults' own order, so the same filters always make the same address.
+// The query string with some filters changed: what `held` has is kept, this screen's or
+// another's, and a filter at its default is left out.
 export function writeFilters<K extends string>(
   defaults: Record<K, string>,
-  filters: Record<K, string>,
+  change: Partial<Record<K, string>>,
+  held = "",
 ): string {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams(held);
   for (const key of Object.keys(defaults) as K[]) {
-    if (filters[key] !== defaults[key]) params.set(key, filters[key]);
+    const value = change[key];
+    if (value === undefined) continue;
+    if (value === defaults[key]) params.delete(key);
+    else params.set(key, value);
   }
   const query = params.toString();
   return query === "" ? "" : `?${query}`;

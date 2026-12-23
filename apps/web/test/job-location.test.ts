@@ -8,6 +8,7 @@ import {
   parseLocation,
   lookUpAgain,
   parseRadius,
+  placeSent,
 } from "../src/app/(office)/jobs/location";
 
 const PLACE = { ok: true, lat: 41.824, lng: -71.4128 };
@@ -103,6 +104,70 @@ describe("a job's location, pasted", () => {
     ]) {
       expect([bad, parseRadius(bad)]).toEqual([bad, null]);
     }
+  });
+});
+
+describe("the place a job's edit sends", () => {
+  const google = {
+    address: "1 Main St",
+    location: { lat: 41.824, lng: -71.4128, radiusM: 250 },
+    locationSource: "google" as const,
+  };
+  // The form as it opened on a job, with what the person typed over it.
+  const sent = (
+    opened: Parameters<typeof placeSent>[0],
+    typed: Partial<{ address: string; location: string; radiusM: string }> = {},
+  ) =>
+    placeSent(opened, {
+      address: opened.address ?? "",
+      location: locationText(opened.location),
+      radiusM: String(opened.location?.radiusM ?? JOBSITE_RADIUS_M),
+      ...typed,
+    });
+
+  it("is none at all when only its notes, name or customer changed: the stored place stays", () => {
+    for (const locationSource of ["google", "pasted", "phone"] as const) {
+      expect(sent({ ...google, locationSource })).toEqual({});
+    }
+    expect(sent({ address: "1 Main St", location: null, locationSource: null })).toEqual(
+      {},
+    );
+    // Spaces are not a change.
+    expect(sent(google, { address: " 1 Main St ", radiusM: "250 " })).toEqual({});
+  });
+
+  it("is a lookup of the new address when Google found the old one's, or none was stored", () => {
+    expect(sent(google, { address: "2 Elm St" })).toEqual({
+      location: null,
+      radiusM: 250,
+    });
+    expect(
+      sent(
+        { address: null, location: null, locationSource: null },
+        { address: "2 Elm St" },
+      ),
+    ).toEqual({ location: null, radiusM: JOBSITE_RADIUS_M });
+  });
+
+  it("is none when the address changes under the office's own place or the phone's", () => {
+    for (const locationSource of ["pasted", "phone"] as const) {
+      expect(sent({ ...google, locationSource }, { address: "2 Elm St" })).toEqual({});
+    }
+  });
+
+  it("is what the person typed, a cleared field included", () => {
+    expect(sent(google, { location: "41.9, -71.4" })).toEqual({
+      location: { lat: 41.9, lng: -71.4, radiusM: 250 },
+      radiusM: 250,
+    });
+    expect(sent(google, { radiusM: "400" })).toEqual({
+      location: { ...google.location, radiusM: 400 },
+      radiusM: 400,
+    });
+    expect(sent({ ...google, locationSource: "pasted" }, { location: "" })).toEqual({
+      location: null,
+      radiusM: 250,
+    });
   });
 });
 

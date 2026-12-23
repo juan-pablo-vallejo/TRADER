@@ -5,11 +5,13 @@ import { addDays, MAX_RANGE_DAYS } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import {
+  csvFile,
   daysIn,
   HOURS_FILTERS,
   isWeek,
   listRows,
   missingDraft,
+  missingForm,
   rangeOf,
   stillOpen,
   weekOf,
@@ -240,11 +242,39 @@ describe("what the missing hours' form opens with", () => {
     expect(missingDraft(undefined, ana.id, "2026-11-16", jobs)).toBe(null);
   });
 
+  it("says it was filled in from the shift only when it was", () => {
+    const shift = missingDraft(week, ana.id, "2026-11-16", jobs);
+    const empty = { jobId: "", start: "", end: "" };
+    // Opened with the schedule read.
+    const filled = missingForm(null, shift);
+    expect(filled).toEqual({ draft: shift, filled: true, touched: false });
+    // Opened before the schedule was read: empty, and filled when it comes.
+    const early = missingForm(null, null);
+    expect(early).toEqual({ draft: empty, filled: false, touched: false });
+    expect(missingForm(early, shift)).toEqual(filled);
+    // What the admin has typed stays, and nothing is claimed of it.
+    const typed = { draft: { ...empty, jobId: K.id }, filled: false, touched: true };
+    expect(missingForm(typed, shift)).toBe(typed);
+    // The same again changes nothing.
+    expect(missingForm(filled, missingDraft(week, ana.id, "2026-11-16", jobs))).toBe(
+      filled,
+    );
+    expect(missingForm(filled, null)).toBe(filled);
+  });
+
   it("keeps the hours and leaves the job to choose when the form cannot name that job", () => {
     expect(missingDraft(week, ana.id, "2026-11-16", [K])).toEqual({
       jobId: "",
       start: "2026-11-16T07:00",
       end: "2026-11-16T11:30",
     });
+  });
+});
+
+describe("the hours as a file", () => {
+  it("starts with the mark that tells Excel its names are UTF-8", async () => {
+    const bytes = new Uint8Array(await csvFile("Zoë\r\n").arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toBe("Zoë\r\n");
   });
 });

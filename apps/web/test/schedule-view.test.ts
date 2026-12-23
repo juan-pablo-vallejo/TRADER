@@ -20,6 +20,7 @@ import {
   refusalText,
   SCHEDULE_FILTERS,
   scheduleOf,
+  undoOfAdd,
   weekFilter,
   type WeekShift,
 } from "../src/app/(office)/schedule/schedule-view";
@@ -171,6 +172,25 @@ describe("a refusal in words", () => {
     expect(
       issueText(S, { code: "duplicate_shift", shiftIds: [id(101), id(102)] }, label, F),
     ).toBe("That shift already exists.");
+  });
+
+  it("says why an added shift could not be taken back, from the server's own answer", () => {
+    const gone = { status: "fulfilled", value: { result: "removed" } } as const;
+    const refused = {
+      status: "fulfilled",
+      value: { result: "rejected", code: "started", shiftId: id(101) },
+    } as const;
+    const lost = { status: "rejected", reason: new Error("dropped") } as const;
+    const why = (answers: Parameters<typeof undoOfAdd>[0]) =>
+      undoOfAdd(answers, S, "No answer.", label, F);
+    expect(why([gone, gone])).toBeNull();
+    // The shift already gone is what was asked.
+    expect(
+      why([{ status: "fulfilled", value: { result: "unchanged" } }, gone]),
+    ).toBeNull();
+    expect(why([gone, refused])).toContain("already clocked in on shift 101");
+    expect(why([lost, refused])).toContain("already clocked in on shift 101");
+    expect(why([gone, lost])).toBe("No answer.");
   });
 
   it("says each refusal a write can answer", () => {

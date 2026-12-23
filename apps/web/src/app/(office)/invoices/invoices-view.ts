@@ -1,7 +1,11 @@
 // What the invoice list and Record a payment work out from the server's answers. Pure.
-import { OUTSTANDING, type InvoiceStatus } from "@trader/api/contract";
+import {
+  OUTSTANDING,
+  type InvoiceStatus,
+  type PaymentMethod,
+} from "@trader/api/contract";
 
-import { amount } from "../../format";
+import { amount, cents } from "../../format";
 import { localDay } from "../../url-filters";
 
 // Not sent: an invoice something is still owed on that no email has gone for. A draft has
@@ -22,3 +26,124 @@ export const paymentOpened = (owedCents: number, now: Date) => ({
   paid: payingFrom(owedCents),
   paidOn: localDay(now),
 });
+
+// A payment or an email being sent from its panel. The id is the act's, not the form's: it
+// is kept, closing and opening the panel included, until the invoice holds something under
+// it. The server answers a repeat of one id as a duplicate and refuses other contents under
+// it, so whatever the form holds by then, one act is never recorded or emailed twice.
+export type PanelWrite<Form> = {
+  id: string;
+  // The form as it was last sent, while no answer to it is known; null otherwise.
+  sent: Form | null;
+  // Its answer never came: whether it went is not known.
+  lost: boolean;
+};
+
+export const newWrite = (id: string): PanelWrite<never> => ({
+  id,
+  sent: null,
+  lost: false,
+});
+
+export const sending = <Form>(write: PanelWrite<Form>, form: Form): PanelWrite<Form> => ({
+  ...write,
+  sent: form,
+});
+
+export const unanswered = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => ({
+  ...write,
+  lost: true,
+});
+
+// Refused: nothing is held under the id, which the next press uses.
+export const settled = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => ({
+  id: write.id,
+  sent: null,
+  lost: false,
+});
+
+// The write a panel opens on: the one still unanswered, unless the invoice lists it by now.
+export const reopened = <Form>(
+  write: PanelWrite<Form>,
+  recorded: readonly string[],
+  mint: () => string,
+): PanelWrite<Form> => (recorded.includes(write.id) ? newWrite(mint()) : write);
+
+// A payment as it is typed, and as the server holds it.
+export type PaymentTyped = {
+  paid: string;
+  paidOn: string;
+  method: PaymentMethod;
+  memo: string;
+};
+export type PaymentHeld = {
+  amountCents: number;
+  paidOn: string;
+  method: string;
+  note: string | null;
+};
+
+export const memoOf = (typed: string): string | null =>
+  typed.trim() === "" ? null : typed.trim();
+
+// Whether what was typed is what the server holds: the comparison the server itself makes
+// of a repeated id.
+export const samePayment = (typed: PaymentTyped, held: PaymentHeld): boolean =>
+  cents(typed.paid) === held.amountCents &&
+  typed.paidOn === held.paidOn &&
+  typed.method === held.method &&
+  memoOf(typed.memo) === held.note;
+
+// The server keeps an address trimmed and in lower case.
+export const sameAddress = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// Whether an error says for certain that the server took nothing: it refused the request
+// itself. Any other error, or none at all, leaves the outcome unknown.
+export const nothingTaken = (code: string | undefined): boolean =>
+  code === "BAD_REQUEST" || code === "UNAUTHORIZED" || code === "FORBIDDEN";
+
+// A line as it is typed: the price is text until it is a price.
+export type DraftLine = {
+  id: string;
+  description: string;
+  quantity: string;
+  unit: string;
+  price: string;
+};
+
+// A stored draft as its editor's fields write it. `dueOn` is the day it is due, or empty:
+// issuing then sets it from the company's terms.
+export const draftOf = (invoice: {
+  lines: readonly {
+    id: string;
+    description: string;
+    quantity: string;
+    unit: string | null;
+    unitPriceCents: number;
+  }[];
+  taxCents: number;
+  dueOn: string | null;
+}): { lines: DraftLine[]; tax: string; dueOn: string } => ({
+  lines: invoice.lines.map((l) => ({
+    id: l.id,
+    description: l.description,
+    quantity: l.quantity.replace(/\.?0+$/, ""),
+    unit: l.unit ?? "",
+    price: amount(l.unitPriceCents),
+  })),
+  tax: amount(invoice.taxCents),
+  dueOn: invoice.dueOn ?? "",
+});
+
+// Whether the editor takes the draft as it is now stored: it was stored again since the
+// editor last looked, and nothing on screen is unsaved.
+export const takesStored = (seen: string, stored: string, dirty: boolean): boolean =>
+  stored !== seen && !dirty;
+
+// A draft's main button: Issue, once what is on screen is stored and has a line to issue;
+// Save until then.
+export const draftMain = (draft: {
+  dirty: boolean;
+  storedLines: number;
+}): "save" | "issue" => (draft.dirty || draft.storedLines === 0 ? "save" : "issue");

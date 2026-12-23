@@ -1,10 +1,10 @@
 // Display formatting for the office: money from integer cents through
 // the locale formatter; dates as calendar days. A work date is a YYYY-MM-DD string and is
 // rendered from its parts: `new Date(iso)` would read it as UTC midnight, which is the day
-// before in Eastern. An instant is shown in the zone the server names, never the browser's.
-// Dates and money follow the person's language: `formatters` binds them to it, and a
-// screen reads them from `useStrings().f`. What does not depend on a language (digits to
-// cents, hundredths to hours, a phone number) is a plain function here.
+// before in Eastern. An instant is shown in the company's zone (use-company-zone.ts), never
+// the browser's. Dates and money follow the person's language: `formatters` binds them to
+// it, and a screen reads them from `useStrings().f`. What does not depend on a language
+// (digits to cents, hundredths to hours, a phone number) is a plain function here.
 import { shownSignInPhone } from "@trader/api/contract";
 
 import type { Catalog } from "./i18n/en";
@@ -101,13 +101,13 @@ export function formatters(language: Language, t: Catalog) {
       }).format(new Date(y, m - 1, d));
     },
 
-    // The calendar day of an instant, as this browser's clock reads it: the day an
-    // invoice was issued.
-    dayOf(at: Date): string {
+    // The calendar day of an instant, in a named zone: the day an invoice was issued.
+    dayOf(at: Date, timeZone: string): string {
       return new Intl.DateTimeFormat(timeLocale, {
         year: "numeric",
         month: "short",
         day: "numeric",
+        timeZone,
       }).format(at);
     },
 

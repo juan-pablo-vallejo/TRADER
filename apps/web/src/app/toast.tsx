@@ -10,7 +10,13 @@
 // is gone), it goes to the action; when the toast, or its action, goes while holding the
 // focus, the focus goes to the page's heading, never nowhere. A modal panel makes the page
 // behind it inert and covers it, so while one is open the toast is drawn inside it.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 
 import controls from "./controls.module.css";
@@ -23,6 +29,17 @@ function host(): Element {
   const open = document.querySelectorAll("dialog[open]");
   return open.length > 0 ? open[open.length - 1]! : document.body;
 }
+// Told whenever a panel opens, closes or leaves the page.
+function hosts(changed: () => void): () => void {
+  const watch = new MutationObserver(changed);
+  watch.observe(document.body, {
+    subtree: true,
+    attributeFilter: ["open"],
+    childList: true,
+  });
+  return () => watch.disconnect();
+}
+const nowhere = () => null;
 
 // Fields where Ctrl or Cmd+Z undoes typing. A radio, a checkbox or a select has no typing
 // to undo, so the keys are the toast's there.
@@ -70,10 +87,11 @@ export function Toast({
   onDone: () => void;
 }) {
   const [held, setHeld] = useState(false);
-  // A toast exists only after something was done in the browser, so the page is there.
-  const [where, setWhere] = useState<Element | null>(() =>
-    typeof document === "undefined" ? null : host(),
-  );
+  // Read again as the toast is put on the page: a screen that closes its panel in the same
+  // render as it raises the toast still had the panel when the toast first chose, and React
+  // moves it before anything waits a frame. A frame late, a slow machine let the closing
+  // panel give the focus back first (side-panel.tsx), and Undo never had it.
+  const where = useSyncExternalStore<Element | null>(hosts, host, nowhere);
   const button = useRef<HTMLButtonElement>(null);
   // Whether the focus is inside the toast: a node removed from the page fires no blur.
   const focused = useRef(false);
@@ -89,23 +107,6 @@ export function Toast({
     const timer = setTimeout(onDone, TOAST_MS);
     return () => clearTimeout(timer);
   }, [held, busy, stays, onDone]);
-
-  // Follow a panel opening or closing while the toast shows. Chosen again once mounted: a
-  // screen that closes its panel in the same render as it raises the toast had the panel
-  // still on the page when the toast first chose, and its removal came before this watch.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setWhere(host()));
-    const watch = new MutationObserver(() => setWhere(host()));
-    watch.observe(document.body, {
-      subtree: true,
-      attributeFilter: ["open"],
-      childList: true,
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      watch.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {

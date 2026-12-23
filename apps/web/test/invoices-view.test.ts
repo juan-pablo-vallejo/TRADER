@@ -6,9 +6,20 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  draftMain,
+  draftOf,
+  newWrite,
+  nothingTaken,
   notSent,
   paymentOpened,
   payingFrom,
+  reopened,
+  sameAddress,
+  samePayment,
+  sending,
+  settled,
+  takesStored,
+  unanswered,
 } from "../src/app/(office)/invoices/invoices-view";
 
 const SENT = new Date("2026-12-10T15:00:00Z");
@@ -63,5 +74,123 @@ describe("Record a payment's Paid on", () => {
     );
     expect(source).not.toMatch(/useInstant/);
     expect(source).toMatch(/paymentOpened\(invoice\.owedCents, new Date\(\)\)/);
+  });
+});
+
+describe("a payment or an email whose answer was lost", () => {
+  const typed = { paid: "100.00" };
+
+  it("keeps its id, and what was typed, until the server answers", () => {
+    const lost = unanswered(sending(newWrite("a"), typed));
+    expect(reopened(lost, [], () => "b")).toEqual({ id: "a", sent: typed, lost: true });
+    // Closed while it is on its way: the same.
+    expect(reopened(sending(newWrite("a"), typed), [], () => "b").id).toBe("a");
+  });
+
+  it("sends a changed form under the same id, so one act is never two", () => {
+    const again = sending(unanswered(sending(newWrite("a"), typed)), { paid: "90.00" });
+    expect(again).toEqual({ id: "a", sent: { paid: "90.00" }, lost: true });
+  });
+
+  it("starts another once the invoice lists it", () => {
+    const lost = unanswered(sending(newWrite("a"), typed));
+    expect(reopened(lost, ["a"], () => "b")).toEqual({
+      id: "b",
+      sent: null,
+      lost: false,
+    });
+  });
+
+  it("opens afresh after a refusal, which kept nothing", () => {
+    const refused = settled(sending(newWrite("a"), typed));
+    expect(reopened(refused, [], () => "b")).toEqual({
+      id: "a",
+      sent: null,
+      lost: false,
+    });
+  });
+
+  it("is refused outright only by an answer that names the refusal", () => {
+    for (const code of ["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN"]) {
+      expect(nothingTaken(code)).toBe(true);
+    }
+    // No answer, or the server's own failure.
+    expect(nothingTaken(undefined)).toBe(false);
+    expect(nothingTaken("INTERNAL_SERVER_ERROR")).toBe(false);
+  });
+});
+
+describe("a draft on screen", () => {
+  const stored = {
+    lines: [
+      {
+        id: "l1",
+        description: "Walls",
+        quantity: "10.500",
+        unit: null,
+        unitPriceCents: 5000,
+      },
+      { id: "l2", description: "Trim", quantity: "20.000", unit: "h", unitPriceCents: 5 },
+    ],
+    taxCents: 0,
+    dueOn: null,
+  };
+
+  it("holds what is stored, as its fields write it", () => {
+    expect(draftOf(stored)).toEqual({
+      lines: [
+        { id: "l1", description: "Walls", quantity: "10.5", unit: "", price: "50.00" },
+        { id: "l2", description: "Trim", quantity: "20", unit: "h", price: "0.05" },
+      ],
+      tax: "0.00",
+      dueOn: "",
+    });
+  });
+
+  it("takes what was stored elsewhere, and never over an edit not saved", () => {
+    const was = JSON.stringify(draftOf(stored));
+    const now = JSON.stringify(draftOf({ ...stored, taxCents: 100 }));
+    expect(takesStored(was, was, false)).toBe(false);
+    expect(takesStored(was, now, false)).toBe(true);
+    expect(takesStored(was, now, true)).toBe(false);
+  });
+
+  it("has Issue as its main button once it is saved and has a line, and Save until then", () => {
+    expect(draftMain({ dirty: false, storedLines: 1 })).toBe("issue");
+    expect(draftMain({ dirty: true, storedLines: 1 })).toBe("save");
+    expect(draftMain({ dirty: false, storedLines: 0 })).toBe("save");
+  });
+});
+
+describe("what stands against what was last sent", () => {
+  const typed = {
+    paid: "1250.00",
+    paidOn: "2026-12-10",
+    method: "check",
+    memo: " no. 7 ",
+  } as const;
+  const held = {
+    amountCents: 125_000,
+    paidOn: "2026-12-10",
+    method: "check",
+    note: "no. 7",
+  };
+
+  it("is the same payment however it was typed, and another once any part differs", () => {
+    expect(samePayment(typed, held)).toBe(true);
+    expect(samePayment({ ...typed, memo: "  " }, { ...held, note: null })).toBe(true);
+    for (const other of [
+      { paid: "1200.00" },
+      { paidOn: "2026-12-11" },
+      { method: "cash" as const },
+      { memo: "" },
+    ]) {
+      expect(samePayment({ ...typed, ...other }, held)).toBe(false);
+    }
+  });
+
+  it("is the same address in any case and with spaces around it", () => {
+    expect(sameAddress(" Office@Demo.invalid ", "office@demo.invalid")).toBe(true);
+    expect(sameAddress("ofice@demo.invalid", "office@demo.invalid")).toBe(false);
   });
 });

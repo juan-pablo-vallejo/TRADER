@@ -33,6 +33,7 @@ import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { DayPanel } from "./day-panel";
 import {
   DAY_FILTERS,
+  csvFile,
   daysIn,
   HOURS_FILTERS,
   isWeek,
@@ -307,7 +308,7 @@ function Shown({
 }) {
   const { t, f, language } = useStrings();
   const trpc = useTRPC();
-  // Other dates keep the rows on screen until their own arrive (providers.tsx).
+  // Other dates keep the rows on screen until their own arrive (query-client.ts).
   const read = useQuery(
     trpc.labor.hours.queryOptions(
       {
@@ -538,7 +539,7 @@ function ExportDialog({
   }, []);
   const download = () => {
     if (file === null) return;
-    const url = URL.createObjectURL(new Blob([file.csv], { type: "text/csv" }));
+    const url = URL.createObjectURL(csvFile(file.csv));
     const link = document.createElement("a");
     link.href = url;
     link.download = file.filename;

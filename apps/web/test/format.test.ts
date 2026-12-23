@@ -127,6 +127,16 @@ describe("a Spanish sentence that names a time", () => {
   });
 });
 
+describe("the day of an instant", () => {
+  it("is the day in the zone named, whichever zone this machine is in", () => {
+    // 8:30 in the evening of the 13th in New York, already the 14th in UTC.
+    const at = new Date(Date.UTC(2026, 11, 14, 1, 30));
+    const english = formatters("en", en);
+    expect(english.dayOf(at, "America/New_York")).toBe("Dec 13, 2026");
+    expect(english.dayOf(at, "UTC")).toBe("Dec 14, 2026");
+  });
+});
+
 describe("an instant with its day", () => {
   it("is the day, a comma and the time, whatever joins the two in a browser's own format", () => {
     const at = new Date(Date.UTC(2026, 11, 15, 13, 56));

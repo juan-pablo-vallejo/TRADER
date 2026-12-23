@@ -10,13 +10,12 @@
 // for the server.
 import { addDays, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
 import { EmptyState } from "../../empty-state";
-import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
@@ -37,6 +36,7 @@ import {
   refusalText,
   SCHEDULE_FILTERS,
   scheduleOf,
+  undoOfAdd,
   weekFilter,
   type Refusal,
   type Row,
@@ -250,11 +250,19 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     ),
   );
   const queryClient = useQueryClient();
+  // The week before the one shown, read once that one stands: Add shift offers a person's
+  // last job and hours from both (shift-dialog.tsx), and early in a week the last ones are
+  // there. Never waited for, and a failure is only an offer not made.
+  const before =
+    week.isSuccess && !week.isPlaceholderData ? addDays(weekStart, -7) : null;
+  useEffect(() => {
+    if (before === null) return;
+    void queryClient.prefetchQuery(trpc.shift.week.queryOptions({ weekStart: before }));
+  }, [before, queryClient, trpc]);
   const update = useMutation(trpc.shift.update.mutationOptions());
   const remove = useMutation(trpc.shift.remove.mutationOptions());
   const create = useMutation(trpc.shift.create.mutationOptions());
-  // What went wrong with a change shown at once, and the toast that offers its Undo.
-  const [problem, setProblem] = useState<string | null>(null);
+  // What a change came to: its Undo, or why it was refused.
   const [toast, setToast] = useState<{
     id: number;
     text: string;
@@ -322,7 +330,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     const what = said(asked);
     const id = (toasts.current += 1);
     setPanel(null);
-    setProblem(null);
     const sent = attempt(cache, asked, () => send(asked));
     setToast({
       id,
@@ -372,7 +379,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     listed.data !== undefined && jobs.data !== undefined && week.data !== undefined;
 
   const show = (monday: string) => {
-    setProblem(null);
     setFilters({ week: weekFilter(monday, today()), day: "" });
   };
   // A drawer closed: what it did is said in the toast, as every other edit of the week
@@ -380,16 +386,14 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   const closed = (result: string | null) => {
     setPanel(null);
     clearAsked();
-    setProblem(null);
     if (result !== null) setToast({ id: (toasts.current += 1), text: result });
   };
   // Shifts added: said in the toast with Undo, as a change or a removal is. Undo removes
-  // exactly the shifts this add made; one the server will not remove (someone has clocked
-  // in on it since) is said where the toast was, and stays.
+  // exactly the shifts this add made; when one stays, why is said where the toast was
+  // (someone has clocked in on it since), until closed.
   const added = (text: string, shiftIds: string[]) => {
     setPanel(null);
     clearAsked();
-    setProblem(null);
     const id = (toasts.current += 1);
     const refresh = () => queryClient.invalidateQueries(trpc.shift.pathFilter());
     setToast({
@@ -400,17 +404,17 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           ? undefined
           : () => {
               setToast((now) => (now?.id === id ? { ...now, busy: true } : now));
-              void Promise.all(shiftIds.map((shiftId) => remove.mutateAsync({ shiftId })))
-                .then((answers) => answers.every((a) => a.result !== "rejected"))
-                .catch(() => false)
-                .then(async (undone) => {
-                  await refresh();
-                  setToast(
-                    undone
-                      ? { id, text: s.undoneAdd }
-                      : { id, text: s.notUndone(t.requestFailed), refused: true },
-                  );
-                });
+              void Promise.allSettled(
+                shiftIds.map((shiftId) => remove.mutateAsync({ shiftId })),
+              ).then(async (answers) => {
+                await refresh();
+                const why = undoOfAdd(answers, s, t.requestFailed, () => s.thisShift, f);
+                setToast(
+                  why === null
+                    ? { id, text: s.undoneAdd }
+                    : { id, text: s.notUndone(why), refused: true },
+                );
+              });
             },
     });
   };
@@ -608,7 +612,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       {header}
       <RefreshFailed reads={[listed, jobs, week]} />
       {head(week.data.days, all, person)}
-      <Note text={problem} tone="error" />
       {/* A week with no shift says so, with the two ways to fill it; its grid stays below
           for a shift on one day. */}
       {week.data.shifts.length === 0 && (

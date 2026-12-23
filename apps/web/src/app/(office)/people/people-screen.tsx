@@ -33,6 +33,7 @@ import { SidePanel } from "../../side-panel";
 import { StatusBadge, type Tone } from "../../status-badge";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
+import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { uuidv7 } from "../../uuidv7";
 import { holderOf } from "./address-holder";
@@ -449,8 +450,8 @@ function PersonPanel({ row, onClose }: { row: Row; onClose: () => void }) {
   );
 }
 
-// Their numbers as links that dial: the one they sign in with, and the contact phone they
-// gave themselves when it is another.
+// Their numbers, each a link that opens WhatsApp: the one they sign in with, and the contact
+// phone they gave themselves when it is another.
 function Numbers({ row }: { row: Row }) {
   const { t } = useStrings();
   const contact = row.phone !== null && row.phone !== row.signInPhone ? row.phone : null;
@@ -662,7 +663,7 @@ function Invitation({ row }: { row: Row }) {
 // When the office invited them, and each time the invitation went out, newest first.
 function Sends({ row }: { row: Row }) {
   const { t, f } = useStrings();
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = useCompanyZone();
   const p = t.personPanel;
   const failures: Record<string, string | undefined> = t.invoices.sendFailures;
   return (
@@ -685,7 +686,7 @@ function Sends({ row }: { row: Row }) {
           </li>
         );
       })}
-      <li className="secondary">{p.invitedOn(f.dayOf(row.invitedAt))}</li>
+      <li className="secondary">{p.invitedOn(f.dayOf(row.invitedAt, zone))}</li>
     </ul>
   );
 }
@@ -733,6 +734,9 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
   // as the invite form's is. A request that failed is no fault of the field's and stays
   // a note.
   const [refused, setRefused] = useState<string | null>(null);
+  // Counts the edits of the field: a question already asked was about another value, and
+  // is withdrawn.
+  const [edits, setEdits] = useState(0);
   const id = `address-${kind}-${row.id}`;
   const refuse = (text: string) => {
     setRefused(text);
@@ -823,11 +827,13 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
           onChange={(e) => {
             setNote(null);
             setRefused(null);
+            setEdits((n) => n + 1);
             setTyped(e.target.value);
           }}
         />
       </Field>
       <DestructiveAction
+        key={edits}
         plain
         label={kind === "email" ? p.changeEmail : p.changeNumber}
         effect={
@@ -858,7 +864,7 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
 // Each time the office changed one of their addresses, newest first.
 function AddressChanges({ row }: { row: Row }) {
   const { t, f } = useStrings();
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = useCompanyZone();
   if (row.addressChanges.length === 0) return null;
   return (
     <ul className={styles.sends}>

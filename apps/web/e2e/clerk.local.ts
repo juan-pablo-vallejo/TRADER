@@ -4,6 +4,7 @@
 // Each test is named for what a person sees.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
+import { LAST_ADDRESS_KEY } from "../src/app/(auth)/sign-in/last-address";
 import { clerk, READDRESS_PHONE, readdressLogin } from "./clerk-fixtures";
 import { signInByTicket } from "./ticket-session";
 import { mintTicket } from "./tickets";
@@ -265,6 +266,25 @@ test("a worker given an email by the office is signed out everywhere", async ({
   expect(live, "no active session at Clerk").toHaveLength(0);
   await expect.poll(asks, { timeout: 90_000, intervals: [5_000] }).toBe(401);
   await theirs.close();
+
+  // "Use a different number or email" once the code has gone out: the address this browser
+  // kept is gone from it, and the field to type another in shows.
+  const shared = await browser.newContext();
+  const desk = await shared.newPage();
+  await openSignIn(desk);
+  const kept = () => desk.evaluate((key) => localStorage.getItem(key), LAST_ADDRESS_KEY);
+  await desk.evaluate(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [LAST_ADDRESS_KEY, email],
+  );
+  await openSignIn(desk);
+  await desk.getByRole("button", { name: "Send a code to the email ending" }).click();
+  await expect(desk.getByLabel("Code", { exact: true })).toBeVisible();
+  expect(await kept()).toBe(email);
+  await desk.getByRole("button", { name: "Use a different number or email" }).click();
+  await expect(desk.getByLabel("Mobile number or email")).toBeVisible();
+  expect(await kept()).toBeNull();
+  await shared.close();
 
   // Taken away again, so the next run starts where this one did.
   await change("", "Changed. They are signed out, and sign in with it from now on.");

@@ -80,8 +80,8 @@ export function SidePanel({
       };
       // Two frames after the close, and only if nothing holds the focus then: the router may
       // drop it as the address is rewritten, and what the screen focused meanwhile keeps it.
-      // A change the panel made says so in a toast whose Undo takes the focus a frame after
-      // it appears (toast.tsx); the second frame lets it go first.
+      // A change the panel made says so in a toast whose Undo has the focus by then
+      // (toast.tsx).
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const now = document.activeElement;

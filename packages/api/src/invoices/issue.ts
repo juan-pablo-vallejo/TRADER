@@ -8,7 +8,7 @@
 // Lock order: the caller re-read, the invoice's row FOR UPDATE, then — inside the database's
 // trigger — the counter's row.
 import { invoiceLineItems, invoices } from "@trader/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Tx } from "../core/context";
@@ -18,7 +18,12 @@ import type { AppUser } from "../core/resolve-user";
 import { forbidden } from "../core/trpc";
 import { lockInvoice } from "./draft";
 
-export const issueInput = z.strictObject({ invoiceId: z.uuid() });
+export const issueInput = z.strictObject({
+  invoiceId: z.uuid(),
+  // The total the person was asked about: another admin may have saved the draft since, and
+  // an issue cannot be taken back.
+  totalCents: z.number().int().optional(),
+});
 export const issueOutput = z.discriminatedUnion("result", [
   z.strictObject({
     // `duplicate`: already issued; this is its number.
@@ -28,7 +33,8 @@ export const issueOutput = z.discriminatedUnion("result", [
   z.strictObject({
     result: z.literal("rejected"),
     // `no_number_series`: the company's counter was never created (onboarding makes it).
-    code: z.enum(["no_lines", "no_number_series"]),
+    // `changed`: the draft no longer comes to the total that was named.
+    code: z.enum(["no_lines", "no_number_series", "changed"]),
   }),
 ]);
 
@@ -51,11 +57,22 @@ export async function issueInvoice(
   const invoice = await lockInvoice(tx, input.invoiceId);
   if (invoice === undefined) throw forbidden();
   if (invoice.number !== null) return { result: "duplicate", number: invoice.number };
-  const lines = await tx.$count(
-    invoiceLineItems,
-    eq(invoiceLineItems.invoiceId, invoice.id),
-  );
-  if (lines === 0) return { result: "rejected", code: "no_lines" };
+  const [lines] = await tx
+    .select({
+      count: count(),
+      cents: sql<number>`coalesce(sum(${invoiceLineItems.amountCents}), 0)::int`,
+    })
+    .from(invoiceLineItems)
+    .where(eq(invoiceLineItems.invoiceId, invoice.id));
+  if (lines === undefined || lines.count === 0) {
+    return { result: "rejected", code: "no_lines" };
+  }
+  if (
+    input.totalCents !== undefined &&
+    input.totalCents !== lines.cents + invoice.taxCents
+  ) {
+    return { result: "rejected", code: "changed" };
+  }
   try {
     // A savepoint: a missing counter is an answer, and must not abort the caller's
     // transaction.

@@ -9,6 +9,7 @@ import { EmptyState } from "./empty-state";
 import { useClerkOn } from "./providers";
 import { useStrings } from "./i18n";
 import { WORKER_HOME } from "./role";
+import { useCompanyZone } from "./use-company-zone";
 
 export { EmptyState };
 
@@ -90,7 +91,7 @@ export function RefreshFailed({ reads }: { reads: Read[] }) {
   const failed = reads.find(
     (read) => read.isError && read.data !== undefined && !refused(read),
   );
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = useCompanyZone();
   // The status region is on the page from the start and takes its words when a refresh
   // fails: a region inserted already holding them may not be announced.
   return (

@@ -7,12 +7,12 @@
 // action, where there is one for the office to take: Schedule, or Create invoice. Hours
 // are the crew's to record and a payment is noted on the invoice itself.
 //
-// Then the people of the job (scheduled this week, on it now, their hours on it, a link
-// that dials, a link to their week in Hours), the job's invoices with their state, and
+// Then the people of the job (scheduled this week, on it now, their hours on it, their
+// WhatsApp, a link to their week in Hours), the job's invoices with their state, and
 // the details: customer, address, notes, location, status, with the way to edit them.
 // Every figure is the server's.
 import { pinUrl, whatsAppLink } from "@trader/api/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -48,7 +48,6 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
   const s = t.jobPage;
   const trpc = useTRPC();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const read = useQuery(trpc.job.read.queryOptions({ jobId }));
   const [note, setNote] = useState<string | null>(null);
   // The draft's id, kept while the page is open: a press sent again is the same draft.
@@ -60,8 +59,6 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
           setNote(t.requestFailed);
           return;
         }
-        void queryClient.invalidateQueries(trpc.invoice.pathFilter());
-        void queryClient.invalidateQueries(trpc.job.pathFilter());
         router.push(`/invoices/${draftId}`);
       },
       onError: () => setNote(t.requestFailed),

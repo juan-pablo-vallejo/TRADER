@@ -5,7 +5,7 @@
 // network is held for it; `writes` marks one that changes the demo data, which is rebuilt
 // before every run. Words to click are the catalogue's own, so an entry reaches the same
 // thing in either language.
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { en, type Catalog } from "../src/app/i18n/en";
 import { go } from "./go";
@@ -101,6 +101,8 @@ async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
   await form.locator('button[type="submit"]').click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
   await page.getByRole("button", { name: s.addLine }).click();
+  // The line just added takes the focus a frame later; text typed before that lands in it.
+  await expect(page.getByLabel(s.description)).toBeFocused();
   await page.getByLabel(s.description).fill("Walls, two coats");
   await page.getByLabel(s.quantity).fill("10");
   await page.getByLabel(s.price).fill("50.00");

@@ -235,8 +235,6 @@ export const en = {
     sameJob: "They are already on that job.",
     correctInLabor: "Correct in Hours",
     shiftOf: (name: string) => `Shift — ${name}`,
-    openShift: (name: string, jobsite: string, hours: string, day: string) =>
-      `${name}, ${jobsite}, ${hours}, ${day}`,
     days: "Days",
     start: "Start",
     end: "End",
@@ -352,9 +350,7 @@ export const en = {
     // The next step from an empty band: who is planned.
     seeSchedule: "See the schedule",
     at: (job: string, since: string) => `${job}, since ${since}`,
-    onBreakAt: (job: string, since: string) => `On a break. ${job}, since ${since}`,
     expected: "Expected",
-    expectedAt: (job: string, start: string) => `${job}, from ${start}`,
     done: "Done for today",
     worked: (hours: string) => `${hours} worked`,
     money: "Money",
@@ -514,7 +510,6 @@ export const en = {
       "Hours recorded on this job, by day. Copying a day adds a line with those hours as its quantity. The price is yours to type.",
     hoursOf: (quantity: string) => `${quantity} h`,
     add: "Copy hours",
-    addOf: (label: string) => `Copy ${label} into a new line`,
     nothingToDraw: "This job has no hours yet.",
     issue: "Issue invoice",
     issueEffect: (total: string) =>
@@ -555,6 +550,12 @@ export const en = {
     voided: "Invoice voided.",
     unknownOutcome:
       "We could not tell whether that went through. The invoice was read again: look at it, and trying again is safe.",
+    changedMeanwhile:
+      "This draft was changed on another screen, and was not issued. Look at it again, then issue it.",
+    // A payment or an email sent again with something changed, after the first try's answer
+    // was lost.
+    firstTryStands:
+      "The first try had already arrived and is listed here. What you changed after it was not taken.",
     reversed: "Payment reversed.",
     notReversed: {
       void: "This invoice is void, so its payments stay as they are.",
@@ -711,7 +712,6 @@ export const en = {
   // The Demo company in production (packages/api, core/demo-door.ts).
   companyClosed: "This demo company cannot invite anyone.",
   mobileNumber: "Mobile number",
-  signInAddress: "Sign-in",
   addressNeeded: "Enter a mobile number or an email.",
   mobileNumberInvalid: "Enter a ten-digit United States or Canada number.",
   inviteAddressHint:

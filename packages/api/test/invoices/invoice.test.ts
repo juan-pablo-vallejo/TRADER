@@ -321,6 +321,27 @@ describe("invoice.issue", () => {
     });
   });
 
+  it("issues the amount the person was asked about, or nothing", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await draft(o);
+      const { totalCents } = await o.bill.read({ invoiceId: id });
+      // Another admin saved the draft after this one read it.
+      expect(await o.bill.issue({ invoiceId: id, totalCents: totalCents - 1 })).toEqual({
+        result: "rejected",
+        code: "changed",
+      });
+      expect(await o.bill.read({ invoiceId: id })).toMatchObject({ state: "draft" });
+      expect(await o.bill.issue({ invoiceId: id, totalCents })).toMatchObject({
+        result: "issued",
+      });
+      // Sent again, it is the same issue, whatever it named.
+      expect(await o.bill.issue({ invoiceId: id, totalCents: 1 })).toMatchObject({
+        result: "duplicate",
+      });
+    });
+  });
+
   it("freezes the invoice: no save, no removal, and its lines as issued", async () => {
     await rolledBack(owner, async (tx) => {
       const o = await office(tx);

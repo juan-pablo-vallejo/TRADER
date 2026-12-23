@@ -28,6 +28,9 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   use: {
     baseURL: ORIGIN,
+    // A page that asks before it is left holds a move without end.
+    actionTimeout: 30_000,
+    navigationTimeout: 60_000,
     trace: "off",
     video: "off",
     screenshot: "only-on-failure",

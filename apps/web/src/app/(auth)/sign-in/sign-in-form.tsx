@@ -329,12 +329,12 @@ export function SignInForm({
     setNote(null);
   };
 
+  // The same, asked once a code has gone out.
   const startOver = () => {
-    backToField.current = true;
+    forget();
     void signIn.reset();
     setSentTo(null);
     setCode("");
-    setNote(null);
     setWait(0);
     setResent(false);
   };

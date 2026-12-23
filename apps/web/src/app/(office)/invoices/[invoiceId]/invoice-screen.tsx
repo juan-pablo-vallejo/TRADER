@@ -18,14 +18,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { uuidv7 } from "../../../uuidv7";
 import controls from "../../../controls.module.css";
 import { LoadingRows } from "../../../loading-rows";
 import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../../failure";
 import { Field, focusFirstRefused } from "../../../field";
-import { amount, cents, formatters } from "../../../format";
+import { cents, formatters } from "../../../format";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
 import { DestructiveAction } from "../../../row-editor";
@@ -37,31 +44,39 @@ import { StatusBadge } from "../../../status-badge";
 import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
 import { useFreshRows } from "../../../use-fresh-rows";
-import { guardLeaving } from "../../../leave-guard";
+import { browserNavigation, guardLeaving, guardTraversal } from "../../../leave-guard";
+import { useCompanyZone } from "../../../use-company-zone";
 import { STATUS_TONES } from "../invoices-screen";
-import { paymentOpened } from "../invoices-view";
+import {
+  draftMain,
+  draftOf,
+  newWrite,
+  nothingTaken,
+  memoOf,
+  type PanelWrite,
+  type PaymentHeld,
+  type PaymentTyped,
+  sameAddress,
+  samePayment,
+  paymentOpened,
+  reopened,
+  sending,
+  settled,
+  takesStored,
+  unanswered,
+  type DraftLine,
+} from "../invoices-view";
 import styles from "../invoices.module.css";
 import { WriteButton } from "../../../write-button";
 
 type Invoice = inferRouterOutputs<AppRouter>["invoice"]["read"];
 
-// A line as it is typed: the price is text until it is a price.
-type Draft = {
-  id: string;
-  description: string;
-  quantity: string;
-  unit: string;
-  price: string;
-};
-
 const QUANTITY = /^\d{1,9}(\.\d{1,3})?$/;
 
-// A typed line as the API takes it, or null while it is not one yet.
-// Which of a line's fields keeps it from being sent, first in reading order: what Save
+// Every field of a line that stops it being saved, in the line's own order: what Save
 // marks, focuses and names under the line.
-// Every field of a line that stops it being saved, in the line's own order.
 type LineField = "d" | "q" | "p";
-function wrongFields(line: Draft): LineField[] {
+function wrongFields(line: DraftLine): LineField[] {
   const quantity = line.quantity.trim();
   return [
     ...(line.description.trim() === "" ? (["d"] as const) : []),
@@ -70,7 +85,8 @@ function wrongFields(line: Draft): LineField[] {
   ];
 }
 
-function parsed(line: Draft) {
+// A typed line as the API takes it, or null while it is not one yet.
+function parsed(line: DraftLine) {
   const unitPriceCents = cents(line.price);
   const quantity = line.quantity.trim();
   if (
@@ -126,16 +142,16 @@ function Totals({
   );
 }
 
-// What the page says once an act changed it into another view (issued, voided): said under
-// its title, where the view that did it no longer stands.
-// Add a line: where the focus goes when the last line is removed.
 // An invoice's own words, English whatever the office's language, as the customer reads
 // them: a line of hours copied in, and the day it names.
 const onInvoice = formatters("en", en);
 const laborLine = (day: string) => `Labor, ${day}`;
+// Add a line: where the focus goes when the last line is removed.
 const ADD_LINE_ID = "invoice-add-line";
 // A no-break space: holds a "·" to the words before it on the band.
 const HELD = String.fromCharCode(0xa0);
+// What the page says once an act changed it into another view (issued, voided): said under
+// its title, where the view that did it no longer stands.
 const Said = createContext<(text: string) => void>(() => {});
 
 function DraftEditor({
@@ -155,19 +171,11 @@ function DraftEditor({
   const queryClient = useQueryClient();
   const router = useRouter();
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
-  const [lines, setLines] = useState<Draft[]>(() =>
-    invoice.lines.map((l) => ({
-      id: l.id,
-      description: l.description,
-      quantity: l.quantity.replace(/\.?0+$/, ""),
-      unit: l.unit ?? "",
-      price: amount(l.unitPriceCents),
-    })),
-  );
-  const [tax, setTax] = useState(() => amount(invoice.taxCents));
-  // The day it is due, or empty: issuing then sets it from the company's terms.
-  const [dueOn, setDueOn] = useState(invoice.dueOn ?? "");
-  // Whether what is on screen is what is stored: an issue freezes what is stored.
+  const stored = draftOf(invoice);
+  const [lines, setLines] = useState(stored.lines);
+  const [tax, setTax] = useState(stored.tax);
+  const [dueOn, setDueOn] = useState(stored.dueOn);
+  // Whether something on screen is not stored: an issue freezes what is stored.
   const [dirty, setDirty] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const say = useContext(Said);
@@ -177,7 +185,7 @@ function DraftEditor({
     trpc.invoice.suggest.queryOptions({ invoiceId: invoice.id }, { enabled: !deleting }),
   );
 
-  const change = (next: Draft[]) => {
+  const change = (next: DraftLine[]) => {
     setLines(next);
     setDirty(true);
     setNote(null);
@@ -186,7 +194,22 @@ function DraftEditor({
   // until that line (or the tax) is edited again.
   const [refused, setRefused] = useState<Record<string, LineField[]>>({});
   const [taxRefused, setTaxRefused] = useState(false);
-  const edit = (id: string, patch: Partial<Draft>) => {
+  // The draft stored again meanwhile, on another screen or by another admin, takes the
+  // editor's place, so what is on screen is what Issue is asked about. Never over an unsaved
+  // edit: saving that one stores it whole.
+  const storedKey = JSON.stringify(stored);
+  const [seen, setSeen] = useState(storedKey);
+  if (storedKey !== seen) {
+    setSeen(storedKey);
+    if (takesStored(seen, storedKey, dirty)) {
+      setLines(stored.lines);
+      setTax(stored.tax);
+      setDueOn(stored.dueOn);
+      setRefused({});
+      setTaxRefused(false);
+    }
+  }
+  const edit = (id: string, patch: Partial<DraftLine>) => {
     if (id in refused) {
       setRefused((held) => {
         const { [id]: _edited, ...rest } = held;
@@ -212,7 +235,7 @@ function DraftEditor({
         : document.getElementById(`line-${id}-d`)
       )?.focus(),
     );
-  const add = (line: Partial<Draft>) => {
+  const add = (line: Partial<DraftLine>) => {
     const id = uuidv7();
     change([
       ...lines,
@@ -234,7 +257,8 @@ function DraftEditor({
     focusLine((rest[at] ?? rest[at - 1])?.id);
   };
 
-  // A line the person adds fades in: only they add lines here, with no write behind it.
+  // A line that arrives fades in, the person's own or one stored elsewhere meanwhile: no
+  // write of this screen's need be behind it.
   const lineList = useRef<HTMLElement>(null);
   useFreshRows(
     lineList,
@@ -271,11 +295,14 @@ function DraftEditor({
     };
     window.addEventListener("beforeunload", ask);
     document.addEventListener("click", askLink, true);
-    // The command menu leaves in code, with no link: it asks the same question here.
+    // The command menu leaves in code, with no link, and the browser's Back and Forward
+    // with neither: both ask the same question here.
     const lift = guardLeaving(() => window.confirm(leaveQuestion));
+    const liftBack = guardTraversal(browserNavigation(), () => window.location.href);
     return () => {
       window.removeEventListener("beforeunload", ask);
       document.removeEventListener("click", askLink, true);
+      liftBack();
       lift();
     };
   }, [dirty, leaveQuestion]);
@@ -316,7 +343,13 @@ function DraftEditor({
     trpc.invoice.issue.mutationOptions({
       onSuccess: async (answer) => {
         if (answer.result === "rejected") {
-          fail(answer.code === "no_lines" ? s.noLinesToIssue : s.noSeries);
+          fail(
+            answer.code === "no_lines"
+              ? s.noLinesToIssue
+              : answer.code === "changed"
+                ? s.changedMeanwhile
+                : s.noSeries,
+          );
           await refresh();
           return;
         }
@@ -351,6 +384,7 @@ function DraftEditor({
     }),
   );
   const busy = save.isPending || issue.isPending || remove.isPending;
+  const main = draftMain({ dirty, storedLines: invoice.lines.length });
   const submit = () => {
     setNote(null);
     // Every field that stops the save is marked on this one press, each with its reason
@@ -532,7 +566,7 @@ function DraftEditor({
         <div className={controls.actions}>
           <WriteButton
             type="button"
-            className={controls.primary}
+            className={main === "save" ? controls.primary : controls.secondary}
             pending={busy}
             onClick={submit}
           >
@@ -548,16 +582,17 @@ function DraftEditor({
       </section>
 
       <div className={styles.danger}>
-        {dirty || invoice.lines.length === 0 ? (
-          <p className="secondary">
-            {invoice.lines.length === 0 && !dirty ? s.noLinesToIssue : s.unsaved}
-          </p>
+        {main === "save" ? (
+          <p className="secondary">{dirty ? s.unsaved : s.noLinesToIssue}</p>
         ) : (
           <DestructiveAction
+            main
             label={s.issue}
             effect={s.issueEffect(f.money(invoice.totalCents, invoice.currency))}
             disabled={busy}
-            onConfirm={() => issue.mutate({ invoiceId: invoice.id })}
+            onConfirm={() =>
+              issue.mutate({ invoiceId: invoice.id, totalCents: invoice.totalCents })
+            }
           />
         )}
       </div>
@@ -684,52 +719,119 @@ function Payments({
   );
 }
 
+// What a panel and the invoice behind it (Issued) hold together: the write under way, and
+// what the panel tells the page.
+type WritePanel<Form> = {
+  invoice: Invoice;
+  write: PanelWrite<Form>;
+  onWrite: (next: (write: PanelWrite<Form>) => PanelWrite<Form>) => void;
+  // The invoice read again, or undefined when that read failed too.
+  readAgain: () => Promise<Invoice | undefined>;
+  onClose: () => void;
+  // The invoice holds it now, and the page says what it came to. `holds`: whether that is
+  // what was last sent. The first try's answer can come after a second press sent something
+  // else, which the server then does not take: the page says so, not that it went.
+  onEnd: (told: Told, holds?: (sent: Form) => boolean) => void;
+  // Said on the page: a refusal that came after the panel was closed.
+  onSaid: (told: Told) => void;
+};
+
+// A payment or an email as the page holds it. An answer can come long after its panel was
+// closed, and another act may be under way by then: `on` and `is` belong to the act of the
+// render that made them, and do nothing to a later one.
+function useWrite<Form>() {
+  const [write, setWrite] = useState<PanelWrite<Form>>(() => newWrite(uuidv7()));
+  const current = useRef(write);
+  useLayoutEffect(() => {
+    current.current = write;
+  }, [write]);
+  return {
+    write,
+    setWrite,
+    on: (next: (write: PanelWrite<Form>) => PanelWrite<Form>) =>
+      setWrite((held) => (held.id === write.id ? next(held) : held)),
+    is: () => current.current.id === write.id,
+    sent: () => current.current.sent,
+  };
+}
+
+// Where a panel's refusal is said: in the panel, or on the page once it was closed.
+function useRefusal(inPanel: (text: string) => void, onPage: (told: Told) => void) {
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  return (text: string) =>
+    open.current ? inPanel(text) : onPage({ text, tone: "error" });
+}
+
 // Record a payment, in its panel: drawn only while it is open, so every opening starts
-// from what the invoice owes now and nothing typed before. `opened` is taken at the press
+// from what the invoice owes now and nothing typed before, unless a payment sent from here
+// is still unanswered: then it opens as that one was sent. `opened` is taken at the press
 // (invoices-view.ts, paymentOpened): the amount owed and the browser's own day.
 function PaymentForm({
   invoice,
   opened,
+  write,
+  onWrite,
+  readAgain,
   onClose,
-  onRecorded,
-}: {
-  invoice: Invoice;
-  opened: { paid: string; paidOn: string };
-  onClose: () => void;
-  onRecorded: () => void;
-}) {
+  onEnd,
+  onSaid,
+}: WritePanel<PaymentTyped> & { opened: { paid: string; paidOn: string } }) {
   const { t, f, language } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
-  // One record, under one id, however many times this form is sent.
-  const [id] = useState(() => uuidv7());
-  const [paid, setPaid] = useState(opened.paid);
-  const [paidOn, setPaidOn] = useState(opened.paidOn);
+  const [paid, setPaid] = useState(write.sent?.paid ?? opened.paid);
+  const [paidOn, setPaidOn] = useState(write.sent?.paidOn ?? opened.paidOn);
   // The method starts at the one this customer last paid with, and says so until the
   // admin chooses one.
   const [offered] = useState(() => offeredMethod(invoice.customerLastMethod));
-  const [method, setMethod] = useState<PaymentMethod>(offered.method);
-  const [byLast, setByLast] = useState(offered.byLast);
-  const [memo, setMemo] = useState("");
-  const [note, setNote] = useState<string | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>(
+    write.sent?.method ?? offered.method,
+  );
+  const [byLast, setByLast] = useState(write.sent === null && offered.byLast);
+  const [memo, setMemo] = useState(write.sent?.memo ?? "");
+  const [note, setNote] = useState(write.lost ? s.unknownOutcome : null);
   // A refused amount, said under its field, which takes the focus.
   const [amountRefused, setAmountRefused] = useState<string | null>(null);
   const refuseAmount = (text: string) => {
     setAmountRefused(text);
     document.getElementById("pay-amount")?.focus();
   };
+  const refuse = useRefusal(setNote, onSaid);
+  const refuseOwed = useRefusal(refuseAmount, onSaid);
+  const recorded = (held: PaymentHeld) =>
+    onEnd({ text: s.recorded, tone: "saved" }, (sent) => samePayment(sent, held));
   const record = useMutation(
     trpc.invoice.recordPayment.mutationOptions({
-      onSuccess: (answer) => {
-        if (answer.result === "rejected") {
-          if (answer.code === "overpaid")
-            refuseAmount(s.overpaid(f.money(invoice.owedCents, invoice.currency)));
-          else setNote(t.requestFailed);
-          return;
-        }
-        onRecorded();
+      onSuccess: async (answer, asked) => {
+        if (answer.result !== "rejected") return recorded(asked);
+        // An earlier try arrived, and what was sent now is not the same: that one stands.
+        if (answer.code === "id_conflict")
+          return onEnd({ text: s.firstTryStands, tone: "error" });
+        onWrite(settled);
+        // What is owed may have changed since the panel opened: the refusal says it as it
+        // is now.
+        const now = (await readAgain()) ?? invoice;
+        if (answer.code === "overpaid")
+          refuseOwed(s.overpaid(f.money(now.owedCents, now.currency)));
+        else refuse(t.requestFailed);
       },
-      onError: () => setNote(t.requestFailed),
+      onError: async (error) => {
+        if (nothingTaken(codeOf(error)) && !write.lost) {
+          onWrite(settled);
+          return refuse(t.requestFailed);
+        }
+        onWrite(unanswered);
+        setNote(s.unknownOutcome);
+        const now = await readAgain();
+        const held = now?.payments.find((p) => p.id === write.id);
+        if (held !== undefined) recorded(held);
+      },
     }),
   );
   return (
@@ -743,13 +845,14 @@ function PaymentForm({
           setAmountRefused(null);
           const amountCents = cents(paid);
           if (amountCents === null || amountCents === 0) return refuseAmount(s.badAmount);
+          onWrite((w) => sending(w, { paid, paidOn, method, memo }));
           record.mutate({
-            id,
+            id: write.id,
             invoiceId: invoice.id,
             amountCents,
             paidOn,
             method,
-            note: memo.trim() === "" ? null : memo.trim(),
+            note: memoOf(memo),
           });
         }}
       >
@@ -898,7 +1001,7 @@ function PdfFile({ invoiceId, beside = false }: { invoiceId: string; beside?: bo
 function Sends({ invoice, said }: { invoice: Invoice; said: Told }) {
   const { t, f } = useStrings();
   const s = t.invoices;
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = useCompanyZone();
   return (
     <section className={styles.section} aria-label={s.sendHeading}>
       <h2 id="invoice-sends" tabIndex={-1} className={`heading ${styles.said}`}>
@@ -925,45 +1028,63 @@ function Sends({ invoice, said }: { invoice: Invoice; said: Told }) {
 
 // Send invoice, in its panel: the address offered is the customer's on file, and the admin
 // may type another. A send that went closes the panel; one that did not is said in it, and
-// can be sent again.
+// can be sent again. One whose answer was lost opens as it was sent.
 function SendForm({
   invoice,
+  write,
+  onWrite,
+  readAgain,
   onClose,
-  onSent,
-}: {
-  invoice: Invoice;
-  onClose: () => void;
-  onSent: () => void;
-}) {
+  onEnd,
+  onSaid,
+}: WritePanel<string>) {
   const { t } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
-  const [to, setTo] = useState(invoice.customerEmail ?? "");
-  const [id, setId] = useState(() => uuidv7());
-  const [note, setNote] = useState<string | null>(null);
+  const [to, setTo] = useState(write.sent ?? invoice.customerEmail ?? "");
+  const [note, setNote] = useState(write.lost ? s.unknownOutcome : null);
+  const refuse = useRefusal(setNote, onSaid);
+  const sent = (went: string) =>
+    onEnd({ text: s.sendSent, tone: "saved" }, (last) => sameAddress(last, went));
   const send = useMutation(
     trpc.invoice.send.mutationOptions({
-      onSuccess: async (answer) => {
-        // The next press is a new send; a retry of this one kept its id until answered.
-        setId(uuidv7());
+      onSuccess: async (answer, asked) => {
         if (
           answer.result === "sent" ||
           (answer.result === "duplicate" && answer.outcome === "sent")
         ) {
-          return onSent();
+          return sent(asked.to);
         }
-        setNote(
-          answer.result === "failed"
-            ? s.sendFailures[answer.failure]
-            : answer.result === "duplicate"
-              ? s.sendFailed
-              : t.requestFailed,
-        );
-        // A send that failed is kept too: the list behind the panel shows it.
-        await queryClient.invalidateQueries(trpc.invoice.pathFilter());
+        if (answer.result === "rejected") {
+          // An earlier try arrived, to another address: that one stands.
+          if (answer.code === "id_conflict")
+            return onEnd({ text: s.firstTryStands, tone: "error" });
+          onWrite(settled);
+          refuse(t.requestFailed);
+        } else {
+          // A send that failed is kept too, under its id: the list behind the panel shows
+          // it, and the next press is a new send.
+          onWrite(() => newWrite(uuidv7()));
+          refuse(
+            answer.result === "failed" ? s.sendFailures[answer.failure] : s.sendFailed,
+          );
+        }
+        await readAgain();
       },
-      onError: () => setNote(t.requestFailed),
+      onError: async (error) => {
+        if (nothingTaken(codeOf(error)) && !write.lost) {
+          onWrite(settled);
+          return refuse(t.requestFailed);
+        }
+        onWrite(unanswered);
+        setNote(s.unknownOutcome);
+        const kept = (await readAgain())?.sends.find((x) => x.id === write.id);
+        if (kept?.outcome === "sent") return sent(kept.recipient);
+        if (kept !== undefined) {
+          onWrite(() => newWrite(uuidv7()));
+          refuse(s.sendFailed);
+        }
+      },
     }),
   );
   return (
@@ -974,7 +1095,8 @@ function SendForm({
         onSubmit={(e) => {
           e.preventDefault();
           setNote(null);
-          send.mutate({ id, invoiceId: invoice.id, to });
+          onWrite((w) => sending(w, to));
+          send.mutate({ id: write.id, invoiceId: invoice.id, to });
         }}
       >
         <p className={`secondary ${styles.explain}`}>{s.sendExplain}</p>
@@ -1018,7 +1140,51 @@ function Issued({ invoice }: { invoice: Invoice }) {
   >(null);
   const [paySaid, setPaySaid] = useState<Told>(null);
   const [sendSaid, setSendSaid] = useState<Told>(null);
+  // The payment and the email each panel is on, kept here so that closing it before an
+  // answer came, or with none, does not forget what was sent.
+  const pay = useWrite<PaymentTyped>();
+  const send = useWrite<string>();
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
+  const readAgain = async (): Promise<Invoice | undefined> => {
+    await refresh();
+    const key = trpc.invoice.read.queryKey({ invoiceId: invoice.id });
+    // A read that failed keeps what it last had, which says nothing about now.
+    return queryClient.getQueryState(key)?.status === "success"
+      ? queryClient.getQueryData(key)
+      : undefined;
+  };
+  // One whose answer was lost and that the invoice does not list is said under its block
+  // too, for a panel closed since.
+  const lostSaid = (write: PanelWrite<unknown>, listed: { id: string }[]): Told =>
+    write.lost && !listed.some((x) => x.id === write.id)
+      ? { text: s.unknownOutcome, tone: "error" }
+      : null;
+  // An act is over: its panel closes, and what it came to is said under its own block, whose
+  // heading takes the focus. A payment in full takes the button away, so the focus cannot go
+  // back there. The answer to an act that is over already only has the invoice read again.
+  const end =
+    <Form,>(
+      act: {
+        is: () => boolean;
+        sent: () => Form | null;
+        on: (next: () => PanelWrite<never>) => void;
+      },
+      kind: "pay" | "send",
+      say: (told: Told) => void,
+      heading: string,
+    ) =>
+    (told: Told, holds?: (sent: Form) => boolean) => {
+      const read = refresh();
+      if (!act.is()) return;
+      const last = act.sent();
+      const stands = last === null || holds === undefined || holds(last);
+      act.on(() => newWrite(uuidv7()));
+      setPanel((held) => (held?.kind === kind ? null : held));
+      say(stands ? told : { text: s.firstTryStands, tone: "error" });
+      void read.then(() =>
+        requestAnimationFrame(() => document.getElementById(heading)?.focus()),
+      );
+    };
   const voidIt = useMutation(
     trpc.invoice.void.mutationOptions({
       onSuccess: async (answer) => {
@@ -1054,6 +1220,13 @@ function Issued({ invoice }: { invoice: Invoice }) {
               className={look("record")}
               onClick={() => {
                 setPaySaid(null);
+                pay.setWrite(
+                  reopened(
+                    pay.write,
+                    invoice.payments.map((p) => p.id),
+                    uuidv7,
+                  ),
+                );
                 setPanel({
                   kind: "pay",
                   opened: paymentOpened(invoice.owedCents, new Date()),
@@ -1068,6 +1241,13 @@ function Issued({ invoice }: { invoice: Invoice }) {
             className={look("send")}
             onClick={() => {
               setSendSaid(null);
+              send.setWrite(
+                reopened(
+                  send.write,
+                  invoice.sends.map((x) => x.id),
+                  uuidv7,
+                ),
+              );
               setPanel({ kind: "send" });
             }}
           >
@@ -1080,33 +1260,23 @@ function Issued({ invoice }: { invoice: Invoice }) {
         <PaymentForm
           invoice={invoice}
           opened={panel.opened}
+          write={pay.write}
+          onWrite={pay.on}
+          readAgain={readAgain}
           onClose={() => setPanel(null)}
-          onRecorded={() => {
-            // Recorded: the panel closes and it is said under Payments, whose heading takes
-            // the focus. A payment in full takes the button away, so it cannot go back there.
-            setPanel(null);
-            setPaySaid({ text: s.recorded, tone: "saved" });
-            void refresh().then(() =>
-              requestAnimationFrame(() =>
-                document.getElementById("invoice-payments")?.focus(),
-              ),
-            );
-          }}
+          onEnd={end(pay, "pay", setPaySaid, "invoice-payments")}
+          onSaid={(told) => pay.is() && setPaySaid(told)}
         />
       )}
       {panel?.kind === "send" && (
         <SendForm
           invoice={invoice}
+          write={send.write}
+          onWrite={send.on}
+          readAgain={readAgain}
           onClose={() => setPanel(null)}
-          onSent={() => {
-            setPanel(null);
-            setSendSaid({ text: s.sendSent, tone: "saved" });
-            void refresh().then(() =>
-              requestAnimationFrame(() =>
-                document.getElementById("invoice-sends")?.focus(),
-              ),
-            );
-          }}
+          onEnd={end(send, "send", setSendSaid, "invoice-sends")}
+          onSaid={(told) => send.is() && setSendSaid(told)}
         />
       )}
       <section className={styles.section} aria-label={s.lines}>
@@ -1150,9 +1320,13 @@ function Issued({ invoice }: { invoice: Invoice }) {
           currency={invoice.currency}
         />
       </section>
-      <Payments invoice={invoice} said={paySaid} onSaid={setPaySaid} />
+      <Payments
+        invoice={invoice}
+        said={paySaid ?? lostSaid(pay.write, invoice.payments)}
+        onSaid={setPaySaid}
+      />
       {!issued && <PdfFile invoiceId={invoice.id} />}
-      <Sends invoice={invoice} said={sendSaid} />
+      <Sends invoice={invoice} said={sendSaid ?? lostSaid(send.write, invoice.sends)} />
       {issued && invoice.number !== null && (
         <div className={styles.danger}>
           {/* While a payment stands the invoice cannot be voided: that is said here, in
@@ -1188,6 +1362,7 @@ export function InvoiceScreen({
 }) {
   const { t, f } = useStrings();
   const s = t.invoices;
+  const zone = useCompanyZone();
   const [said, setSaid] = useState<string | null>(null);
   // Once an act changes the page into another view (issued, voided), the control that did
   // it is gone: the focus goes to what it says, under the title, and the page scrolls to it.
@@ -1230,7 +1405,6 @@ export function InvoiceScreen({
     );
   }
   const invoice = read.data;
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <Said.Provider value={setSaid}>
       <title>{`${
@@ -1315,7 +1489,7 @@ export function InvoiceScreen({
             stopReads={setDeleting}
           />
         ) : (
-          <Issued invoice={invoice} />
+          <Issued key={invoice.id} invoice={invoice} />
         )}
       </div>
     </Said.Provider>

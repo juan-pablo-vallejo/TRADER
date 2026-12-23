@@ -8,10 +8,10 @@ import { StatusScreen } from "../status-screen";
 
 export default function PublicError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   const { t } = useStrings();
   return (
@@ -19,7 +19,7 @@ export default function PublicError({
       title={t.pageError}
       body={t.fallback.publicErrorBody}
       actions={[
-        { label: t.fallback.tryAgain, onClick: reset, primary: true },
+        { label: t.fallback.tryAgain, onClick: retry, primary: true },
         { label: t.fallback.goHome, href: "/" },
       ]}
       {...(error.digest !== undefined && { reference: error.digest })}

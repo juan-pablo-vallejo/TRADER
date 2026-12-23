@@ -1,8 +1,8 @@
 "use client";
 
-// What the office shows of a Clerk session: Sign out, and what a person
-// sees when the API refuses them. Rendered only inside Clerk's provider (layout.tsx), so
-// only where Clerk is this server's identity; account.tsx and failure.tsx choose by
+// What the office shows of a Clerk session: Sign out, and what a person sees when the API
+// refuses them. Rendered only inside Clerk's provider (session-frame.tsx), so only where
+// Clerk is this server's identity; account.tsx and failure.tsx choose by
 // `useClerkOn`. A person can hold a Clerk session and still be nobody here — their number is
 // added by no company, or the office deactivated them: the API answers 401 either way, and the
 // screen says so and offers the one useful step, signing out, instead of a sign-in link that

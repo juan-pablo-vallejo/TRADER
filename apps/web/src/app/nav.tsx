@@ -8,7 +8,7 @@
 // Jobs marked. Settings is behind the person's name and in the command menu.
 //
 // A link fetches its screen's list when the pointer or the keyboard reaches it, so the rows
-// are usually there before the click lands (providers.tsx keeps them fresh for 30 s).
+// are usually there before the click lands (query-client.ts keeps them fresh for 30 s).
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

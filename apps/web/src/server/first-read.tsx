@@ -61,7 +61,7 @@ const requestReads = cache(async (): Promise<Reads | null> => {
   const asked = await headers();
   return requestFor(asked.get("sec-fetch-dest"), () => {
     const requestId = randomUUID();
-    // Fresh for as long as the browser's own (providers.tsx), so the browser does not ask
+    // Fresh for as long as the browser's own (query-client.ts), so the browser does not ask
     // again for what it was just sent.
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 30_000 } },

@@ -9,9 +9,10 @@
 // A shift someone has clocked in on is started: its day and start are fixed, and it is
 // not read-only. It can end early, and the person can be moved to another jobsite from
 // the time now (api shifts/move.ts); each says what it will do before it does it.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { addDays } from "@trader/api/contract";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
@@ -561,17 +562,27 @@ export function AddShift({
   // Whether what stands in the job and the hours is still what was offered: a person
   // chosen after that fills them again, and what the admin typed is never written over.
   const [filled, setFilled] = useState(offered.filled);
-  const typed = useRef({ job: false, hours: false });
+  const [typed, setTyped] = useState({ job: false, hours: false });
   const choose = (person: string) => {
     setUserId(person);
     const next = offeredFor(person);
-    if (!typed.current.job) setJobId(next.jobId ?? "");
-    if (!typed.current.hours) {
+    if (!typed.job) setJobId(next.jobId ?? "");
+    if (!typed.hours) {
       setStart(next.start);
       setEnd(next.end);
     }
-    setFilled(next.filled && !(typed.current.job && typed.current.hours));
+    setFilled(next.filled && !(typed.job && typed.hours));
   };
+  // The week before, which the screen reads behind its own: come after the person was
+  // chosen, it is offered then, where nothing was.
+  const before = useQuery(
+    trpc.shift.week.queryOptions({ weekStart: addDays(week.days[0] ?? "", -7) }),
+  ).data;
+  const [offeredFrom, setOfferedFrom] = useState(before);
+  if (before !== offeredFrom) {
+    setOfferedFrom(before);
+    if (!filled && userId !== "") choose(userId);
+  }
   const [note, setNote] = useState<string | null>(null);
   // What was added reads as done; anything else in the note is a refusal.
   const [noteTone, setNoteTone] = useState<"saved" | "error">("error");
@@ -704,7 +715,7 @@ export function AddShift({
               data-autofocus={first.userId !== undefined ? "" : undefined}
               value={jobId}
               onChange={(e) => {
-                typed.current.job = true;
+                setTyped((was) => ({ ...was, job: true }));
                 setJobId(e.target.value);
               }}
             >
@@ -776,7 +787,7 @@ export function AddShift({
                 required
                 value={start}
                 onChange={(e) => {
-                  typed.current.hours = true;
+                  setTyped((was) => ({ ...was, hours: true }));
                   setStart(e.target.value);
                   // The End sentence follows the pair: a start moved before the end clears it.
                   if (fieldError?.field === "end" && end > e.target.value)
@@ -796,7 +807,7 @@ export function AddShift({
                 }
                 value={end}
                 onChange={(e) => {
-                  typed.current.hours = true;
+                  setTyped((was) => ({ ...was, hours: true }));
                   setEnd(e.target.value);
                   if (fieldError?.field === "end") setFieldError(null);
                 }}

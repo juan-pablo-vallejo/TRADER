@@ -26,6 +26,7 @@ import {
 } from "./passkey-rules";
 import { DestructiveAction } from "./row-editor";
 import styles from "./passkeys.module.css";
+import { useCompanyZone } from "./use-company-zone";
 import { WriteButton } from "./write-button";
 
 // What only the browser knows, and that does not change under a page.
@@ -186,6 +187,7 @@ export function PasskeyBand() {
 export function PasskeySection({ className }: { className: string | undefined }) {
   const { t, f } = useStrings();
   const p = t.passkeys;
+  const zone = useCompanyZone();
   const keys = usePasskeys();
   const supported = useSyncExternalStore(unchanging, canPasskey, () => true);
   if (!keys.ready) return null;
@@ -205,10 +207,10 @@ export function PasskeySection({ className }: { className: string | undefined })
               <li key={passkey.id}>
                 <span className="body-strong">{name}</span>
                 <span className="secondary">
-                  {p.addedOn(f.dayOf(passkey.createdAt))},{" "}
+                  {p.addedOn(f.dayOf(passkey.createdAt, zone))},{" "}
                   {passkey.lastUsedAt === null
                     ? p.neverUsed
-                    : p.lastUsed(f.dayOf(passkey.lastUsedAt))}
+                    : p.lastUsed(f.dayOf(passkey.lastUsedAt, zone))}
                 </span>
                 <DestructiveAction
                   label={p.remove}

@@ -42,6 +42,7 @@ export function DestructiveAction({
   disabled,
   quiet = false,
   plain = false,
+  main = false,
   acknowledge,
   guard,
   onConfirm,
@@ -54,6 +55,9 @@ export function DestructiveAction({
   // asked first all the same, but drawn as an ordinary button, apart from Void and
   // Deactivate.
   plain?: boolean;
+  // The page's main button (issuing a draft): what cannot be turned back, and is still the
+  // next step.
+  main?: boolean;
   acknowledge?: string;
   // Asked as the button is pressed, before the question opens: false, and no question is
   // asked. For a value whose form is wrong, so no consequence is stated for what would
@@ -80,6 +84,11 @@ export function DestructiveAction({
     setAsking(false);
     setTicked(false);
   };
+  const look = main
+    ? controls.primary
+    : plain
+      ? controls.secondary
+      : controls.destructive;
   if (!asking) {
     // After a confirmed act the button is the one that has the focus. Disabled, it would
     // lose it to the page while the act is on its way, so it refuses the press itself
@@ -89,9 +98,7 @@ export function DestructiveAction({
       <button
         ref={trigger}
         type="button"
-        className={
-          plain ? controls.secondary : quiet ? controls.quiet : controls.destructive
-        }
+        className={quiet ? controls.quiet : look}
         disabled={disabled && !held}
         aria-disabled={held || undefined}
         onClick={() => {
@@ -123,7 +130,7 @@ export function DestructiveAction({
       <div className={controls.actions}>
         <button
           type="button"
-          className={plain ? controls.secondary : controls.destructive}
+          className={look}
           disabled={disabled || (acknowledge !== undefined && !ticked)}
           aria-describedby={effectId}
           onClick={() => {

@@ -10,10 +10,10 @@ import "./theme.css";
 
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   return (
     <html lang="en">
@@ -26,7 +26,7 @@ export default function GlobalError({
             Algo salió mal. El paso que falló no guardó nada. Inténtalo de nuevo para
             seguir.
           </p>
-          <button type="button" className={controls.primary} onClick={reset}>
+          <button type="button" className={controls.primary} onClick={retry}>
             Try again · Intentar de nuevo
           </button>
           {error.digest !== undefined && (

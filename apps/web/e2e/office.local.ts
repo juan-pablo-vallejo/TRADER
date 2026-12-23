@@ -1751,3 +1751,408 @@ test("a row just added fades in and no other; a draft asks the command menu too;
   );
   await expect(day.locator("#missing-start")).toBeFocused();
 });
+
+// A new draft for the first job offered, reached from the list as a person reaches it.
+async function newDraft(page: Page): Promise<string> {
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "New invoice" }).click();
+  const form = page.getByRole("form", { name: "New invoice" });
+  await form.locator("#invoice-job").selectOption({ index: 1 });
+  await form.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname), {
+    timeout: 90_000,
+  });
+  await page.waitForLoadState("networkidle");
+  return page.url();
+}
+
+async function addLine(page: Page, description: string): Promise<void> {
+  await page.getByRole("button", { name: "Add a line" }).click();
+  await expect(page.getByLabel("Description").last()).toBeFocused();
+  await page.getByLabel("Description").last().fill(description);
+  await page.getByLabel("Quantity").last().fill("10");
+  await page.getByLabel("Price each").last().fill("50.00");
+}
+
+async function deleteDraft(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await page.getByRole("button", { name: "Delete draft" }).last().click();
+  await page.waitForURL((url) => url.pathname === "/invoices");
+}
+
+test("a draft: Save is the main button until it is saved, then Issue; Back asks before it drops a change", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const draft = await newDraft(page);
+  const save = page.getByRole("button", { name: "Save draft" });
+  const issue = page.getByRole("button", { name: "Issue invoice" });
+  // Nothing to issue: Save is the main button.
+  await expect(save).toHaveClass(/primary/);
+  await addLine(page, "Walls, two coats");
+  await expect(save).toHaveClass(/primary/);
+
+  // Back, with a line not saved: asked, and a no leaves everything where it was.
+  const back = async (agree: boolean): Promise<string> => {
+    const asked = page.waitForEvent("dialog", { timeout: 30_000 });
+    await page.evaluate(() => window.history.back());
+    const dialog = await asked;
+    await (agree ? dialog.accept() : dialog.dismiss());
+    return dialog.message();
+  };
+  const question =
+    "This draft has changes that are not saved. Leave without saving them?";
+  expect(await back(false)).toBe(question);
+  expect(page.url()).toBe(draft);
+  await expect(page.getByLabel("Description")).toHaveValue("Walls, two coats");
+
+  await save.click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(issue).toHaveClass(/primary/);
+  await expect(save).toHaveClass(/secondary/);
+  await page.getByLabel("Description").fill("Walls, three coats");
+  await expect(save).toHaveClass(/primary/);
+
+  // A yes goes back, once, to the list the draft was opened from.
+  expect(await back(true)).toBe(question);
+  await expect(page).toHaveURL(/\/invoices$/);
+
+  // With nothing changed, Back is only Back.
+  await page
+    .locator(`a[href="${new URL(draft).pathname}"]`)
+    .first()
+    .click();
+  await expect(page.getByLabel("Description")).toHaveValue("Walls, two coats");
+  await page.evaluate(() => window.history.back());
+  await expect(page).toHaveURL(/\/invoices$/);
+  await page.goto(draft);
+  await deleteDraft(page);
+});
+
+test("a draft changed elsewhere is read into a page with nothing unsaved, and never over an edit", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const draft = await newDraft(page);
+  await addLine(page, "First words");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+
+  const other = await context.newPage();
+  const rewrite = async (words: string) => {
+    await other.goto(draft);
+    await other.waitForLoadState("networkidle");
+    await other.getByLabel("Description").fill(words);
+    await other.getByRole("button", { name: "Save draft" }).click();
+    await expect(other.getByText("Draft saved.")).toBeVisible();
+  };
+  // The tab shown again after a list's 30 s, which reads the draft again.
+  const shownAgain = async () => {
+    const read = page.waitForResponse((r) => r.url().includes("invoice.read"));
+    await page.clock.fastForward("01:00");
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await read;
+  };
+  const words = page.getByLabel("Description");
+  await rewrite("Second words");
+  await shownAgain();
+  await expect(words).toHaveValue("Second words");
+
+  await words.fill("My own words");
+  await rewrite("Third words");
+  await shownAgain();
+  await expect(words).toHaveValue("My own words");
+  await other.close();
+
+  await deleteDraft(page);
+});
+
+test("a payment and an email whose answers are lost are not made twice", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page);
+  await addLine(page, "Trim");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await page.getByRole("button", { name: "Issue invoice" }).last().click();
+  await expect(page.getByText(/^Issued as invoice \d+\.$/)).toBeVisible();
+
+  const unknown =
+    "We could not tell whether that went through. The invoice was read again: look at it, and trying again is safe.";
+  const dialog = page.getByRole("dialog");
+  const amount = dialog.getByLabel("Amount", { exact: true });
+  const payment = (sum: string) =>
+    page.getByRole("button", { name: `Reverse the payment of ${sum}` });
+
+  // The server records it, its answer is dropped, and the invoice cannot be read either.
+  const writes = "**/api/trpc/**recordPayment**";
+  const reads = "**/api/trpc/**invoice.read**";
+  await page.route(writes, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.route(reads, (route) => route.abort());
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("100.00");
+  await amount.press("Enter");
+  await expect(dialog.getByText(unknown)).toBeVisible({ timeout: 30_000 });
+  // Sent again as it stands: the same payment, listed once.
+  await page.unroute(writes);
+  await page.unroute(reads);
+  await amount.press("Enter");
+  await expect(page.getByText("Payment recorded.")).toBeVisible();
+  await expect(payment("$100.00")).toHaveCount(1);
+
+  // The answer alone dropped: the invoice read again lists it, and that is the answer.
+  await page.route(writes, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("50.00");
+  await amount.press("Enter");
+  await expect(page.getByText("Payment recorded.")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(payment("$50.00")).toHaveCount(1);
+  await page.unroute(writes);
+
+  // An answer that comes after its panel was closed belongs to its own payment. The first
+  // press hangs; the same payment sent again is recorded; then the first one's failure comes
+  // while another payment is being typed.
+  let fail: () => void = () => undefined;
+  let held = false;
+  await page.route(writes, async (route) => {
+    if (held) return route.continue();
+    held = true;
+    await new Promise<void>((done) => (fail = done));
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("20.00");
+  await amount.press("Enter");
+  await expect.poll(() => held).toBe(true);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await expect(amount).toHaveValue("20.00");
+  await amount.press("Enter");
+  await expect(payment("$20.00")).toHaveCount(1);
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("30.00");
+  const again = page.waitForResponse(reads);
+  fail();
+  await again;
+  await expect(amount).toHaveValue("30.00");
+  await expect(page.getByText("Payment recorded.")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.unroute(writes);
+
+  // The first try is recorded and its answer is slow; the amount is changed and sent again;
+  // then the first answer comes. What stands is the first, and the page says so.
+  const answers: (() => void)[] = [];
+  await page.route(writes, async (route) => {
+    const first = answers.length === 0;
+    const answer = first ? await route.fetch() : null;
+    await new Promise<void>((done) => answers.push(done));
+    await (answer === null ? route.continue() : route.fulfill({ response: answer }));
+  });
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("15.00");
+  await amount.press("Enter");
+  await expect.poll(() => answers.length).toBe(1);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("25.00");
+  await amount.press("Enter");
+  await expect.poll(() => answers.length).toBe(2);
+  answers[0]!();
+  await expect(page.getByText(/^The first try had already arrived/)).toBeVisible();
+  await expect(page.getByText("Payment recorded.")).toHaveCount(0);
+  await expect(payment("$15.00")).toHaveCount(1);
+  const conflict = page.waitForResponse(writes);
+  answers[1]!();
+  await conflict;
+  await expect(payment("$25.00")).toHaveCount(0);
+  await page.unroute(writes);
+
+  // A refusal that comes after the panel was closed is said on the page.
+  let refuse: () => void = () => undefined;
+  let asked = false;
+  await page.route(writes, async (route) => {
+    asked = true;
+    await new Promise<void>((done) => (refuse = done));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await amount.fill("99999.00");
+  await amount.press("Enter");
+  await expect.poll(() => asked).toBe(true);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  refuse();
+  await expect(page.getByText(/more than/i)).toBeVisible();
+  await page.unroute(writes);
+
+  // An email that never gets an answer: every press, and the panel opened again, sends the
+  // one id.
+  const ids: string[] = [];
+  await page.route("**/api/trpc/**invoice.send**", async (route) => {
+    const body = route.request().postDataJSON() as Record<
+      string,
+      { json: { id: string } }
+    >;
+    ids.push(body["0"]!.json.id);
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  const to = dialog.getByLabel("Send to");
+  await to.fill("lost.answer@demo.invalid");
+  await to.press("Enter");
+  await expect(dialog.getByText(unknown)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  await expect(to).toHaveValue("lost.answer@demo.invalid");
+  await expect(dialog.getByText(unknown)).toBeVisible();
+  await to.press("Enter");
+  await expect.poll(() => ids.length).toBe(2);
+  expect(new Set(ids).size).toBe(1);
+  await expect(dialog.getByText(unknown)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // Left as the suite's other tests leave theirs: nothing paid, and void.
+  for (const sum of ["$100.00", "$50.00", "$20.00", "$15.00"]) {
+    await payment(sum).click();
+    await payment(sum).last().click();
+    await expect(page.getByText("Payment reversed.")).toBeVisible();
+    await expect(payment(sum)).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Void invoice" }).click();
+  await page.getByRole("button", { name: "Void invoice" }).last().click();
+  await expect(page.getByText("Invoice voided.")).toBeVisible();
+});
+
+test("a job's notes are saved without a word of its place", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  await page.getByRole("main").locator("[data-open]").first().click();
+  const panel = page.getByRole("dialog");
+  const saved = async (): Promise<Record<string, unknown>> => {
+    const asked = page.waitForRequest((r) => r.url().includes("job.update"));
+    await panel.getByRole("button", { name: "Save details", exact: true }).click();
+    const body = (await asked).postDataJSON() as Record<
+      string,
+      { json: Record<string, unknown> }
+    >;
+    await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+    return body["0"]!.json;
+  };
+  await panel.getByLabel("Notes").fill(`browser suite ${new Date().toISOString()}`);
+  const notes = await saved();
+  expect(notes).not.toHaveProperty("location");
+  expect(notes).not.toHaveProperty("radiusM");
+  // A place typed here is sent, and the next save of the notes leaves it alone again.
+  const place = panel.getByLabel("Location (optional)");
+  const was = await place.inputValue();
+  await place.fill("41.8111, -71.4222");
+  expect(await saved()).toHaveProperty("location");
+  await panel.getByLabel("Notes").fill("");
+  expect(await saved()).not.toHaveProperty("location");
+  // Put back where it was.
+  await place.fill(was);
+  expect(await saved()).toHaveProperty("location");
+});
+
+test("two filters changed in one breath both stand, on the screen and in the address", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours");
+  await page.waitForLoadState("networkidle");
+  const flagged = page.getByLabel("Flagged only");
+  const last = page.getByRole("button", { name: "Last week", exact: true });
+  const first = await flagged.elementHandle();
+  const second = await last.elementHandle();
+  await page.evaluate(
+    ([a, b]) => {
+      (a as HTMLElement).click();
+      (b as HTMLElement).click();
+    },
+    [first, second],
+  );
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("flagged") === "1" && url.searchParams.get("range") === "last",
+  );
+  await expect(flagged).toBeChecked();
+  await page.reload();
+  await expect(flagged).toBeChecked();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Schedule: Add shift knows a person's last job from the week before the one opened", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/schedule");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.waitForURL((url) => url.searchParams.has("week"));
+  // Opened on that week, with nothing kept of the one before: nobody is planned in it.
+  await page.reload();
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).first().click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Person").selectOption({ label: "Ana Ruiz" });
+  await expect(add.getByLabel("Job", { exact: true })).not.toHaveValue("");
+  await expect(
+    add.getByText("Their last job and hours are filled in. Change what differs."),
+  ).toBeVisible();
+  await add.getByRole("button", { name: "Close" }).click();
+});
+
+test("People: an address edited after the question is asked is asked about again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("people.setEmail")) sent.push(r.url());
+  });
+  await page.goto("/people");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Open Tom Nguyen", exact: true })
+    .click();
+  const person = page.getByRole("dialog");
+  const email = person.locator('input[type="email"]');
+  const question = person.getByRole("group", { name: "Change the email" });
+  await email.fill("tom.first@demo.invalid");
+  await email.press("Enter");
+  await expect(question).toContainText("tom.first@demo.invalid");
+  // Typed over: the question goes, and Enter asks about what is there now.
+  await email.fill("tom.second@demo.invalid");
+  await expect(question).toHaveCount(0);
+  await email.press("Enter");
+  await expect(question).toContainText("tom.second@demo.invalid");
+  expect(sent, "nothing is changed by Enter alone").toEqual([]);
+  await person.getByRole("button", { name: "Close" }).click();
+});

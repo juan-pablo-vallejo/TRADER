@@ -289,6 +289,22 @@ export function refusalText(
   }
 }
 
+// What came of taking back the shifts an add made: null when every one is gone, else why
+// the first that is not could not be: the server's own reason, before an answer lost.
+export function undoOfAdd(
+  answers: readonly PromiseSettledResult<{ result: string } & Partial<Refusal>>[],
+  s: Words,
+  lost: string,
+  label: (shiftId: string) => string,
+  f: Pick<Formatters, "span">,
+): string | null {
+  for (const answer of answers) {
+    if (answer.status === "fulfilled" && answer.value.result === "rejected")
+      return refusalText(s, answer.value as Refusal, label, f);
+  }
+  return answers.some((answer) => answer.status === "rejected") ? lost : null;
+}
+
 export const leftOutText = (
   s: Words,
   reason: CopyPreview["leftOut"][number]["reason"],

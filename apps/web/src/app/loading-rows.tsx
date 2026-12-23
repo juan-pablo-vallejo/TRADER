@@ -1,6 +1,6 @@
 // A first load: placeholder rows where the list will be, so the screen keeps its shape and
 // nothing jumps when the rows arrive. Only ever a first load: a screen visited before opens
-// on what it last showed (providers.tsx). The bars are decoration; a screen reader hears
+// on what it last showed (query-client.ts). The bars are decoration; a screen reader hears
 // one word. They do not pulse: nothing here moves but a change of state.
 import styles from "./controls.module.css";
 import { useStrings } from "./i18n";

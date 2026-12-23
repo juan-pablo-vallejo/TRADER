@@ -5,12 +5,13 @@
 // server answers it), with Not sent beside it, neutral, where something is owed and no email
 // has gone (invoices-view.ts). Drafts, Outstanding, Overdue and Paid are presets in the
 // address.
-// Above it one line of three figures, the server's. Issued ones by number, newest first,
-// each number a link to the invoice. The header's action starts a
-// draft for a jobsite — its customer is the jobsite's — under an id minted here, so a start
-// sent again is the same draft, and opens it.
+// The band says what is outstanding, and a line under it what is overdue and what was paid
+// this month, the server's figures. Drafts come first, then the issued by number, newest
+// first, each one a link to its invoice. The header's action starts a draft for a jobsite —
+// its customer is the jobsite's — under an id minted here, so a start sent again is the
+// same draft, and opens it.
 import { OUTSTANDING, type InvoiceStatus } from "@trader/api/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -27,6 +28,7 @@ import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import { StatusBadge, type Tone } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./invoices.module.css";
 import { notSent } from "./invoices-view";
@@ -42,7 +44,6 @@ function NewDraft({
   const s = t.invoices;
   const trpc = useTRPC();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [id] = useState(() => uuidv7());
   const [jobId, setJobId] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -53,9 +54,6 @@ function NewDraft({
           setNote(t.requestFailed);
           return;
         }
-        // The lists that count drafts know of this one before the page goes to it.
-        void queryClient.invalidateQueries(trpc.invoice.pathFilter());
-        void queryClient.invalidateQueries(trpc.job.pathFilter());
         router.push(`/invoices/${id}`);
       },
       onError: () => setNote(t.requestFailed),
@@ -135,8 +133,8 @@ export const STATUS_TONES: Record<InvoiceStatus, Tone> = {
   void: "neutral",
 };
 
-// Three figures above the list, each the server's (`invoice.totals`): what is outstanding,
-// the overdue part of it, and what was paid this month. A currency is never added to
+// The line above the list, each figure the server's (`invoice.totals`): the overdue part of
+// what is outstanding, and what was paid this month. A currency is never added to
 // another, so each figure is one amount per currency.
 function Figures() {
   const { t, f } = useStrings();
@@ -176,6 +174,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const { t, f } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
+  const zone = useCompanyZone();
   const list = useInvoices();
   const jobs = useQuery(trpc.job.list.queryOptions());
   const totals = useQuery(trpc.invoice.totals.queryOptions());
@@ -220,7 +219,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       // As a number: stacked on a phone, a day is then read with its column's name.
       number: true,
       empty: (i) => i.issuedAt === null,
-      cell: (i) => (i.issuedAt === null ? "" : f.dayOf(i.issuedAt)),
+      cell: (i) => (i.issuedAt === null ? "" : f.dayOf(i.issuedAt, zone)),
     },
     {
       key: "due",

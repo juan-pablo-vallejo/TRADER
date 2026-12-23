@@ -37,11 +37,11 @@ import { useTRPC } from "../../trpc";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./jobs.module.css";
 import {
+  locationOf,
+  type LocationProblem,
   locationText,
-  lookUpAgain,
-  parseLocation,
-  parseRadius,
-  type ParsedLocation,
+  placeSent,
+  radiusText,
 } from "./location";
 import { WriteButton } from "../../write-button";
 import table from "../../table.module.css";
@@ -91,32 +91,8 @@ const factsOf = (row: Omit<Row, "hours">): Facts => ({
   address: row.address ?? "",
   notes: row.notes ?? "",
   location: locationText(row.location),
-  radiusM: String(row.location?.radiusM ?? JOBSITE_RADIUS_M),
+  radiusM: radiusText(row.location),
 });
-
-type LocationProblem = Exclude<ParsedLocation, { ok: true }>["problem"] | "radius";
-
-// The location field and its radius to the API's shape: none when the field is empty, and
-// then the radius is the one a location Google finds for the address is given. The radius
-// is judged either way.
-function locationOf(f: Facts):
-  | {
-      ok: true;
-      location: { lat: number; lng: number; radiusM: number } | null;
-      radiusM: number;
-    }
-  | { ok: false; problem: LocationProblem } {
-  const parsed = parseLocation(f.location);
-  if (!parsed.ok && parsed.problem !== "empty")
-    return { ok: false, problem: parsed.problem };
-  const radiusM = parseRadius(f.radiusM);
-  if (radiusM === null) return { ok: false, problem: "radius" };
-  return {
-    ok: true,
-    location: parsed.ok ? { lat: parsed.lat, lng: parsed.lng, radiusM } : null,
-    radiusM,
-  };
-}
 
 // What a save says of its lookup (api jobs/write.ts): null when none was asked.
 type Lookup =
@@ -682,6 +658,9 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
+  // The job as the form opened on it, or as it last saved it: what a change is measured
+  // against, whatever the list has read since.
+  const [opened, setOpened] = useState<Omit<Row, "hours">>(row);
   const [facts, setFacts] = useState<Facts>(factsOf(row));
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
@@ -696,6 +675,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
         setNote(t.saved);
         setFound(answer.lookup);
         // The form shows what was saved: a location Google found is now the field's.
+        setOpened(answer.job);
         setFacts(factsOf(answer.job));
         await refresh();
       },
@@ -718,10 +698,8 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
       // Sent with every save: `job.update` replaces the record whole, and a save without
       // them would clear what the crew reads on their phones.
       notes: facts.notes,
-      // A location Google found for another address is sent as none, so the new address
-      // is looked up (location.ts).
-      location: lookUpAgain(row, facts) ? null : located.location,
-      radiusM: located.radiusM,
+      // The place only when it was changed here (location.ts).
+      ...placeSent(opened, facts),
     });
   };
   return (

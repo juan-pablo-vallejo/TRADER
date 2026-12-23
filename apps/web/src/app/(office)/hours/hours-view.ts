@@ -58,6 +58,35 @@ export function missingDraft(
   };
 }
 
+// The missing hours' form: what stands in it, whether that came from the shift, and
+// whether the admin has changed it since.
+export type MissingForm = {
+  draft: { jobId: string; start: string; end: string };
+  filled: boolean;
+  touched: boolean;
+};
+
+// The form as it opens (`held` null), and as it stands once the shift is known: a shift
+// read after the form opened fills it in, unless the admin has typed.
+export function missingForm(
+  held: MissingForm | null,
+  shift: MissingForm["draft"] | null,
+): MissingForm {
+  if (held !== null) {
+    const same =
+      shift === null ||
+      (shift.jobId === held.draft.jobId &&
+        shift.start === held.draft.start &&
+        shift.end === held.draft.end);
+    if (held.touched || same) return held;
+  }
+  return {
+    draft: shift ?? { jobId: "", start: "", end: "" },
+    filled: shift !== null,
+    touched: false,
+  };
+}
+
 export type Range = { from: string; to: string };
 
 // Monday to Sunday around a day.
@@ -135,3 +164,8 @@ export function listRows(answer: Hours): Cell[] {
 export function stillOpen(answer: Hours): Cell[] {
   return answer.cells.filter((c) => c.openSessions > 0);
 }
+
+// The hours as a file. The mark at its start says UTF-8: without it Excel reads an accented
+// name in the machine's own old encoding.
+export const csvFile = (csv: string): Blob =>
+  new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });

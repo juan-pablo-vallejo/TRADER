@@ -51,7 +51,7 @@ import {
   type SessionDraft,
   type Unminted,
 } from "./correction-set";
-import { missingDraft } from "./hours-view";
+import { missingDraft, missingForm } from "./hours-view";
 
 type Lookup = { workerId: string; from: string; to: string };
 
@@ -726,12 +726,17 @@ function MissingHours({
   workerId: string;
   zone: string;
   jobs: JobOption[];
-  // The shift the form starts from (hours-view.ts, missingDraft), or null.
+  // The shift the form starts from (hours-view.ts, missingDraft), or null: none that day,
+  // or the schedule not read yet.
   from: { jobId: string; start: string; end: string } | null;
   onDone: (outcome: Outcome) => void;
 }) {
   const { t } = useStrings();
-  const [draft, setDraft] = useState(from ?? { jobId: "", start: "", end: "" });
+  const [held, setHeld] = useState(() => missingForm(null, from));
+  // The week's schedule may come after the form was opened.
+  const form = missingForm(held, from);
+  if (form !== held) setHeld(form);
+  const { draft, filled } = form;
   const [badField, setBadField] = useState<string | null>(null);
   const revealed = useRevealed();
   const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
@@ -743,7 +748,7 @@ function MissingHours({
   const change = (patch: Partial<typeof draft>) => {
     setBadField(null);
     setRefusal(null);
-    setDraft({ ...draft, ...patch });
+    setHeld({ ...form, draft: { ...draft, ...patch }, touched: true });
   };
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -766,7 +771,7 @@ function MissingHours({
       onSubmit={save}
     >
       <p className="secondary">{t.missingHoursExplain}</p>
-      {from !== null && <p className="secondary">{t.missingFromShift}</p>}
+      {filled && <p className="secondary">{t.missingFromShift}</p>}
       <div className={styles.fields}>
         <JobSelect
           id="missing-job"
