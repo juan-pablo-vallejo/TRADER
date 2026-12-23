@@ -266,15 +266,16 @@ git fetch -q origin && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/pr
      `TRADER <an address at jpteq.app>`. Leave `MAIL_ALLOWLIST` blank: in
      production that means any customer may be emailed, except by the Demo company, which
      then emails nobody.
-   - `DEMO_SIGN_IN_CODE` and `DEMO_COMPANY_ID`, both or neither, after step 7: a code of
+   - `DEMO_SIGN_IN_CODE` and `DEMO_COMPANY_ID`, set together after step 7: a code of
      your own (`openssl rand -base64 24`) and the Demo company's id as onboarding printed
      it. With them a Demo person signs in on the phone with their number and that code,
      and no text message. Never D'Sierra's id. From then the Demo company can invite nobody.
+     To shut that sign-in, blank the code alone: the id keeps the company closed.
    - `TRADER_GET_IOS_URL`, `TRADER_GET_ANDROID_URL`, `TRADER_MIN_BUILD_IOS` and
      `TRADER_MIN_BUILD_ANDROID` come with the release.
 
    The server refuses to start, naming the variable, when one of the first five lines is
-   missing or malformed, or the mail pair or the Demo pair is half set. `/api/ready` answers
+   missing or malformed, the mail pair is half set, or the Demo code has no company. `/api/ready` answers
    200 only when the deployment is logged in as `trader_app` and every company table has
    row-level security forced; pointed at the owner's connection string it answers 503.
 

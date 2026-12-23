@@ -149,7 +149,6 @@ describe("the Demo pair in the environment", () => {
   it("names the half that is missing or malformed, and is then no door", () => {
     const cases: [Record<string, string>, string[]][] = [
       [{ DEMO_SIGN_IN_CODE: CODE }, ["DEMO_COMPANY_ID"]],
-      [{ DEMO_COMPANY_ID: COMPANY }, ["DEMO_SIGN_IN_CODE"]],
       // Too short to be worth guarding anything, or with a space in it.
       [{ ...pair, DEMO_SIGN_IN_CODE: "short" }, ["DEMO_SIGN_IN_CODE"]],
       [
@@ -157,6 +156,7 @@ describe("the Demo pair in the environment", () => {
         ["DEMO_SIGN_IN_CODE"],
       ],
       [{ ...pair, DEMO_COMPANY_ID: "Demo" }, ["DEMO_COMPANY_ID"]],
+      [{ DEMO_COMPANY_ID: "Demo" }, ["DEMO_COMPANY_ID"]],
     ];
     for (const [env, faults] of cases) {
       expect(demoEnvFaults(env)).toEqual(faults);
@@ -179,7 +179,12 @@ describe("the Demo pair in the environment", () => {
     // Staging's door admits the fixture company, and neither rule touches it.
     expect(closedCompany({ ...pair, TRADER_ENVIRONMENT: "staging" })).toBeNull();
     expect(closedCompany(pair)).toBeNull();
-    // No door, no closed company: production's other companies are untouched.
+    // The code taken away shuts the door and leaves the company closed.
+    const shut = { DEMO_COMPANY_ID: COMPANY, TRADER_ENVIRONMENT: "production" };
+    expect(demoEnvFaults(shut)).toEqual([]);
+    expect(demoEnv(shut)).toBeNull();
+    expect(closedCompany(shut)).toEqual({ companyId: COMPANY, allowed: [] });
+    // No company named, none closed: production's other companies are untouched.
     expect(closedCompany({ TRADER_ENVIRONMENT: "production" })).toBeNull();
     expect(
       closedCompany({ TRADER_ENVIRONMENT: "production", DEMO_SIGN_IN_CODE: CODE }),

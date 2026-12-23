@@ -45,8 +45,8 @@ export type Context = {
   db: Db;
   identity: VerifiedIdentity | null;
   directory: IdentityDirectory;
-  // The mail service as invoice.send and people.sendInvitation see it (mailer.ts). A host
-  // that names none gets one that sends nothing and says so.
+  // The mail service every email goes by (mailer.ts). A host that names none gets one that
+  // sends nothing and says so.
   mailer: Mailer;
   // The code every email a person adds is proved by, where nothing is mailed: the
   // development identity's, as the phone's sign-in stand-in takes one code (me/add-email.ts).
@@ -60,7 +60,7 @@ export type Context = {
   // demo.signIn refuses everyone.
   demo: DemoDoor | null;
   // The company that reaches nobody outside (demo-door.ts), or null: only a production
-  // host with a Demo door names one.
+  // host with a Demo company names one.
   closed: ClosedCompany | null;
   reporter: ErrorReporter;
   requestId: string;

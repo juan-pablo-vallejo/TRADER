@@ -75,7 +75,7 @@ export function deployEnvFaults(env: Env): string[] {
     ...(sentryDsn(env) === null ? ["SENTRY_DSN"] : []),
     // Optional as a pair: blank, invoices are not emailed. One without the other is refused.
     ...mailEnvFaults(env),
-    // Optional as a pair: blank, there is no Demo sign-in. Half of it is refused.
+    // Optional: with neither, there is no Demo sign-in. A code with no company is refused.
     ...demoEnvFaults(env),
     // Stated, never inferred: `staging` or `production`. The platform's own name for the
     // environment is `production` on both.

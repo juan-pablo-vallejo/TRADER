@@ -10,7 +10,8 @@
 // minute: the phone redeems it at once (`ticket` strategy) or asks again.
 //
 // The door exists only where the deployment sets both DEMO_SIGN_IN_CODE and
-// DEMO_COMPANY_ID (.env.example). Blank, there is no door and demo.signIn refuses everyone.
+// DEMO_COMPANY_ID (.env.example). Without the code there is no door and demo.signIn refuses
+// everyone.
 // Nothing of a response is kept, logged or thrown: it names a person. An error carries the
 // call and the HTTP status, no more.
 import type { ClosedCompany, DemoDoor } from "@trader/api";
@@ -34,26 +35,28 @@ const TOKEN = /^[A-Za-z0-9._-]{20,4096}$/;
 
 const blank = (value: string | undefined) => (value ?? "").trim() === "";
 
-// A pair: both blank is no door, which is a choice. One without the other, or either
-// malformed, is a mistake, named so a deployment refuses to start (deploy-env.ts).
+// Both blank is no door, which is a choice, and so is the company without the code: the
+// door shut and the company still closed (closedCompany). A code without its company, or
+// either malformed, is a mistake, named so a deployment refuses to start (deploy-env.ts).
 export function demoEnvFaults(env: Env): string[] {
-  const code = blank(env.DEMO_SIGN_IN_CODE);
-  const company = blank(env.DEMO_COMPANY_ID);
-  if (code && company) return [];
+  const code = !blank(env.DEMO_SIGN_IN_CODE);
+  const company = !blank(env.DEMO_COMPANY_ID);
   return [
-    ...(code || !CODE.test(env.DEMO_SIGN_IN_CODE ?? "") ? ["DEMO_SIGN_IN_CODE"] : []),
-    ...(company || !UUID.test((env.DEMO_COMPANY_ID ?? "").trim())
-      ? ["DEMO_COMPANY_ID"]
-      : []),
+    ...(code && !CODE.test(env.DEMO_SIGN_IN_CODE ?? "") ? ["DEMO_SIGN_IN_CODE"] : []),
+    ...((code || company) && demoCompany(env) === null ? ["DEMO_COMPANY_ID"] : []),
   ];
 }
 
+const demoCompany = (env: Env): string | null => {
+  const id = (env.DEMO_COMPANY_ID ?? "").trim();
+  return UUID.test(id) ? id.toLowerCase() : null;
+};
+
 export function demoEnv(env: Env): { code: string; companyId: string } | null {
-  if (blank(env.DEMO_SIGN_IN_CODE) || demoEnvFaults(env).length > 0) return null;
-  return {
-    code: env.DEMO_SIGN_IN_CODE ?? "",
-    companyId: (env.DEMO_COMPANY_ID ?? "").trim().toLowerCase(),
-  };
+  const companyId = demoCompany(env);
+  if (blank(env.DEMO_SIGN_IN_CODE) || companyId === null) return null;
+  if (demoEnvFaults(env).length > 0) return null;
+  return { code: env.DEMO_SIGN_IN_CODE ?? "", companyId };
 }
 
 export class ClerkDemoError extends Error {
@@ -138,16 +141,16 @@ export function webDemo(): DemoDoor | null {
   return createClerkDemoDoor({ ...demo, secretKey: clerk.secretKey, fetch });
 }
 
-// The company that reaches nobody outside (packages/api, core/demo-door.ts): the door's
-// company, in TRADER's own production and nowhere else. There its invoices are emailed
+// The company that reaches nobody outside (packages/api, core/demo-door.ts): the Demo
+// company, its door open or shut, in TRADER's own production and nowhere else. There its invoices are emailed
 // only to MAIL_ALLOWLIST, blank meaning nobody (for every other company in
 // production blank means anyone), and it invites nobody. Staging's fixture company, the
 // door's company there, is not closed: staging mails only its allow-list as it is, and its
 // people are invited freely. Pure, and read per request by the route.
 export function closedCompany(env: Env): ClosedCompany | null {
-  const demo = demoEnv(env);
-  if (demo === null || traderEnvironment(env) !== "production") return null;
-  return { companyId: demo.companyId, allowed: allowList(env) };
+  const companyId = demoCompany(env);
+  if (companyId === null || traderEnvironment(env) !== "production") return null;
+  return { companyId, allowed: allowList(env) };
 }
 
 export const webClosed = (): ClosedCompany | null => closedCompany(process.env);
