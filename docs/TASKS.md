@@ -198,66 +198,26 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 **Sync on open and on reconnect** (backend-change)
 
-- A cycle is skipped when one ended under 5 s ago. The network's return starts one.
-- Done when: each has a test in `apps/mobile/test/sync` that failed first; on the Android
-  emulator, under the app's own minute between cycles, `reconnect` reads "Sent" within 15 s
-  of airplane mode going off; and the walk's step 9 passes on the iPhone, which no
-  simulator can show.
+- Built, with its tests; `reconnect` passes on the Android emulator.
+- Done when: the walk's step 9 passes on the iPhone, which no simulator can show.
 
 **The admin's phone: one kept read** (interface-change)
 
-- Today and Crew read `overview.today` through one store, fresh for 30 s; the last answer
-  stays, with its time, while it reads again and with no signal.
-- Done when: a tab change shows no blank frame, airplane mode shows the last answer, and
-  staging's log holds one `overview.today` at an app start.
-
-**Schedule on the admin's phone** (interface-change)
-
-- The crew's week a day at a time, as the MVP says. Week leaves an admin's tabs; Crew's
-  "Add a shift" opens this form. The office's form offers the last job too, and both list
-  workers only. Four `shift` calls join the phone's procedures, each with its budget.
-- Done when: a phone flow adds, moves, removes, undoes and ends early in both languages on
-  both phones, and the office shows each change.
-
-**Invoices on the admin's phone** (interface-change)
-
-- The list, one invoice, Email to customer and Record a payment, as the MVP says;
-  `invoice.list` gains the last send's time. The office's list and payment form take the
-  same two changes. Six `invoice` calls join the phone's procedures, each with its budget.
-- Done when: a payment recorded on the phone shows in the office, an emailed invoice loses
-  Not sent in both, and the flows are green in both languages on both phones.
-
-**Location said before it is asked** (interface-change)
-
-- Two pages in both languages, each before its prompt: what a stamp is, and what the clock
-  by notification reads while the app is closed. Me's line, and its way back to the page.
-  The purpose strings, the privacy policy and the terms change with them.
-- Done when: each page is seen before its prompt on both phones, and refusing either
-  leaves the manual clock as it was.
+- Built: Today and Crew read `overview.today` through one store, fresh for 30 s.
+- Done when: staging's log holds one `overview.today` at an app start of a preview build.
 
 **The clock by notification** (backend-change)
 
-- `arrival.ts`, one pure decision; regions for today's and tomorrow's shifts after each
-  pull; tap, Face ID or fingerprint, `capture()`; leaving and the shift's end for clock out.
-  On Today: one tap to switch when one job is left, the job offered when no schedule chooses.
-  An admin turns it on for a worker in People; the phone then shows the page, lists what it
-  will ask and, after a refusal, opens the phone's settings. One offer to clock out at a
-  time.
-- Failure tests: tapped twice, offline, hours late, after the shift moved; a position that
-  jumps; no location; two jobsites in one radius; a wrong clock; Face ID refused; a restart;
-  turned off while a notification shows; turned off with no signal; a dropped pull.
-- Done when: each has a test that failed first, a flow with a set position passes on both
-  phones, "The field check" passed, and People's switch turns it on and off on both phones.
+- Built, with its failure tests. On the iPhone simulator `arrival-offer` goes from arriving
+  to a running clock; the switch's flow passes on both phones.
+- Done when: "The field check" passed. It is the only proof that a closed app is woken.
 
 **Office look: the top bar** (interface-change)
 
-- Each office screen's first read is made on the server and sent with the page; Today,
-  Schedule and Invoices are timed on staging, signed in, before and after.
-- The look the owner chose on every office screen and the worker's three: tabs in the
-  header, the title row with its figures, Today as a board, a list with one row of filters
-  and its action, a hover and a chevron. Search folds to its icon before the tabs crowd.
-- Done when: rows are in the first paint of every office screen, with the numbers in the
-  commit; every screen is clean in the whole sweep; and visual-qa reports no Critical or High.
+- Built. Left: Today, Schedule and Invoices timed on staging, signed in, with the numbers in
+  the commit; and the release's own whole sweep and visual-qa.
+- Done when: the times are recorded, every screen is clean in the whole sweep, and visual-qa
+  reports no Critical or High.
 
 **Polish: what the four batches left** (interface-change)
 
@@ -269,36 +229,21 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 **Office and public: what the drawing found** (interface-change)
 
-- A visitor's own 404 and failure page. Get the app's link to the other store. Hours:
-  Export for payroll the main button, in one row with the dates. People: the fitting send
-  the main button. A worker's Today: Get the app the main button. Add shift: the last job
-  and hours, a job with no location marked. Missing hours open from that day's shift.
-- Done when: each is seen at 390 and 1280 in both languages on staging, and the office
-  suite is green.
+- Built, the office suite green. Left to look at on staging, at 390 and 1280 in both
+  languages: Add shift filled, the worker's Today, People's send, missing hours, and Hours'
+  row. Get the app's other store waits for the store links.
+- Done when: each is seen.
 
 **An invoice's next step** (backend-change)
 
-- `invoice.read` answers the method that customer last paid with, and Record a payment
-  starts there. The main button follows the invoice on both surfaces; the office shows
-  Draft, Issued, Paid as steps and its actions in one bar.
-- Done when: the answer has a test that failed first; every state is seen at 390 and 1280
-  in both languages; the phone's flow is green on both phones.
-
-**The worker's phone: what the drawing found** (interface-change)
-
-- Update required as a screen with the way to Get the app. Week's next shift on its band.
-  Today says why a jobsite is chosen. Send now greyed with no signal. A failure's reference
-  is its report's id.
-- Done when: each is seen in both languages on both phones, and a build under the minimum
-  shows the screen and still clocks.
+- Built, with its tests, and its flow green on both phones. Left to look at in the office, at
+  390 and 1280 in both languages: a draft, and an invoice sent and owed, paid, and void.
+- Done when: each state is seen.
 
 **The admin's phone: what the drawing found** (interface-change)
 
-- The bands carry the day's counts and no entries chip. Crew: one main button and the
-  toast. With no signal a change is greyed and says why. Me is kept. Add a shift fills the
-  last hours. Crew's sheet says 250 m.
-- Done when: the admin's flows are green in both languages on both phones, and airplane
-  mode shows each kept screen with its buttons greyed.
+- Built, the admin's flows green in both languages on both phones.
+- Done when: airplane mode shows each kept screen with its buttons greyed.
 
 **The whole-app sweep** (interface-change)
 
@@ -572,6 +517,8 @@ In the order it would come back. The owner reorders at will.
 - A developer console.
 - Crews and foremen.
 - Undo checks the shift before it writes the opposite change.
+- A job's form left open does not write its older address or radius over a location set from
+  the phone meanwhile.
 - A mail the provider accepted is not recorded "failed" when the call times out.
 - A development build's error report carries no file path.
 - TypeScript 6.

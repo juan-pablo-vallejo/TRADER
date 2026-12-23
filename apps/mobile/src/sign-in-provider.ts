@@ -13,6 +13,8 @@ import { Platform } from "react-native";
 
 import { createApi, devHeaders, type DevWho } from "./api";
 import type { Answer, Provider, SocialAnswer } from "./sign-in-steps";
+import { CALL_DEADLINE_MS } from "./sync/engine";
+import { settledWithin } from "./token";
 
 // Clerk's own name for why a call was refused. Its errors carry a list of them, or one.
 function codeOf(error: unknown): string | undefined {
@@ -79,7 +81,9 @@ export function useClerkProvider(): Provider {
     done.ok && signIn.status !== "complete" ? { ok: false, code: undefined } : done;
   return {
     forgetStale: async () => {
-      if (clerk.session !== null && clerk.session !== undefined) await clerk.signOut();
+      if (clerk.session !== null && clerk.session !== undefined) {
+        await settledWithin(clerk.signOut(), CALL_DEADLINE_MS);
+      }
     },
     sendCode: async (to) =>
       answer(

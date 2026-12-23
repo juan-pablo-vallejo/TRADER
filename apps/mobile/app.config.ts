@@ -2,7 +2,7 @@
 //
 // 1. An Android build made with EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID=off leaves out the
 // background location permission and blocks it, so Play's review of that permission does
-// not hold the release (src/config.ts, arrivalBuild, greys Me's switch in the same build).
+// not hold the release (src/config.ts, arrivalBuild, has Me say so in the same build).
 // The iPhone's build is the same either way. The variable reaches this file from an EAS
 // profile's `env` (eas.json): "These environment variables will be used to evaluate
 // app.config.js locally when you run eas build, and they will also be set on the Expo Build

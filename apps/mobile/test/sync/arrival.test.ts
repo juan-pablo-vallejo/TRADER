@@ -19,7 +19,9 @@ import {
   EMPTY_KEPT,
   enabledFrom,
   heldSession,
+  inTurn,
   keptKey,
+  keyRead,
   markUsed,
   MAX_REGIONS,
   noteAfter,
@@ -27,10 +29,14 @@ import {
   opensPage,
   pageAsks,
   readKept,
+  regionEvent,
   regionsFor,
   settingsStep,
+  OWED_KEY,
   signOutWith,
   strongEnough,
+  sweepAtSignOut,
+  sweepOwed,
   updateKept,
   type ArrivalKept,
   type Enabled,
@@ -484,6 +490,14 @@ describe("the leaving offer", () => {
     ]);
     expect(out).toEqual([[END]]);
     expect(kept.inside).toEqual([]);
+  });
+
+  it("is not made by an iPhone that cannot tell: the regions handed over again report inside, then unknown", () => {
+    const said = (entered: boolean, known: boolean) =>
+      regionEvent({ regionId: S1.id, entered, known });
+    expect(said(true, true)).toEqual(entered(S1));
+    expect(said(false, true)).toEqual(left(S1));
+    expect(said(false, false)).toBeNull();
   });
 
   it("a clock-out by it at lunch does not stop the next one: back in after lunch, leaving again offers it again", () => {
@@ -1460,6 +1474,52 @@ describe("what is on, read where no screen is", () => {
   });
 });
 
+// The failure: at every cold start the provider has not loaded, "cannot tell" was read as
+// "no key", and the clock by notification switched itself off.
+describe("the key, as the provider answers for it", () => {
+  const mine = { reason: null, keyFor: ME, me: ME, gone: false };
+
+  it("cannot tell yet, or with no signal: on where the key is this person's, and nothing held against it", () => {
+    expect(keyRead({ ...mine, reason: "environment_unavailable" })).toEqual({
+      on: true,
+      gone: false,
+    });
+  });
+
+  it("cannot tell, with the key already known gone: still off, still held", () => {
+    expect(keyRead({ ...mine, reason: "environment_unavailable", gone: true })).toEqual({
+      on: false,
+      gone: true,
+    });
+  });
+
+  it("cannot tell, with another person's key or none: off, and nothing new held", () => {
+    for (const keyFor of [id(99), null])
+      expect(keyRead({ ...mine, reason: "environment_unavailable", keyFor })).toEqual({
+        on: false,
+        gone: false,
+      });
+  });
+
+  it("known: on for a key that works, off and held for one gone, revoked, or another's", () => {
+    expect(keyRead(mine)).toEqual({ on: true, gone: false });
+    // Made again since it was last known gone.
+    expect(keyRead({ ...mine, gone: true })).toEqual({ on: true, gone: false });
+    expect(keyRead({ ...mine, keyFor: id(99) })).toEqual({ on: false, gone: true });
+    for (const reason of [
+      "no_local_credential",
+      "local_key_missing",
+      "server_credential_revoked",
+      "biometric_authentication_unavailable",
+      "feature_disabled",
+    ] as const)
+      expect([reason, keyRead({ ...mine, reason })]).toEqual([
+        reason,
+        { on: false, gone: true },
+      ]);
+  });
+});
+
 describe("the session held refused from the last start", () => {
   it("stays held until a call is taken: a cycle that never reached the server does not let it go", () => {
     expect(heldSession({ refused: false, taken: false, kept: "session" })).toBe(true);
@@ -1480,10 +1540,98 @@ describe("a tap delivered twice", () => {
 });
 
 describe("signing out", () => {
+  it("ends the session in the app before anything is swept or cleared", async () => {
+    const done: string[] = [];
+    const step = (name: string) => () => {
+      done.push(name);
+      return Promise.resolve();
+    };
+    const all = signOutWith({
+      end: () => done.push("ended"),
+      forget: step("forgotten"),
+      stop: step("stopped"),
+      clear: step("cleared"),
+      report: () => undefined,
+    });
+    // At once, with nothing waited for.
+    expect(done[0]).toBe("ended");
+    await all;
+    // The kept session goes before the sweep, which may be slow or never end: an app closed
+    // meanwhile opens signed out, as its screen already said.
+    expect(done).toEqual(["ended", "forgotten", "stopped", "cleared"]);
+  });
+
+  it("a decision begun before it and still waiting its turn watches and shows nothing after the sweep", async () => {
+    const store = memoryStore();
+    await store.write(
+      SNAPSHOT_KEY,
+      superjson.stringify({
+        shape: SNAPSHOT_SHAPE,
+        pulledAt: at(TODAY, "06:00"),
+        data: pull([S1]),
+      }),
+    );
+    const did: string[] = [];
+    let go: () => void = () => undefined;
+    void inTurn(store, () => new Promise<void>((done) => (go = done)));
+    const decision = carryOut(
+      store,
+      entered(S1),
+      { now: at(TODAY, "06:50"), enabled: ON },
+      {
+        notices: async (n) => void did.push(`notices ${n.length}`),
+        regions: async (r) => void did.push(`regions ${r.length}`),
+      },
+    );
+    await new Promise((r) => setTimeout(r, 5));
+    // Signed out: the snapshot goes, then the sweep takes its turn.
+    const sweep = sweepAtSignOut(store, async () => void did.push("sweep"));
+    go();
+    await Promise.all([decision, sweep]);
+    expect(did).toEqual(["sweep"]);
+  });
+
+  it("is finished by the next start when the app closed in the middle of the sweep", async () => {
+    const store = memoryStore();
+    await store.write(
+      SNAPSHOT_KEY,
+      superjson.stringify({
+        shape: SNAPSHOT_SHAPE,
+        pulledAt: at(TODAY, "06:00"),
+        data: pull([S1]),
+      }),
+    );
+    const offered = { ...EMPTY_KEPT, inside: [J] };
+    await updateKept(store, ME, () => offered);
+    expect(await sweepOwed(store)).toBe(true);
+    // The phone's calls never answer: the app is closed here.
+    void sweepAtSignOut(store, () => new Promise<void>(() => undefined));
+    await new Promise((r) => setTimeout(r, 5));
+    expect(await store.read(SNAPSHOT_KEY)).toBeNull();
+    // The next start: the same table, and nothing of the last run's memory.
+    const next = memoryStore();
+    for (const key of [SNAPSHOT_KEY, OWED_KEY, keptKey(ME)]) {
+      await next.write(key, await store.read(key));
+    }
+    expect(await sweepOwed(next)).toBe(true);
+    let swept = 0;
+    await sweepAtSignOut(next, async () => void (swept += 1));
+    expect(swept).toBe(1);
+    expect(await readKept(next, ME)).toEqual(EMPTY_KEPT);
+    expect(await sweepOwed(next)).toBe(false);
+    // One the phone would not do is still owed.
+    await expect(
+      sweepAtSignOut(next, () => Promise.reject(new Error("geofence"))),
+    ).rejects.toThrow("geofence");
+    expect(await sweepOwed(next)).toBe(true);
+  });
+
   it("finishes even when taking the clock by notification off the phone fails, and reports it", async () => {
     const done: string[] = [];
     const reported: unknown[] = [];
     await signOutWith({
+      end: () => undefined,
+      forget: () => Promise.reject(new Error("store")),
       stop: () => Promise.reject(new Error("geofence")),
       clear: () => {
         done.push("cleared");
@@ -1492,7 +1640,7 @@ describe("signing out", () => {
       report: (e) => reported.push(e),
     });
     expect(done).toEqual(["cleared"]);
-    expect(reported).toHaveLength(1);
+    expect(reported).toHaveLength(2);
   });
 
   it("takes every arrival offer and every shift reminder off the phone, and nothing else", () => {

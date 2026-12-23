@@ -12,11 +12,13 @@ import type { ClockState } from "../../src/sync/clock";
 import type { CycleResult } from "../../src/sync/engine";
 import {
   attentionNews,
+  chipWord,
   fromEarlierDay,
   mapsLink,
   nothingLoaded,
   sendNowHeld,
   updateScreen,
+  skewStands,
   updateStands,
   sessionWorkedMs,
   spokenTimer,
@@ -253,6 +255,7 @@ describe("the chip", () => {
     data: snapshot(),
     records: [],
     last: synced,
+    skewMs: null,
     syncing: false,
     refused: false,
   };
@@ -269,6 +272,19 @@ describe("the chip", () => {
     expect(
       waiting({ ...base, records: [record(1, "started", T0, "settled")] }).state,
     ).toBe("sent");
+  });
+
+  // The failure: the warning lasted the one cycle that pushed, and the next, with nothing to
+  // send, took it away with the clock still wrong.
+  it("keeps the wrong clock's warning until a push answers otherwise", () => {
+    const quiet: CycleResult = { ...synced, clockSkewMs: null };
+    const told = skewStands(null, { ...synced, clockSkewMs: 6 * MIN });
+    expect(told).toBe(6 * MIN);
+    expect(skewStands(told, quiet)).toBe(6 * MIN);
+    expect(skewStands(told, { outcome: "unreachable" })).toBe(6 * MIN);
+    expect(skewStands(told, synced)).toBe(0);
+    expect(skewStands(null, quiet)).toBeNull();
+    expect(waiting({ ...base, last: quiet, skewMs: told }).wrongClock).toBe(true);
   });
 
   it("takes a refusal as answered once its day has left the pull's window", () => {
@@ -333,12 +349,11 @@ describe("the chip", () => {
     expect(
       waiting({ ...base, records: [record(1, "started", T0, "rejected")] }),
     ).toMatchObject({ state: "attention", refused: 1, unsent: 0 });
-    expect(waiting({ ...base, last: { ...synced, clockSkewMs: 6 * MIN } })).toMatchObject(
-      { state: "attention", wrongClock: true },
-    );
-    expect(waiting({ ...base, last: { ...synced, clockSkewMs: -5 * MIN } }).state).toBe(
-      "sent",
-    );
+    expect(waiting({ ...base, skewMs: 6 * MIN })).toMatchObject({
+      state: "attention",
+      wrongClock: true,
+    });
+    expect(waiting({ ...base, skewMs: -5 * MIN }).state).toBe("sent");
     expect(waiting({ ...base, refused: true })).toMatchObject({
       state: "attention",
       held: "sign_in",
@@ -351,6 +366,16 @@ describe("the chip", () => {
         waiting({ ...base, last: { outcome: "held", state } as CycleResult }),
       ).toMatchObject({ state: "attention", held });
     }
+    // The word says refused only of a refusal: held, or on a wrong clock, nothing was.
+    const said = (over: Partial<Parameters<typeof waiting>[0]>) =>
+      chipWord(waiting({ ...base, ...over }));
+    const kept = [record(1, "started", T0)];
+    const update = { outcome: "held", state: "update_required" } as CycleResult;
+    expect(said({ records: [record(1, "started", T0, "rejected")] })).toBe("refused");
+    expect(said({ records: kept, last: update })).toBe("attention");
+    expect(said({ skewMs: 6 * MIN })).toBe("attention");
+    expect(said({ refused: true })).toBe("attention");
+    expect(said({ records: kept })).toBe("saved");
     // Read-only holds a push and asks nothing of the person: saved, with the reason.
     expect(
       waiting({
@@ -431,6 +456,7 @@ describe("the chip turning to Needs attention", () => {
     state: "attention" as const,
     unsent: 0,
     refused: 0,
+    unanswered: false,
     held: null,
     wrongClock: false,
     ...over,

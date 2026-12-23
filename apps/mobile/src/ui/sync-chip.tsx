@@ -1,9 +1,9 @@
-// The chip under a screen's title: where this phone's entries stand, in one of four words —
-// Sent, Saved on phone, Sending, Not accepted — each with its own icon and tint, never a
-// color alone. A tap opens what is waiting: why sending is held, if it is; each entry
-// still on this phone with its reason in plain words, and WhatsApp under a refusal that
-// asks the person to message the office; and Send now. Shown on every tab, so a failure is
-// never silent.
+// The chip under a screen's title: where this phone's entries stand, in a word — Sent, Saved
+// on phone, Sending, Not accepted, or Needs attention where nothing was refused and a person
+// still has something to do — each with its icon and tint, never a color alone. A tap opens
+// what is waiting: why sending is held, if it is; each entry still on this phone with its
+// reason in plain words, and WhatsApp under a refusal that asks the person to message the
+// office; and Send now. Shown on every tab, so a failure is never silent.
 import { whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import type { Catalog } from "../i18n/catalog";
 import { useSync } from "../sync/provider";
-import { type ChipState, sendNowHeld, waiting } from "../sync/today";
+import { type ChipState, chipWord, sendNowHeld, waiting } from "../sync/today";
 import type { OutboxRecord } from "../sync/types";
 import { color, icon, size, space } from "../theme";
 import { Button, text } from "./controls";
@@ -25,7 +25,11 @@ import { WhatsAppButton } from "./whatsapp-button";
 const ASKS_WHATSAPP = new Set(["not_scheduled", "not_permitted"]);
 
 // What an entry still on this phone needs said about it, or nothing when it simply counts.
-function entryNote(record: OutboxRecord, t: Catalog["entry"]): string | null {
+function entryNote(
+  record: OutboxRecord,
+  held: boolean,
+  t: Catalog["entry"],
+): string | null {
   if (record.standing === "rejected") {
     const known = t.refusals as unknown as Record<string, string | undefined>;
     const code = record.code ?? "";
@@ -36,7 +40,8 @@ function entryNote(record: OutboxRecord, t: Catalog["entry"]): string | null {
     return `${t.refused} ${why}`;
   }
   // Sent and accepted: it counts, and goes from this list with the next pull.
-  return record.standing === "settled" ? null : t.unsent;
+  if (record.standing === "settled") return null;
+  return held ? t.unsentHeld : t.unsent;
 }
 
 // The chip's look per state. The test id carries the three tones the flows select
@@ -79,16 +84,18 @@ const LOOK: Record<
 export function SyncChip() {
   const { t, language } = useStrings();
   const speech = useSpeech();
-  const { snapshot, records, last, syncing, refused, online, sync } = useSync();
+  const { snapshot, records, last, skewMs, syncing, refused, online, sync } = useSync();
   const [open, setOpen] = useState(false);
   const where = waiting({
     data: snapshot?.data ?? null,
     records,
     last,
+    skewMs,
     syncing,
     refused,
   });
   const look = LOOK[where.state];
+  const word = t.sync.chip[chipWord(where)];
   const zone = snapshot?.data.company.timezone ?? "UTC";
   const officeChat = whatsAppLink(snapshot?.data.company.phone ?? null);
   const names = new Map<string, string>([
@@ -113,7 +120,11 @@ export function SyncChip() {
   // not sent, however many refused ones are listed before it.
   const seen = { refused: 0, unsent: 0 };
   const noted = records.flatMap((record) => {
-    const note = entryNote(record, t.entry);
+    const note = entryNote(
+      record,
+      where.held !== null && where.held !== "offline",
+      t.entry,
+    );
     if (note === null) return [];
     const kind = record.standing === "rejected" ? "refused" : "unsent";
     const testID = `entry-${kind}-${seen[kind]}`;
@@ -129,9 +140,7 @@ export function SyncChip() {
         accessibilityLanguage={speech}
         // The word, and the count in words: "· 2" is not read as anything.
         accessibilityLabel={
-          where.unsent > 0
-            ? `${t.sync.chip[where.state]}, ${t.sync.unsent(where.unsent)}`
-            : t.sync.chip[where.state]
+          where.unsent > 0 ? `${word}, ${t.sync.unsent(where.unsent)}` : word
         }
         accessibilityLiveRegion="polite"
         onPress={() => setOpen(true)}
@@ -143,7 +152,7 @@ export function SyncChip() {
       >
         <Ionicons name={look.icon} size={icon.status} color={look.ink} />
         <Text style={[text.secondary, styles.word, { color: look.ink }]}>
-          {t.sync.chip[where.state]}
+          {word}
           {where.unsent > 0 ? ` · ${String(where.unsent)}` : ""}
         </Text>
       </Pressable>

@@ -24,6 +24,9 @@ import { AppState, Platform } from "react-native";
 import { wallTime } from "./format";
 import { useStrings } from "./i18n";
 import { useArrival } from "./arrival";
+import { deviceStore } from "./store/device";
+import { inTurn } from "./sync/arrival";
+import { readSnapshot } from "./sync/engine";
 import { useSync } from "./sync/provider";
 import { reconcile, reminders } from "./sync/reminders";
 import { color } from "./theme";
@@ -94,6 +97,9 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
     if (granted === null) return;
     let live = true;
     const apply = async () => {
+      // Signed out while this waited its turn: the sweep has been, and nothing is set.
+      const held = (await readSnapshot(deviceStore))?.data.me.id;
+      if (!live || held !== data?.me.id) return;
       const enabled = granted && data !== null;
       const wanted = reminders({
         enabled,
@@ -143,8 +149,9 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
         });
       }
     };
-    // A phone that will not schedule is a phone without reminders, never a broken clock.
-    void apply().catch(() => undefined);
+    // In the turn the sign-out's sweep waits for (sync/arrival.ts, inTurn). A phone that will
+    // not schedule is a phone without reminders, never a broken clock.
+    void inTurn(deviceStore, apply).catch(() => undefined);
     return () => {
       live = false;
     };

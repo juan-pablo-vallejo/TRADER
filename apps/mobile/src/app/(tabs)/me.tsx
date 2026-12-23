@@ -1,7 +1,7 @@
 // Me: the language, the person's name and sign-in addresses, Face ID or fingerprint sign-in
 // on this phone, the way back to "Location at the clock" for a worker who closed it, a
-// worker's switch for the clock by notification (arrival.tsx), the build
-// they are on, and the way out. A worker's name and addresses are
+// worker's line for the clock by notification, which the office turns on, with the way to set
+// it up on this phone (arrival.tsx), the build they are on, and the way out. A worker's name and addresses are
 // the office's, shown greyed; an admin writes their own name (`me.update`). A person whose
 // login has no email may add one, proved by a code mailed to it (ui/add-email.tsx). The contact phone comes from the server alone: asked as Me comes into focus and as
 // the app comes back, until it has answered once (me.ts); not loaded, it says why and
@@ -477,9 +477,8 @@ export default function Me() {
             testID="sign-out"
             kind="secondary"
             label={t.me.signOut}
-            onPress={() => {
-              void signOut().then(() => router.replace("/sign-in"));
-            }}
+            // The tabs' layout goes to the sign-in screen as the session ends.
+            onPress={() => void signOut()}
           />
           {/* In a staging build a long press sends one report on purpose (report.ts). */}
           <Text

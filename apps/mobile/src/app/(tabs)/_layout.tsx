@@ -53,7 +53,7 @@ export default function TabsLayout() {
 // The tabs, inside the sync layer: which of them exist is the last pull's to say.
 function AppTabs() {
   const { t } = useStrings();
-  const { snapshot, last, records, syncing, refused } = useSync();
+  const { snapshot, last, skewMs, records, syncing, refused } = useSync();
   const admin = snapshot?.data.me.role === "admin";
   // Whether the server is asking for a newer build, carried across the cycles that did not
   // reach it (sync/today.ts, updateStands): worked out as each cycle's outcome arrives.
@@ -67,8 +67,14 @@ function AppTabs() {
     role: admin ? "admin" : "worker",
     kept,
     // The chip's own count, so the two never disagree.
-    unsent: waiting({ data: snapshot?.data ?? null, records, last, syncing, refused })
-      .unsent,
+    unsent: waiting({
+      data: snapshot?.data ?? null,
+      records,
+      last,
+      skewMs,
+      syncing,
+      refused,
+    }).unsent,
     loaded: snapshot !== null,
   });
   const insets = useSafeAreaInsets();

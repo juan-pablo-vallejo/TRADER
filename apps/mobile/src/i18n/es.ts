@@ -321,6 +321,7 @@ export const es: Catalog = {
       ended: "Salida",
     },
     unsent: "Guardado en este teléfono. Se enviará cuando haya conexión.",
+    unsentHeld: "Guardado en este teléfono. Aún no se ha enviado.",
     refused: "El sistema de la oficina no aceptó este registro.",
     refusals: {
       not_scheduled:
@@ -359,7 +360,8 @@ export const es: Catalog = {
       sent: "Enviado",
       saved: "Guardado en el teléfono",
       sending: "Enviando",
-      attention: "No aceptado",
+      refused: "No aceptado",
+      attention: "Requiere atención",
     },
     refusedNews: (count) =>
       count === 1

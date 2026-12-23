@@ -213,7 +213,7 @@ export function spokenTimer(ms: number): { hours: number; minutes: number } {
 export const fromEarlierDay = (sinceDay: string, today: string): boolean =>
   sinceDay < today;
 
-// Where this phone's entries stand, in the chip's four words.
+// Where this phone's entries stand: the chip's four looks.
 export type ChipState = "sent" | "saved" | "sending" | "attention";
 
 export type Waiting = {
@@ -222,6 +222,8 @@ export type Waiting = {
   // not).
   unsent: number;
   refused: number;
+  // One of the refused is not answered yet (corrected, below).
+  unanswered: boolean;
   // Why sending is held, when it is: said in the sheet the chip opens.
   held: "sign_in" | "paused" | "update" | "read_only" | "offline" | null;
   wrongClock: boolean;
@@ -258,11 +260,18 @@ function corrected(
   );
 }
 
+// How far this phone's clock is off, carried from cycle to cycle. Only a push's answer says
+// it: a cycle that sent nothing, or reached no server, leaves the last one standing.
+export const skewStands = (before: number | null, last: CycleResult): number | null =>
+  last.outcome === "synced" && last.clockSkewMs !== null ? last.clockSkewMs : before;
+
 export function waiting(input: {
   // The last pull's, or null before the first.
   data: PullOutput | null;
   records: readonly OutboxRecord[];
   last: CycleResult | null;
+  // How far this phone's clock is off, as a push last said (skewStands).
+  skewMs: number | null;
   syncing: boolean;
   // The server would not take this session.
   refused: boolean;
@@ -285,10 +294,7 @@ export function waiting(input: {
         : last?.outcome === "synced" && last.state === "read_only" && unsent > 0
           ? "read_only"
           : null;
-  const wrongClock =
-    last?.outcome === "synced" &&
-    last.clockSkewMs !== null &&
-    Math.abs(last.clockSkewMs) > SKEW_MS;
+  const wrongClock = input.skewMs !== null && Math.abs(input.skewMs) > SKEW_MS;
   // Something a person must do, or must know went wrong: attention. No connection is not
   // that: the entries are safe on the phone, which is what "Saved on phone" says.
   const attention =
@@ -304,8 +310,20 @@ export function waiting(input: {
       : input.syncing && held === null
         ? "sending"
         : "saved";
-  return { state, unsent, refused: rejected, held, wrongClock };
+  return {
+    state,
+    unsent,
+    refused: rejected,
+    unanswered: unanswered > 0,
+    held,
+    wrongClock,
+  };
 }
+
+// The chip's word. Attention is "Not accepted" only where the server refused an entry:
+// with sending held or a wrong clock, nothing was refused and what waits is safe here.
+export const chipWord = (where: Waiting): ChipState | "refused" =>
+  where.state === "attention" && where.unanswered ? "refused" : where.state;
 
 // How many entries a cycle just heard refused: what is felt and said at once (provider.tsx).
 // Only the cycle that read the refusal counts it; a refused record is never sent again, so
@@ -370,7 +388,7 @@ export const oneTapSwitch = (
 
 // A link that opens the phone's own maps on an address: Apple Maps on an iPhone, the
 // `geo:` handler (Google Maps, usually) on Android. The address is the query, as typed by
-// the office; no coordinates are sent, since the phone is never told a job's.
+// the office, and no coordinates are sent.
 export function mapsLink(address: string, platform: "ios" | "android" | string): string {
   const q = encodeURIComponent(address);
   return platform === "ios" ? `maps:0,0?q=${q}` : `geo:0,0?q=${q}`;

@@ -16,6 +16,26 @@ export class TokenUnavailable extends Error {
   override name = "TokenUnavailable";
 }
 
+// A call made for a session that ends meanwhile is not made: the token in hand by then may
+// be the next person's.
+export async function whileSignedIn(
+  ended: AbortSignal,
+  headers: () => Promise<Record<string, string>>,
+): Promise<Record<string, string>> {
+  const made = await headers();
+  if (ended.aborted) throw new TokenUnavailable("the session has ended");
+  return made;
+}
+
+// What was waited for, or a throw at the deadline. The work itself goes on.
+export function settledWithin<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`not over in ${ms} ms`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 const LOAD_WAIT_MS = 100;
 const LOAD_TRIES = 50;
 

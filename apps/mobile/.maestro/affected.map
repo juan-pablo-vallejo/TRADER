@@ -14,7 +14,7 @@ apps/mobile/src/ui/text.tsx              smoke                        all
 apps/mobile/src/ui/band.tsx              smoke                        all
 apps/mobile/src/ui/controls.tsx          smoke,clock                  all
 apps/mobile/src/ui/press.tsx             smoke,clock                  all
-apps/mobile/src/ui/sheet.tsx             smoke,clock,crew             all
+apps/mobile/src/ui/sheet.tsx             smoke,clock,crew,admin-invoices all
 apps/mobile/src/ui/field.tsx             sign-in-codes,add-email      all
 apps/mobile/src/ui/mark.tsx              smoke                        all
 apps/mobile/src/ui/fallback.tsx          not-found                    all

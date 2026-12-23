@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -24,9 +25,9 @@ import { stopArrival } from "./arrival-task";
 import { clerkKey, devIdentity } from "./config";
 import { reportSignOutFailure } from "./report";
 import { deviceStore } from "./store/device";
-import { signOutWith } from "./sync/arrival";
-import { SNAPSHOT_KEY } from "./sync/engine";
-import { bearerFrom } from "./token";
+import { signOutWith, sweepOwed } from "./sync/arrival";
+import { CALL_DEADLINE_MS, SNAPSHOT_KEY } from "./sync/engine";
+import { bearerFrom, settledWithin } from "./token";
 
 export type Session = ({ kind: "dev" } & DevWho) | { kind: "clerk" };
 
@@ -35,8 +36,16 @@ const KEY = "session";
 type Value = {
   // `undefined` while the store is being read at start.
   session: Session | null | undefined;
+  // Aborted as this session ends, before anything of it is cleared: what still runs for it
+  // reads this before it calls or writes (sync/engine.ts, runCycle).
+  ended: AbortSignal;
   signIn: (session: Session) => Promise<void>;
   signOut: () => Promise<void>;
+  // Settled once the last sign-out is over, the provider's included. A way in waits for it,
+  // or the end of the old session there would take the new one with it; one that is not over
+  // by a call's deadline throws, so the screen says the sign-in failed and it can be tried
+  // again.
+  left: () => Promise<void>;
 };
 const SessionContext = createContext<Value | null>(null);
 
@@ -71,43 +80,75 @@ const usable = (kept: Session | null): Session | null =>
         : null;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
-  useEffect(() => {
-    void deviceStore.read(KEY).then((raw) => {
-      setSession(usable(raw === null ? null : (JSON.parse(raw) as Session)));
-    });
+  const ends = useRef(new AbortController());
+  // The sign-out under way, or the last one.
+  const leaving = useRef<Promise<void>>(Promise.resolve());
+  const [{ session, ended }, setHeld] = useState<Pick<Value, "session" | "ended">>(
+    () => ({ session: undefined, ended: ends.current.signal }),
+  );
+  // One session after another: the one before has ended by the time the next is seen.
+  const begin = useCallback((next: Session | null) => {
+    ends.current.abort();
+    ends.current = new AbortController();
+    setHeld({ session: next, ended: ends.current.signal });
   }, []);
+  useEffect(() => {
+    void deviceStore.read(KEY).then(async (raw) => {
+      const kept = usable(raw === null ? null : (JSON.parse(raw) as Session));
+      begin(kept);
+      // Signed out, and the app closed before the sweep was over: the notifications set for
+      // that person would still come.
+      if (kept !== null || !(await sweepOwed(deviceStore))) return;
+      leaving.current = stopArrival().catch(reportSignOutFailure);
+    });
+  }, [begin]);
+  const left = useCallback(() => settledWithin(leaving.current, CALL_DEADLINE_MS), []);
   // The snapshot says whose records a push sends (engine.ts): it never outlives the
   // session it was pulled under, in either direction.
-  const signIn = useCallback(async (next: Session) => {
-    await deviceStore.write(SNAPSHOT_KEY, null);
-    await deviceStore.write(KEY, JSON.stringify(next));
-    setSession(next);
-  }, []);
-  const signOut = useCallback(async () => {
+  const signIn = useCallback(
+    async (next: Session) => {
+      await left();
+      await deviceStore.write(SNAPSHOT_KEY, null);
+      await deviceStore.write(KEY, JSON.stringify(next));
+      begin(next);
+    },
+    [begin, left],
+  );
+  const leave = useCallback(async () => {
     // Nothing of the clock by notification outlives the session: no region watched, no
     // offer standing, and no shift reminder (arrival-task.ts). A failure there is reported,
     // and the sign-out goes on (sync/arrival.ts, signOutWith).
     await signOutWith({
+      end: () => begin(null),
+      forget: () => deviceStore.write(KEY, null),
       stop: () => stopArrival(),
       report: reportSignOutFailure,
       clear: async () => {
         // The outbox stays: its records are their owner's and go when they sign in again.
-        await deviceStore.write(KEY, null);
         await deviceStore.write(SNAPSHOT_KEY, null);
-        if (clerkKey !== null) {
-          // The provider's own session goes too; offline it goes when it next can.
-          try {
-            await getClerkInstance().signOut();
-          } catch {
-            // Nothing to undo: this phone no longer sends anything as that person.
-          }
-        }
-        setSession(null);
       },
     });
-  }, []);
-  const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut]);
+    if (clerkKey === null) return;
+    // The provider's own session goes too. One it could not end now (no connection) stays
+    // there, and a sign-in that finds it ends it first (sign-in-provider.ts, forgetStale).
+    // Given up at a deadline, which the phone's network layer does not set itself: a call
+    // on a dead connection would close every way in until the app was started again. Should
+    // it land after all, the worst is a second sign-in; nothing unsent is lost by one.
+    try {
+      await settledWithin(getClerkInstance().signOut(), CALL_DEADLINE_MS);
+    } catch {
+      // Nothing to undo: this phone no longer sends anything as that person.
+    }
+  }, [begin]);
+  const signOut = useCallback(() => {
+    const leaves = leave();
+    leaving.current = leaves.catch(() => undefined);
+    return leaves;
+  }, [leave]);
+  const value = useMemo(
+    () => ({ session, ended, signIn, signOut, left }),
+    [session, ended, signIn, signOut, left],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -16,8 +16,8 @@
 #                         flows then run on the emulator too (`trader-ws android`)
 #   unmapped: <file>...   phone files no line of the map matches; each runs smoke, and
 #                         gets a line in the map in the same commit
-# and a sixth when the change reaches a flow that needs a person at the phone:
-#   by hand: <flow>...    left out of `flows:`; arrival-offer waits for Face ID to be matched
+# and a sixth when the change reaches a flow that no whole suite runs:
+#   by hand: <flow>...    left out of `flows:`; arrival-offer, run by name (suite.sh)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -109,7 +109,8 @@ list() {
   }; done
   printf '%s\n' "$@" | sort -u | tr '\n' ' ' | sed 's/ $//'
 }
-# arrival-offer needs a person to match Face ID: named apart, never in a suite's list.
+# arrival-offer needs a person to match the fingerprint on the emulator: named apart,
+# never in a suite's list.
 by_hand=
 case " $flows " in *" arrival-offer "*)
   by_hand=arrival-offer

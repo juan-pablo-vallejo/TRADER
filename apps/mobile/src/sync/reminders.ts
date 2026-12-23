@@ -1,6 +1,6 @@
 // Shift reminders: the notifications the phone schedules for itself, decided whole from the
 // shifts in the last pull, the clock's state and the time. Pure: no notification is touched
-// here (ui/reminders.ts does that with what this answers). No server, no push token, no
+// here (reminders.tsx does that with what this answers). No server, no push token, no
 // location in the background: the phone's own alarm, set from what it already holds.
 //
 // Two kinds. Fifteen minutes before a shift's start, when nobody has clocked in on it. At a shift's end, while

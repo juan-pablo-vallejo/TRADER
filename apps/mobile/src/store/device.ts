@@ -6,7 +6,7 @@
 // that needs a new column adds it the same way and reads an old row without it, so no row
 // an older build captured is lost.
 import type { LaborPayload } from "@trader/api/contract";
-import { and, asc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/expo-sqlite";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { openDatabaseSync } from "expo-sqlite";
@@ -117,13 +117,11 @@ export const deviceStore: Store = {
         .where(and(inArray(outbox.id, ids), eq(outbox.standing, "syncing")))
         .run();
     }),
-  reclaim: (startedBefore) =>
+  reclaim: () =>
     done(() => {
       db.update(outbox)
         .set({ standing: "pending", syncingSince: null })
-        .where(
-          and(eq(outbox.standing, "syncing"), lte(outbox.syncingSince, startedBefore)),
-        )
+        .where(eq(outbox.standing, "syncing"))
         .run();
     }),
   settle: (id, flags) =>

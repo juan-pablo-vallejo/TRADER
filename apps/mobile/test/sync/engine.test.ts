@@ -20,7 +20,6 @@ import {
   READING_KEY,
   readSnapshot,
   RECENT_MS,
-  RECLAIM_MS,
   runCycle,
   SNAPSHOT_KEY,
   SNAPSHOT_SHAPE,
@@ -54,13 +53,15 @@ function server() {
     beyondWindow: new Set<string>(),
     // An answer this build does not know, for these ids.
     unknownResult: new Set<string>(),
+    // Whom the pull answers for: whoever the token names.
+    me: ME,
     // A call that never answers.
     hang: null as "status" | "push" | "pull" | null,
     transport: null as unknown as Transport,
   };
   const snapshot = (): PullOutput => ({
     serverNow: new Date(T0),
-    me: { id: ME, role: "worker", name: "Luis" },
+    me: { id: s.me, role: "worker", name: "Luis" },
     company: { name: "Co", timezone: "America/New_York", phone: null },
     scheduleEnforced: false,
     locationStamps: true,
@@ -136,7 +137,8 @@ async function phone() {
   const now = () => clock;
   const mint = createMinter((n) => new Uint8Array(n).fill(7));
   // The first cycle of a sign-in: nothing to push, the pull says who this is.
-  await runCycle(store, srv.transport, now);
+  let session = new AbortController();
+  await runCycle(store, srv.transport, now, session.signal);
   const capture = async (count: number) => {
     const ids: string[] = [];
     for (let i = 0; i < count; i += 1) {
@@ -157,7 +159,17 @@ async function phone() {
     now,
     capture,
     advance: (ms: number) => (clock += ms),
-    cycle: () => runCycle(store, srv.transport, now, undefined, 50),
+    cycle: (deadlineMs = 50) =>
+      runCycle(store, srv.transport, now, session.signal, undefined, deadlineMs),
+    // As session.tsx does: the session ends first, then the snapshot goes.
+    signOut: () => {
+      session.abort();
+      return store.write(SNAPSHOT_KEY, null);
+    },
+    signIn: (who: string) => {
+      session = new AbortController();
+      srv.me = who;
+    },
     standing: (id: string) => store.rows.find((r) => r.id === id)?.standing,
   };
 }
@@ -396,16 +408,26 @@ describe("a cycle", () => {
     expect([...p.srv.accepted.values()].every((n) => n === 1)).toBe(true);
   });
 
-  it("reclaims a record left syncing by a cycle that never finished", async () => {
+  // The failure: the app is killed while a clock-in is in the air, and the next cycle sends
+  // the clock-out alone, which the server refuses for good.
+  it("sends a record left syncing by an earlier process first, before any made after it", async () => {
     const p = await phone();
-    const [id] = await p.capture(1);
-    await p.store.claim([id!], p.now());
-    p.advance(RECLAIM_MS - 1);
-    await p.cycle();
-    expect(p.srv.pushes).toEqual([]);
-    p.advance(1);
-    expect(await p.cycle()).toMatchObject({ settled: 1 });
-    expect(p.srv.pushes).toEqual([[id]]);
+    const [first] = await p.capture(1);
+    await p.store.claim([first!], p.now());
+    const [second] = await p.capture(1);
+    expect(await p.cycle()).toMatchObject({ settled: 2, drained: true });
+    expect(p.srv.pushes).toEqual([[first, second]]);
+  });
+
+  // The failure: a record another cycle is sending now is taken for one left behind, and is
+  // sent twice at once.
+  it("never overlaps another on the same store: what one is sending the other does not send", async () => {
+    const p = await phone();
+    const ids = await p.capture(2);
+    const [one, two] = await Promise.all([p.cycle(), p.cycle()]);
+    expect(one).toMatchObject({ settled: 2 });
+    expect(two).toMatchObject({ settled: 0, drained: true });
+    expect(p.srv.pushes).toEqual([ids]);
   });
 
   it("sends only the signed-in person's records", async () => {
@@ -441,6 +463,112 @@ describe("the first cycle after a sign-in", () => {
     p.srv.pullDown = true;
     expect(await p.cycle()).toMatchObject({ settled: 0, pulled: false });
     expect(p.srv.pushes).toEqual([]);
+  });
+});
+
+// The failure: a cycle of the person who signed out lands late, puts their snapshot back,
+// and the next person's cycle sends their records with its own token, refused for good.
+describe("a session that ends while a call is in the air", () => {
+  const OTHER = "01900000-0000-7000-8000-000000000002";
+  // Holds the next call of one kind until it is let go, answered as it would have been.
+  function hold(p: Awaited<ReturnType<typeof phone>>, stage: "status" | "push" | "pull") {
+    const transport = p.srv.transport as unknown as Record<
+      string,
+      (input: unknown) => Promise<unknown>
+    >;
+    const real = transport[stage]!;
+    let go: () => void = () => undefined;
+    const gate = new Promise<void>((done) => (go = done));
+    const reached = new Promise<void>((there) => {
+      transport[stage] = async (input) => {
+        transport[stage] = real;
+        there();
+        const answer = await real(input);
+        await gate;
+        return answer;
+      };
+    });
+    return { reached, go: () => go() };
+  }
+
+  it("a pull: the old snapshot never comes back, and the next person sends nothing of theirs", async () => {
+    const p = await phone();
+    p.srv.statusDown = true;
+    const ids = await p.capture(2);
+    await p.cycle();
+    p.srv.statusDown = false;
+    p.srv.state = "read_only";
+    const pull = hold(p, "pull");
+    const late = p.cycle(60_000);
+    await pull.reached;
+    await p.signOut();
+    pull.go();
+    expect(await late).toEqual({ outcome: "ended" });
+    expect(await readSnapshot(p.store)).toBeNull();
+
+    p.srv.state = "normal";
+    p.signIn(OTHER);
+    expect(await p.cycle()).toMatchObject({ outcome: "synced", settled: 0 });
+    expect((await readSnapshot(p.store))?.data.me.id).toBe(OTHER);
+    expect(p.srv.pushes).toEqual([]);
+    expect(ids.map(p.standing)).toEqual(["pending", "pending"]);
+
+    // They sign in again, and what they left goes.
+    await p.signOut();
+    p.signIn(ME);
+    expect(await p.cycle()).toMatchObject({ settled: 2, drained: true });
+    expect(p.srv.pushes).toEqual([ids]);
+  });
+
+  it("a push: its answer marks nothing, and the records go again when their person returns", async () => {
+    const p = await phone();
+    const ids = await p.capture(2);
+    p.srv.refuse.set(ids[1]!, "not_scheduled");
+    const push = hold(p, "push");
+    const late = p.cycle(60_000);
+    await push.reached;
+    await p.signOut();
+    push.go();
+    expect(await late).toEqual({ outcome: "ended" });
+    expect(ids.map(p.standing)).toEqual(["syncing", "syncing"]);
+    expect(await readSnapshot(p.store)).toBeNull();
+
+    p.signIn(OTHER);
+    await p.cycle();
+    expect(p.srv.pushes).toEqual([ids]);
+    expect(ids.map(p.standing)).toEqual(["pending", "pending"]);
+
+    await p.signOut();
+    p.signIn(ME);
+    // The first was written before the session ended: its resend answers `duplicate`.
+    expect(await p.cycle()).toMatchObject({ settled: 1, rejected: 1, drained: true });
+    expect(p.srv.pushes).toEqual([ids, ids]);
+    expect(p.srv.accepted.size).toBe(1);
+  });
+
+  it("before a push: nothing is sent", async () => {
+    const p = await phone();
+    const ids = await p.capture(1);
+    const status = hold(p, "status");
+    const late = p.cycle(60_000);
+    await status.reached;
+    await p.signOut();
+    status.go();
+    expect(await late).toEqual({ outcome: "ended" });
+    expect(p.srv.pushes).toEqual([]);
+    expect(ids.map(p.standing)).toEqual(["pending"]);
+  });
+
+  it("a call that never answers: the next person's cycle does not wait for its deadline", async () => {
+    const p = await phone();
+    await p.capture(1);
+    const push = hold(p, "push");
+    const late = p.cycle(60_000);
+    await push.reached;
+    await p.signOut();
+    p.signIn(OTHER);
+    expect(await p.cycle()).toMatchObject({ outcome: "synced", pulled: true });
+    expect(await late).toEqual({ outcome: "ended" });
   });
 });
 

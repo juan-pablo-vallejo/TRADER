@@ -5,6 +5,7 @@
 // key (the development identity's) has a stand-in instead, which keeps the person on the phone and
 // signs them in with the development headers: the simulators and Maestro walk every screen.
 // When each is offered is biometric-rules.ts.
+import { useAuth } from "@clerk/expo";
 import { useBiometricCredentials } from "@clerk/expo/biometrics";
 import {
   AuthenticationType,
@@ -71,11 +72,17 @@ const cancelled = (error: unknown): boolean => {
 
 function useClerkBiometrics(): Biometrics {
   const credentials = useBiometricCredentials();
+  // Clerk's object is the same before and after it loads. This one is made anew as it does,
+  // so a screen that asked too early asks again.
+  const { isLoaded } = useAuth();
   const name = useKeyName();
   return useMemo(
     () => ({
       name,
+      // `environment_unavailable`: cannot tell, before Clerk has loaded or when it could not
+      // be asked. It says nothing of the key.
       availability: async () => {
+        if (!isLoaded) return "environment_unavailable";
         try {
           const { unavailableReason } = await credentials.getAvailability();
           return (unavailableReason ?? null) as Unavailable | null;
@@ -111,7 +118,7 @@ function useClerkBiometrics(): Biometrics {
         }
       },
     }),
-    [credentials, name],
+    [credentials, isLoaded, name],
   );
 }
 

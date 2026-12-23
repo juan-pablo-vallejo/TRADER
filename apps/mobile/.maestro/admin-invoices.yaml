@@ -126,6 +126,31 @@ appId: app.jpteq.trader
       - assertVisible:
           id: "email-to"
           text: "manager@harborview.invalid"
+      # Typed in, To stays in view above the keyboard: the picture is what shows it, as a
+      # field under the keyboard may still count as visible on an iPhone. One tap on Cancel
+      # is enough with the keyboard up. What was typed is never sent: the sheet opened again
+      # starts from the customer's address.
+      - tapOn:
+          id: "email-to"
+      - inputText: "x"
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: "email-to"
+      - assertNotVisible:
+          id: "email-to"
+          text: "manager@harborview.invalid"
+      - takeScreenshot: invoice-email-typing-${LANG}
+      - tapOn:
+          id: "email-cancel"
+      - extendedWaitUntil:
+          notVisible:
+            id: "email-sheet"
+          timeout: 10000
+      - tapOn:
+          id: "invoice-email"
+      - assertVisible:
+          id: "email-to"
+          text: "manager@harborview.invalid"
       - tapOn:
           id: "email-send"
       - extendedWaitUntil:

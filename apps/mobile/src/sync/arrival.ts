@@ -21,9 +21,10 @@ import {
   type Role,
 } from "@trader/api/contract";
 
+import { keySwitch, type Unavailable } from "../biometric-rules";
 import type { Captured } from "./capture";
 import { clockState, offerAt, type ClockState, type Tap } from "./clock";
-import { readSnapshot } from "./engine";
+import { readSnapshot, SNAPSHOT_KEY } from "./engine";
 import type { OutboxRecord, Store } from "./types";
 
 type Shift = PullOutput["shifts"][number];
@@ -96,6 +97,20 @@ export type ArrivalEvent =
   // A pull landed, or the office's setting, the key, the permission or the clock changed.
   | { kind: "reconcile" };
 
+// What the phone reports of a region, as an event, or null for no news. An iPhone handed a
+// region it was already watching answers "inside" and then "unknown", and Expo's task calls
+// every answer that is not "inside" an exit (expo-location 58.0.22's source,
+// EXGeofencingTaskConsumer.m, read 2026-12-23): taken for leaving, it offered clock out to a
+// person standing at the jobsite.
+export function regionEvent(report: {
+  regionId: string;
+  entered: boolean;
+  known: boolean;
+}): ArrivalEvent | null {
+  if (!report.known) return null;
+  return { kind: report.entered ? "entered" : "left", regionId: report.regionId };
+}
+
 // `remove` takes an offer off the phone, shown or set for later.
 export type Notice =
   | { do: "show"; offer: Offer }
@@ -135,6 +150,23 @@ export function active(data: PullOutput | null, enabled: Enabled): boolean {
 // the server refused this person's session.
 export const heldKey = (me: string) => `arrival-held:${me}`;
 export type Held = "key" | "session";
+
+// The key as the provider answers for it. Clerk cannot tell before it has loaded, or when it
+// could not be asked (biometrics.ts): that is no answer, and says neither that the key is
+// here nor that it is gone. It then stands where this phone's key was made for this person
+// and nothing known is held against it (`gone`), as the background task takes it below.
+export function keyRead(input: {
+  reason: Unavailable | null;
+  keyFor: string | null;
+  me: string;
+  gone: boolean;
+}): { on: boolean; gone: boolean } {
+  if (input.reason === "environment_unavailable") {
+    return { on: input.keyFor === input.me && !input.gone, gone: input.gone };
+  }
+  const on = keySwitch(input.reason, input.keyFor, input.me) === "on";
+  return { on, gone: !on };
+}
 
 // What the phone holds, read with no screen mounted: the background task's reading. Whether
 // the phone can confirm is the app's to read as it comes forward (arrival.tsx): a phone that
@@ -508,10 +540,22 @@ export async function readKept(store: Store, me: string): Promise<ArrivalKept> {
   }
 }
 
-// The one writer of the kept state: read, changed and written in one turn of a queue per
-// store, so the task's decision and a tap's "used" mark, which may run at once in one
-// JavaScript runtime, never write over each other.
+// One turn after another on a store: what changes the kept state, the phone's regions or its
+// notifications runs whole before the next begins, the sign-out's sweep among them
+// (arrival-task.ts, stopArrival; reminders.tsx).
 const queues = new WeakMap<Store, Promise<unknown>>();
+export function inTurn<T>(store: Store, work: () => Promise<T>): Promise<T> {
+  const next = (queues.get(store) ?? Promise.resolve()).then(work, work);
+  queues.set(
+    store,
+    next.catch(() => undefined),
+  );
+  return next;
+}
+
+// The one writer of the kept state: read, changed and written in one turn, so the task's
+// decision and a tap's "used" mark, which may run at once in one JavaScript runtime, never
+// write over each other.
 export function updateKept<T = void>(
   store: Store,
   me: string,
@@ -519,18 +563,12 @@ export function updateKept<T = void>(
     kept: ArrivalKept,
   ) => ArrivalKept | Promise<ArrivalKept> | Promise<[ArrivalKept, T]> | [ArrivalKept, T],
 ): Promise<T | undefined> {
-  const run = async (): Promise<T | undefined> => {
+  return inTurn(store, async () => {
     const answer = await change(await readKept(store, me));
     const [kept, result] = Array.isArray(answer) ? answer : [answer, undefined];
     await store.write(keptKey(me), JSON.stringify(kept));
     return result;
-  };
-  const next = (queues.get(store) ?? Promise.resolve()).then(run, run);
-  queues.set(
-    store,
-    next.catch(() => undefined),
-  );
-  return next;
+  });
 }
 
 // What a decision hands the phone: its notices, then its regions.
@@ -561,11 +599,15 @@ export async function step(
   const me = snap.data.me.id;
   return (
     (await updateKept(store, me, async (kept) => {
+      // Read again as its turn comes: signed out while it waited, it decides nothing, and
+      // what the sign-out swept stays swept.
+      const held = await readSnapshot(store);
+      if (held?.data.me.id !== me) return [kept, none];
       const records = await store.records(me);
       const d = decide({
         event,
-        data: snap.data,
-        clock: clockState(snap.data, records),
+        data: held.data,
+        clock: clockState(held.data, records),
         records,
         kept,
         enabled: deps.enabled,
@@ -738,19 +780,55 @@ export async function noteAfter(tap: Promise<TapOutcome>): Promise<ArrivalNote |
 export const atSignOut = (ids: readonly string[]): string[] =>
   ids.filter((id) => id.startsWith("arrival-") || id.startsWith("shift-"));
 
-// Signing out finishes whatever taking the feature off the phone does: a failure there is
-// reported, and the session is cleared all the same.
+// A sweep begun and not known to have ended, and whose it is ("" when nobody could tell).
+export const OWED_KEY = "arrival-sweep-owed";
+
+// The sign-out's sweep, with the person's kept offers. The snapshot goes first and the sweep
+// takes its turn after: a decision or a reminder still being carried out ends before it, and
+// one that comes later finds nobody signed in (inTurn and step). The snapshot goes at once
+// and the sweep can be slow, so that it is owed is written before, and erased only once it
+// is over: an app closed in between finishes it as it next starts (session.tsx).
+export async function sweepAtSignOut(
+  store: Store,
+  sweep: () => Promise<void>,
+): Promise<void> {
+  const me =
+    (await readSnapshot(store))?.data.me.id ?? (await store.read(OWED_KEY)) ?? "";
+  await store.write(OWED_KEY, me);
+  await store.write(SNAPSHOT_KEY, null);
+  if (me === "") await inTurn(store, sweep);
+  else {
+    await updateKept(store, me, async () => {
+      await sweep();
+      return EMPTY_KEPT;
+    });
+  }
+  await store.write(OWED_KEY, null);
+}
+
+// Whether a start with nobody signed in has a sweep to finish: one begun, or a snapshot
+// still here, which means the app closed before it began.
+export const sweepOwed = async (store: Store): Promise<boolean> =>
+  (await store.read(OWED_KEY)) !== null || (await store.read(SNAPSHOT_KEY)) !== null;
+
+// Signing out: the session ends in the app first, so no cycle and no screen of it is left to
+// undo what follows. The kept session goes next, before the sweep, which can be slow: an app
+// closed meanwhile opens signed out. A step that fails is reported, and the rest still run.
 export async function signOutWith(steps: {
+  end: () => void;
+  forget: () => Promise<void>;
   stop: () => Promise<void>;
   clear: () => Promise<void>;
   report: (error: unknown) => void;
 }): Promise<void> {
-  try {
-    await steps.stop();
-  } catch (error) {
-    steps.report(error);
+  steps.end();
+  for (const step of [steps.forget, steps.stop, steps.clear]) {
+    try {
+      await step();
+    } catch (error) {
+      steps.report(error);
+    }
   }
-  await steps.clear();
 }
 
 // The session as held from this start: refused from the moment a call is refused until one

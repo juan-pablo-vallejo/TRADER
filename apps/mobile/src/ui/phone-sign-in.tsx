@@ -121,7 +121,7 @@ export function PhoneSignIn({
   const speech = useSpeech();
   const s = t.signIn;
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
-  const { signIn: keep } = useSession();
+  const { signIn: keep, left } = useSession();
   const router = useRouter();
   const [form, setForm] = useState<Form>(FIELD);
   const [note, setNote] = useState<Note | null>(null);
@@ -133,7 +133,8 @@ export function PhoneSignIn({
   const [trouble, setTrouble] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const biometrics = useBiometrics();
-  // Whether this phone holds a key that signs someone in: asked once, as the screen opens.
+  // Whether this phone holds a key that signs someone in: asked as the screen opens, and
+  // again once Clerk has loaded, before which it cannot tell (biometrics.ts).
   const [keyReady, setKeyReady] = useState(false);
   // The address the last code sign-in here was for, until a different one is asked for.
   const [kept, setKept] = useState<SignInIdentifier | null>(null);
@@ -172,6 +173,7 @@ export function PhoneSignIn({
     setNote(null);
     setSaid(null);
     try {
+      await left();
       const done = await step();
       if (done === "incomplete") return;
       if (done === "complete") {
@@ -260,6 +262,7 @@ export function PhoneSignIn({
     setBusy(true);
     setNote(null);
     try {
+      await left();
       const done = await socialSignIn(provider, kind, typed);
       if ("session" in done) await admit(done.session, kind);
       else {
@@ -284,6 +287,8 @@ export function PhoneSignIn({
     setBusy(true);
     setNote(null);
     try {
+      await left();
+      await provider.forgetStale();
       const signedIn = await biometrics.signIn();
       if (signedIn.ok) await admit(signedIn.session, "biometric");
       else if (!signedIn.cancelled) {

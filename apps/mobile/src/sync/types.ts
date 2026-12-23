@@ -18,7 +18,8 @@ export type OutboxRecord = {
   schemaVersion: number;
   payload: LaborPayload;
   standing: Standing;
-  // When the push that holds it began; a record left `syncing` is reclaimed (engine.ts).
+  // When the push that holds it began. One left `syncing` is reclaimed as the next cycle
+  // begins (engine.ts).
   syncingSince: number | null;
   // The server's refusal, for a rejected record.
   code: string | null;
@@ -35,7 +36,8 @@ export interface Store {
   due(ownerId: string, limit: number): Promise<OutboxRecord[]>;
   claim(ids: string[], at: number): Promise<void>;
   release(ids: string[]): Promise<void>;
-  reclaim(startedBefore: number): Promise<void>;
+  // Every record left `syncing`, whoever's: no cycle is sending when one begins.
+  reclaim(): Promise<void>;
   settle(id: string, flags: string[]): Promise<void>;
   reject(id: string, code: string): Promise<void>;
   // Every record of one person, oldest first.

@@ -32,7 +32,6 @@ import {
 import { AppState, Platform } from "react-native";
 
 import { applyNotices, backgroundAllowed, registerRegions } from "./arrival-task";
-import { keySwitch } from "./biometric-rules";
 import { KEY_FOR, useBiometrics } from "./biometrics";
 import { arrivalBuild } from "./config";
 import { useStrings } from "./i18n";
@@ -47,6 +46,7 @@ import {
   confirmWith,
   heldKey,
   heldSession,
+  keyRead,
   noteAfter,
   onceEach,
   opensPage,
@@ -102,6 +102,10 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   // This phone has shown the person the page: it does not open by itself again.
   const [asked, setAsked] = useState(false);
   const [keyOn, setKeyOn] = useState(false);
+  // The key is known gone: written against the person, and never on an answer that could
+  // not tell (sync/arrival.ts, keyRead).
+  const [keyGone, setKeyGone] = useState(false);
+  const wasGone = useRef(false);
   const [background, setBackground] = useState(false);
   const [strong, setStrong] = useState(true);
   const [notifications, setNotifications] = useState(true);
@@ -118,12 +122,8 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
     let live = true;
     void (async () => {
       const shown = (await deviceStore.read(askedKey(me))) !== null;
-      const key =
-        keySwitch(
-          await biometrics.availability(),
-          await deviceStore.read(KEY_FOR),
-          me,
-        ) === "on";
+      const reason = await biometrics.availability();
+      const keyFor = await deviceStore.read(KEY_FOR);
       const always = await backgroundAllowed();
       const told = await Notifications.getPermissionsAsync()
         .then((p) => p.granted)
@@ -133,10 +133,18 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
         () => LocalAuthentication.SecurityLevel.BIOMETRIC_STRONG,
       );
       if (!live) return;
+      const key = keyRead({
+        reason,
+        keyFor,
+        me,
+        gone: wasGone.current || held === "key",
+      });
+      wasGone.current = key.gone;
+      setKeyGone(key.gone);
       setStrong(strongEnough(Platform.OS, level));
       setKeptHeld(held);
       setAsked(shown);
-      setKeyOn(key);
+      setKeyOn(key.on);
       setBackground(always);
       setNotifications(told);
       setRead(true);
@@ -144,6 +152,7 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
+    // `biometrics` is another object once Clerk has loaded (biometrics.ts): read again then.
   }, [me, biometrics, reads]);
 
   // Read again as the app comes forward (a permission changed in Settings) and when a page
@@ -162,7 +171,7 @@ export function ArrivalProvider({ children }: { children: ReactNode }) {
   // The session is held refused from the moment a call is refused until one is taken; from a
   // start, as it was last written, until the server takes a call (heldSession).
   const sessionHeld = heldSession({ refused, taken, kept: keptHeld });
-  const held: Held | null = sessionHeld ? "session" : read && !keyOn ? "key" : null;
+  const held: Held | null = sessionHeld ? "session" : keyGone ? "key" : null;
   useEffect(() => {
     if (me === null || !read) return;
     void deviceStore.write(heldKey(me), held).catch(() => undefined);

@@ -9,6 +9,7 @@ import * as Location from "expo-location";
 
 import { LOCATION_PAGE_SEEN, locationRow, locationStep } from "./location-rules";
 import { deviceStore } from "./store/device";
+import { settledWithin } from "./token";
 
 // How old a reading may be and still say where a tap happened.
 const LOCATION_FRESH_MS = 2 * 60_000;
@@ -69,18 +70,22 @@ export const lastReading = (now: number): { lat: number; lng: number } | null =>
 
 // Reads where the person allowed it, and never asks: only the page before the prompt does
 // (app/location-page.tsx). Any failure leaves what was there. One request at a time: a fix
-// that is slow to come is waited for, not asked for again.
+// that is slow to come is waited for, not asked for again, until the deadline: some phones
+// never answer, and a fix that comes after it is let go.
+export const FIX_DEADLINE_MS = 60_000;
 let asking = false;
 export async function refreshLocation(): Promise<void> {
   if (asking) return;
   asking = true;
-  try {
+  let over = false;
+  const read = async () => {
     const permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) {
-      last = null;
+      if (!over) last = null;
       return;
     }
     const keep = (position: Location.LocationObject) => {
+      if (over) return;
       last = {
         // When the reading was taken, not when it was asked for.
         at: Math.min(Date.now(), position.timestamp),
@@ -98,9 +103,13 @@ export async function refreshLocation(): Promise<void> {
     // GPS-grade: it is asked to say a tap was at a jobsite, and a network-only reading
     // cannot — nor is there one at all on some devices.
     keep(await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+  };
+  try {
+    await settledWithin(read(), FIX_DEADLINE_MS);
   } catch {
     // No reading: the next refresh tries again.
   } finally {
+    over = true;
     asking = false;
   }
 }
@@ -115,9 +124,10 @@ export async function currentFix(): Promise<{ lat: number; lng: number } | null>
       permission = await Location.requestForegroundPermissionsAsync();
     }
     if (!permission.granted) return null;
-    const position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-    });
+    const position = await settledWithin(
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      FIX_DEADLINE_MS,
+    );
     return { lat: position.coords.latitude, lng: position.coords.longitude };
   } catch {
     return null;

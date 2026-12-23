@@ -321,6 +321,8 @@ export type Catalog = {
   entry: {
     types: { started: string; paused: string; resumed: string; ended: string };
     unsent: string;
+    // The same while something else than the connection holds the sending: said above it.
+    unsentHeld: string;
     refused: string;
     refusals: {
       not_scheduled: string;
@@ -344,10 +346,16 @@ export type Catalog = {
     now: string;
     check: string;
     checking: string;
-    // The chip under a screen's title: where this phone's entries stand, in a word.
-    chip: { sent: string; saved: string; sending: string; attention: string };
-    // Said at once when a cycle hears entries refused; the chip turns to Not accepted, words
-    // of its own, not the admin's Needs attention.
+    // The chip under a screen's title: where this phone's entries stand, in a word;
+    // `refused` where the server took one for wrong, `attention` for the rest a person acts on.
+    chip: {
+      sent: string;
+      saved: string;
+      sending: string;
+      refused: string;
+      attention: string;
+    };
+    // Said at once when a cycle hears entries refused; the chip turns to Not accepted.
     refusedNews: (count: number) => string;
     // The sheet the chip opens.
     waitingTitle: string;

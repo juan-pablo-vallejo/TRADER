@@ -62,6 +62,7 @@ describe("a failure that repeats", () => {
         pull: () => Promise.reject(down),
       },
       () => 0,
+      new AbortController().signal,
       (stage, error) => told.push([stage, error]),
     );
     expect(result).toEqual({ outcome: "unreachable" });
@@ -86,6 +87,7 @@ describe("a failure that repeats", () => {
           pull: () => new Promise<never>(() => undefined),
         },
         () => 0,
+        new AbortController().signal,
         (stage, error) => {
           told.push([stage, error]);
           log.note(stage, error);

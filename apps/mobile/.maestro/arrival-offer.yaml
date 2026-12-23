@@ -4,17 +4,14 @@
 # on it and Face ID or fingerprint, and Today has the clock running with nothing else asked.
 # suite.sh gives the person a shift around now at a job placed at ${LAT},${LNG} and turns
 # the switch on first (arrival-switch.yaml, resumed), and runs this one only when it is
-# named: the Face ID or fingerprint sheet is matched by a person at the simulator's or the
-# emulator's own controls, which no step here does.
+# named: it matches Face ID itself on a simulator, and a person matches the fingerprint at
+# the emulator's own controls.
 #
 # What a simulator cannot show: the app closed and woken by the phone for the region. The
 # app is in the background here, not ended; a closed app is the field check's.
 appId: app.jpteq.trader
 ---
-# Away from the jobsite first, so arriving is a change the phone reports.
-- setLocation:
-    latitude: 41.9
-    longitude: -71.5
+# Away from the jobsite, where run.sh put the phone, so arriving is a change it reports.
 - tapOn:
     id: "tab-today"
 - assertVisible:

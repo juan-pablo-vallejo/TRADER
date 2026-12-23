@@ -305,6 +305,7 @@ export const en: Catalog = {
       ended: "Clock out",
     },
     unsent: "Saved on this phone. It will be sent when there is a connection.",
+    unsentHeld: "Saved on this phone. Not sent yet.",
     refused: "The office's system did not accept this entry.",
     refusals: {
       not_scheduled:
@@ -340,7 +341,8 @@ export const en: Catalog = {
       sent: "Sent",
       saved: "Saved on phone",
       sending: "Sending",
-      attention: "Not accepted",
+      refused: "Not accepted",
+      attention: "Needs attention",
     },
     refusedNews: (count) =>
       count === 1

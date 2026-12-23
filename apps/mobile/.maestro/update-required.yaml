@@ -1,11 +1,12 @@
 # A build under the server's minimum, signed in as ${EMAIL}, a worker: the update screen
-# stands over the tabs with its two buttons, "Keep clocking on this phone" goes to Today,
-# and a clock-in there is saved on the phone and not sent. The server must be asking for a
-# newer build than this one: start it with TRADER_MIN_BUILD_IOS (TRADER_MIN_BUILD_ANDROID on
-# the emulator) above the build's number. suite.sh does not start a server that way, so
-# this flow is run by itself, against one that was:
+# stands over the tabs with its two buttons, and "Keep clocking on this phone" goes to
+# Today. Opened again in Spanish, the app shows it again; a clock-in after it is saved on
+# the phone and not sent. The server must be asking for a newer build than this one: start
+# it with TRADER_MIN_BUILD_IOS (TRADER_MIN_BUILD_ANDROID on the emulator) above the build's
+# number. suite.sh does not start a server that way, so this flow is run by itself, against
+# one that was:
 #   SUITE_FLOWS= apps/mobile/.maestro/run.sh ios <udid> update-required fresh allow <address> update-required
-# Every selector is a testID.
+# Every selector is a testID, but for the Spanish title.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -49,6 +50,27 @@ appId: app.jpteq.trader
 - assertNotVisible:
     id: "update-required"
 - takeScreenshot: update-kept
+# In Spanish, and the app opened again: the screen is back, and is put away again.
+- tapOn:
+    id: "tab-me"
+- tapOn:
+    id: "language-es"
+- runFlow:
+    file: parts/reopen.yaml
+- extendedWaitUntil:
+    visible:
+      id: "update-required"
+    timeout: 120000
+- assertVisible: "Actualiza TRADER"
+- takeScreenshot: update-required-es
+- tapOn:
+    id: "update-keep"
+- extendedWaitUntil:
+    visible:
+      id: "tab-today"
+    timeout: 10000
+- tapOn:
+    id: "tab-today"
 # The clock still works: a clock-in is saved on the phone, and waits there unsent.
 - tapOn:
     id: "job-row-0"

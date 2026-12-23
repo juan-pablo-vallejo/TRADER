@@ -49,9 +49,9 @@ export function memoryStore(): Store & { rows: OutboxRecord[]; kv: Map<string, s
       }
       return Promise.resolve();
     },
-    reclaim(before) {
+    reclaim() {
       for (const r of rows) {
-        if (r.standing === "syncing" && (r.syncingSince ?? 0) <= before) {
+        if (r.standing === "syncing") {
           Object.assign(r, { standing: "pending", syncingSince: null });
         }
       }

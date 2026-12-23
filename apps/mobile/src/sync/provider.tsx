@@ -31,6 +31,7 @@ import { locationStamp, refreshLocation } from "../location";
 import { reportCaptureFailure, reportSyncFailure } from "../report";
 import { headersFor, useSession } from "../session";
 import { deviceStore } from "../store/device";
+import { whileSignedIn } from "../token";
 import { capture, type Captured } from "./capture";
 import { clockState, CYCLE_MS, type ClockState, type Tap } from "./clock";
 import {
@@ -44,7 +45,7 @@ import {
 } from "./engine";
 import { createFailureLog } from "./failures";
 import { createReconnect, reachable } from "./network";
-import { attentionNews, newlyRefused, stampsOn, waiting } from "./today";
+import { attentionNews, newlyRefused, skewStands, stampsOn, waiting } from "./today";
 import type { OutboxRecord, Snapshot, Transport } from "./types";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
@@ -55,6 +56,8 @@ type Value = {
   clock: ClockState;
   // The last cycle's outcome; null before the first one ends.
   last: CycleResult | null;
+  // How far this phone's clock is off, as a push last said (today.ts, skewStands).
+  skewMs: number | null;
   syncing: boolean;
   // The server would not take this session: sign in again; the records are kept.
   refused: boolean;
@@ -75,7 +78,7 @@ const unauthorized = (error: unknown) =>
   (error as { data?: { code?: string } } | null)?.data?.code === "UNAUTHORIZED";
 
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const { session } = useSession();
+  const { session, ended } = useSession();
   // Read when a cycle ends, so a change of language never restarts the cycles.
   const { t } = useStrings();
   const strings = useRef(t);
@@ -83,6 +86,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [records, setRecords] = useState<OutboxRecord[]>([]);
   const [last, setLast] = useState<CycleResult | null>(null);
+  const [skewMs, setSkewMs] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [refused, setRefused] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
@@ -98,7 +102,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const request = useMemo(() => {
     if (!signedIn || apiUrl === null) return null;
-    const api = createApi(apiUrl, () => headersFor(session));
+    const api = createApi(apiUrl, () => whileSignedIn(ended, () => headersFor(session)));
     const seen = async <T,>(call: Promise<T>): Promise<T> => {
       try {
         const answer = await call;
@@ -142,13 +146,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           if (inFront() && stampsOn((await readSnapshot(deviceStore))?.data ?? null)) {
             void refreshLocation();
           }
-          const result = await runCycle(deviceStore, transport, Date.now, failures.note);
+          const result = await runCycle(
+            deviceStore,
+            transport,
+            Date.now,
+            ended,
+            failures.note,
+          );
+          // Signed out meanwhile: nothing here is drawn, felt or said of it.
+          if (result.outcome === "ended") return result;
           // A whole cycle went through: a failure that comes back after this is news again.
           if (endedWell(result)) failures.cleared();
           const kept = await refresh();
           // The first pull is where the phone learns it: ask then, not a cycle later.
           if (inFront() && stampsOn(kept?.data ?? null)) void refreshLocation();
           setLast(result);
+          setSkewMs((before) => skewStands(before, result));
           // The refused count rose: felt and said once, as the chip turns to Needs attention.
           const refusedNow = newlyRefused(result);
           if (refusedNow > 0) {
@@ -163,7 +176,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       { now: Date.now, endedWell },
     );
     return askedInFront(syncer, inFront);
-  }, [signedIn, session, refresh]);
+  }, [signedIn, session, ended, refresh]);
 
   // What is on the phone is shown before any network answer.
   useEffect(() => {
@@ -171,6 +184,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setSnapshot(null);
       setRecords([]);
       setLast(null);
+      setSkewMs(null);
       setRefused(false);
       setTaken(false);
       return;
@@ -220,7 +234,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   // The chip's turn to Needs attention, said once as it turns.
   const news = attentionNews(
-    waiting({ data: snapshot?.data ?? null, records, last, syncing, refused }),
+    waiting({ data: snapshot?.data ?? null, records, last, skewMs, syncing, refused }),
   );
   const told = useRef(news);
   useEffect(() => {
@@ -266,6 +280,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       records,
       clock: state,
       last,
+      skewMs,
       syncing,
       refused,
       online,
@@ -273,7 +288,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       tap,
       sync,
     }),
-    [snapshot, records, state, last, syncing, refused, online, taken, tap, sync],
+    [snapshot, records, state, last, skewMs, syncing, refused, online, taken, tap, sync],
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

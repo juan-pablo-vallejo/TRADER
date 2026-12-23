@@ -39,11 +39,11 @@ import { deviceStore } from "./store/device";
 import {
   allowsGeofence,
   atSignOut,
-  EMPTY_KEPT,
   enabledFrom,
   carryOut,
   heldKey,
-  updateKept,
+  regionEvent,
+  sweepAtSignOut,
   type Enabled,
   type Notice,
   type OfferRef,
@@ -203,10 +203,9 @@ export async function registerRegions(regions: readonly Region[]): Promise<void>
 }
 
 // Signing out: every region, every arrival notification and every shift reminder gone, and
-// nothing kept of the offers. In the kept state's own queue, so a decision still being
-// carried out ends first and nothing it shows or watches outlives the sweep.
-export async function stopArrival(): Promise<void> {
-  const sweep = async () => {
+// nothing kept of the offers (sync/arrival.ts, sweepAtSignOut).
+export const stopArrival = (): Promise<void> =>
+  sweepAtSignOut(deviceStore, async () => {
     await registerRegions([]);
     try {
       const scheduled = await Notifications.getAllScheduledNotificationsAsync();
@@ -221,14 +220,7 @@ export async function stopArrival(): Promise<void> {
     } catch {
       // Nothing more the phone will do.
     }
-  };
-  const me = (await readSnapshot(deviceStore))?.data.me.id;
-  if (me === undefined) return sweep();
-  await updateKept(deviceStore, me, async () => {
-    await sweep();
-    return EMPTY_KEPT;
   });
-}
 
 type GeofenceData = {
   eventType: Location.LocationGeofencingEventType;
@@ -239,11 +231,12 @@ TaskManager.defineTask<GeofenceData>(ARRIVAL_TASK, async ({ data, error }) => {
   if (error !== null || data?.region?.identifier === undefined) return;
   const me = (await readSnapshot(deviceStore))?.data.me.id;
   if (me === undefined) return;
-  const regionId = data.region.identifier;
-  const event =
-    data.eventType === Location.LocationGeofencingEventType.Enter
-      ? ({ kind: "entered", regionId } as const)
-      : ({ kind: "left", regionId } as const);
+  const event = regionEvent({
+    regionId: data.region.identifier,
+    entered: data.eventType === Location.LocationGeofencingEventType.Enter,
+    known: data.region.state !== Location.LocationGeofencingRegionState.Unknown,
+  });
+  if (event === null) return;
   // The notices, and never the regions: the app registers those as it comes forward, and
   // registering from inside a region's own event would report the region again.
   await carryOut(

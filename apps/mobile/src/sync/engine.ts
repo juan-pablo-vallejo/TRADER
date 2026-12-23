@@ -5,7 +5,8 @@
 // back to pending under the same id; then it pulls. A call that throws is the network, never
 // a verdict: nothing is marked rejected or lost, and the next cycle tries again. Under
 // `paused` or `update_required` the outbox is not touched at all; under `read_only` it is
-// kept and only the pull runs.
+// kept and only the pull runs. A cycle belongs to the session it began under: once that has
+// ended it sends nothing, writes no snapshot and marks no record.
 import {
   CALL_DEADLINE_MS,
   MAX_PUSH_RECORDS,
@@ -21,28 +22,39 @@ export { CALL_DEADLINE_MS };
 
 // The deadline's own error has a name of its own, NoAnswer, which the error report reads
 // as no connection (sync/failures.ts): the timer also fires as a suspended app wakes,
-// whatever the server did.
-const within = <T>(call: () => Promise<T>, ms: number): Promise<T> =>
+// whatever the server did. A session that ends gives the call up at once, and one that has
+// ended makes none.
+const within = <T>(call: () => Promise<T>, ms: number, ended: AbortSignal): Promise<T> =>
   new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () =>
-        reject(Object.assign(new Error(`no answer in ${ms} ms`), { name: "NoAnswer" })),
-      ms,
-    );
+    const over = () => {
+      done();
+      reject(new Error("the session has ended"));
+    };
+    if (ended.aborted) {
+      reject(new Error("the session has ended"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      done();
+      reject(Object.assign(new Error(`no answer in ${ms} ms`), { name: "NoAnswer" }));
+    }, ms);
+    const done = () => {
+      clearTimeout(timer);
+      ended.removeEventListener("abort", over);
+    };
+    ended.addEventListener("abort", over);
     call().then(
       (value) => {
-        clearTimeout(timer);
+        done();
         resolve(value);
       },
       (error: unknown) => {
-        clearTimeout(timer);
+        done();
         reject(error instanceof Error ? error : new Error(String(error)));
       },
     );
   });
 
-// A record stuck `syncing` is reclaimed after two minutes.
-export const RECLAIM_MS = 2 * 60_000;
 // The server takes at most this many records in a push (its MAX_RECORDS).
 const BATCH = MAX_PUSH_RECORDS;
 
@@ -63,6 +75,8 @@ export const READING_KEY = "reachability";
 
 export type CycleResult =
   | { outcome: "unreachable" }
+  // The session it began under ended first: it says nothing of the one after.
+  | { outcome: "ended" }
   | { outcome: "held"; state: Extract<ServiceState, "paused" | "update_required"> }
   | {
       outcome: "synced";
@@ -120,22 +134,54 @@ export async function readSnapshot(store: Store): Promise<Snapshot | null> {
   return { shape: SNAPSHOT_SHAPE, pulledAt: kept.pulledAt, data };
 }
 
-export async function runCycle(
+type Failed = (stage: "status" | "push" | "pull", error: unknown) => void;
+
+// Cycles on one store run one after another, whoever asks for them: a cycle takes every
+// `syncing` record for one left behind, so none may begin while another is sending.
+const turns = new WeakMap<Store, Promise<unknown>>();
+export function runCycle(
   store: Store,
   transport: Transport,
   now: () => number,
+  ended: AbortSignal,
+  failed?: Failed,
+  deadlineMs?: number,
+): Promise<CycleResult> {
+  const next = (turns.get(store) ?? Promise.resolve()).then(() =>
+    cycle(store, transport, now, ended, failed, deadlineMs),
+  );
+  turns.set(
+    store,
+    next.catch(() => undefined),
+  );
+  return next;
+}
+
+async function cycle(
+  store: Store,
+  transport: Transport,
+  now: () => number,
+  // Aborted as the session this cycle runs under ends (session.tsx). Read again after every
+  // wait, right before what it guards.
+  ended: AbortSignal,
   // Told of every call that threw, for the error report (sync/failures.ts). What a cycle
   // does about a thrown call does not depend on it.
-  failed: (stage: "status" | "push" | "pull", error: unknown) => void = () => undefined,
+  failed: Failed = () => undefined,
   deadlineMs: number = CALL_DEADLINE_MS,
 ): Promise<CycleResult> {
-  await store.reclaim(now() - RECLAIM_MS);
+  const over = () => ended.aborted;
+  const gone: CycleResult = { outcome: "ended" };
+  if (over()) return gone;
+  // Left in the air by a cycle that never finished, its app killed or its session ended:
+  // sent again under the same id, in its place before what was captured after it.
+  await store.reclaim();
   // The last time the API answered at all: what a capture reads to say it was online.
   const reached = () => store.write(READING_KEY, String(now()));
 
   const pull = async (): Promise<string | null> => {
     try {
-      const data = await within(() => transport.pull(), deadlineMs);
+      const data = await within(() => transport.pull(), deadlineMs, ended);
+      if (over()) return null;
       const snapshot: Snapshot = { shape: SNAPSHOT_SHAPE, pulledAt: now(), data };
       await store.write(SNAPSHOT_KEY, superjson.stringify(snapshot));
       await reached();
@@ -143,18 +189,20 @@ export async function runCycle(
       // pull read what was committed after it settled, so the snapshot shows it with its
       // flags, or it is older than the pull's window and no longer the clock's business.
       // Kept, one beyond the window was replayed into the clock for good. Cycles never
-      // overlap (createSyncer), so no push is settling one while this runs.
+      // overlap (runCycle), so no push is settling one while this runs.
+      if (over()) return null;
       await store.prune(data.me.id);
       return data.me.id;
     } catch (error) {
-      failed("pull", error);
+      if (!over()) failed("pull", error);
       return null;
     }
   };
   let state: ServiceState;
   try {
-    state = await within(() => transport.status(), deadlineMs);
+    state = await within(() => transport.status(), deadlineMs, ended);
   } catch (error) {
+    if (over()) return gone;
     failed("status", error);
     return { outcome: "unreachable" };
   }
@@ -163,7 +211,7 @@ export async function runCycle(
     // Held, the outbox is not touched. A phone with no snapshot still pulls once, so it has
     // its jobs to clock in to: no state stops a capture (packages/api core/status.ts).
     if ((await readSnapshot(store)) === null) await pull();
-    return { outcome: "held", state };
+    return over() ? gone : { outcome: "held", state };
   }
 
   let settled = 0;
@@ -177,6 +225,7 @@ export async function runCycle(
     const batch = await store.due(owner, BATCH);
     if (batch.length === 0) break;
     const ids = batch.map((r) => r.id);
+    if (over()) return gone;
     await store.claim(ids, now());
     let answer: Awaited<ReturnType<Transport["push"]>>;
     try {
@@ -192,8 +241,11 @@ export async function runCycle(
             })),
           }),
         deadlineMs,
+        ended,
       );
     } catch (error) {
+      // Left `syncing`: the next cycle reclaims them, and they go when their owner is back.
+      if (over()) return gone;
       failed("push", error);
       // The server may have written them; the resend answers `duplicate`.
       await store.release(ids);
@@ -208,6 +260,7 @@ export async function runCycle(
       // An answer for a record this push did not send is not ours to act on.
       if (!ids.includes(result.id) || answered.has(result.id)) continue;
       answered.add(result.id);
+      if (over()) return gone;
       if (result.result === "rejected") {
         await store.reject(result.id, result.code);
         rejected += 1;
@@ -221,6 +274,7 @@ export async function runCycle(
       }
     }
     const omitted = ids.filter((id) => !answered.has(id) || unknown.has(id));
+    if (over()) return gone;
     if (omitted.length > 0) await store.release(omitted);
     // The server stopped before the end of the batch: the rest waits for the next cycle,
     // so one that never answers cannot spin this one.
@@ -234,6 +288,7 @@ export async function runCycle(
   }
 
   const pulled = (await pull()) !== null;
+  if (over()) return gone;
   return { outcome: "synced", state, settled, rejected, drained, pulled, clockSkewMs };
 }
 

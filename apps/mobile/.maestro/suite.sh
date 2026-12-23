@@ -550,8 +550,10 @@ set +e
 (
 set -e
 echo "— the clock by notification"
-# A place for the job shift_now uses, where run.sh puts the simulator, and a shift now.
-sql "update jobs set location_lat = 41.8240, location_lng = -71.4128,
+# A place for the job shift_now uses, a kilometre from where run.sh puts the phone, and a
+# shift now. At the phone's own place the offer would come as the switch goes on, and the
+# next one, on arriving, only ten minutes later (sync/arrival.ts, AGAIN_MS).
+sql "update jobs set location_lat = 41.8340, location_lng = -71.4128,
        location_radius_m = 250, location_source = 'pasted', located_at = now()
      where name = 'Whitmore exterior repaint';"
 shift_now $TOM
@@ -560,19 +562,31 @@ shift_now $TOM
 FLOW_ENV="-e OFFICE=off" flow arrival-switch fresh allow $TOM
 sql "update users set arrival_offer = true where email = '$TOM';"
 FLOW_ENV="-e OFFICE=on" flow arrival-switch resume allow $TOM
-# Arriving needs Face ID or a fingerprint matched while the system's sheet shows, which no
-# step here does yet: run only when named, with someone at the simulator's Features menu.
+# Arriving needs Face ID or a fingerprint matched while the system's sheet shows. On a
+# simulator it is done here, by what its Features menu posts: a face enrolled, then a match
+# every two seconds, which does nothing while no sheet shows. On the emulator a person does
+# it, so the flow runs only when named.
 case " ${SUITE_FLOWS:-} " in
   *" arrival-offer "*)
-    FLOW_ENV="-e LAT=41.8240 -e LNG=-71.4128" flow arrival-offer resume
+    if [ "$platform" = ios ]; then
+      face() { xcrun simctl spawn "$device" notifyutil "$@" >/dev/null 2>&1 || true; }
+      enrolled=com.apple.BiometricKit.enrollmentChanged
+      face -s $enrolled 1 -p $enrolled
+      (while sleep 2; do face -p com.apple.BiometricKit_Sim.pearl.match; done) &
+      matching=$!
+      trap 'kill "$matching" 2>/dev/null; face -s $enrolled 0 -p $enrolled' EXIT
+    fi
+    FLOW_ENV="-e LAT=41.8340 -e LNG=-71.4128" flow arrival-offer resume
     expect "one clock-in, made at the tap, not at the arrival" \
       "select count(*) || ' ' || bool_and(not e.time_set_by_user) from entries e
        join users u on u.id = e.worker_id where u.email = '$TOM'
          and e.type = 'started' and e.client_timestamp > now() - interval '10 minutes'" "1 true"
     ;;
 esac
-# The location refused: the page says it stays off and offers the phone's settings.
-FLOW_ENV="-e OFFICE=refuse" flow arrival-switch fresh deny $TOM
+# The location refused: the page says it stays off and offers the phone's settings. After
+# arrival-offer the person is still on the clock.
+case " ${SUITE_FLOWS:-} " in *" arrival-offer "*) lands=clock-working ;; *) lands= ;; esac
+FLOW_ENV="-e OFFICE=refuse" flow arrival-switch fresh deny $TOM $lands
 
 )
 section_done $? "arrival-switch arrival-offer"
