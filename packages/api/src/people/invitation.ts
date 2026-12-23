@@ -163,6 +163,10 @@ export async function sendInvitation(
   host: { mailer: Mailer; getAppUrl: string | null },
 ): Promise<z.infer<typeof sendInvitationOutput>> {
   const person = await lockPerson(tx, user, input.userId);
+  // One email to a person at a time, to the end of the transaction, so the day's count below
+  // sees the one before it. The person's row is only shared: nothing else waits on a mail.
+  const key = `invitation:${input.userId}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
   const before = await madeBefore(tx, input, "email");
   if (before !== undefined) {
     return before.mine

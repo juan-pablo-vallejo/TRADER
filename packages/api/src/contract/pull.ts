@@ -27,7 +27,7 @@ export const pullOutput = z.strictObject({
     role: z.enum(ROLES),
     name: z.string(),
   }),
-  // The phone is the office's number: what "Call the office" dials.
+  // The phone is the office's number: whom "Call the office" opens WhatsApp to.
   company: z.strictObject({
     name: z.string(),
     timezone: z.string(),

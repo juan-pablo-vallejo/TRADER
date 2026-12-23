@@ -49,14 +49,16 @@ export const createInput = z.strictObject({
 
 export type CreateInput = z.infer<typeof createInput>;
 
-// A whole-record replace of the facts; the status has its own procedure.
+// A whole-record replace of the facts; the status has its own procedure. The location may be
+// left out, and the stored place, wherever it came from, is then kept: a form open since
+// before the phone marked the jobsite does not write back the place it read.
 export const updateInput = z.strictObject({
   jobId: z.uuid(),
   customerId: z.uuid(),
   name: z.string().trim().min(1).max(200),
   address: optionalText(500),
   notes: optionalText(2000),
-  location: officeLocationInput.nullable().default(null),
+  location: officeLocationInput.nullable().optional(),
   radiusM: officeRadius.default(JOBSITE_RADIUS_M),
 });
 
@@ -87,7 +89,7 @@ export type Asked = { asked: false } | { asked: true; found: Found | null };
 // nothing is found, and the same for the Demo company (core/demo-door.ts), whose code is
 // shared and whose saves would otherwise spend the owner's lookups.
 export async function lookUp(
-  input: { address: string | null; location: unknown },
+  input: { address: string | null; location?: unknown },
   ctx: Pick<Context, "geocoder" | "closed">,
   admitted: () => Promise<AppUser>,
 ): Promise<Asked> {
@@ -318,8 +320,7 @@ export async function updateJob(
   asked: Asked = { asked: false },
   now: Date = new Date(),
 ) {
-  // FOR UPDATE: see the header. The lock's race with an invoice insert has no test until an
-  // invoice writer exists.
+  // FOR UPDATE: see the header.
   const target = await lockJob(tx, input.jobId, "update");
   if (target.customerId !== input.customerId) {
     if (!(await customerActive(tx, input.customerId))) {
@@ -336,7 +337,14 @@ export async function updateJob(
       name: input.name,
       address: input.address,
       notes: input.notes,
-      ...placed(input, asked, now, target.place),
+      ...(input.location === undefined
+        ? {}
+        : placed(
+            { location: input.location, radiusM: input.radiusM },
+            asked,
+            now,
+            target.place,
+          )),
     })
     .where(eq(jobs.id, target.id));
   return {

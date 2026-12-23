@@ -31,8 +31,7 @@ type HandlerDependencies = {
   getDb: () => Db;
   identity: IdentityAdapter;
   directory: IdentityDirectory;
-  // The mail service for invoice.send and people.sendInvitation (mailer.ts). Absent, every
-  // send fails closed.
+  // The mail service (mailer.ts). Absent, every send fails closed.
   mailer?: Mailer;
   // The one code an added email is proved by, read per request (me/add-email.ts): the
   // development identity's, where nothing is mailed. Absent or null: a mailed random code.

@@ -363,6 +363,7 @@ describe("a typed address, looked up", () => {
       customerId: w.a.customerId,
       name: "Demo porch",
       address: "2 Main St",
+      location: null,
     });
     expect(updated).toMatchObject({
       result: "updated",
@@ -442,6 +443,30 @@ describe("a typed address, looked up", () => {
     expect(await stored(made.job.id)).toMatchObject({ source: "pasted", placeId: null });
   });
 
+  it("keeps the stored place when an update names none, whatever set it since", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const facts = { customerId: w.a.customerId, name: "Elmgrove", address: "1 Main St" };
+    const made = await jobApi(admin.who, noGeocoder).create({ id: uuidv7(), ...facts });
+    if (made.result !== "created") throw new Error("unreachable");
+    // The admin's phone marks the place while the office's panel is open.
+    const pin = { lat: 41.83, lng: -71.39, radiusM: 150 };
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    await jobApi(admin.who, geocoder).setLocation({ jobId: made.job.id, location: pin });
+    const before = await stored(made.job.id);
+    const saved = await jobApi(admin.who, geocoder).update({
+      jobId: made.job.id,
+      ...facts,
+      notes: "Side door",
+    });
+    expect(saved).toMatchObject({
+      result: "updated",
+      lookup: null,
+      job: { notes: "Side door", location: pin },
+    });
+    expect(asked).toEqual([]);
+    expect(await stored(made.job.id)).toEqual(before);
+  });
+
   it("looks a changed address up on update", async () => {
     const admin = await member(owner, w, "a", "admin");
     const { geocoder, asked } = stubGeocoder(FOUND);
@@ -456,6 +481,7 @@ describe("a typed address, looked up", () => {
       customerId: w.a.customerId,
       name: "Moved",
       address: "1 Main St",
+      location: null,
     });
     expect(asked).toEqual(["1 Main St"]);
     expect(updated).toMatchObject({

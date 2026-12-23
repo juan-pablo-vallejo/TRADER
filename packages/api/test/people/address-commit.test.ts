@@ -3,8 +3,9 @@
 // be shown inside one rolled-back transaction. A database of its own (helpers.ts,
 // disposableDb), dropped at the end with everything committed in it. The provider is a
 // stand-in that waits until the test lets it answer, which is where the real one spends
-// its time: inside the change's transaction, with the person's row locked.
-import { addressChanges, users, entries } from "@trader/db/schema";
+// its time: inside the change's transaction, with the person's row locked. And two admins
+// emailing one person's invitation at once, the mail service standing in the same way.
+import { addressChanges, entries, invitationSends, users } from "@trader/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -14,7 +15,9 @@ import {
   type IdentityDirectory,
   type VerifiedIdentity,
 } from "../../src/core/identity";
+import type { Mailer } from "../../src/core/mailer";
 import { createCallerFactory } from "../../src/core/trpc";
+import { INVITATION_EMAILS_A_DAY } from "../../src/people/invitation";
 import { appRouter } from "../../src/router";
 import {
   boundIn,
@@ -37,10 +40,15 @@ afterAll(async () => {
   await D.drop();
 }, 60_000);
 
-const caller = (who: VerifiedIdentity, directory: IdentityDirectory = localDirectory) =>
+const caller = (
+  who: VerifiedIdentity,
+  directory: IdentityDirectory = localDirectory,
+  mailer?: Mailer,
+) =>
   createCallerFactory(appRouter)(
     createContext({
       directory,
+      ...(mailer !== undefined && { mailer, getAppUrl: "https://app.test/get" }),
       db: app,
       identity: who,
       reporter: quietReporter,
@@ -152,5 +160,59 @@ describe("an address change, on real commits", () => {
       .from(entries)
       .where(eq(entries.id, tap.id));
     expect(events).toEqual([{ id: tap.id }]);
+  }, 20_000);
+});
+
+describe("an invitation emailed by two admins at once", () => {
+  it("counts the send still being made, so the day's limit holds", async () => {
+    const d = await world();
+    const [invited] = await D.owner
+      .insert(users)
+      .values({
+        companyId: d.companyId,
+        name: "Elio",
+        email: `elio-${uuidv7()}@crew.test`,
+      })
+      .returning({ id: users.id });
+    const userId = invited!.id;
+    // One short of the day's limit.
+    await D.owner.insert(invitationSends).values(
+      Array.from({ length: INVITATION_EMAILS_A_DAY - 1 }, () => ({
+        id: uuidv7(),
+        companyId: d.companyId,
+        sentByUserId: d.first.id,
+        userId,
+        channel: "email" as const,
+        recipient: "elio@crew.test",
+        outcome: "sent" as const,
+        providerMessageId: "msg_0",
+      })),
+    );
+    let mails = 0;
+    let open: () => void = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    let asked: () => void = () => {};
+    const wasAsked = new Promise<void>((resolve) => (asked = resolve));
+    const mailer: Mailer = {
+      send: async () => {
+        mails += 1;
+        asked();
+        await opened;
+        return { ok: true, messageId: "msg_1" };
+      },
+    };
+    const send = (who: unknown) =>
+      caller(who as VerifiedIdentity, localDirectory, mailer).people.sendInvitation({
+        id: uuidv7(),
+        userId,
+      });
+    const one = send(d.first.who);
+    await wasAsked;
+    const two = send(d.second.who);
+    await waitForLockWait(D.owner, "%pg_advisory_xact_lock%");
+    open();
+    expect(await one).toEqual({ result: "sent" });
+    expect(await two).toEqual({ result: "rejected", code: "too_many" });
+    expect(mails).toBe(1);
   }, 20_000);
 });

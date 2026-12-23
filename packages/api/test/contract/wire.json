@@ -4100,7 +4100,6 @@
               ]
             },
             "location": {
-              "default": null,
               "anyOf": [
                 {
                   "type": "object",

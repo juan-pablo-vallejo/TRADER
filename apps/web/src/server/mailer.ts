@@ -1,5 +1,4 @@
-// The mail service this server hands to invoice.send and people.sendInvitation (packages/api,
-// core/mailer.ts): Resend over its HTTP API, read per call from the environment. No mail
+// The mail service this server hands to the API (packages/api, core/mailer.ts): Resend over its HTTP API, read per call from the environment. No mail
 // package: one POST.
 //
 // Three variables (.env.example): `RESEND_API_KEY` and `MAIL_FROM` together make a mail
