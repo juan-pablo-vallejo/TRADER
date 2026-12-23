@@ -224,8 +224,7 @@ temporary.
   `check` green only when all three are. A push of Markdown alone runs the format check and
   the documents' test, and nothing else. Staging deploys only a green commit. A red `main`
   is fixed before anything else.
-- The pre-push hook lets onto `main` only a tip whose tree has a recorded green of the
-  whole check; the commits before it are checked on what they change (`pnpm check:fast`).
+- Before a push, `pnpm check:fast` checks what changed; CI's `check` is the whole check.
 - GitHub blocks force-push and deletion.
 
 **`production`** (GitHub rulesets)
@@ -235,7 +234,8 @@ temporary.
 - An ordinary merge is refused. Only the repository admin's bypass on the pull request gets
   through.
 
-**A release** is a pull request from `main` into `production`. Only the owner merges it,
+**A release** is a pull request into `production` from `release`, a branch that holds the
+commit of `main` that was audited, so work on `main` goes on meanwhile. Only the owner merges it,
 with the admin bypass, in the browser: that is the approval and the migration gate. The
 merge deploys by itself. The steps, and how to undo one, are in `README.md`.
 
@@ -248,9 +248,9 @@ merge deploys by itself. The steps, and how to undo one, are in `README.md`.
   is `CLAUDE.md` ("The owner's sign-ins"), not the vendor; `.claude/settings.json`'s
   production blocks return before the `production` branch is created.
 - Two programs read a command before those rules have to. `.githooks/pre-push` refuses a
-  push to `production`; a push to `main` of a tree with no recorded green check, of a
-  change to the office's sign-in with no green Clerk suite, or while a release is open;
+  push to `production`; a push to `main` of a change to the office's sign-in with no green
+  Clerk suite; a push to the branch an open release would ship;
   and a push that holds a secret. `.claude/hooks/guard.mjs` refuses what `CLAUDE.md` says
   never to run and the vendor commands that hand out a credential, however the command is
-  wrapped, and puts a change to a guard file to the owner: the files its own list names.
+  wrapped, and puts to the owner an edit that could weaken a protection: its own list says which.
   Both read text and are tripwires; the lock is GitHub's ruleset and the owner's bypass.

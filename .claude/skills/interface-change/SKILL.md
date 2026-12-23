@@ -36,7 +36,8 @@ Three layouts (`apps/web/src/app`, one route group each):
 4. **Sign in** at `/dev-signin` as `office@demo.invalid`. It lands on `/today`.
 5. **Build** on the tokens (`theme.css` and `theme.ts`, held equal by a test) and the shared
    pieces. A string lands in English and Spanish in the same commit.
-6. **Look**, in the session's browser, at 390 and 1280 wide, in English and in Spanish,
+6. **Look**, in proportion: a text or spacing fix is seen once where it shows; a new or
+   changed screen is seen in the session's browser at 390 and 1280 wide, in English and in Spanish,
    after the change. At each width nothing scrolls sideways, focus is visible and in order
    by keyboard, and the console is clean. 768 is looked at once a release, by the review.
 7. **Density.** One breakpoint, 768 px (`theme.css`). Below it: 17 px text, and no control

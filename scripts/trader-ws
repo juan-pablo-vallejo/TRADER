@@ -4,8 +4,6 @@
 # there runs as a job account with neither sudo nor Docker; an admin account is for work on
 # the machine itself. This file names no machine: the caller says which, in TRADER_WS_HOST
 # (the job account's ssh name) and TRADER_WS_ADMIN (the admin's, for `audit` alone).
-# A guard file: it writes the record of greens, so a change to it is shown to the owner
-# and applied on his word (.claude/hooks/guard.mjs).
 #
 #   trader-ws status                    one line: is the workstation there
 #   trader-ws sync                      working tree -> ~/trader there (+ pnpm install if needed)
@@ -31,8 +29,8 @@
 #   trader-ws time                      the timing table (both machines)
 #
 # A green is one line in <the clone's .git>/trader/green: "<tree> <job> <when> <where>".
-# The repository's pre-push hook reads it; nothing but this file writes it, save the
-# "clerk" lines, which `scripts/staging.sh local` writes.
+# Nothing but this file writes it, save the "clerk" lines, which `scripts/staging.sh local`
+# writes and the repository's pre-push hook reads.
 set -eu
 
 HOST=${TRADER_WS_HOST:-}

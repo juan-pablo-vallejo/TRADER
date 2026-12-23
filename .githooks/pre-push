@@ -1,12 +1,11 @@
 #!/bin/sh
 # Refuses the pushes CLAUDE.md forbids, whoever types them: a push to `production`, a push
-# to `main` of a tree no green check was recorded for, a push to `main` while a pull request
-# into `production` is open, and any push whose new commits hold a secret (this repository
-# is public: a secret pushed is a secret published, and CI's scan comes after).
-# The record of greens is one line per tree in .git/trader/green, "<tree> check <when>
-# <where>", written by `scripts/trader-ws check` when CI's steps end green on that exact tree. A push to `main` whose
-# new commits touch the office's sign-in (CLERK_PATHS) also needs "<tree> clerk ...", written
-# by `scripts/staging.sh local` when the suite against real Clerk ends green on that tree.
+# to the branch an open pull request into `production` would release (it would add commits the
+# owner has not reviewed), and any push whose new commits hold a secret (this repository is public: a secret pushed is a secret published, and CI's
+# scan comes after). CI runs the whole check, and staging deploys only when it is green.
+# A push to `main` whose new commits touch the office's sign-in (CLERK_PATHS), which CI does
+# not exercise, needs "<tree> clerk ..." in .git/trader/green, written by
+# `scripts/staging.sh local` when the suite against real Clerk ends green on that tree.
 # Enabled once per clone:  git config core.hooksPath .githooks
 set -eu
 ledger=$(git rev-parse --git-common-dir)/trader/green
@@ -60,11 +59,6 @@ while read -r _ local_sha remote_ref remote_sha; do
         exit 1
       fi
       tree=$(git rev-parse "$local_sha^{tree}")
-      if ! grep -qs "^$tree check " "$ledger" && ! markdown_only "$local_sha" check </dev/null; then
-        echo "pre-push: no green check is recorded for tree $tree" >&2
-        echo "          run the verify skill: it checks this tree and records it" >&2
-        exit 1
-      fi
       # shellcheck disable=SC2086 # $range is two or four words, by design
       if git log --format= --name-only $range | grep -qE "$CLERK_PATHS" &&
         ! grep -qs "^$tree clerk " "$ledger" && ! markdown_only "$local_sha" clerk </dev/null; then
@@ -72,12 +66,16 @@ while read -r _ local_sha remote_ref remote_sha; do
         echo "          recorded for tree $tree: scripts/staging.sh local" >&2
         exit 1
       fi
-      if ! open=$(gh pr list --base production --state open --json number --jq length 2>/dev/null </dev/null); then
-        echo "pre-push: GitHub did not say whether a release is open; main is not pushed" >&2
+      ;;
+  esac
+  case "$remote_ref" in
+    refs/heads/*)
+      if ! heads=$(gh pr list --base production --state open --json headRefName --jq '.[].headRefName' 2>/dev/null </dev/null); then
+        echo "pre-push: GitHub did not say whether a release is open; nothing is pushed" >&2
         exit 1
       fi
-      if [ "$open" != 0 ]; then
-        echo "pre-push: a pull request into production is open; main waits for the release" >&2
+      if printf '%s\n' "$heads" | grep -qxF "${remote_ref#refs/heads/}"; then
+        echo "pre-push: ${remote_ref#refs/heads/} is what an open pull request into production releases" >&2
         exit 1
       fi
       ;;

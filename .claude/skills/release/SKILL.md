@@ -2,7 +2,7 @@
 name: release
 description: Prepare a release for the owner. Prove main is green and on staging, list what the release ships as facts, have it audited in a fresh context, and open the pull request into production.
 disable-model-invocation: true
-allowed-tools: Bash(scripts/release-facts.sh *), Bash(trader-ws *), Bash(gh pr list *), Bash(gh pr create *)
+allowed-tools: Bash(scripts/release-facts.sh *), Bash(trader-ws *), Bash(gh pr list *), Bash(gh pr create *), Bash(git push origin *)
 ---
 
 # Prepare a release
@@ -24,20 +24,24 @@ The owner merges a release; this only prepares it. Nothing here merges, pushes t
    fingerprint. `trader-ws swept` must then exit 0: while it does not, stop here, and no
    pull request is opened. A flow that was not run is named in the pull request, never
    left out.
-4. **The server, simplified and reviewed once.** The `backend-change` skill's steps 5 to 8
-   over `origin/production..origin/main`'s server diff, the sync path aside (each of
-   its batches has its own), pushed and green on staging before the pull request.
+4. **The server, reviewed once.** `batch-reviewer` over the server diff of
+   `origin/production..origin/main` that had no review of its own; its fixes pushed and
+   green on staging before the pull request.
 5. **The screens, reviewed once.** `visual-qa` on Fable over every screen the release
    changes (the finishing commits name them): the office at 390, 768 and 1280, the phone on
    both platforms, both languages, against the `interface-change` skill's standards. A
    Critical or High finding is fixed, and its fix seen, before the pull request.
-6. **Facts.** `git fetch origin`, then `scripts/release-facts.sh origin/production origin/main`.
+6. **Freeze and facts.** `git fetch origin`, then
+   `git push origin origin/main:refs/heads/release`: the release is that commit, and `main` is
+   free again. Then `scripts/release-facts.sh origin/production origin/release`.
 7. **Audit.** Hand the facts to the `release-auditor` agent. It reads
-   `origin/production...origin/main` in a context that did not write the code, and returns
+   `origin/production...origin/release` in a context that did not write the code, and returns
    findings ranked by what the owner must read himself.
-8. **Pull request.** `gh pr create --base production --head main`, its body in this order:
+8. **Pull request.** `gh pr create --base production --head release`, its body in this order:
    what a person using the product will see changed; what the owner must read (the
    auditor's findings, each with file and line); the facts, verbatim; what was seen working,
    as `scripts/release-facts.sh` gathers it from the finishing commits; what was not
    checked.
-9. **Stop.** From here until the owner merges or closes it, nothing is pushed to `main`.
+9. **Stop.** Nothing is pushed to `release` until the owner merges or closes the pull request;
+   the pre-push hook refuses it. A fix the release needs lands on `main`; then the pull
+   request is closed and this starts again at step 6.

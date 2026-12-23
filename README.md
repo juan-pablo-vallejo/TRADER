@@ -55,8 +55,8 @@ git config core.hooksPath .githooks   # the pre-push hook
 ```
 
 The pre-push hook needs gitleaks, a signed-in `gh` (it refuses when GitHub does not answer),
-and, for a push to `main`, a green recorded by `scripts/trader-ws check` for that tree, with
-one by `scripts/staging.sh local` when the push changes the office's sign-in.
+and, for a push to `main` that changes the office's sign-in, a green recorded by
+`scripts/staging.sh local`.
 
 It checks on Linux x86_64 as on a Mac: Node 24, pnpm through corepack, Docker Engine for
 the database or any Postgres 18 on loopback with the three `POSTGRES_*` names in `.env`.
@@ -112,11 +112,11 @@ A batch sweeps a few cells, as the `verify` skill's step 4 says.
 
 - `pnpm check:fast`: what changed since `origin/main` (`scripts/check-fast.sh`); a change
   outside `apps/` and `packages/`, to a manifest or to a config runs `pnpm check` instead.
-  Before every commit, never piped: a pipe's exit status hides a red run.
+  Before every push, never piped: a pipe's exit status hides a red run.
 - `pnpm check`: typecheck, lint, format check and every test.
 - `scripts/trader-ws check`: CI's three jobs, the build and the migration included
-  (`scripts/check-ci.sh`), on the workstation; `--local` runs it on this Mac. Before every
-  push: it records the green the pre-push hook asks for, for that exact tree.
+  (`scripts/check-ci.sh`), on the workstation; `--local` runs it on this Mac. For a change
+  too wide for `check:fast`; CI runs the same on every push.
 - `apps/mobile/.maestro/affected.sh`: the phone flows and sweep steps a change can break,
   and whether it touches Android's code (`affected.map`).
 - `scripts/trader-ws time ci`: the whole check's wall time, three runs on the workstation

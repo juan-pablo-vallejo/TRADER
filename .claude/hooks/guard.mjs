@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // PreToolUse guard for Bash, Edit and Write. It reads the whole command, including what is
 // handed to `sh -c`, `eval`, `$(...)` and `ssh <host> '...'`, and refuses the few commands
-// CLAUDE.md says never to run. A change to a guard file (GUARDED, below) is put to the
-// owner: his answer to that prompt is the "apply". It is a tripwire, not a boundary: a deny
+// CLAUDE.md says never to run. A change that could weaken a protection (GUARDED, below) is
+// put to the owner: his answer to that prompt is the "apply". It is a tripwire, not a boundary: a deny
 // rule and this file both read text, and text can be disguised (`git apply` of a patch
 // names no path, for one). The lock is GitHub's ruleset on `production` and the owner's
 // bypass of it, which this file and `.claude/settings.json` refuse (docs/ARCHITECTURE.md,
 // Claude and production).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Split a script into simple commands, each an argv. Quotes are honoured; the bodies of
@@ -189,6 +189,44 @@ export function workflowOf(run) {
   }).trim();
 }
 
+// The words of a command without its redirections, whose targets are never a flag.
+function unredirected(args) {
+  const words = [];
+  for (let i = 0; i < args.length; i++) {
+    const m = /^\d*(?:>{1,2}|<)(.*)$/.exec(args[i]);
+    if (!m) words.push(args[i]);
+    else if (!m[1] && args[i + 1] !== undefined && !args[i + 1].startsWith("-")) i++;
+  }
+  return words;
+}
+
+// `gh api` as a plain read: one REST path and flags known to send nothing. An unknown flag,
+// a method other than GET, a field, a body, GraphQL or a whole URL is not one.
+function apiReads(args) {
+  const paths = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (["--paginate", "--slurp", "-i", "--include", "--silent"].includes(a)) continue;
+    if (["-q", "--jq", "-t", "--template", "--cache"].includes(a)) i++;
+    else if (["-X", "--method"].includes(a)) {
+      if (args[++i] !== "GET") return false;
+    } else if (a.startsWith("-")) return false;
+    else paths.push(a);
+  }
+  return paths.length === 1 && !/^\/?graphql|:\/\//i.test(paths[0]);
+}
+
+// One plain `gh api` read and nothing else in the command: no expansion, no redirection, no
+// second command. Only this is let through without a prompt;
+// a permission rule cannot tell a read from a write.
+export function plainRead(script) {
+  if (/[$`<>\\\n]/.test(script)) return false;
+  const { commands, nested } = parse(script);
+  if (commands.length !== 1 || nested.length) return false;
+  const [name, sub, ...args] = commands[0];
+  return name === "gh" && sub === "api" && apiReads(args);
+}
+
 // A reason to refuse this script, or null.
 export function refusal(script, lookup = baseOf, depth = 0, workflow = workflowOf) {
   if (depth > 6) return "the command nests too deeply to read";
@@ -314,20 +352,20 @@ export function refusal(script, lookup = baseOf, depth = 0, workflow = workflowO
     }
     if (name === "gh") {
       const has = (w) => rest.includes(w);
-      if (has("api")) return "gh api can do anything the login can: use a gh subcommand";
-      if (rest[0] === "auth" && rest[1] !== "status")
+      if (has("api") && !(rest[0] === "api" && apiReads(unredirected(rest.slice(1)))))
+        return "gh api is for plain reads here: use a gh subcommand to change something";
+      if (rest[0] === "auth" && (rest[1] !== "status" || unredirected(rest).length !== 2))
         return "gh auth changes or reveals the login";
       if (["secret", "variable"].includes(rest[0]) && !["list", "get"].includes(rest[1]))
         return `gh ${rest[0]} ${rest[1] ?? ""} changes what a workflow is handed`;
       if (rest[0] === "workflow" && rest[1] === "run") {
-        // Claude may start the preview builds of main, on the owner's word: each spends the
-        // Expo account's allowance, so only that workflow, only main, and nothing added.
-        // Every other workflow started by hand is the owner's.
+        // Only the preview builds of main: every other workflow that starts by hand, or could,
+        // is a release's.
         const at = rest.indexOf("--ref");
         const ref = at === -1 ? "main" : rest[at + 1];
         const preview = ["Preview builds", "preview-phone.yml"].includes(rest[2]);
         if (!preview || ref !== "main" || rest.length !== (at === -1 ? 3 : 5))
-          return "a workflow started by hand is the owner's to start, but for the preview builds of main";
+          return "only the preview builds of main are started by hand here";
       }
       if (
         rest[0] === "repo" &&
@@ -346,7 +384,7 @@ export function refusal(script, lookup = baseOf, depth = 0, workflow = workflowO
         if (base === "production")
           return "a merge into production: releases are the owner's";
       }
-      // A re-run starts that run's workflow again: CI's is Claude's, every other the owner's.
+      // A re-run starts that run's workflow again: a release's is the owner's.
       if (rest[0] === "run" && rest[1] === "rerun") {
         const run = rest.slice(2).find((a) => !a.startsWith("-"));
         let name;
@@ -355,7 +393,8 @@ export function refusal(script, lookup = baseOf, depth = 0, workflow = workflowO
         } catch {
           return "the run's workflow could not be read, so the re-run is refused";
         }
-        if (name !== "CI") return `a re-run of ${name} is the owner's to start`;
+        if (!["CI", "Audit", "Preview builds"].includes(name))
+          return `a re-run of ${name} is the owner's to start`;
       }
       continue;
     }
@@ -411,37 +450,28 @@ export function refusal(script, lookup = baseOf, depth = 0, workflow = workflowO
   return null;
 }
 
-// Guard files: what decides what is checked, what counts as green and what is refused.
-// A path ending in "/" is a folder; any other matches by its end, wherever it sits. An
-// edit to one is asked of the owner. Names are compared without regard to case: this Mac's
-// disk takes `Package.JSON` for `package.json`.
+// Guard files: an edit is put to the owner only when it could weaken a protection. `null`:
+// any edit (the file is the protection). A pattern: an edit that adds, changes or removes a
+// line matching it; every other edit is ordinary work. Names are compared without regard to
+// case: this Mac's disk takes `Guard.MJS` for `guard.mjs`.
 const GUARDED = [
-  "scripts/trader-ws",
-  "scripts/trader-ws.d/",
-  "scripts/check-ci.sh",
-  "scripts/check-fast.sh",
-  "scripts/ci-scope.sh",
-  "scripts/staging.sh",
-  "scripts/release-facts.sh",
-  "scripts/sweep/",
-  ".claude/hooks/",
-  ".claude/agents/",
-  ".claude/skills/",
-  ".githooks/",
-  ".github/workflows/",
-  "pnpm-workspace.yaml",
-  "eslint.config.mjs",
-  "tsconfig.base.json",
-  "tsconfig.json",
-  "vitest.config.ts",
-  ".gitleaksignore",
-  ".prettierignore",
+  [".claude/hooks/guard.mjs", null],
+  [".githooks/pre-push", null],
+  // Each line in it silences a secret-scan finding.
+  [".gitleaksignore", null],
+  // What is never sent to the workstation: keys and `.env` files.
+  ["scripts/trader-ws.d/exclude", null],
+  // Secrets, permissions, who may trigger a run, and what must be green before a deploy.
+  [
+    ".github/workflows/",
+    /secrets|vars\.|environment|permissions|:\s*write|id-token|pull_request_target|workflow_run|production|branches|needs:|\bif:|continue-on-error|runs-on|persist-credentials|gitleaks/i,
+  ],
+  // Which dependencies run an install script, the release quarantine, ignored advisories.
+  [
+    "pnpm-workspace.yaml",
+    /:\s*true\b|minimumReleaseAge|dangerously|onlyBuilt|GHSA-|ignore/i,
+  ],
 ];
-// Guarded at the repository's root only: the root manifest holds `check` and `lint`, while
-// a package's own manifest changes with every dependency it adds; a package's `test` and
-// `typecheck` scripts are guarded by what an edit changes (scriptChange, below). A relative
-// path is read against the root, or against where a `cd` earlier in the command left it.
-const AT_ROOT = ["package.json"];
 const ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 // The owner's alone: Claude never writes these, asked or not.
 const OWNERS = [
@@ -458,40 +488,31 @@ const ask = (why) => ({
   why: `${why}: show the owner the diff, and his answer here is the "apply"`,
 });
 
-// What a write to this path meets: { decision: "deny" | "ask", why }, or null.
-export function guards(path, root = ROOT) {
+// The lines an edit adds or removes.
+function changedLines(before, after) {
+  const count = new Map();
+  for (const l of before.split("\n")) count.set(l, (count.get(l) ?? 0) + 1);
+  for (const l of after.split("\n")) count.set(l, (count.get(l) ?? 0) - 1);
+  return [...count].filter(([, n]) => n !== 0).map(([l]) => l);
+}
+
+// What a write to this path meets: { decision: "deny" | "ask", why }, or null. `edit` is
+// the file's text before and after; without it (a shell command) the change is unknown, and
+// a file with a pattern is asked about.
+export function guards(path, edit = null) {
   const p = `/${String(path).replace(/^(\.\/)+/, "")}`.toLowerCase();
   for (const [end, why] of OWNERS)
     if (p.endsWith(`/${end}`)) return { decision: "deny", why: `${end}: ${why}` };
-  for (const g of GUARDED)
-    if (g.endsWith("/") ? p.includes(`/${g}`) : p.endsWith(`/${g}`))
-      return ask(`${g} is a guard file`);
-  if (path === "") return null;
-  for (const g of AT_ROOT)
-    if (
-      resolve(root, String(path)).toLowerCase() === join(resolve(root), g).toLowerCase()
-    )
-      return ask(`the root ${g} is a guard file`);
+  for (const [g, pattern] of GUARDED) {
+    if (!(g.endsWith("/") ? p.includes(`/${g}`) : p.endsWith(`/${g}`))) continue;
+    if (!pattern) return ask(`${g} is a guard file`);
+    if (!edit)
+      return ask(`a shell command changes ${g}, use Edit for an ordinary change`);
+    const line = changedLines(edit.before, edit.after).find((l) => pattern.test(l));
+    if (line !== undefined)
+      return ask(`this edit to ${g} touches a protection (${line.trim().slice(0, 100)})`);
+  }
   return null;
-}
-
-// A package manifest's `test` or `typecheck` script, changed by an edit: what `pnpm check`
-// runs in that package. `before` and `after` are the file's text; unreadable JSON on either
-// side is taken as a change, since nothing then says what runs.
-export function scriptChange(path, before, after) {
-  if (basename(String(path)).toLowerCase() !== "package.json") return null;
-  const scripts = (text) => {
-    try {
-      const s = JSON.parse(text)?.scripts ?? {};
-      return JSON.stringify([s.test, s.typecheck]);
-    } catch {
-      return null;
-    }
-  };
-  const a = scripts(before);
-  const b = scripts(after);
-  if (a !== null && a === b) return null;
-  return ask("a package's test or typecheck script is a guard");
 }
 
 // Commands that read a file they are given and never change it.
@@ -501,12 +522,7 @@ const READERS = new Set(
   ),
 );
 const GIT_WRITERS = new Set(["checkout", "restore", "mv", "rm"]);
-const NAMES = [...GUARDED, ...OWNERS.map(([end]) => end)];
-// A root-only name inside code counts when nothing path-like comes before it, so that
-// `apps/web/package.json` in an argument is not taken for the root's.
-const ROOT_NAMES = AT_ROOT.map(
-  (n) => new RegExp(`(^|[^\\w./-])${n.replace(/\./g, "\\.")}`, "i"),
-);
+const NAMES = [...GUARDED, ...OWNERS].map(([end]) => end);
 const RUNNERS = new Set([...SHELLS, "node"]);
 
 // What a command that would change a guard file meets, or null. Reading one, running one
@@ -521,8 +537,7 @@ export function touches(script, depth = 0, root = ROOT) {
   // Where a `cd` earlier in the script has left a relative path.
   let cwd = resolve(root);
   const at = (path) =>
-    guards(path, root) ??
-    (cwd === resolve(root) ? null : guards(resolve(cwd, path), root));
+    guards(path) ?? (cwd === resolve(root) ? null : guards(resolve(cwd, path)));
   for (let argv of commands) {
     for (;;) {
       while (argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0]))
@@ -553,15 +568,6 @@ export function touches(script, depth = 0, root = ROOT) {
         continue;
       }
     }
-    // `pnpm pkg set` and `npm pkg set` or `delete` write a manifest without naming it: the
-    // root's, or a package's test or typecheck script. Which folder it runs in is not always
-    // known from the text (a `cd` to a variable, a subshell, `-C`), so it is always asked.
-    if (
-      ["pnpm", "npm"].includes(name) &&
-      rest.includes("pkg") &&
-      rest.some((a) => ["set", "delete"].includes(a))
-    )
-      return ask(`${name} pkg changes a package.json`);
     // A redirection writes whatever the command is.
     for (let i = 0; i < argv.length; i++) {
       const m = /^\d*>{1,2}\|?(.*)$/.exec(argv[i]);
@@ -574,10 +580,7 @@ export function touches(script, depth = 0, root = ROOT) {
     const named = words.map((a) => at(bare(a))).filter(Boolean);
     // A guard file's name inside a longer word: code or a message, not a path argument.
     const inCode = words.some(
-      (a) =>
-        !at(bare(a)) &&
-        (NAMES.some((g) => a.toLowerCase().includes(g)) ||
-          ROOT_NAMES.some((r) => r.test(a))),
+      (a) => !at(bare(a)) && NAMES.some((g) => a.toLowerCase().includes(g)),
     );
     if (!named.length && !inCode) continue;
     const hit = named.find((h) => h.decision === "deny") ?? named[0];
@@ -610,14 +613,20 @@ export function touches(script, depth = 0, root = ROOT) {
   return null;
 }
 
-// The text a file would have after an Edit or a Write.
-function after(input, before) {
-  const t = input?.tool_input ?? {};
-  if (typeof t.content === "string") return t.content;
-  if (typeof t.old_string !== "string" || typeof t.new_string !== "string") return before;
-  return t.replace_all
+// The text a file has, and would have after an Edit or a Write.
+function edited(path, t) {
+  let before = "";
+  try {
+    before = readFileSync(path, "utf8");
+  } catch {
+    // A new file: everything in it is a change.
+  }
+  if (typeof t.content === "string") return { before, after: t.content };
+  if (typeof t.old_string !== "string" || typeof t.new_string !== "string") return null;
+  const after = t.replace_all
     ? before.split(t.old_string).join(t.new_string)
     : before.replace(t.old_string, () => t.new_string);
+  return { before, after };
 }
 
 async function main() {
@@ -634,19 +643,12 @@ async function main() {
     const command = String(input?.tool_input?.command ?? "");
     const why = refusal(command);
     verdict = why ? { decision: "deny", why } : touches(command);
+    if (!verdict && plainRead(command))
+      verdict = { decision: "allow", why: "a read-only gh api call" };
   } else {
     const path = input?.tool_input?.file_path ?? input?.tool_input?.notebook_path;
     if (typeof path === "string") {
-      verdict = guards(path);
-      if (!verdict && basename(path).toLowerCase() === "package.json") {
-        let before = "";
-        try {
-          before = readFileSync(path, "utf8");
-        } catch {
-          // A new manifest: everything in it is a change.
-        }
-        verdict = scriptChange(path, before, after(input, before));
-      }
+      verdict = guards(path, edited(path, input.tool_input));
     }
   }
   if (!verdict) process.exit(0);
@@ -658,7 +660,7 @@ async function main() {
         permissionDecisionReason:
           verdict.decision === "deny"
             ? `Refused by .claude/hooks/guard.mjs: ${verdict.why}. If this is the only way to do the task, stop and ask the owner.`
-            : `Asked by .claude/hooks/guard.mjs: ${verdict.why}.`,
+            : `From .claude/hooks/guard.mjs: ${verdict.why}.`,
       },
     }),
   );

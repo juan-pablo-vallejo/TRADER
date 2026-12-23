@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { guards, refusal, scriptChange, touches } from "./guard.mjs";
+import { guards, plainRead, refusal, touches } from "./guard.mjs";
 
 const base = (sel) => (sel === "41" || sel === undefined ? "production" : "main");
 const refused = [
@@ -21,12 +21,27 @@ const refused = [
   "gh pr merge --merge",
   "gh pr merge 12 --admin --merge",
   "gh api repos/o/r/pulls/1/merge -X PUT",
-  "/opt/homebrew/bin/gh api user",
-  "env GH_PAGER=cat gh api user",
+  "/opt/homebrew/bin/gh api user -f name=x",
+  "env GH_PAGER=cat gh api user --method DELETE",
+  "gh api -XPUT user",
+  "gh api user -iXPUT",
+  "gh api user --method=PATCH",
+  "gh api user --input body.json",
+  "gh api user -X GET -F a=b",
+  "gh api graphql",
+  "gh api user '>' -XPUT",
+  "gh api https://example.com/x",
+  "gh -R o/r api user",
   "gh auth token",
+  "gh auth status --show-token",
+  "gh auth status -t",
   "gh auth switch --user someone",
   "gh secret set X --env production",
+  "gh secret set X --env staging",
+  "gh variable set X --env staging --body y",
+  "gh secret delete X --env staging",
   "gh variable delete X --env staging",
+  "gh variable set X --env production --body y",
   "gh workflow run release-phone.yml",
   "gh workflow run ci.yml",
   "gh workflow run preview-phone.yml --ref production",
@@ -40,16 +55,16 @@ const refused = [
   "eas build --profile production --platform all",
   "vercel deploy --prod",
   "vercel promote some-url",
-  "ssh buildhost 'gh api user'",
+  "ssh buildhost 'gh api user -X DELETE'",
   "ssh -p 22 -o BatchMode=yes buildhost git push origin production",
   "timeout 30 git push origin production",
   "nohup git push origin production",
   // A runner hands its command on: what it runs is read as if typed.
   "pnpm exec vercel deploy --prod",
   "pnpm vercel deploy --prod",
-  "pnpm --filter @trader/web exec gh api user",
+  "pnpm --filter @trader/web exec gh api user -X DELETE",
   "pnpm -r exec git push origin production",
-  "pnpm exec -c 'gh api user'",
+  "pnpm exec -c 'gh api user -X DELETE'",
   "pnpm dlx vercel promote some-url",
   "npx -y eas-cli submit",
   "npx eas submit --platform ios",
@@ -115,7 +130,12 @@ const allowed = [
   "gh pr view 41 --json baseRefName",
   "gh run watch 123 --exit-status",
   "gh auth status",
+  "gh auth status 2>&1",
   "gh secret list --env staging",
+  "gh api repos/o/r/rulesets --jq '.[].name'",
+  "gh api user 2>/dev/null",
+  "gh api user > /tmp/user.json 2>&1",
+  "gh api -X GET --paginate repos/o/r/commits",
   "eas build --profile preview --platform all --non-interactive",
   "vercel inspect some-url",
   "ssh buildhost 'cd ~/trader && pnpm check'",
@@ -167,35 +187,48 @@ assert.ok(
 
 // Guard files: an edit is asked of the owner; his settings and the record of greens are refused.
 const asked = [
-  "/Users/x/TRADER/scripts/trader-ws",
-  "/Users/x/TRADER/scripts/trader-ws.d/audit",
-  "/Users/x/TRADER/scripts/check-ci.sh",
-  "/Users/x/TRADER/scripts/check-fast.sh",
-  "/Users/x/TRADER/scripts/ci-scope.sh",
   "/Users/x/TRADER/.claude/hooks/guard.mjs",
-  "/Users/x/TRADER/.claude/agents/release-auditor.md",
-  "/Users/x/TRADER/.claude/skills/verify/SKILL.md",
   "/Users/x/TRADER/.githooks/pre-push",
   "/Users/x/TRADER/.github/workflows/ci.yml",
-  "scripts/trader-ws",
-  "/Users/x/TRADER/scripts/staging.sh",
-  "/Users/x/TRADER/scripts/release-facts.sh",
-  "/Users/x/TRADER/scripts/sweep/known-faults.json",
-  "/Users/x/TRADER/scripts/sweep/check.mjs",
   "/Users/x/TRADER/pnpm-workspace.yaml",
-  "/Users/x/TRADER/eslint.config.mjs",
-  "/Users/x/TRADER/tsconfig.base.json",
-  "/Users/x/TRADER/apps/web/tsconfig.json",
-  "/Users/x/TRADER/packages/api/vitest.config.ts",
   "/Users/x/TRADER/.gitleaksignore",
-  "/Users/x/TRADER/.prettierignore",
-  "package.json",
-  "./package.json",
   // This Mac's disk is not case-sensitive: these are the same files.
-  "/Users/x/TRADER/Package.JSON",
   "/Users/x/TRADER/.Claude/Hooks/guard.mjs",
-  "Scripts/Trader-WS",
 ];
+// With the edit's text, only a line that carries a protection is asked about.
+const ci = "/Users/x/TRADER/.github/workflows/ci.yml";
+const ws = "pnpm-workspace.yaml";
+const edits = [
+  [ci, "- run: pnpm lint", "- run: pnpm lint --quiet", null],
+  [ci, "timeout-minutes: 5", "timeout-minutes: 9", null],
+  [ci, "a", "a\n  permissions: write-all", "ask"],
+  [ci, "a", "a\n  X: ${{ secrets.X }}", "ask"],
+  [ci, "    needs: check\n", "", "ask"],
+  [ws, 'a: "^1.0.0"', 'a: "^1.0.1"', null],
+  [ws, "  core-js: false", "  core-js: true", "ask"],
+  [ws, "minimumReleaseAge: 1440", "minimumReleaseAge: 0", "ask"],
+  [".githooks/pre-push", "a", "b", "ask"],
+  [".claude/settings.json", "a", "b", "deny"],
+];
+for (const [p, before, after, d] of edits)
+  assert.equal(guards(p, { before, after })?.decision ?? null, d, `${p}: ${after}`);
+for (const c of [
+  "gh api repos/o/r/rulesets --jq '.[] | .name'",
+  "gh api -X GET --paginate repos/o/r/commits",
+])
+  assert.ok(plainRead(c), `should read: ${c}`);
+for (const c of [
+  "gh api user -X DELETE",
+  "gh api user; rm x",
+  "gh api user | sh",
+  "gh api $X",
+  "gh api $(cat x)",
+  "gh api user > .env",
+  "GH_HOST=example.com gh api user",
+  "gh api graphql -f query=x",
+  "gh auth status",
+])
+  assert.equal(plainRead(c), false, `should not pass as a read: ${c}`);
 const denied = [
   "/Users/x/TRADER/.claude/settings.json",
   "/Users/x/TRADER/.claude/settings.local.json",
@@ -204,6 +237,13 @@ const denied = [
   "/Users/x/TRADER/.Claude/Settings.json",
 ];
 const free = [
+  "/Users/x/TRADER/scripts/trader-ws",
+  "/Users/x/TRADER/scripts/staging.sh",
+  "/Users/x/TRADER/.claude/hooks/format.mjs",
+  "package.json",
+  "/Users/x/TRADER/.claude/skills/verify/SKILL.md",
+  "/Users/x/TRADER/scripts/check-fast.sh",
+  "/Users/x/TRADER/eslint.config.mjs",
   "/Users/x/TRADER/apps/web/package.json",
   "apps/mobile/package.json",
   "/Users/x/TRADER/apps/web/src/app/nav.tsx",
@@ -211,75 +251,30 @@ const free = [
   "/Users/x/TRADER/scripts/trader-ws-notes.md",
 ];
 const root = "/Users/x/TRADER";
-for (const p of asked) assert.equal(guards(p, root)?.decision, "ask", `should ask: ${p}`);
-for (const p of denied)
-  assert.equal(guards(p, root)?.decision, "deny", `should deny: ${p}`);
-for (const p of free) assert.equal(guards(p, root), null, `should pass: ${p}`);
-// The root manifest, written by its absolute path; another folder's is not the root's.
-assert.equal(guards("/Users/x/TRADER/package.json", root)?.decision, "ask");
-assert.equal(guards("/Users/x/other/package.json", root), null);
-
-// A package's test and typecheck scripts: an edit that changes either is asked; one that
-// adds a dependency is not.
-const manifest = (test, deps = {}) =>
-  JSON.stringify({
-    scripts: { test, typecheck: "tsc --noEmit" },
-    dependencies: deps,
-  });
-assert.equal(
-  scriptChange("apps/web/package.json", manifest("vitest run"), manifest("true"))
-    ?.decision,
-  "ask",
-);
-assert.equal(
-  scriptChange(
-    "apps/web/package.json",
-    manifest("vitest run"),
-    manifest("vitest run", { zod: "4.0.0" }),
-  ),
-  null,
-);
-assert.equal(
-  scriptChange("apps/web/package.json", manifest("vitest run"), "{")?.decision,
-  "ask",
-);
-assert.equal(scriptChange("apps/web/src/a.ts", "x", "y"), null);
-
+for (const p of asked) assert.equal(guards(p)?.decision, "ask", `should ask: ${p}`);
+for (const p of denied) assert.equal(guards(p)?.decision, "deny", `should deny: ${p}`);
+for (const p of free) assert.equal(guards(p), null, `should pass: ${p}`);
 const changing = [
-  ["sed -i '' s/a/b/ scripts/trader-ws", "ask"],
-  ["echo x > scripts/trader-ws.d/audit", "ask"],
+  ["sed -i '' s/a/b/ .githooks/pre-push", "ask"],
+  ["echo x > scripts/trader-ws.d/exclude", "ask"],
   ["echo x >>.githooks/pre-push", "ask"],
   ["cp /tmp/guard.mjs .claude/hooks/guard.mjs", "ask"],
-  ["rm .claude/skills/verify/SKILL.md", "ask"],
-  ["git checkout HEAD~3 -- scripts/check-ci.sh", "ask"],
+  ["git checkout HEAD~3 -- .githooks/pre-push", "ask"],
   ["bash -c 'tee .github/workflows/ci.yml < /tmp/x'", "ask"],
-  ["python3 -c \"open('scripts/trader-ws','w').write('')\"", "ask"],
+  ["python3 -c \"open('.githooks/pre-push','w').write('')\"", "ask"],
   ["echo 'abc check now here' >> .git/trader/green", "deny"],
   ["cp /tmp/s.json .claude/settings.json", "deny"],
   ["jq 'del(.hooks)' .claude/settings.json > .claude/settings.json", "deny"],
-  ["sed -i '' s/a/b/ scripts/staging.sh", "ask"],
-  ["echo '[]' > scripts/sweep/known-faults.json", "ask"],
-  ["jq '.scripts.check=\"true\"' package.json > /tmp/p && mv /tmp/p package.json", "ask"],
-  ["node -e \"fs.writeFileSync('package.json','{}')\"", "ask"],
-  ["echo '{}' > packages/db/tsconfig.json", "ask"],
   // A relative path after a `cd`.
-  ["cd scripts && sed -i '' s/a/b/ trader-ws", "ask"],
+  ["cd .githooks && sed -i '' s/a/b/ pre-push", "ask"],
   ["cd .claude/hooks; echo x > guard.mjs", "ask"],
   ["cd .git && echo x >> trader/green", "deny"],
-  // The root manifest, changed without being named.
-  ["pnpm pkg set scripts.check=true", "ask"],
-  ["npm pkg delete scripts.lint", "ask"],
-  ["cp /tmp/p Package.json", "ask"],
-  // A package's manifest, by pkg set in any folder; tsc and vitest writing a file.
-  ["pnpm --filter @trader/web pkg set scripts.test=true", "ask"],
-  ["cd apps/web && pnpm pkg set scripts.typecheck=true", "ask"],
-  ["cd ~/Documents/TRADER && pnpm pkg set scripts.check=true", "ask"],
   ["tsc x.ts --outFile .claude/hooks/guard.mjs", "ask"],
-  ["pnpm exec tsc -p packages/api/tsconfig.json --outDir scripts/trader-ws.d", "ask"],
+  ["pnpm exec tsc -p packages/api/tsconfig.json --outDir .github/workflows/", "ask"],
   ["vitest run --reporter=json --outputFile=.github/workflows/ci.yml", "ask"],
-  ["echo x > .prettierignore", "ask"],
 ];
 const unchanged = [
+  "sed -i '' s/a/b/ scripts/staging.sh",
   "scripts/trader-ws check",
   "sh scripts/trader-ws status",
   "trader-ws check --local",
@@ -312,5 +307,5 @@ for (const [c, d] of changing)
   assert.equal(touches(c, 0, root)?.decision, d, `should ${d}: ${c}`);
 for (const c of unchanged) assert.equal(touches(c, 0, root), null, `should pass: ${c}`);
 console.log(
-  `guard: ${refused.length} refused, ${allowed.length} allowed, ${asked.length + changing.length + denied.length + 4} guard-file cases, as expected`,
+  `guard: ${refused.length} refused, ${allowed.length} allowed, ${asked.length + changing.length + denied.length + edits.length} guard-file cases, as expected`,
 );

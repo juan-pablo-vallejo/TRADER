@@ -30,8 +30,8 @@ matters. No praise, and no account of what is fine.
    `apps/mobile/eas.json`, `apps/mobile/app.json`, `.claude`, `.githooks` or
    `pnpm-workspace.yaml`: a secret handed to a new step, a permission widened, a pin
    loosened, a build setting changed. And every change, however small, to a guard file: the
-   paths `.claude/hooks/guard.mjs` lists (GUARDED, AT_ROOT, OWNERS), and a package's `test`
-   or `typecheck` script.
+   paths `.claude/hooks/guard.mjs` lists (GUARDED, OWNERS), `scripts/`, the lint, test and
+   TypeScript configs, and any manifest's `check`, `lint`, `test` or `typecheck` script.
    Name each one with what it now lets through or records that it did not before; a
    machine, user or address named in `scripts/` is a finding by itself. A change to the
    contract snapshot (`packages/api/test/contract/`) is read against "The phone's

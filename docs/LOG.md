@@ -1,8 +1,7 @@
 # TRADER: log
 
-What has left `docs/TASKS.md`, newest first. The Markdown commit that closes a batch moves
-each finished item here as one line: the commit that finished it, its bold title, and the
-batch's "Seen" lines. No session loads this file, and nothing here decides; git holds the dates.
+Closed history: what left `docs/TASKS.md`, newest first, one line each. Nothing is added; a
+finished item now leaves the list in the commit that finishes it, and git is the log.
 
 ## Finished items
 

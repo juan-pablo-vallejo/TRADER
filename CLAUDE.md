@@ -8,28 +8,23 @@ disagrees with them, the code is wrong: fix it, or stop and ask.
 
 ## The loop
 
-1. Read `docs/TASKS.md`. Take the top open item.
-2. Build it. Run `pnpm check:fast` until green, never piped.
-3. Commit locally, each tree green as rule 3 says. A finding rides along as rule 8 says.
-4. Push a batch: the related items together, once, straight to `main`, its tip checked as
-   rule 3 says. Never push to find out: a defect seen on staging is first reproduced as a
-   failing local test.
-5. Watch `check` and the staging deploy in the background (`gh run watch <id> --exit-status`),
-   carry on with the next item, and read the result before the next push. Red: fix it
-   before anything else, and push nothing else while `main` is red.
-6. See it working: the office on staging in a browser, the phone as the `verify` skill
-   says. Collect everything wrong; one follow-up push at most.
-7. Finish the batch with one commit of Markdown alone, pushed alone. It moves the batch's
-   items from `docs/TASKS.md` to the top of `docs/LOG.md`, one line each: the commit that
-   finished it, its bold title and the batch's "Seen" lines, not reworded. Its message holds
-   those "Seen" lines (what was seen, where, at which commit) and the reviewers' running total.
+1. Take what the owner asked for, or the top open item of `docs/TASKS.md`.
+2. Build it, with the tests that defend it. Run targeted tests while working.
+3. Commit once per finished feature or fix: code, tests, needed documentation and the
+   item's removal from `docs/TASKS.md` together. No checkpoint, progress or
+   documentation-only commit for work just done.
+4. `pnpm check:fast` green, never piped, then push straight to `main`. CI runs the whole
+   check, and staging deploys only when it is green.
+5. Watch CI in the background and carry on. A red `main` is fixed before the next push.
+6. Look at what changed where a person would see it. A defect seen on staging is first
+   reproduced as a failing local test.
 
-Done means `check` green on `main`, deployed to staging where the batch deploys, seen working.
+Done means `check` green on `main`, deployed to staging where it deploys, seen working.
 
 ## Stop and ask the owner only for
 
 - money or a new service
-- a key you don't hold
+- a key you don't hold, or creating, rotating or widening one
 - a change to the MVP (top of `docs/TASKS.md`) or to the six invariants (`docs/ARCHITECTURE.md`)
 - anything on Apple, Google or legal text, except the Android SDK's licences
   (`sdkmanager --licenses`), which you accept
@@ -40,7 +35,7 @@ Everything else, decide, and say why in the commit message.
 ## Never
 
 - merge into `production`, push to it, or use an admin bypass (`--admin`)
-- push to `main` while a pull request into `production` is open
+- push to a branch that an open pull request into `production` releases
 - touch a production key, dashboard, resource or store account
 - route around a block in `.claude/settings.json` or `.claude/hooks/guard.mjs`: if a
   blocked tool is the only way to do the task, stop and ask
@@ -53,7 +48,7 @@ Everything else, decide, and say why in the commit message.
 
 The vendor CLIs, plugins and connectors here (Vercel, Neon, Clerk, Expo, Sentry) are the
 owner's and reach the whole account, production included once it exists. Read and inspect
-through them; change staging only with its own keys (Staging is yours); Sentry is read-only.
+through them, and change development and staging with them when the task calls for it.
 `.claude/settings.json` blocks none of them until the production blocks return, before the
 `production` branch is created.
 
@@ -61,30 +56,27 @@ through them; change staging only with its own keys (Staging is yours); Sentry i
 
 1. Scope is the MVP. Nothing outside it is built without the owner's word.
 2. The six invariants are never weakened.
-3. `main` stays green. Every pushed tip has one command green on its exact tree,
-   `scripts/trader-ws check` (`--local` on this Mac); the pre-push hook refuses it otherwise,
-   and a workstation green counts only for the tree it checked. Each commit before it runs
-   `pnpm check:fast` (what changed since `origin/main`). Markdown alone needs neither. What
-   else a batch runs depends on what it changes, and a skill says it: `verify` (the office's
-   sign-in, the phone's flows, comments alone), `backend-change` (the server and the sync
-   path), `interface-change` (what a person sees) and `release` (the full suites, the
-   whole sweep and the screens' review, once, before a release's merge).
+3. `main` stays green. Verify in proportion to the change: `pnpm check:fast` before a push;
+   `scripts/trader-ws check` (the whole check) only when a change crosses packages in a way
+   CI would be slow to tell. A change to auth, tenant isolation, money, sync or a data
+   migration gets one `batch-reviewer` pass before its push. Skills hold the rest: `verify`,
+   `backend-change`, `interface-change`, and `release` for the full suites, once a release.
 4. The clock and sync path gets failure tests: a dropped response, a duplicate send, a wrong
    clock. Everything else gets ordinary tests.
 5. Every screen exists in English and Spanish. Spanish addresses the reader as tú. An
    invoice to a customer is in English.
 6. Versions, prices and platform rules are looked up, never recalled. A looked-up fact keeps
    its source and day read, "(Apple's page, read 2026-11-18)": a document's or comment's only date.
-7. Commits are as large as the work needs; the message says what changed and why. Signed, no
-   trailers. A decision's date and reason, whose word it was and what it replaced live in
-   the message alone; documents and comments say what is, and why where it explains a rule.
-8. In `docs/TASKS.md` an item is known by its bold title, never a number; never reorder or add
-   scope. A finished item leaves for `docs/LOG.md` in step 7's commit. A finding becomes, in the
-   same push, an item at the end of Claude's part, a comment beside its code, or nothing.
-9. Five documents and no more: `README.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`,
-   `docs/TASKS.md` and `docs/LOG.md`, which records, decides nothing and is loaded by nothing.
-   A gotcha that will bite again is a comment beside its code. `documents.test.ts` in
-   `packages/api` holds the documents to the code, to each other, to rule 6 and to their caps.
+7. The commit message says what changed and why, and a line starting "Seen" says what was seen
+   working (`release-facts.sh` gathers them). Signed, no trailers. A decision's date and reason
+   live there; documents and comments say what is.
+8. In `docs/TASKS.md` an item is known by its bold title. A finished item is deleted in the
+   commit that finishes it. A finding outside the task is mentioned to the owner, not
+   added as an item, unless it is a defect that would be lost.
+9. Update a document when behavior, interfaces, setup or architecture changes, not for
+   every change. No new documents: `README.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md` and
+   `docs/TASKS.md` decide; `docs/LOG.md` is closed history. `documents.test.ts` holds them
+   to the code and to their caps.
 
 ## Working without waiting
 

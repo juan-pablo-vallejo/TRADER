@@ -1,6 +1,6 @@
 ---
 name: batch-reviewer
-description: Reviews one batch of TRADER server or phone-sync changes, including the simplifier's diff, in a context that did not write it. Returns PASS or CHANGES NEEDED with findings. Use before the last commit of every such batch.
+description: Reviews one batch of TRADER server or phone-sync changes in a context that did not write it. Returns PASS or CHANGES NEEDED with findings. Use once for a change to auth, tenant isolation, money, sync or a data migration, and at a release.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
@@ -40,9 +40,7 @@ Each finding: file, line, one sentence of why. No praise.
 5. **Statement budgets.** Every changed procedure has one; a raised budget says why in its
    commit; no query per row; no whole-ledger read added to a hot path; no new lock held
    across a Clerk or Resend call.
-6. **The simplifier's diff.** Same output, refusal, SQL effect and statement count; no
-   comment that says why removed; no date, name or outside id added; nothing from its never-touch list changed.
-7. **Tests.** The test written first fails without the change; a change on the clock and
+6. **Tests.** The test written first fails without the change; a change on the clock and
    sync path has a dropped response, a duplicate send and a wrong clock.
 
 First line: PASS or CHANGES NEEDED. End with what you read in full and what you did not.

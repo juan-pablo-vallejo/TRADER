@@ -1,7 +1,6 @@
 #!/bin/sh
-# `pnpm check:fast`: the check for a commit between pushes, on what changed since origin/main
-# (its commits, and the staged, unstaged and untracked files). The gate before a push is
-# still `scripts/trader-ws check`, on the whole tree.
+# `pnpm check:fast`: the check before a push, on what changed since origin/main (its
+# commits, and the staged, unstaged and untracked files). CI runs the whole check after it.
 #
 # A change outside apps/ and packages/ other than Markdown, or to a manifest, the lockfile,
 # a tsconfig or a vitest config, can change what every package builds or tests with: that
