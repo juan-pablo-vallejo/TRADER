@@ -99,6 +99,15 @@ describe("the three layouts", () => {
     expect(read("(auth)/sign-in/page.tsx")).toContain("<SignInFrame>");
   });
 
+  it("reads no session in the not-found Next renders with every page", () => {
+    // The root's not-found is drawn into each page served, the homepage included, where
+    // no proxy of Clerk's has run: a session read there threw on every visit.
+    const root = read("not-found.tsx");
+    expect(root).not.toMatch(/first-read|next\/headers|\(office\)|async function/);
+    // The one that asks whose page it is serves the addresses that are no page, alone.
+    expect(read("[...missing]/not-found.tsx")).toContain("signedInRole()");
+  });
+
   it("puts every office screen in the office's layout", () => {
     for (const screen of [
       "schedule",
