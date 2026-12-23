@@ -91,6 +91,17 @@ export function validateEvents(
       : rejected("breaks_following_event", v.sourceEventId, candidates[0]!.id);
   }
 
+  // Hours of no length keep their end. An earlier start added later would find it at the
+  // instant of the next start, and read it as its own (fold.ts, endFirst).
+  for (const s of before.sessions) {
+    if (s.endedAt?.getTime() !== s.startedAt.getTime()) continue;
+    const end = s.eventSourceIds.at(-1)!;
+    const now = after.sessionOf.get(end);
+    if (now !== undefined && now !== s.rootEventId) {
+      return rejected("breaks_following_event", end, candidates[0]!.id);
+    }
+  }
+
   for (const candidate of candidates) {
     const verdict = judgeCandidate(before, after, all, candidate);
     if (verdict !== null) return verdict;

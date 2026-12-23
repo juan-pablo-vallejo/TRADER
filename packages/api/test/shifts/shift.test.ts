@@ -838,7 +838,7 @@ describe("a shift locked by a clock-in", () => {
     });
   });
 
-  it("frees two shifts voided in one correction, the one clock-in left taken by one of them", async () => {
+  it("frees two shifts voided in one correction, the one clock-in left taken by the shift it falls in", async () => {
     await rolledBack(owner, async (tx) => {
       const { day, plan, admin } = await office(tx);
       const morning = (await shift(plan, day, "07:00", "11:00")).id;
@@ -870,8 +870,9 @@ describe("a shift locked by a clock-in", () => {
       const answer = await appCallerIn(tx, admin.who).labor.correct({
         workerId: day.w1,
         operations: [
-          { kind: "void", id: uuidv7(), voidsEventId: a },
+          // The afternoon's first: the order of the set decides nothing.
           { kind: "void", id: uuidv7(), voidsEventId: b },
+          { kind: "void", id: uuidv7(), voidsEventId: a },
         ],
       });
       expect(answer.result).toBe("accepted");
@@ -880,10 +881,49 @@ describe("a shift locked by a clock-in", () => {
         .from(shifts)
         .where(eq(shifts.userId, day.w1));
       const byShift = new Map(locks.map((l) => [l.id, l.by]));
-      // The clock-in left holds one shift; the other is free.
-      expect([byShift.get(morning), byShift.get(afternoon)].sort()).toEqual(
-        [left, null].sort(),
-      );
+      // 10:10 is in the morning's shift, and never held the afternoon's.
+      expect(byShift.get(morning)).toBe(left);
+      expect(byShift.get(afternoon)).toBeNull();
+    });
+  });
+
+  it("frees a shift rather than lock it by a clock-in outside its hours", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, plan, admin } = await office(tx);
+      const morning = (await shift(plan, day, "08:00", "12:00")).id;
+      await tx.execute(sql`reset role`);
+      const worked = async (from: string, to: string) => {
+        const id = await eventIn(tx, day, {
+          worker: day.w1,
+          job: day.J,
+          type: "started",
+          client: from,
+        });
+        await eventIn(tx, day, { worker: day.w1, job: day.J, type: "ended", client: to });
+        return id;
+      };
+      // 08:00 to 12:00 in New York, then hours nobody scheduled, 13:00 to 14:00.
+      const a = await worked("2026-11-16T13:00:00Z", "2026-11-16T17:00:00Z");
+      await worked("2026-11-16T18:00:00Z", "2026-11-16T19:00:00Z");
+      await tx.execute(sql`
+        update shifts set locked_at = now(), locked_by_event_id = ${a} where id = ${morning}
+      `);
+      await becomeApp(tx);
+      expect(
+        (
+          await appCallerIn(tx, admin.who).labor.correct({
+            workerId: day.w1,
+            operations: [{ kind: "void", id: uuidv7(), voidsEventId: a }],
+          })
+        ).result,
+      ).toBe("accepted");
+      const [row] = await tx
+        .select({ by: shifts.lockedByEventId })
+        .from(shifts)
+        .where(eq(shifts.id, morning));
+      expect(row?.by).toBeNull();
+      // The day is not frozen: another shift is taken.
+      expect((await shift(plan, day, "14:00", "16:00")).day?.result).toBe("created");
     });
   });
 

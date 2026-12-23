@@ -132,7 +132,8 @@ export const createOutput = z.discriminatedUnion("result", [
 ]);
 
 // `locked`: a clock-in was admitted on this shift; attendance is corrected in the labor
-// ledger. `stale`: the shift moved to another day while this call waited; read it again.
+// ledger. `stale`: the shift moved to another day, or was given to another person, while
+// this call waited; read it again.
 const lockedOrStale = z.strictObject({
   result: z.literal("rejected"),
   code: z.enum(["locked", "stale"]),

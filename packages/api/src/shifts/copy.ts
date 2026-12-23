@@ -284,13 +284,14 @@ export async function undoCopy(
   const seen = await read();
   if (seen.length === 0) return { result: "unchanged" };
   await lockDays(tx, seen);
-  // Again, under the days' locks and each row's own: a shift moved to another day since, or
-  // locked by a clock-in, is seen as it now is.
+  // Again, under the days' locks and each row's own: a shift moved to another day or given to
+  // another person since, or locked by a clock-in, is seen as it now is.
   const rows = await read().for("no key update");
   if (rows.length === 0) return { result: "unchanged" };
-  // A shift of the copy moved to a day whose lock this call does not hold.
-  const held = new Set(seen.map((r) => `${r.id} ${r.workDate}`));
-  const moved = rows.find((r) => !held.has(`${r.id} ${r.workDate}`));
+  // A shift of the copy now on a day of somebody whose lock this call does not hold.
+  const at = (r: (typeof rows)[number]) => `${r.id} ${r.userId} ${r.workDate}`;
+  const held = new Set(seen.map(at));
+  const moved = rows.find((r) => !held.has(at(r)));
   if (moved !== undefined)
     return { result: "rejected", code: "stale", shiftId: moved.id };
   const locked = rows.find((r) => r.lockedAt !== null);

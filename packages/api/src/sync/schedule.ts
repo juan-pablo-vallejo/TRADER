@@ -1,6 +1,6 @@
-// A clock-in judged by the weekly schedule. Enforcement is the company's own setting, written
-// only by the database's owner and read here in the record's transaction: a client neither sets it nor is
-// believed about it. Off, nothing below `scheduleEnforced` runs and push never reads a shift.
+// A clock-in judged by the weekly schedule. Enforcement is the company's own setting, an
+// admin's to change (company.update) and read here in the record's transaction: a phone is
+// never believed about it. Off, nothing below `scheduleEnforced` runs and push never reads a shift.
 //
 // A start is placed by reading its recorded instant as a day and a minute on the company's
 // wall clock; the shift's own times are never turned into instants.
@@ -12,10 +12,10 @@
 // timeline lock, and held to the end of the record's transaction: the schedule a start was
 // admitted on is the schedule its shift is locked under, and an office write to that day
 // either committed before this read or waits and is judged against the lock.
-import { companies } from "@trader/db/schema";
-import { sql } from "drizzle-orm";
+import { companies, shifts } from "@trader/db/schema";
+import { eq, inArray, sql } from "drizzle-orm";
 
-import { loadDay, lockPersonDays } from "../shifts/day";
+import { loadDay, lockDays, lockPersonDays } from "../shifts/day";
 import { admitStart, resolveDay } from "../shifts/eligibility";
 import type { Tx } from "../core/context";
 
@@ -56,46 +56,56 @@ export async function judgeStart(
 }
 
 // A voided clock-in no longer holds its shift. The lock passes to the earliest clock-in of
-// the same person on the same job, on the shift's day in the company's zone, that stands:
-// not voided, no correction and not corrected (a correction's own row and a corrected one
-// carry times that may not be the clock-in's), and holding no other shift's lock (the same
-// job twice in a day is two shifts). With none, it comes off, and the shift can be edited,
-// moved or removed again. The database refuses any other handover
-// (check_shift_mutation). Written only by a correction that voids.
+// the same person on the same job, on the shift's day in the company's zone, that stands and
+// that the day would admit on this very shift: a lock held by a start outside the shift's
+// time would refuse every later write to the day (shifts/day.ts, judgeDay). One stands when
+// it is not voided, is no correction and is not corrected (a correction's own row and a
+// corrected one carry times that may not be the clock-in's) and holds no other shift's lock.
+// With none, the lock comes off, and the shift can be edited, moved or removed again. The
+// database refuses any other handover (check_shift_mutation). Written only by a correction
+// that voids, under the worker's timeline lock: nothing else moves a lock of theirs.
 export async function releaseVoided(tx: Tx, voidedIds: string[]) {
-  // One statement per voided clock-in, each seeing the one before: in a single statement two
-  // freed shifts could pick the same clock-in, and the database would refuse the second.
-  for (const voidedId of voidedIds) await releaseOne(tx, voidedId);
-}
-
-async function releaseOne(tx: Tx, voidedId: string) {
-  await tx.execute(sql`
-    update shifts a
-    set locked_by_event_id = next.id,
-        locked_at = case when next.id is null then null else a.locked_at end
-    from (
-      select s.id as shift_id, (
-        select e.id from entries e
-        join companies c on c.id = e.company_id
-        where e.worker_id = s.user_id and e.job_id = s.job_id and e.type = 'started'
-          and e.corrects_event_id is null
-          and (e.client_timestamp at time zone c.timezone)::date = s.work_date
-          and not exists (
-            select 1 from entries v
-            where (v.type = 'voided' and v.voids_event_id = e.id) or v.corrects_event_id = e.id
-          )
-          and not exists (
-            select 1 from shifts o
-            where o.locked_by_event_id = e.id and o.id <> s.id
-          )
-        order by e.client_timestamp, e.id
-        limit 1
-      ) as id
-      from shifts s
-      where s.locked_by_event_id = ${voidedId}
-    ) next
-    where a.id = next.shift_id
-  `);
+  if (voidedIds.length === 0) return;
+  const freed = await tx
+    .select({
+      id: shifts.id,
+      userId: shifts.userId,
+      jobId: shifts.jobId,
+      workDate: shifts.workDate,
+    })
+    .from(shifts)
+    .where(inArray(shifts.lockedByEventId, voidedIds));
+  await lockDays(tx, freed);
+  for (const shift of freed) {
+    const resolved = resolveDay((await loadDay(tx, shift.userId, shift.workDate)).shifts);
+    const { rows } = await tx.execute<{ id: string; minute: string }>(sql`
+      select e.id, to_char(e.client_timestamp at time zone c.timezone, 'HH24:MI') as minute
+      from entries e
+      join companies c on c.id = e.company_id
+      where e.worker_id = ${shift.userId} and e.job_id = ${shift.jobId}
+        and e.type = 'started' and e.corrects_event_id is null
+        and (e.client_timestamp at time zone c.timezone)::date = ${shift.workDate}
+        and not exists (
+          select 1 from entries v
+          where (v.type = 'voided' and v.voids_event_id = e.id) or v.corrects_event_id = e.id
+        )
+        and not exists (select 1 from shifts o where o.locked_by_event_id = e.id)
+      order by e.client_timestamp, e.id
+    `);
+    const next = rows.find((start) => {
+      if (resolved.result !== "resolved") return false;
+      const admission = admitStart(resolved, start.minute);
+      return admission.result !== "none" && admission.shiftId === shift.id;
+    });
+    await tx
+      .update(shifts)
+      .set(
+        next === undefined
+          ? { lockedByEventId: null, lockedAt: null }
+          : { lockedByEventId: next.id },
+      )
+      .where(eq(shifts.id, shift.id));
+  }
 }
 
 // Once: a second start on a shift already locked leaves the first lock as it is. The database

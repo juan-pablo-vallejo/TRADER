@@ -55,7 +55,7 @@ const rejected = (code: LaborRejection, conflictingId?: string): LaborResult => 
 // The same event: the caller as initiator and every column the device fixed, the schema
 // version it was written in included. Not the receipt stamp or the skew, which are the
 // server's. A row stored with no location matches whatever location is sent: where the
-// stamps were off the server dropped it (step 7), and the switch may have moved since, so
+// stamps were off the server dropped it (step 8), and the switch may have moved since, so
 // the resend cannot be re-judged; a row stored with one must be sent the same one.
 const same = (row: Prior, user: AppUser, r: LaborRecord) => {
   const p = r.payload;
@@ -171,7 +171,7 @@ export async function pushLaborEvent(
   if (verdict.verdict === "rejected")
     return rejected(verdict.code, verdict.conflictingEventId);
 
-  // 6. The schedule, where the company enforces it. Admitted, the start will lock its shift.
+  // 7. The schedule, where the company enforces it. Admitted, the start will lock its shift.
   // Not admitted and captured offline, it is stored under its own id at its recorded time,
   // flagged `unscheduled`, and counts unless the office corrects it: the pause, resume and
   // end behind it are judged against it and not refused in a chain. Any other start the
@@ -185,7 +185,7 @@ export async function pushLaborEvent(
     else return rejected("not_scheduled");
   }
 
-  // 7. The entry's flags, written with it. Where this person's stamps are off, a location
+  // 8. The entry's flags, written with it. Where this person's stamps are off, a location
   // the phone sent all the same is not kept, and its absence is no flag. The job's place is
   // the one it may be used at receipt: a `google` one read more than 30 days before is
   // none, so only a missing stamp is flagged.
@@ -202,7 +202,7 @@ export async function pushLaborEvent(
     unscheduled,
   });
 
-  // 8. No conflict target: the primary key ends here. Nothing comes back when a concurrent
+  // 9. No conflict target: the primary key ends here. Nothing comes back when a concurrent
   // push committed this id (seen above, then) or another tenant holds it (invisible): that is
   // `id_conflict`, and says nothing more.
   const [inserted] = await tx
@@ -237,7 +237,7 @@ export async function pushLaborEvent(
       : rejected("id_conflict");
   }
 
-  // 9. The punch lock: the shift this start was admitted on keeps its job, day and times
+  // 10. The punch lock: the shift this start was admitted on keeps its job, day and times
   // from here, in the same transaction as the event that locked it.
   if (admittedOn !== null) await lockShift(tx, admittedOn, r.id);
   return ack("accepted", inserted);

@@ -31,7 +31,8 @@ export const entryType = pgEnum("entry_type", [
 ]);
 
 // Why the office may want to look at an entry, every flag that applies; an entry counts
-// whatever it holds. `offline` is captured_offline, the device's evidence at capture;
+// whatever it holds. `offline` is captured_offline, the device's evidence at capture, or a
+// tap that arrived late (api sync/flags.ts);
 // `corrected` is an entry the office wrote (a correction, a void, hours it added); `user_timed` is time_set_by_user; `location`
 // is a missing or out-of-radius stamp; `clock_skewed` is the push's verdict on the device
 // clock or on an event's time against its receipt; `unscheduled` is a clock-in the weekly

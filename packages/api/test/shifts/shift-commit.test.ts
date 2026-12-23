@@ -342,6 +342,35 @@ describe("Copy Last Week on real commits", () => {
     expect(await thisWeek(d.companyId)).toHaveLength(3);
   });
 
+  it("an undo that waited while a copied shift was given to another person removes nothing", async () => {
+    const d = await lastWeek();
+    const preview = await plan(d.admin.who).copyPreview({ weekStart: THIS });
+    const copyId = uuidv7();
+    await plan(d.admin.who).copyConfirm({
+      weekStart: THIS,
+      copyId,
+      fingerprint: preview.fingerprint,
+    });
+    const [copied] = await D.owner
+      .select({ id: shifts.id, userId: shifts.userId })
+      .from(shifts)
+      .where(eq(shifts.copyId, copyId));
+    const other = copied!.userId === d.w1 ? d.w2 : d.w1;
+    let undo!: Promise<unknown>;
+    await D.owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`update shifts set user_id = ${other} where id = ${copied!.id}`,
+      );
+      undo = plan(d.second.who).copyUndo({ copyId });
+      await waitForLockWait(D.owner, '%from "shifts"%for no key update%');
+    });
+    expect(await undo).toEqual({
+      result: "rejected",
+      code: "stale",
+      shiftId: copied!.id,
+    });
+  });
+
   it("the same confirmation sent twice at once leaves one copy: `copied` and `duplicate`", async () => {
     const d = await lastWeek();
     const preview = await plan(d.admin.who).copyPreview({ weekStart: THIS });

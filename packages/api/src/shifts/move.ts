@@ -50,7 +50,8 @@ export const endEarlyOutput = z.union([
   z.strictObject({
     result: z.literal("rejected"),
     // `not_earlier`: the end asked for is later than the one the shift has. `stale`: the
-    // shift moved to another day while this call waited; read it again.
+    // shift moved to another day, or was given to another person, while this call waited; read
+    // it again.
     code: z.enum(["not_earlier", "stale"]),
   }),
   personAdmin,

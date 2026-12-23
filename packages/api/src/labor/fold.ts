@@ -126,6 +126,30 @@ export type Replay = {
 
 type Entry = { root: LaborEvent; source: LaborEvent };
 
+// Two sessions may touch: one ends at the instant the next starts. Receipt says nothing of
+// which came first (the office may add the earlier hours last), so a start that comes up
+// while a session is open lets the end at its own instant go before it. Only where the pair
+// can be read one way: a pause or a second end at that instant could belong to either
+// session, and a start and an end received together are hours of no length, not the open
+// session's end. Those keep the total order, and are refused.
+function endFirst(entries: Entry[], i: number) {
+  const start = entries[i]!;
+  if (start.root.type !== "started") return;
+  const instant = effectiveAt(start.source).getTime();
+  let end = -1;
+  for (let j = i + 1; j < entries.length; j += 1) {
+    const { root, source } = entries[j]!;
+    if (effectiveAt(source).getTime() !== instant) break;
+    if (root.type === "started") continue;
+    if (root.type !== "ended" || end !== -1) return;
+    end = j;
+  }
+  if (end === -1) return;
+  const received = (e: Entry) => e.source.serverTimestamp.getTime();
+  if (received(entries[end]!) === received(start)) return;
+  entries.splice(i, 0, ...entries.splice(end, 1));
+}
+
 // Folds one worker's events. Stops at the first violation, reporting it with the sessions
 // folded up to it. Reference rules are checked first, in acceptance order, then the state
 // machine runs over the effective timeline: each root replaced by its winning correction.
@@ -189,7 +213,9 @@ export function replay(events: readonly LaborEvent[]): Replay {
   let mark = 0; // when the current working or paused interval opened
   let prior: string | undefined;
 
-  for (const { root, source } of entries) {
+  for (let i = 0; i < entries.length; i += 1) {
+    if (state !== "idle") endFirst(entries, i);
+    const { root, source } = entries[i]!;
     const type = root.type as PositionalType;
     const next: State | undefined = clockAfter(state, type);
     if (next === undefined) {

@@ -39,8 +39,8 @@ export const users = pgTable(
     // worker's is written by no one: Today's WhatsApp takes the sign-in number first.
     phone: text("phone"),
     // The second invitation join key: the mobile number a one-time code is sent to, E.164,
-    // United States and Canada only. Written by
-    // people.invite and by nothing else. Unique per company, as the email is.
+    // United States and Canada only. Written by people.invite and people.setSignInPhone.
+    // Unique per company, as the email is.
     signInPhone: text("sign_in_phone"),
     role: userRole("role").notNull().default("worker"),
     // Whether this person's clock taps are stamped with a location. NULL is "as the

@@ -187,6 +187,115 @@ describe("illegal transitions", () => {
   });
 });
 
+// Two sessions that share an instant: one ends as the other starts. Whichever the office
+// writes first, the end comes before the start.
+describe("touching sessions", () => {
+  it("accepts missing hours that end as the next session starts", () => {
+    const ev = builder();
+    const next = [
+      ev("started", at("12:00"), { job: JOB_B }),
+      ev("ended", at("16:00"), { job: JOB_B }),
+    ];
+    const missing = [
+      ev("started", at("08:00"), { server: RECEIVED }),
+      ev("ended", at("12:00"), { server: RECEIVED }),
+    ];
+    expect(validateEvents(ctxFor(next), next, missing)).toEqual(ok);
+    expect(
+      foldSessions([...next, ...missing]).map((s) => s.workedMs / 3_600_000),
+    ).toEqual([4, 4]);
+  });
+
+  it("accepts an end moved onto the next start, and still refuses one past it", () => {
+    const ev = builder();
+    const end = ev("ended", at("12:00"));
+    const events = [
+      ev("started", at("08:00")),
+      end,
+      ev("started", at("12:30"), { job: JOB_B }),
+      ev("ended", at("16:00"), { job: JOB_B }),
+    ];
+    const moved = (time: string) =>
+      ev("ended", at(time), { server: RECEIVED, corrects: end.id });
+    expect(push(events, moved("12:30"))).toEqual(ok);
+    expect(push(events, moved("12:31"))).toMatchObject({
+      code: "breaks_following_event",
+    });
+  });
+
+  it("refuses a pause at that instant rather than give it to the next session", () => {
+    const ev = builder();
+    const end = ev("ended", at("11:00"));
+    const events = [
+      ev("started", at("08:00")),
+      end,
+      ev("started", at("12:00")),
+      ev("ended", at("16:00")),
+    ];
+    // The first session's end moved onto the next start, with a pause at the same instant:
+    // taken by the next session, the pause would turn its four hours into a break.
+    const moved = [
+      ev("ended", at("12:00"), { server: RECEIVED, corrects: end.id }),
+      ev("paused", at("12:00"), { server: RECEIVED }),
+    ];
+    expect(validateEvents(ctxFor(events), events, moved)).toMatchObject({
+      verdict: "rejected",
+    });
+    const next = events.slice(2);
+    const missing = [
+      ev("started", at("08:00"), { server: RECEIVED }),
+      ev("paused", at("12:00"), { server: RECEIVED }),
+      ev("ended", at("12:00"), { server: RECEIVED }),
+    ];
+    expect(validateEvents(ctxFor(next), next, missing)).toMatchObject({
+      verdict: "rejected",
+    });
+  });
+
+  it("refuses hours of no length added inside an open session", () => {
+    const ev = builder();
+    const open = ev("started", at("08:00"));
+    const nothing = [
+      ev("started", at("12:00"), { server: RECEIVED }),
+      ev("ended", at("12:00"), { server: RECEIVED }),
+    ];
+    // Not an end of the open session and a start left open.
+    expect(validateEvents(ctxFor([open]), [open], nothing)).toMatchObject({
+      verdict: "rejected",
+      code: "session_already_open",
+    });
+  });
+
+  it("never takes the end of hours of no length for an earlier start's", () => {
+    const ev = builder();
+    const end = ev("ended", at("13:00"));
+    const nothing = [
+      ev("started", at("12:00")),
+      end,
+      ev("ended", at("12:00"), { server: RECEIVED, corrects: end.id }),
+    ];
+    const later = new Date(RECEIVED.getTime() + 60_000);
+    const ctx = { ...ctxFor(nothing), baselineStamp: RECEIVED, receivedAt: later };
+    const start = ev("started", at("08:00"), { server: later });
+    // Alone it would end at 12:00 and leave the session there open; with an end of its own
+    // it would be cut in two.
+    for (const added of [[start], [start, ev("ended", at("14:00"), { server: later })]]) {
+      expect(validateEvents(ctx, nothing, added)).toMatchObject({
+        verdict: "rejected",
+        code: "breaks_following_event",
+      });
+    }
+  });
+
+  it("still refuses a second start while a session is open", () => {
+    const ev = builder();
+    const open = ev("started", at("08:00"));
+    expect(push([open], ev("started", at("08:00"), { server: RECEIVED }))).toEqual(
+      no("session_already_open", open.id),
+    );
+  });
+});
+
 describe("corrections and voids", () => {
   const day = () => {
     const ev = builder();

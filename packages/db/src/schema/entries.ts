@@ -39,8 +39,8 @@ export const entries = pgTable(
     // instant the fold places the event at, flagged or not (invariant 3).
     clientTimestamp: timestamp("client_timestamp", { withTimezone: true }).notNull(),
     // Receipt. Milliseconds, because the device holds its copy as a JS timestamp and "snap to
-    // server truth" must compare equal. now() is transaction time, so one push stamps its
-    // whole batch identically and `id` breaks the tie.
+    // server truth" must compare equal. A push writes each record in its own transaction, so
+    // a worker's stamps rise; one correction's entries share a stamp, and `id` breaks the tie.
     serverTimestamp: timestamp("server_timestamp", { withTimezone: true, precision: 3 })
       .notNull()
       .defaultNow(),
@@ -74,10 +74,9 @@ export const entries = pgTable(
     // The recorded time was set by the user rather than taken from the moment of capture:
     // the `user_timed` flag. NOT NULL with no default: the zod payload requires it.
     timeSetByUser: boolean("time_set_by_user").notNull(),
-    // The `offline` flag's evidence: the device's own,
-    // recorded at capture — no confirmed reach of the API, an unknown state counting as offline.
-    // Not receipt lag: a capture offline may arrive seconds later, and a capture online may sit
-    // in the outbox for hours.
+    // The device's own evidence for the `offline` flag, recorded at capture: no confirmed
+    // reach of the API, an unknown state counting as offline. A tap that arrives late is
+    // flagged too, without it (api sync/flags.ts).
     capturedOffline: boolean("captured_offline").notNull(),
     // Who recorded the event: the worker, or the admin writing a correcting entry. worker_id
     // stays whose labor it is.
