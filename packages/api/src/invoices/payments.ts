@@ -24,7 +24,6 @@ import { forbidden } from "../core/trpc";
 import { lockInvoice } from "./draft";
 import { MAX_CENTS } from "./lines";
 
-export const METHODS = PAYMENT_METHODS;
 const note = z.string().trim().min(1).max(500).nullable();
 
 export const recordInput = z.strictObject({
@@ -32,7 +31,7 @@ export const recordInput = z.strictObject({
   invoiceId: z.uuid(),
   amountCents: z.number().int().min(1).max(MAX_CENTS),
   paidOn: workDay,
-  method: z.enum(METHODS),
+  method: z.enum(PAYMENT_METHODS),
   note,
 });
 export const recordOutput = z.discriminatedUnion("result", [

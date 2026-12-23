@@ -228,6 +228,50 @@ describe("renderInvoice", () => {
     }
   });
 
+  it("keeps the longest names, job and unit on the page and out of each other's way", async () => {
+    const doc = await PDFDocument.create();
+    const regular = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const long = (word: string) => Array.from({ length: 25 }, () => word).join(" ");
+    const text = drawn(
+      await renderInvoice(
+        page({
+          company: { name: long("Bluebir"), address: null, phone: null, email: null },
+          customer: { name: long("Whitmor"), address: null },
+          job: long("Exterio"),
+          howToPay: null,
+          lines: [
+            {
+              description: "Primer",
+              quantity: "99999999.999",
+              unit: "square feet of the north face",
+              unitPriceCents: 1500,
+              amountCents: 4500,
+            },
+          ],
+        }),
+      ),
+    );
+    const lines = text.split("\n");
+    for (const [word, font] of [
+      ["Bluebir", bold],
+      ["Whitmor", regular],
+      ["Exterio", regular],
+    ] as const) {
+      const held = lines.filter((l) => l.includes(word));
+      expect(held.join(" ").split(word)).toHaveLength(26);
+      for (const line of held)
+        expect(font.widthOfTextAtSize(line, 10)).toBeLessThanOrEqual(612 - 54 * 2);
+    }
+    // The quantity's column: from the description's end to 330 pt.
+    const quantity = lines.filter((l) => /99999999|square|north|face/.test(l));
+    expect(quantity.join(" ")).toBe("99999999.999 square feet of the north face");
+    for (const line of quantity)
+      expect(regular.widthOfTextAtSize(line, 10)).toBeLessThan(
+        330 - 54 - DESCRIPTION_WIDTH,
+      );
+  });
+
   it("says VOID on a void invoice and leaves out what is paid and owed", async () => {
     const text = drawn(await renderInvoice(page({ void: true })));
     expect(text).toContain("VOID");

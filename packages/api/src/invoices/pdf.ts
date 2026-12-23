@@ -147,8 +147,11 @@ export function wrap(
 // US Letter, in points.
 const PAGE = { width: 612, height: 792, margin: 54 };
 const COLUMNS = { quantity: 330, price: 440, amount: PAGE.width - PAGE.margin };
-// The description ends well before the widest quantity begins.
+// A line's words and its quantity, unit included, each wrap inside their own part of the
+// space left of the price: the widest number a line can carry fits on one line.
 export const DESCRIPTION_WIDTH = 170;
+const QUANTITY_WIDTH = COLUMNS.quantity - PAGE.margin - DESCRIPTION_WIDTH - 5;
+const FULL_WIDTH = PAGE.width - PAGE.margin * 2;
 const SIZE = { title: 20, body: 10, small: 9 };
 const LEADING = 14;
 
@@ -196,12 +199,17 @@ export async function renderInvoice(invoice: InvoicePage): Promise<Uint8Array> {
   };
 
   // Wrapped text, a paragraph for each line of what was typed.
-  const paragraph = (textIn: string, width: number, before: () => void = () => {}) => {
+  const paragraph = (
+    textIn: string,
+    width: number,
+    before: () => void = () => {},
+    font = regular,
+  ) => {
     for (const typed of textIn.split(/\r?\n/)) {
-      for (const line of wrap(drawable(typed), regular, SIZE.body, width)) {
+      for (const line of wrap(drawable(typed), font, SIZE.body, width)) {
         if (line === "") continue;
         before();
-        left(line, PAGE.margin);
+        left(line, PAGE.margin, font);
         y -= LEADING;
       }
     }
@@ -240,8 +248,7 @@ export async function renderInvoice(invoice: InvoicePage): Promise<Uint8Array> {
 
   left("From", PAGE.margin, bold, SIZE.small);
   y -= LEADING;
-  left(invoice.company.name, PAGE.margin, bold);
-  y -= LEADING;
+  paragraph(invoice.company.name, FULL_WIDTH, undefined, bold);
   paragraph(invoice.company.address ?? "", 300);
   for (const reach of [invoice.company.phone, invoice.company.email]) {
     if (reach === null || reach.trim() === "") continue;
@@ -251,8 +258,7 @@ export async function renderInvoice(invoice: InvoicePage): Promise<Uint8Array> {
   y -= LEADING;
   left("Bill to", PAGE.margin, bold, SIZE.small);
   y -= LEADING;
-  left(invoice.customer.name, PAGE.margin);
-  y -= LEADING;
+  paragraph(invoice.customer.name, FULL_WIDTH);
   for (const line of wrap(
     drawable(invoice.customer.address ?? ""),
     regular,
@@ -263,23 +269,25 @@ export async function renderInvoice(invoice: InvoicePage): Promise<Uint8Array> {
     left(line, PAGE.margin);
     y -= LEADING;
   }
-  left(`Job: ${invoice.job}`, PAGE.margin);
-  y -= LEADING * 2;
+  paragraph(`Job: ${invoice.job}`, FULL_WIDTH);
+  y -= LEADING;
   tableHead();
 
   for (const line of invoice.lines) {
     const words = wrap(drawable(line.description), regular, SIZE.body, DESCRIPTION_WIDTH);
-    room(words.length);
-    right(
-      line.unit === null
-        ? quantityText(line.quantity)
-        : `${quantityText(line.quantity)} ${line.unit}`,
-      COLUMNS.quantity,
+    const quantity = wrap(
+      drawable(`${quantityText(line.quantity)} ${line.unit ?? ""}`),
+      regular,
+      SIZE.body,
+      QUANTITY_WIDTH,
     );
+    const rows = Math.max(words.length, quantity.length);
+    room(rows);
     right(amount(line.unitPriceCents, invoice.currency), COLUMNS.price);
     right(amount(line.amountCents, invoice.currency), COLUMNS.amount);
-    for (const part of words) {
-      left(part, PAGE.margin);
+    for (let row = 0; row < rows; row += 1) {
+      if (words[row] !== undefined) left(words[row]!, PAGE.margin);
+      if (quantity[row] !== undefined) right(quantity[row]!, COLUMNS.quantity);
       y -= LEADING;
     }
   }
@@ -317,7 +325,7 @@ export async function renderInvoice(invoice: InvoicePage): Promise<Uint8Array> {
       roomBelow();
       left("How to pay", PAGE.margin, bold);
       y -= LEADING;
-      paragraph(invoice.howToPay, PAGE.width - PAGE.margin * 2, roomBelow);
+      paragraph(invoice.howToPay, FULL_WIDTH, roomBelow);
     }
     const reach = [invoice.company.phone, invoice.company.email].filter(
       (r): r is string => r !== null && r.trim() !== "",
