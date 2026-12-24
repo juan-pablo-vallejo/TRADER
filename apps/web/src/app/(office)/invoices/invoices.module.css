@@ -83,7 +83,8 @@
   padding-top: var(--space-4);
   border-top: var(--hairline) solid var(--border);
 }
-.payMeta {
+/* Under a row's first line: who recorded a payment, or where a day is billed already. */
+.under {
   display: block;
   color: var(--ink-secondary);
 }
@@ -146,8 +147,8 @@
 .said:focus {
   outline: none;
 }
-/* The list's status cell: the status, and Not sent beside it, wrapping under it when the
-   column is narrow. */
+/* Badges side by side, wrapping where there is no room: the list's status and its Not sent,
+   and the places a day is billed already. */
 .marks {
   display: inline-flex;
   flex-wrap: wrap;

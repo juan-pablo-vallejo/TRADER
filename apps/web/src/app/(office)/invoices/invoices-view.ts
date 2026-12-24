@@ -6,6 +6,7 @@ import {
 } from "@trader/api/contract";
 
 import { amount, cents } from "../../format";
+import type { Catalog } from "../../i18n/en";
 import { localDay } from "../../url-filters";
 
 // Not sent: an invoice something is still owed on that no email has gone for. A draft has
@@ -103,13 +104,16 @@ export const sameAddress = (a: string, b: string): boolean =>
 export const nothingTaken = (code: string | undefined): boolean =>
   code === "BAD_REQUEST" || code === "UNAUTHORIZED" || code === "FORBIDDEN";
 
-// A line as it is typed: the price is text until it is a price.
+// A line as it is typed: the price is text until it is a price. `workDate` is the day its
+// hours were copied from, which no field shows and no edit changes; null on a line typed by
+// hand.
 export type DraftLine = {
   id: string;
   description: string;
   quantity: string;
   unit: string;
   price: string;
+  workDate: string | null;
 };
 
 // A stored draft as its editor's fields write it. `dueOn` is the day it is due, or empty:
@@ -121,6 +125,7 @@ export const draftOf = (invoice: {
     quantity: string;
     unit: string | null;
     unitPriceCents: number;
+    workDate: string | null;
   }[];
   taxCents: number;
   dueOn: string | null;
@@ -131,10 +136,29 @@ export const draftOf = (invoice: {
     quantity: l.quantity.replace(/\.?0+$/, ""),
     unit: l.unit ?? "",
     price: amount(l.unitPriceCents),
+    workDate: l.workDate,
   })),
   tax: amount(invoice.taxCents),
   dueOn: invoice.dueOn ?? "",
 });
+
+// Where a day of the job's hours is billed already, each place in the office's words: the
+// lines on screen, so a day just copied is marked before it is saved; the job's other
+// drafts; and each of its invoices that stands, with the hours of the day it holds, as the
+// day can have grown since.
+export const billedOn = (
+  day: {
+    workDate: string;
+    otherDrafts: number;
+    invoices: readonly { number: number; quantity: string | null }[];
+  },
+  lines: readonly DraftLine[],
+  words: Pick<Catalog["invoices"], "onThisDraft" | "onOtherDrafts" | "onInvoice">,
+): string[] => [
+  ...(lines.some((l) => l.workDate === day.workDate) ? [words.onThisDraft] : []),
+  ...(day.otherDrafts > 0 ? [words.onOtherDrafts(day.otherDrafts)] : []),
+  ...day.invoices.map((i) => words.onInvoice(i.number, i.quantity)),
+];
 
 // Whether the editor takes the draft as it is now stored: it was stored again since the
 // editor last looked, and nothing on screen is unsaved.

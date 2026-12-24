@@ -183,6 +183,17 @@ describe("a draft invoice", () => {
     );
   });
 
+  it("copies a day with its date, offers none of a day nobody has finished, and ties each day's marks to its button", () => {
+    const day = screen.slice(
+      screen.indexOf("offers.data.labor.map("),
+      screen.indexOf("</ul>", screen.indexOf("offers.data.labor.map(")),
+    );
+    expect(day).toMatch(/add\(\{[^}]*workDate: l\.workDate/);
+    expect(day).toMatch(/\{l\.hundredths > 0 && \(\s*<button/);
+    expect(day).toContain("aria-describedby={marks}");
+    expect(day).toContain("s.stillOnTheClock(l.onTheClock)");
+  });
+
   it("stops reading itself once its deletion is sent", () => {
     expect(screen).toMatch(
       /invoice\.read\.queryOptions\(\s*\{ invoiceId \},\s*\{ enabled: !deleting \}/,

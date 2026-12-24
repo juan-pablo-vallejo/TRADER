@@ -261,6 +261,11 @@ describe("issued invoices", () => {
             .update(invoiceLineItems)
             .set({ description: "Edited" })
             .where(eq(invoiceLineItems.id, lineId)),
+        (sp: Tx) =>
+          sp
+            .update(invoiceLineItems)
+            .set({ workDate: "2026-10-05" })
+            .where(eq(invoiceLineItems.id, lineId)),
         (sp: Tx) => sp.delete(invoiceLineItems).where(eq(invoiceLineItems.id, lineId)),
       ];
       for (const attempt of attempts) {

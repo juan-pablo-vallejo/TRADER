@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -42,6 +43,10 @@ export const invoiceLineItems = pgTable(
     unit: text("unit"),
     unitPriceCents: integer("unit_price_cents").notNull(),
     amountCents: integer("amount_cents").notNull(),
+    // The work date whose hours the line was copied from, so the office can say which days
+    // are billed already. Null: a line typed by hand, or one that does not say. It prints
+    // nowhere.
+    workDate: date("work_date", { mode: "string" }),
     createdAt,
     updatedAt,
   },

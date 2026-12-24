@@ -7,8 +7,10 @@
 // `suggest` shows the job's hours beside a draft, one figure a work date, every worker's
 // together. It carries no price: what the customer is charged is typed by the admin on every
 // line. The hours are the one labor derivation's figures (labor/day-hours.ts): a day's
-// quantity is the sum of that day's rounded cells, added and never rounded again. Consumed
-// by routers/invoice.ts.
+// quantity is the sum of that day's rounded cells, added and never rounded again. Beside
+// them, what the figure alone would hide: who is still on the clock that day, and where else
+// the day is billed already, with how much of it. Neither keeps a day from being copied.
+// Consumed by routers/invoice.ts.
 import {
   companies,
   customers,
@@ -20,11 +22,12 @@ import {
   users,
   entries,
 } from "@trader/db/schema";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import type { Tx } from "../core/context";
+import { groupBy } from "../core/group";
 import type { AppUser } from "../core/resolve-user";
 import { forbidden } from "../core/trpc";
 import { INVOICE_STATUSES, invoiceStatus } from "../contract/invoice-status";
@@ -90,6 +93,8 @@ export const readOutput = z.strictObject({
       unit: z.string().nullable(),
       unitPriceCents: z.number().int(),
       amountCents: z.number().int(),
+      // The work date its hours were copied from; null on a line typed by hand.
+      workDate: z.iso.date().nullable(),
     }),
   ),
   // What prints, as copied at issue from the company, the customer and the job; null on a
@@ -149,9 +154,24 @@ export const suggestOutput = z.strictObject({
   labor: z.array(
     z.strictObject({
       workDate: z.iso.date(),
-      // Hours that count on the job that day, every worker's together.
-      hundredths: z.number().int().positive(),
+      // Hours that count on the job that day, every worker's together. Zero on a day whose
+      // only time is still running.
+      hundredths: z.number().int().nonnegative(),
       quantity: z.string(),
+      // People with no clock-out yet that day: none of their open time is above.
+      onTheClock: z.number().int().nonnegative(),
+      // Where else a line copied from this day is: so many other drafts of the job, and the
+      // job's invoices that stand, by number. A void one holds nothing any more.
+      otherDrafts: z.number().int().nonnegative(),
+      invoices: z.array(
+        z.strictObject({
+          number: z.number().int(),
+          // The hours of the day this invoice holds, which can be fewer than the day's by
+          // now: someone still on the clock when it was billed has clocked out since. Null
+          // when a line of that day is no longer in hours.
+          quantity: z.string().nullable(),
+        }),
+      ),
     }),
   ),
 });
@@ -400,6 +420,7 @@ export async function readInvoice(
       unit: invoiceLineItems.unit,
       unitPriceCents: invoiceLineItems.unitPriceCents,
       amountCents: invoiceLineItems.amountCents,
+      workDate: invoiceLineItems.workDate,
     })
     .from(invoiceLineItems)
     .where(eq(invoiceLineItems.invoiceId, row.id))
@@ -513,20 +534,54 @@ export async function suggestLines(
     workers.map((w) => w.id),
     timezone,
   );
-  const byDay = new Map<string, number>();
+  const byDay = new Map<string, { hundredths: number; onTheClock: number }>();
   for (const cell of cells) {
     if (cell.jobId !== invoice.jobId) continue;
-    byDay.set(cell.workDate, (byDay.get(cell.workDate) ?? 0) + cell.hundredths);
+    const day = byDay.get(cell.workDate) ?? { hundredths: 0, onTheClock: 0 };
+    day.hundredths += cell.hundredths;
+    // A cell is one person's day on the job.
+    if (cell.openSessions > 0) day.onTheClock += 1;
+    byDay.set(cell.workDate, day);
   }
+  // Each other invoice of the job that is not void, once for every day it holds a line of,
+  // with that day's lines added up while every one is in hours, as Copy hours writes them.
+  const inHours = sql`${invoiceLineItems.unit} is not distinct from 'h'`;
+  const holding = await tx
+    .select({
+      workDate: invoiceLineItems.workDate,
+      number: invoices.number,
+      quantity: sql<string | null>`
+        case when bool_and(${inHours}) then round(sum(${invoiceLineItems.quantity}), 2) end`,
+    })
+    .from(invoiceLineItems)
+    .innerJoin(invoices, eq(invoices.id, invoiceLineItems.invoiceId))
+    .where(
+      and(
+        eq(invoices.jobId, invoice.jobId),
+        ne(invoices.id, input.invoiceId),
+        isNull(invoices.voidedAt),
+        isNotNull(invoiceLineItems.workDate),
+      ),
+    )
+    .groupBy(invoiceLineItems.workDate, invoices.id)
+    .orderBy(asc(invoices.number));
+  const places = groupBy(holding, (h) => h.workDate);
   return {
     timezone,
     labor: [...byDay]
-      .filter(([, hundredths]) => hundredths > 0)
+      .filter(([, day]) => day.hundredths > 0 || day.onTheClock > 0)
       .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([workDate, hundredths]) => ({
-        workDate,
-        hundredths,
-        quantity: hoursQuantity(hundredths),
-      })),
+      .map(([workDate, day]) => {
+        const held = places.get(workDate) ?? [];
+        return {
+          workDate,
+          ...day,
+          quantity: hoursQuantity(day.hundredths),
+          otherDrafts: held.filter((h) => h.number === null).length,
+          invoices: held.flatMap(({ number, quantity }) =>
+            number === null ? [] : [{ number, quantity }],
+          ),
+        };
+      }),
   };
 }

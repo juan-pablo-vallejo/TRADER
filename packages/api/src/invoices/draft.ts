@@ -1,7 +1,8 @@
 // invoice.create, save and remove: a draft and its lines. A draft belongs to a job and so to that
 // job's customer. Its lines are snapshots: each holds its own description, quantity and unit,
 // and the price the admin typed; a line whose quantity was copied from the job's hours
-// (read.ts, suggest) holds that figure as it was then and never follows the hours.
+// (read.ts, suggest) holds that figure as it was then, never follows the hours, and keeps
+// the day it was copied from.
 // `save` replaces the draft's lines whole, in the order sent, and sets its tax: what is
 // stored is what the admin saw. An issued invoice is not changed here at all — the database
 // refuses it as well.
@@ -133,6 +134,7 @@ export async function updateInvoice(
       unit: line.unit,
       unitPriceCents: line.unitPriceCents,
       amountCents: amount,
+      workDate: line.workDate,
     });
   }
   if (subtotal + input.taxCents > MAX_CENTS)

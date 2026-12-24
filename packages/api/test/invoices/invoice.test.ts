@@ -155,15 +155,21 @@ describe("invoice.update", () => {
           unit: "gal",
           description: "Primer",
         }),
-        line({ quantity: "0.335", unitPriceCents: 100, unit: null }),
+        // Copied from a day's hours: it keeps which day. The others are typed, and have none.
+        line({
+          quantity: "0.335",
+          unitPriceCents: 100,
+          unit: null,
+          workDate: "2026-10-05",
+        }),
         line({ quantity: "12", unitPriceCents: 0, description: "Touch-up, no charge" }),
       ];
       const id = await draft(o, lines, 807);
       const read = await o.bill.read({ invoiceId: id });
       expect(read.lines).toEqual([
-        { ...lines[0], quantity: "2.500", amountCents: 11498 },
+        { ...lines[0], quantity: "2.500", amountCents: 11498, workDate: null },
         { ...lines[1], quantity: "0.335", amountCents: 34 },
-        { ...lines[2], quantity: "12.000", amountCents: 0 },
+        { ...lines[2], quantity: "12.000", amountCents: 0, workDate: null },
       ]);
       expect(read).toMatchObject({
         subtotalCents: 11532,
@@ -199,6 +205,9 @@ describe("invoice.update", () => {
         [line({ unitPriceCents: -1 })],
         [line({ unitPriceCents: 10.5 })],
         [line({ unit: " " })],
+        [line({ workDate: "2026-02-30" })],
+        [line({ workDate: "" })],
+        [line({ workDate: "0000-01-01" })],
         [twice, twice],
         Array.from({ length: 101 }, () => line()),
       ]) {
@@ -229,7 +238,16 @@ describe("invoice.suggest", () => {
       const offered = await o.bill.suggest({ invoiceId: id });
       expect(offered).toEqual({
         timezone: "America/New_York",
-        labor: [{ workDate: "2026-10-05", hundredths: 1200, quantity: "12.00" }],
+        labor: [
+          {
+            workDate: "2026-10-05",
+            hundredths: 1200,
+            quantity: "12.00",
+            onTheClock: 0,
+            otherDrafts: 0,
+            invoices: [],
+          },
+        ],
       });
       // No price, rate or cost anywhere in what is offered.
       expect(JSON.stringify(offered)).not.toMatch(/cents|rate|cost/i);
@@ -266,6 +284,198 @@ describe("invoice.suggest", () => {
       await becomeApp(tx);
       expect((await o.bill.suggest({ invoiceId: id })).labor[0]!.quantity).toBe("14.00");
       expect(await o.bill.read({ invoiceId: id })).toEqual(before);
+    });
+  });
+
+  it("says where else a day already is, each place once, and a void invoice is none", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      await tx.execute(sql`reset role`);
+      await workedDay(tx, o.day);
+      await becomeApp(tx);
+      const oct5 = () => line({ description: "Labor, Oct 5", workDate: "2026-10-05" });
+      const placesOf = async (invoiceId: string) => {
+        const [day, ...rest] = (await o.bill.suggest({ invoiceId })).labor;
+        expect(rest).toEqual([]);
+        return [day!.workDate, day!.otherDrafts, day!.invoices];
+      };
+      const held = (number: number, quantity: string) => ({ number, quantity });
+      const asked = await draft(o, []);
+      expect(await placesOf(asked)).toEqual(["2026-10-05", 0, []]);
+
+      // On another draft, twice on it: one place. The draft asked about is not named: what
+      // it holds is on its own page, saved or not.
+      const first = await draft(o, [oct5(), oct5()]);
+      expect(await placesOf(asked)).toEqual(["2026-10-05", 1, []]);
+      expect(await placesOf(first)).toEqual(["2026-10-05", 0, []]);
+
+      // Issued, it is that invoice, by its number, with both its lines' hours; and a day in
+      // several places says each.
+      await o.bill.issue({ invoiceId: first });
+      expect(await placesOf(asked)).toEqual(["2026-10-05", 0, [held(1042, "16.00")]]);
+      const second = await draft(o, [oct5()]);
+      await o.bill.issue({ invoiceId: second });
+      const third = await draft(o, [oct5()]);
+      const fourth = await draft(o, [oct5()]);
+      expect(await placesOf(asked)).toEqual([
+        "2026-10-05",
+        2,
+        [held(1042, "16.00"), held(1043, "8.00")],
+      ]);
+
+      // Voided, it holds the day no more; deleted, a draft neither.
+      await o.bill.void({ invoiceId: first });
+      await o.bill.remove({ invoiceId: third });
+      expect(await placesOf(asked)).toEqual(["2026-10-05", 1, [held(1043, "8.00")]]);
+      await o.bill.void({ invoiceId: second });
+      await o.bill.remove({ invoiceId: fourth });
+      expect(await placesOf(asked)).toEqual(["2026-10-05", 0, []]);
+    });
+  });
+
+  // The failure: a day billed with someone still on the clock grew by their hours once they
+  // clocked out, and read as billed whole.
+  it("says how much of a day each invoice holds, for a day can grow after it was billed", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const third = async (type: "started" | "ended", client: string) => {
+        await tx.execute(sql`reset role`);
+        await eventIn(tx, o.day, { worker: o.day.userId, job: o.day.J, type, client });
+        await becomeApp(tx);
+      };
+      await tx.execute(sql`reset role`);
+      await workedDay(tx, o.day);
+      await third("started", "2026-10-05T12:00:00Z");
+      const asked = await draft(o, []);
+      const day = async () => (await o.bill.suggest({ invoiceId: asked })).labor[0]!;
+      const oct5 = (over: Record<string, unknown> = {}) =>
+        line({ workDate: "2026-10-05", ...over });
+      const issued = async (lines: ReturnType<typeof line>[]) =>
+        o.bill.issue({ invoiceId: await draft(o, lines) });
+
+      await issued([oct5({ quantity: (await day()).quantity })]);
+      await third("ended", "2026-10-05T20:00:00Z");
+      expect(await day()).toMatchObject({
+        quantity: "20.00",
+        onTheClock: 0,
+        invoices: [{ number: 1042, quantity: "12.00" }],
+      });
+
+      // The rest at two prices, on an invoice of its own: each holds its own.
+      await issued([
+        oct5({ quantity: "4.5" }),
+        oct5({ quantity: "3.5", unitPriceCents: 9000 }),
+      ]);
+      // A line of the day no longer in hours, whatever became of its unit: how many the
+      // invoice holds is not known, so none is said, not the other line's alone.
+      await issued([oct5(), oct5({ quantity: "1", unit: "day" })]);
+      await issued([oct5(), oct5({ quantity: "1", unit: null })]);
+      expect((await day()).invoices).toEqual([
+        { number: 1042, quantity: "12.00" },
+        { number: 1043, quantity: "8.00" },
+        { number: 1044, quantity: null },
+        { number: 1045, quantity: null },
+      ]);
+    });
+  });
+
+  it("marks by the day a line was copied from, never by its words or another job's day", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      await tx.execute(sql`reset role`);
+      await workedDay(tx, o.day);
+      await becomeApp(tx);
+      const asked = await draft(o, []);
+      const day = async () => (await o.bill.suggest({ invoiceId: asked })).labor[0];
+      // Typed by hand, whatever it says: no day behind it.
+      await draft(o, [line({ description: "Labor, Mon, Oct 5" })]);
+      // The same day on another job of the company, issued.
+      const elsewhere = uuidv7();
+      await o.bill.create({ id: elsewhere, jobId: o.day.K, currency: "USD" });
+      await o.bill.update({
+        invoiceId: elsewhere,
+        taxCents: 0,
+        lines: [line({ workDate: "2026-10-05" })],
+      });
+      await o.bill.issue({ invoiceId: elsewhere });
+      expect(await day()).toMatchObject({ otherDrafts: 0, invoices: [] });
+      // Reworded, repriced and with other hours, a copied line is still that day's.
+      const copied = line({ description: "Labor, Mon, Oct 5", workDate: "2026-10-05" });
+      const other = await draft(o, [copied]);
+      await o.bill.update({
+        invoiceId: other,
+        taxCents: 0,
+        lines: [{ ...copied, description: "Prep and prime", quantity: "3", unit: null }],
+      });
+      expect(await day()).toMatchObject({ otherDrafts: 1, invoices: [] });
+    });
+  });
+
+  it("offers no day that a line cannot keep, a phone's wrong clock included", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      await tx.execute(sql`reset role`);
+      // Two hours by a phone whose clock had gone back to its first day.
+      for (const [type, client] of [
+        ["started", "1970-01-01T14:00:00Z"],
+        ["ended", "1970-01-01T16:00:00Z"],
+      ] as const) {
+        await eventIn(tx, o.day, { worker: o.day.w1, job: o.day.J, type, client });
+      }
+      await becomeApp(tx);
+      const id = await draft(o, []);
+      const [day] = (await o.bill.suggest({ invoiceId: id })).labor;
+      expect(day).toMatchObject({ workDate: "1970-01-01", quantity: "2.00" });
+      const copied = line({ quantity: day!.quantity, workDate: day!.workDate });
+      expect(
+        await o.bill.update({ invoiceId: id, taxCents: 0, lines: [copied] }),
+      ).toEqual({ result: "saved" });
+      expect((await o.bill.read({ invoiceId: id })).lines[0]!.workDate).toBe(
+        "1970-01-01",
+      );
+    });
+  });
+
+  it("counts who is still on the clock beside a day's hours, and lists a day of only them", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      await tx.execute(sql`reset role`);
+      // Oct 5: w1 4 h and w2 8 h, and the day's own worker still on the clock.
+      await workedDay(tx, o.day);
+      const start = (worker: string, client: string, job = o.day.J) =>
+        eventIn(tx, o.day, { worker, job, type: "started", client });
+      await start(o.day.userId, "2026-10-05T12:00:00Z");
+      // Oct 6: two people, neither with a clock-out. Oct 7: a third, on another job.
+      await start(o.day.w1, "2026-10-06T12:00:00Z");
+      await start(o.day.w2, "2026-10-06T12:30:00Z");
+      await start(o.admin.id, "2026-10-07T12:00:00Z", o.day.K);
+      // Oct 8: a clock-in taken back, so nobody was there.
+      await eventIn(tx, o.day, {
+        worker: o.worker.id,
+        job: o.day.J,
+        type: "voided",
+        client: "2026-10-08T12:05:00Z",
+        voids: await start(o.worker.id, "2026-10-08T12:00:00Z"),
+      });
+      await becomeApp(tx);
+      const id = await draft(o, []);
+      const nowhere = { otherDrafts: 0, invoices: [] };
+      expect((await o.bill.suggest({ invoiceId: id })).labor).toEqual([
+        {
+          workDate: "2026-10-05",
+          hundredths: 1200,
+          quantity: "12.00",
+          onTheClock: 1,
+          ...nowhere,
+        },
+        {
+          workDate: "2026-10-06",
+          hundredths: 0,
+          quantity: "0.00",
+          onTheClock: 2,
+          ...nowhere,
+        },
+      ]);
     });
   });
 });
@@ -464,6 +674,48 @@ describe("another company's invoice", () => {
         .from(invoices)
         .where(eq(invoices.id, invoiceId));
       expect(row).toEqual({ number: null, taxCents: 0 });
+    });
+  });
+
+  it("is never named beside a day, though it holds the same one", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      await tx.execute(sql`reset role`);
+      await workedDay(tx, o.day);
+      await workedDay(tx, o.other);
+      const theirs = o.as((await boundIn(tx, o.other.companyId, "admin")).who);
+      await tx
+        .insert(invoiceCounters)
+        .values({ companyId: o.other.companyId, nextInvoiceNumber: 7 });
+      await becomeApp(tx);
+      const oct5 = () => line({ workDate: "2026-10-05" });
+      await theirs.update({ invoiceId: o.foreign, taxCents: 0, lines: [oct5()] });
+      await theirs.issue({ invoiceId: o.foreign });
+      const next = uuidv7();
+      await theirs.create({ id: next, jobId: o.other.J, currency: "USD" });
+      expect((await theirs.suggest({ invoiceId: next })).labor).toMatchObject([
+        {
+          workDate: "2026-10-05",
+          otherDrafts: 0,
+          invoices: [{ number: 7, quantity: "8.00" }],
+        },
+      ]);
+      await theirs.update({ invoiceId: next, taxCents: 0, lines: [oct5()] });
+
+      const ours = await draft(o, []);
+      const offered = await o.bill.suggest({ invoiceId: ours });
+      expect(offered.labor).toMatchObject([
+        { workDate: "2026-10-05", otherDrafts: 0, invoices: [] },
+      ]);
+      // Read as the runtime role, which sees no line of theirs, asked for by its day.
+      const { rows } = await tx.execute(sql`select current_user`);
+      expect(rows).toEqual([{ current_user: "trader_app" }]);
+      expect(
+        await tx
+          .select({ id: invoiceLineItems.id })
+          .from(invoiceLineItems)
+          .where(eq(invoiceLineItems.workDate, "2026-10-05")),
+      ).toEqual([]);
     });
   });
 

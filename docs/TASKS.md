@@ -152,8 +152,8 @@ office changes the moment a release merges.
 
 1. Payroll export is a date-range CSV. There is no pay period to close and nothing is frozen
    after an export.
-2. Invoice lines are typed by the admin, with the job's hours shown beside them. No pay
-   rates, no job cost.
+2. Invoice lines are typed by the admin, with the job's hours shown beside them, each day
+   marked with where it is billed already. No pay rates, no job cost.
 3. No shift, no clock-in, while the company keeps that switch on: the worker messages the
    office on WhatsApp, and an admin adds a shift in Schedule or moves them from Crew. An offline
    clock-in the schedule no longer allows is kept, flagged, and counts unless the office

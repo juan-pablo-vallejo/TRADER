@@ -73,6 +73,11 @@ describe("the office's catalogs", () => {
       expect(catalog.schedule.added(3)).toContain("3");
       expect(catalog.week.exportOpen(1)).toContain("1");
       expect(catalog.week.exportFlagged(4)).toContain("4");
+      // An invoice's list of hours says who is still on the clock as Hours does: the first
+      // sentence is the same, and what the time is left out of is its own.
+      const [people] = catalog.week.exportOpen(2).split(". ");
+      expect(catalog.invoices.stillOnTheClock(2).split(". ")[0]).toBe(people);
+      expect(catalog.invoices.stillOnTheClock(1)).not.toContain("2");
       expect(catalog.jobsUnarchived(2)).toContain("2");
     }
   });

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createDb, type Db } from "../../src/client";
 import { invoiceLineItems, invoices } from "../../src/schema";
-import { billing, type Billing, one, rolledBack, sqlstate } from "../helpers";
+import { asApp, billing, type Billing, one, rolledBack, sqlstate } from "../helpers";
 
 async function draft(tx: Parameters<typeof billing>[0], refs: Billing) {
   return one(
@@ -82,6 +82,23 @@ describe("invoice_line_items", () => {
           .values({ ...line(refs, invoice.id), currency: "CAD" }),
       );
       expect(code).toBe("23503");
+    });
+  });
+
+  // As the runtime role, whose grants and tenant the office writes under.
+  it("keeps the day a line was copied from, and none for one that names none", async () => {
+    await rolledBack(db, async (tx) => {
+      const refs = await billing(tx);
+      const invoice = await draft(tx, refs);
+      await asApp(tx, refs.companyId);
+      const rows = await tx
+        .insert(invoiceLineItems)
+        .values([
+          { ...line(refs, invoice.id), workDate: "2026-10-05" },
+          { ...line(refs, invoice.id), position: 1 },
+        ])
+        .returning({ workDate: invoiceLineItems.workDate });
+      expect(rows).toEqual([{ workDate: "2026-10-05" }, { workDate: null }]);
     });
   });
 

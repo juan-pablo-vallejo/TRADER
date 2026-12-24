@@ -2276,12 +2276,15 @@ test("a row just added fades in and no other; a draft asks the command menu too;
   await expect(day.locator("#missing-start")).toBeFocused();
 });
 
-// A new draft for the first job offered, reached from the list as a person reaches it.
-async function newDraft(page: Page): Promise<string> {
+// A new draft for the job named, or for the first one offered, reached from the list as a
+// person reaches it.
+async function newDraft(page: Page, job?: string): Promise<string> {
   await page.goto("/invoices");
   await page.getByRole("button", { name: "New invoice" }).click();
   const form = page.getByRole("form", { name: "New invoice" });
-  await form.locator("#invoice-job").selectOption({ index: 1 });
+  await form
+    .locator("#invoice-job")
+    .selectOption(job === undefined ? { index: 1 } : { label: job });
   await form.locator('button[type="submit"]').click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname), {
     timeout: 90_000,
@@ -2353,6 +2356,103 @@ test("a draft: Save is the main button until it is saved, then Issue; Back asks 
   await expect(page).toHaveURL(/\/invoices$/);
   await page.goto(draft);
   await deleteDraft(page);
+});
+
+test("a job's hours by day say where a day is billed already, and who is still on the clock", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const job = "Whitmore exterior repaint";
+
+  // The Saturday after the crew's two weeks: Ana clocked in and never out.
+  const saturday = companyDay(lastMonday() + 5);
+  const cell = page
+    .getByRole("main")
+    .getByRole("row")
+    .filter({ hasText: "Ana Ruiz" })
+    .locator(`td[data-key="${saturday.iso}"]`);
+  const panel = page.getByRole("dialog");
+  await page.goto("/hours?range=last");
+  await cell.getByRole("button").click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel.locator("#missing-job").selectOption({ label: job });
+  await panel.locator("#missing-start").fill(`${saturday.iso}T08:00`);
+  await panel.locator("#missing-end").fill("");
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.getByText("Still on the clock", { exact: true })).toBeVisible();
+
+  // That day is listed on the job's invoice with its sentence and nothing to copy.
+  const days = page
+    .getByRole("region", { name: "This job's hours" })
+    .getByRole("listitem");
+  const open = days.filter({ hasText: "Labor, Sat, " });
+  const day = days.first();
+  const copy = day.getByRole("button", { name: /^Copy hours/ });
+  const first = await newDraft(page, job);
+  await expect(open).toContainText(
+    "1 person is still on the clock. That time is not in these hours.",
+  );
+  await expect(open).not.toContainText(/\d\s?h\b/);
+  await expect(open.getByRole("button")).toHaveCount(0);
+  await expect(copy).toHaveAccessibleDescription("");
+
+  // Marked the moment it is copied, before Save, and not once its line is removed. The
+  // line keeps its day whatever is typed over it.
+  await copy.click();
+  await expect(copy).toHaveAccessibleDescription("On this draft");
+  await page.getByRole("button", { name: "Remove line 1" }).click();
+  await expect(copy).toHaveAccessibleDescription("");
+  await copy.click();
+  await expect(page.getByLabel("Description")).toBeFocused();
+  await page.getByLabel("Description").fill("Siding, first coat");
+  await page.getByLabel("Quantity").fill("7");
+  await page.getByLabel("Price each").fill("65.00");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.reload();
+  await expect(copy).toHaveAccessibleDescription("On this draft");
+
+  // A second invoice for the job: the day is on the first one, a draft and then issued, and
+  // can still be billed again.
+  const second = await newDraft(page, job);
+  await expect(copy).toHaveAccessibleDescription("On another draft");
+  await page.goto(first);
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await page.getByRole("button", { name: "Issue invoice" }).last().click();
+  const issued = page.getByText(/^Issued as invoice \d+\.$/);
+  await expect(issued).toBeVisible();
+  const number = /\d+/.exec(await issued.innerText())![0];
+  await page.goto(second);
+  // With the 7 h typed on its line, whatever the day's own figure is.
+  await expect(copy).toHaveAccessibleDescription(`On invoice ${number}: 7.00 h`);
+  await copy.click();
+  await expect(copy).toHaveAccessibleDescription(
+    `On this draft On invoice ${number}: 7.00 h`,
+  );
+  await page.getByRole("button", { name: "Remove line 1" }).click();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+
+  // Void, the first one frees its day.
+  await page.goto(first);
+  await page.getByRole("button", { name: "Void invoice" }).click();
+  await page.getByRole("button", { name: "Void invoice" }).last().click();
+  await expect(page.getByText("Invoice voided.")).toBeVisible();
+  await page.goto(second);
+  await expect(copy).toHaveAccessibleDescription("");
+  await deleteDraft(page);
+
+  // Left as it was: nobody still on the clock.
+  await page.goto("/hours?range=last");
+  await cell.getByRole("button").click();
+  await panel.getByRole("button", { name: /^Correct / }).click();
+  await panel.getByRole("button", { name: "Void this time" }).click();
+  await panel.getByRole("button", { name: "Void this time" }).last().click();
+  await expect(panel.getByText("Saved.")).toBeVisible();
+  expect(wrong, "nothing went wrong").toEqual([]);
 });
 
 test("a draft changed elsewhere is read into a page with nothing unsaved, and never over an edit", async ({

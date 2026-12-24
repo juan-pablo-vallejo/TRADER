@@ -471,7 +471,15 @@ export const es: Catalog = {
     draw: "Las horas de esta obra",
     drawExplain:
       "Las horas registradas en esta obra, por día. Copiar un día agrega una línea con esas horas como cantidad. El precio lo escribes tú.",
-    hoursOf: (quantity) => `${quantity} h`,
+    hoursOf: (quantity) => `${quantity}\u00a0h`,
+    onThisDraft: "En este borrador",
+    onOtherDrafts: (n) => (n === 1 ? "En otro borrador" : `En otros ${n} borradores`),
+    onInvoice: (n, hours) =>
+      hours === null ? `En la factura ${n}` : `En la factura ${n}: ${hours}\u00a0h`,
+    stillOnTheClock: (n) =>
+      n === 1
+        ? "1 persona sigue trabajando. Ese tiempo no está en estas horas."
+        : `${n} personas siguen trabajando. Ese tiempo no está en estas horas.`,
     add: "Copiar horas",
     nothingToDraw: "Esta obra todavía no tiene horas.",
     issue: "Emitir factura",

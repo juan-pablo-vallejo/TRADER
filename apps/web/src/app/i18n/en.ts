@@ -513,7 +513,17 @@ export const en = {
     draw: "This job's hours",
     drawExplain:
       "Hours recorded on this job, by day. Copying a day adds a line with those hours as its quantity. The price is yours to type.",
-    hoursOf: (quantity: string) => `${quantity} h`,
+    hoursOf: (quantity: string) => `${quantity}\u00a0h`,
+    // Under a day: each place its hours are billed already, an invoice with how many of them
+    // it holds, and the time they leave out.
+    onThisDraft: "On this draft",
+    onOtherDrafts: (n: number) => (n === 1 ? "On another draft" : `On ${n} other drafts`),
+    onInvoice: (n: number, hours: string | null) =>
+      hours === null ? `On invoice ${n}` : `On invoice ${n}: ${hours}\u00a0h`,
+    stillOnTheClock: (n: number) =>
+      n === 1
+        ? "1 person is still on the clock. That time is not in these hours."
+        : `${n} people are still on the clock. That time is not in these hours.`,
     add: "Copy hours",
     nothingToDraw: "This job has no hours yet.",
     issue: "Issue invoice",

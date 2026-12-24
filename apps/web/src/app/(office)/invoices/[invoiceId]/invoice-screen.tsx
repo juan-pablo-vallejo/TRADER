@@ -3,7 +3,8 @@
 // One invoice. A draft: its lines as rows of fields (description, quantity, unit and the
 // price the admin types) with the job's hours by day beside them, the tax, and the totals
 // as they would be saved. A day's hours can be copied into a new line's quantity; its price
-// field arrives empty, and no price is ever suggested.
+// field arrives empty, and no price is ever suggested. A day billed already says where, and
+// can still be copied.
 // Issuing asks first and says what it does; an issued invoice shows no field at all, and the
 // one thing left to do with it is to void it. The amounts on screen are worked out as the
 // server works them out (api invoices/lines.ts) and stored by the server alone.
@@ -48,6 +49,7 @@ import { browserNavigation, guardLeaving, guardTraversal } from "../../../leave-
 import { useCompanyZone } from "../../../use-company-zone";
 import { STATUS_TONES } from "../invoices-screen";
 import {
+  billedOn,
   draftMain,
   draftOf,
   newWrite,
@@ -103,6 +105,7 @@ function parsed(line: DraftLine) {
     quantity,
     unit: line.unit.trim() === "" ? null : line.unit.trim(),
     unitPriceCents,
+    workDate: line.workDate,
   };
 }
 
@@ -245,6 +248,7 @@ function DraftEditor({
         quantity: "",
         unit: "",
         price: "",
+        workDate: null,
         ...line,
       },
     ]);
@@ -525,21 +529,49 @@ function DraftEditor({
               // The line goes on the customer's invoice, which is in English whatever the
               // office's language (CLAUDE.md, rule 5).
               const label = laborLine(onInvoice.weekDay(l.workDate));
+              const places = billedOn(l, lines, s);
+              const marks = `marks-${l.workDate}`;
               return (
                 <li key={l.workDate}>
                   <span className="body">
-                    {label} · {s.hoursOf(l.quantity)}
+                    {label}
+                    {l.hundredths > 0 && ` · ${s.hoursOf(l.quantity)}`}
+                    <span id={marks}>
+                      {places.length > 0 && (
+                        <span className={styles.under}>
+                          <span className={styles.marks}>
+                            {places.map((place) => (
+                              <StatusBadge key={place} tone="neutral" label={place} />
+                            ))}
+                          </span>
+                        </span>
+                      )}
+                      {l.onTheClock > 0 && (
+                        <span className={`secondary ${styles.under}`}>
+                          {s.stillOnTheClock(l.onTheClock)}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    className={controls.secondary}
-                    onClick={() =>
-                      add({ description: label, quantity: l.quantity, unit: "h" })
-                    }
-                  >
-                    {s.add}
-                    <span className="visually-hidden">{`: ${label}`}</span>
-                  </button>
+                  {/* Nothing to copy from a day whose only time is still running. */}
+                  {l.hundredths > 0 && (
+                    <button
+                      type="button"
+                      className={`${controls.secondary} ${styles.whole}`}
+                      aria-describedby={marks}
+                      onClick={() =>
+                        add({
+                          description: label,
+                          quantity: l.quantity,
+                          unit: "h",
+                          workDate: l.workDate,
+                        })
+                      }
+                    >
+                      {s.add}
+                      <span className="visually-hidden">{`: ${label}`}</span>
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -684,7 +716,7 @@ function Payments({
                   {p.note !== null && ` · ${p.note}`}
                   {/* The pair that cancels out wears the neutral badge, each with its own
                       word; a payment that stands says who recorded it. */}
-                  <span className={`secondary ${styles.payMeta}`}>
+                  <span className={`secondary ${styles.under}`}>
                     {p.reversesPaymentId !== null ? (
                       <StatusBadge tone="neutral" label={s.reversalMark} />
                     ) : p.reversed ? (

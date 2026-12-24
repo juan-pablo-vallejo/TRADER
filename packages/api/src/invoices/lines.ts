@@ -23,6 +23,13 @@ export const MAX_LINES = 100;
 
 const cents = z.number().int().min(0).max(MAX_CENTS);
 
+// The work date a line's hours were copied from. Any day an entry can be on: a phone's wrong
+// clock puts hours far from today, and a day that is offered must be a day that saves.
+// Postgres has no year 0.
+const copiedFrom = z.iso.date().refine((day) => day >= "0001-01-01", {
+  message: "A day after the year 0.",
+});
+
 export const lineInput = z.strictObject({
   id: z.uuid({ version: "v7" }),
   description: z.string().trim().min(1).max(500),
@@ -30,6 +37,9 @@ export const lineInput = z.strictObject({
   unit: z.string().trim().min(1).max(32).nullable(),
   // What the customer is charged for one unit: entered by the admin, never derived.
   unitPriceCents: cents,
+  // Null on a line typed by hand. It tells the office which days are billed already and
+  // prints nowhere.
+  workDate: copiedFrom.nullable().default(null),
 });
 export const taxInput = cents;
 

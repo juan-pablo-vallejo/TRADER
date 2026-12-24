@@ -4,7 +4,7 @@
 // after prints the new words. Every test runs in an owner transaction, always rolled back.
 import { companies, customers, invoiceCounters, invoices, jobs } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { printedDay } from "../../src/invoices/pdf";
 
 import type { Tx } from "../../src/core/context";
@@ -72,7 +72,7 @@ async function office(tx: Tx) {
     },
   };
   const bill = appCallerIn(tx, admin.who, mailer).invoice;
-  const issued = async (cents: number) => {
+  const issued = async (cents: number, workDate: string | null = null) => {
     const id = uuidv7();
     await bill.create({ id, jobId: d.J, currency: "USD" });
     await bill.update({
@@ -85,6 +85,7 @@ async function office(tx: Tx) {
           quantity: "1",
           unit: null,
           unitPriceCents: cents,
+          workDate,
         },
       ],
     });
@@ -149,6 +150,30 @@ describe("what a customer is sent", () => {
         "The invoice is attached as a PDF.",
       ]);
     });
+  });
+
+  it("is byte for byte the same whether a line was typed or copied from a day", async () => {
+    // Each in a world of its own, alike in every word and at one moment, so nothing but
+    // the line's day can differ.
+    const sentWith = async (workDate: string | null) => {
+      let out: unknown;
+      await rolledBack(owner, async (tx) => {
+        const o = await office(tx);
+        const id = await o.issued(50_000, workDate);
+        expect((await o.bill.read({ invoiceId: id })).lines[0]!.workDate).toBe(workDate);
+        await o.bill.send({ id: uuidv7(), invoiceId: id, to: TO });
+        const { subject, text, attachment } = o.sent[0]!;
+        expect(attachment?.content.length).toBeGreaterThan(1_000);
+        out = { page: await o.page(id), subject, text, attachment };
+      });
+      return out;
+    };
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T15:00:00Z") });
+    try {
+      expect(await sentWith("2026-10-05")).toEqual(await sentWith(null));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("prints an invoice issued before a change to Settings as it did", async () => {

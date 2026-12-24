@@ -1,11 +1,13 @@
-// The invoice list's Not sent mark and where Record a payment's amount starts. Pure: the
-// list's status and the time of its last send are the server's (`invoice.list`).
+// The invoice list's Not sent mark, where Record a payment's amount starts, and a draft as
+// its page holds it. Pure: the list's status and the time of its last send are the server's
+// (`invoice.list`).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
 import {
+  billedOn,
   draftMain,
   draftOf,
   newWrite,
@@ -21,6 +23,8 @@ import {
   takesStored,
   unanswered,
 } from "../src/app/(office)/invoices/invoices-view";
+import { en } from "../src/app/i18n/en";
+import { es } from "../src/app/i18n/es";
 
 const SENT = new Date("2026-12-10T15:00:00Z");
 
@@ -129,18 +133,40 @@ describe("a draft on screen", () => {
         quantity: "10.500",
         unit: null,
         unitPriceCents: 5000,
+        workDate: null,
       },
-      { id: "l2", description: "Trim", quantity: "20.000", unit: "h", unitPriceCents: 5 },
+      {
+        id: "l2",
+        description: "Labor, Mon, Oct 5",
+        quantity: "20.000",
+        unit: "h",
+        unitPriceCents: 5,
+        workDate: "2026-10-05",
+      },
     ],
     taxCents: 0,
     dueOn: null,
   };
 
-  it("holds what is stored, as its fields write it", () => {
+  it("holds what is stored, as its fields write it, each copied line its day", () => {
     expect(draftOf(stored)).toEqual({
       lines: [
-        { id: "l1", description: "Walls", quantity: "10.5", unit: "", price: "50.00" },
-        { id: "l2", description: "Trim", quantity: "20", unit: "h", price: "0.05" },
+        {
+          id: "l1",
+          description: "Walls",
+          quantity: "10.5",
+          unit: "",
+          price: "50.00",
+          workDate: null,
+        },
+        {
+          id: "l2",
+          description: "Labor, Mon, Oct 5",
+          quantity: "20",
+          unit: "h",
+          price: "0.05",
+          workDate: "2026-10-05",
+        },
       ],
       tax: "0.00",
       dueOn: "",
@@ -159,6 +185,53 @@ describe("a draft on screen", () => {
     expect(draftMain({ dirty: false, storedLines: 1 })).toBe("issue");
     expect(draftMain({ dirty: true, storedLines: 1 })).toBe("save");
     expect(draftMain({ dirty: false, storedLines: 0 })).toBe("save");
+  });
+});
+
+describe("where a day of the job's hours is billed already", () => {
+  const nowhere = { workDate: "2026-10-05", otherDrafts: 0, invoices: [] };
+  const line = (workDate: string | null) => ({
+    id: "l1",
+    description: "Labor, Mon, Oct 5",
+    quantity: "8",
+    unit: "h",
+    price: "",
+    workDate,
+  });
+
+  it("is nowhere, whatever a line on screen says, until one is copied from it", () => {
+    expect(billedOn(nowhere, [], en.invoices)).toEqual([]);
+    // Typed by hand with the day's own words, and copied from the day after.
+    expect(billedOn(nowhere, [line(null), line("2026-10-06")], en.invoices)).toEqual([]);
+  });
+
+  it("is each place once, the lines on screen first, an invoice with the hours it holds", () => {
+    const copied = [line("2026-10-05"), line("2026-10-05")];
+    const everywhere = {
+      ...nowhere,
+      otherDrafts: 2,
+      // How many the second holds is not known: its lines are no longer in hours.
+      invoices: [
+        { number: 7, quantity: "12.00" },
+        { number: 12, quantity: null },
+      ],
+    };
+    expect(billedOn(nowhere, copied, en.invoices)).toEqual(["On this draft"]);
+    expect(billedOn({ ...nowhere, otherDrafts: 1 }, [], en.invoices)).toEqual([
+      "On another draft",
+    ]);
+    expect(billedOn(everywhere, copied, en.invoices)).toEqual([
+      "On this draft",
+      "On 2 other drafts",
+      "On invoice 7: 12.00\u00a0h",
+      "On invoice 12",
+    ]);
+    expect(billedOn(everywhere, copied, es.invoices)).toEqual([
+      "En este borrador",
+      "En otros 2 borradores",
+      "En la factura 7: 12.00\u00a0h",
+      "En la factura 12",
+    ]);
   });
 });
 
