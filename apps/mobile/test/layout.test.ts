@@ -36,5 +36,9 @@ describe("the layout classes", () => {
     expect(brokenWord(["Contraseñ", "a"])).toBe(true);
     expect(brokenWord(["Sincroniz", "ación"])).toBe(true);
     expect(brokenWord(["first ", "Wor", "d"])).toBe(true);
+    // A time of day that loses its last mark, or a figure, to the next line.
+    expect(brokenWord(["7:00 a. m", "."])).toBe(true);
+    expect(brokenWord(["10:0", "0 a. m."])).toBe(true);
+    expect(brokenWord(["until 3:30 p. m. ", "today"])).toBe(false);
   });
 });

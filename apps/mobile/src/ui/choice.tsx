@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { announce } from "../feedback";
 import { wallTime } from "../format";
 import { useSpeech } from "../i18n";
+import { useLayout } from "../layout";
 import { stepTime } from "../sync/crew";
 import { border, color, icon, size, space } from "../theme";
 import { text } from "./controls";
@@ -47,7 +48,9 @@ export function Choice({
 }
 
 // A time of day moved a quarter hour at a tap: no keyboard, and nothing to mistype with
-// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move.
+// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move. At
+// the largest text the time has the whole width, its two buttons under it: between them
+// "10:00 a. m." lost its last mark to a second line.
 export function TimeStepper({
   label,
   value,
@@ -66,14 +69,25 @@ export function TimeStepper({
   onChange: (next: string) => void;
 }) {
   const speech = useSpeech();
+  const huge = useLayout().text === "huge";
   const step = (quarters: number) => {
     const next = stepTime(value, quarters);
     onChange(next);
     announce(`${label}: ${wallTime(next, language)}`);
   };
+  const time = (
+    <Text
+      testID={testID}
+      style={[text.heading, styles.time, !huge && styles.fill]}
+      accessibilityLabel={`${label}: ${wallTime(value, language)}`}
+    >
+      {wallTime(value, language)}
+    </Text>
+  );
   return (
     <View style={styles.stepper}>
       <Text style={text.label}>{label}</Text>
+      {huge && time}
       <View style={styles.stepperRow}>
         <Press
           testID={`${testID}-earlier`}
@@ -81,24 +95,18 @@ export function TimeStepper({
           accessibilityLanguage={speech}
           accessibilityLabel={earlier}
           onPress={() => step(-1)}
-          style={styles.step}
+          style={[styles.step, huge && styles.fill]}
         >
           <Ionicons name="remove" size={icon.control} color={color.ink} />
         </Press>
-        <Text
-          testID={testID}
-          style={[text.heading, styles.time]}
-          accessibilityLabel={`${label}: ${wallTime(value, language)}`}
-        >
-          {wallTime(value, language)}
-        </Text>
+        {!huge && time}
         <Press
           testID={`${testID}-later`}
           accessibilityRole="button"
           accessibilityLanguage={speech}
           accessibilityLabel={later}
           onPress={() => step(1)}
-          style={styles.step}
+          style={[styles.step, huge && styles.fill]}
         >
           <Ionicons name="add" size={icon.control} color={color.ink} />
         </Press>
@@ -156,7 +164,7 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     borderColor: color.controlBorder,
   },
-  time: { flex: 1, textAlign: "center", fontVariant: ["tabular-nums"] },
+  time: { textAlign: "center", fontVariant: ["tabular-nums"] },
   // A pill never runs past the screen: at the largest text its words wrap inside it.
   pill: {
     maxWidth: "100%",

@@ -22,12 +22,13 @@ export function useLayout(): { width: WidthClass; text: TextClass } {
   return { width: widthClass(width), text: textClass(fontScale) };
 }
 
-// A word split across two lines: a line that ends in a letter, and the next that begins
-// with one. A break at a space leaves the space on the line before, and one at a hyphen
-// leaves the hyphen, so neither is a split. The letters are English's and Spanish's.
-const LETTER = "A-Za-zÀ-ÖØ-öø-ÿ";
-const ENDS = new RegExp(`[${LETTER}]$`);
-const BEGINS = new RegExp(`^[${LETTER}]`);
+// A word split across two lines: a line that ends in a letter or a figure, and the next that
+// begins with one, or with the mark that closes a word (the last one of "7:00 a. m."). A
+// break at a space leaves the space on the line before, and one at a hyphen leaves the
+// hyphen, so neither is a split. The letters are English's and Spanish's.
+const WORD = "0-9A-Za-zÀ-ÖØ-öø-ÿ";
+const ENDS = new RegExp(`[${WORD}]$`);
+const BEGINS = new RegExp(`^[${WORD}.,;:!?)%…]`);
 export const brokenWord = (lines: readonly string[]): boolean =>
   lines.some(
     (line, i) => i + 1 < lines.length && ENDS.test(line) && BEGINS.test(lines[i + 1]!),
