@@ -65,8 +65,17 @@
   margin: 0;
 }
 .strip ul {
+  list-style: none;
   margin: var(--space-1) 0;
-  padding-left: var(--space-4);
+  padding: 0;
+}
+/* A line opens that person's day, so it is underlined as every opener is. Its words wrap
+   from the left, with room between one line and the next. */
+.strip li button {
+  padding: var(--space-1) 0;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
 }
 /* A person's heading over their rows of a list: the name, and their sum at the end. */
 .groupHead {

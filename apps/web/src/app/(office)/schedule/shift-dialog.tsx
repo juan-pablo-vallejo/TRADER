@@ -1,15 +1,17 @@
 "use client";
 
 // The shift drawer of the Weekly Schedule: one shift opened to change its person, its
-// jobsite, its day and its hours, or remove it, or a new shift for one employee at one jobsite on several days of the week. A
-// shift that would overlap another of that person's day cannot be saved: the hours both
-// cover are shown, and the server refuses it again (api shifts/write.ts). That
-// person's week stands beside the form, so an overlap is seen before saving.
+// jobsite, its day, in any week, and its hours, or remove it, or a new shift for one
+// employee at one jobsite on several days of the week. A shift that would overlap another
+// of that person's day cannot be saved: the hours both cover are shown, and the server
+// refuses it again (api shifts/write.ts). That person's week, the one on screen, stands
+// beside the form, so an overlap is seen before saving; on a day outside it, the server's
+// answer alone says so.
 //
 // A shift someone has clocked in on is started: its day and start are fixed, and it is
 // not read-only. It can end early, and the person can be moved to another jobsite from
 // the time now (api shifts/move.ts); each says what it will do before it does it.
-import { addDays, type ShiftPlan } from "@trader/api/contract";
+import { addDays, type ShiftPlan, WORK_DAYS } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
@@ -26,6 +28,8 @@ import { useTRPC } from "../../trpc";
 import { Drawer } from "./drawer";
 import styles from "./schedule.module.css";
 import {
+  correctHref,
+  dayText,
   hoursOf,
   nowIn,
   offeredShift,
@@ -273,7 +277,7 @@ function Started({
       </section>
       <Note text={note} />
       <p className={styles.link}>
-        <Link href="/hours">{s.correctInLabor}</Link>
+        <Link href={correctHref(shift)}>{s.correctInLabor}</Link>
       </p>
     </>
   );
@@ -344,8 +348,11 @@ export function EditShift({
   const [workDate, setWorkDate] = useState(from.workDate);
   const [start, setStart] = useState(from.expectedStart);
   const [end, setEnd] = useState(from.expectedEnd);
-  const [userId, setUserId] = useState(from.worker.id);
-  const [jobId, setJobId] = useState(from.job.id);
+  // Whom and where the form holds, whole and not by their ids: the lists are read again
+  // while it is open, and one that has left them stays chosen. The server says why it cannot
+  // be saved.
+  const [person, setPerson] = useState<(typeof people)[number]>(from.worker);
+  const [job, setJob] = useState<(typeof jobs)[number]>(from.job);
   const [note, setNote] = useState<string | null>(again?.note ?? null);
   // The fields somebody else changed too: each says what it is stored as now, until it is
   // changed here again.
@@ -356,12 +363,11 @@ export function EditShift({
   const settle = (field: keyof ShiftPlan) =>
     setConflicts((now) => now.filter((x) => x !== field));
   // Keeping the shift's own person and jobsite is always allowed (api shifts/write.ts).
-  const whom = holding(people, shift.worker, from.worker);
-  const where = holding(jobs, shift.job, from.job);
-  const person = whom.find((p) => p.id === userId) ?? shift.worker;
+  const whom = holding(people, shift.worker, from.worker, person);
+  const where = holding(jobs, shift.job, from.job, job);
 
   const dayShifts = week.shifts.filter(
-    (other) => other.worker.id === userId && other.workDate === workDate,
+    (other) => other.worker.id === person.id && other.workDate === workDate,
   );
   const overlaps =
     end > start ? overlapsWith({ id: shift.id, start, end }, dayShifts) : [];
@@ -373,7 +379,6 @@ export function EditShift({
       setNote(s.endAfterStart);
       return;
     }
-    const job = where.find((j) => j.id === jobId) ?? shift.job;
     const to = askedOf(shift, {
       workDate,
       expectedStart: start,
@@ -431,10 +436,10 @@ export function EditShift({
                 id={`${formId}-person`}
                 className={controls.select}
                 data-autofocus={first("userId")}
-                value={userId}
+                value={person.id}
                 onChange={(e) => {
                   settle("userId");
-                  setUserId(e.target.value);
+                  setPerson(whom.find((p) => p.id === e.target.value) ?? person);
                 }}
               >
                 {whom.map((p) => (
@@ -453,10 +458,10 @@ export function EditShift({
                 id={`${formId}-job`}
                 className={controls.select}
                 data-autofocus={first("jobId")}
-                value={jobId}
+                value={job.id}
                 onChange={(e) => {
                   settle("jobId");
-                  setJobId(e.target.value);
+                  setJob(where.find((j) => j.id === e.target.value) ?? job);
                 }}
               >
                 {where.map((j) => (
@@ -469,24 +474,24 @@ export function EditShift({
             <Field
               id={`${formId}-day`}
               label={s.day}
-              error={theirs("workDate", f.weekDay(shift.workDate))}
+              error={theirs("workDate", dayText(shift.workDate, week, f))}
+              // The weekday, which a date typed or picked does not say.
+              hint={workDate < WORK_DAYS.first ? undefined : f.weekDay(workDate)}
             >
-              <select
+              <input
                 id={`${formId}-day`}
-                className={controls.select}
+                className={controls.input}
+                type="date"
+                required
+                min={WORK_DAYS.first}
+                max={WORK_DAYS.last}
                 data-autofocus={first("workDate")}
                 value={workDate}
                 onChange={(e) => {
                   settle("workDate");
                   setWorkDate(e.target.value);
                 }}
-              >
-                {week.days.map((day) => (
-                  <option key={day} value={day}>
-                    {f.weekDay(day)}
-                  </option>
-                ))}
-              </select>
+              />
             </Field>
             <div className={styles.times}>
               <Field
@@ -551,7 +556,12 @@ export function EditShift({
           </div>
         </div>
         {/* The week of whoever the form now names: an overlap there is seen before saving. */}
-        <PersonWeek week={week} userId={userId} name={person.name} current={shift.id} />
+        <PersonWeek
+          week={week}
+          userId={person.id}
+          name={person.name}
+          current={shift.id}
+        />
       </div>
     </Drawer>
   );

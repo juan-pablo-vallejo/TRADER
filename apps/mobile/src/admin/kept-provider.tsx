@@ -85,7 +85,9 @@ export function useKept<T>(
   const { store, api } = useKeptContext();
   const { refused, heard } = useSync();
   const view = useSyncExternalStore(store.subscribe, () => store.get<T>(key ?? NOTHING));
-  const asked = useRef(fetch);
+  // This key's own query: a write reads the key again when the screen may have moved on to
+  // another (kept.ts, invalidate).
+  const asked = useMemo(() => ({ current: fetch }), [key]);
   asked.current = fetch;
   const read = useCallback(
     (force = false) => {

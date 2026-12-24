@@ -39,6 +39,10 @@ export const MAX_JOBSITE_RADIUS_M = 100_000;
 // The longest range of days one read of hours covers: any month.
 export const MAX_RANGE_DAYS = 31;
 
+// The first and last day work can be on, planned or recorded (calendar.ts, isWorkDay): this
+// century. A typed year of 0206 is a slip, and a day no screen would show again.
+export const WORK_DAYS = { first: "2000-01-01", last: "2099-12-31" } as const;
+
 // The days a pull carries entries and sessions for: today and the thirteen before. What is
 // older is no longer on the phone's record, its own refusals included.
 export const PULL_WINDOW_DAYS = 14;

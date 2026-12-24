@@ -1,7 +1,7 @@
 // The Weekly Schedule screen's own arithmetic: the week a day is in, the rows by employee and by jobsite, the overlaps a
 // change would make, and a refusal in words. The rules are the server's and are tested there
 // (api eligibility.test.ts); here only what the screen does with them.
-import { mondayOf } from "@trader/api/contract";
+import { addDays, mondayOf } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import { formatters } from "../src/app/format";
@@ -10,6 +10,8 @@ import {
   byEmployee,
   byJobsite,
   copiesIn,
+  correctHref,
+  dayText,
   issueText,
   nowIn,
   offeredShift,
@@ -174,23 +176,49 @@ describe("a refusal in words", () => {
     ).toBe("That shift already exists.");
   });
 
-  it("says why an added shift could not be taken back, from the server's own answer", () => {
+  it("names the shift being saved first, whichever of the two the server names first", () => {
+    const named = (own: number) => (shiftId: string) =>
+      shiftId === id(own) ? S.thisShift : S.anotherShift;
+    const overlap = {
+      code: "overlap",
+      shiftIds: [id(101), id(102)],
+      start: "12:00",
+      end: "15:30",
+    } as const;
+    const said =
+      "This shift and another shift overlap during 12:00\u00a0PM–3:30\u00a0PM.";
+    expect(
+      issueText(S, { ...overlap, shiftIds: [id(101), id(102)] }, named(101), F),
+    ).toBe(said);
+    expect(
+      issueText(S, { ...overlap, shiftIds: [id(101), id(102)] }, named(102), F),
+    ).toBe(said);
+  });
+
+  it("says what came of taking back an add: done, the server's own reason, or that it could not be told", () => {
     const gone = { status: "fulfilled", value: { result: "removed" } } as const;
     const refused = {
       status: "fulfilled",
       value: { result: "rejected", code: "started", shiftId: id(101) },
     } as const;
     const lost = { status: "rejected", reason: new Error("dropped") } as const;
-    const why = (answers: Parameters<typeof undoOfAdd>[0]) =>
-      undoOfAdd(answers, S, "No answer.", label, F);
-    expect(why([gone, gone])).toBeNull();
+    const came = (answers: Parameters<typeof undoOfAdd>[0]) =>
+      undoOfAdd(answers, S, label, F);
+    const done = { outcome: "done", text: "Undone: nothing was added." };
+    expect(came([gone, gone])).toEqual(done);
     // The shift already gone is what was asked.
-    expect(
-      why([{ status: "fulfilled", value: { result: "unchanged" } }, gone]),
-    ).toBeNull();
-    expect(why([gone, refused])).toContain("already clocked in on shift 101");
-    expect(why([lost, refused])).toContain("already clocked in on shift 101");
-    expect(why([gone, lost])).toBe("No answer.");
+    expect(came([{ status: "fulfilled", value: { result: "unchanged" } }, gone])).toEqual(
+      done,
+    );
+    for (const answers of [
+      [gone, refused],
+      [lost, refused],
+    ]) {
+      const { outcome, text } = came(answers);
+      expect(outcome).toBe("refused");
+      expect(text).toContain("It could not be undone. Someone has already clocked in");
+    }
+    expect(came([gone, lost])).toEqual({ outcome: "failed", text: S.unknownOutcome });
   });
 
   it("says each refusal a write can answer", () => {
@@ -237,6 +265,33 @@ describe("a refusal in words", () => {
       ),
     ).toBe(
       "That shift already exists. shift 101 and shift 102 overlap during 12:00\u00a0PM–3:30\u00a0PM.",
+    );
+  });
+});
+
+describe("a day as a note says it", () => {
+  const shown = (from: string) => ({
+    days: Array.from({ length: 7 }, (_, i) => addDays(from, i)),
+  });
+
+  it("has its weekday, and its year where no day on screen is of that year", () => {
+    expect(dayText("2026-12-22", shown("2026-12-21"), F)).toBe("Tue, Dec 22");
+    expect(dayText("2026-12-29", shown("2026-12-21"), F)).toBe("Tue, Dec 29");
+    expect(dayText("2027-01-05", shown("2026-12-21"), F)).toBe("Jan 5, 2027");
+    // A slip in the year shows.
+    expect(dayText("2062-12-29", shown("2026-12-21"), F)).toBe("Dec 29, 2062");
+    // The week the year turns in shows days of both.
+    expect(dayText("2027-01-01", shown("2026-12-28"), F)).toBe("Fri, Jan 1");
+  });
+});
+
+describe("Correct in Hours, on a started shift", () => {
+  it("opens the shift's own week, on its person's day", () => {
+    const started = shift(1, ana, kitchen, "2026-11-15", "07:00", "15:30", {
+      locked: true,
+    });
+    expect(correctHref(started)).toBe(
+      `/hours?range=dates&from=2026-11-09&to=2026-11-15&who=${ana.id}&day=2026-11-15`,
     );
   });
 });

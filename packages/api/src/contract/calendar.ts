@@ -4,6 +4,7 @@
 // a zone is read through the platform's own rules, never a fixed offset, which is wrong on
 // either side of a daylight-saving change. Parts are read by type, so no locale's format can
 // change the shape. Pure. Part of the client-safe contract.
+import { WORK_DAYS } from "./limits";
 
 const DAY_MS = 86_400_000;
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,10 +21,9 @@ export function isDay(value: string): boolean {
   return !Number.isNaN(ms) && dayOfUtc(ms) === value;
 }
 
-// Whether work can be on a day, planned or recorded: this century alone. A typed year of 0206
-// is a slip, and a day no screen would show again.
+// Whether work can be on a day, planned or recorded.
 export const isWorkDay = (day: string): boolean =>
-  day >= "2000-01-01" && day <= "2099-12-31";
+  day >= WORK_DAYS.first && day <= WORK_DAYS.last;
 
 // The day `n` calendar days after `day` (before it when `n` is negative).
 export const addDays = (day: string, n: number): string =>

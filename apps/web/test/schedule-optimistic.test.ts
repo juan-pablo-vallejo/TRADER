@@ -3,7 +3,7 @@
 // exactly as it was when the answer is a refusal or never comes. Undo is the opposite
 // change, and a removed shift comes back under its own id. Each is worked out from the
 // shift as its panel was opened on it, so none goes over what somebody else changed since.
-import { planOf } from "@trader/api/contract";
+import { addDays, planOf } from "@trader/api/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
@@ -202,6 +202,27 @@ describe("a schedule change shown at once", () => {
     // A move alone names nothing else, there and back.
     const [, move] = CHANGES[0]!;
     expect(inverse(move)).toHaveProperty("to", { workDate: MONDAY.workDate });
+  });
+
+  it("takes a shift moved to another week off this one, and its Undo puts it back", () => {
+    const away: Change = {
+      kind: "update",
+      shift: MONDAY,
+      to: { workDate: "2026-11-24", expectedEnd: "15:00" },
+    };
+    const left = applied(week([MONDAY, TUESDAY]), away);
+    expect(left.shifts).toEqual([TUESDAY]);
+    expect(said(away)).toBe("moved");
+    const back = applied(left, inverse(away));
+    expect(back.shifts).toHaveLength(2);
+    expect(back.shifts).toContainEqual(MONDAY);
+    // Seen from the week it goes to, it comes in, and its Undo takes it out.
+    const there = { ...week([]), days: week([]).days.map((day) => addDays(day, 7)) };
+    const arrived = applied(there, away);
+    expect(arrived.shifts).toEqual([
+      { ...MONDAY, workDate: "2026-11-24", expectedEnd: "15:00" },
+    ]);
+    expect(applied(arrived, inverse(away)).shifts).toEqual([]);
   });
 
   it("asks only for what its form changed, and for nothing when it was not touched", () => {

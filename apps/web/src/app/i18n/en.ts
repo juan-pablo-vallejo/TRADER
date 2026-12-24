@@ -257,6 +257,9 @@ export const en = {
     undoneChange: "Undone: the shift is as it was.",
     undoneAdd: "Undone: nothing was added.",
     notDone: (why: string) => `Nothing was saved. ${why}`,
+    // No answer came, and the change may have been made.
+    unknownOutcome:
+      "We could not tell whether that went through. Look at the week. Trying again is safe.",
     // Beside the reason a change was refused: its panel, with what was chosen in it.
     openAgain: "Open it again",
     notUndone: (why: string) => `It could not be undone. ${why}`,
@@ -268,6 +271,8 @@ export const en = {
     endAfterStart: "The end must be after the start.",
     overlap: (other: string, hours: string) => `Overlaps ${other} during ${hours}.`,
     thisShift: "This shift",
+    // One the week on screen does not hold.
+    anotherShift: "another shift",
     cannotSave: "This cannot be saved:",
     overlapRefused: "One person is on one job at a time. Change the hours or the day.",
     overlapsHeading: "Overlaps",

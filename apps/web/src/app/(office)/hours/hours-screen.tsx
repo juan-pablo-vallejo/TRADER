@@ -3,10 +3,11 @@
 // Hours: a week of every person's hours, people by days, read through `labor.hours`. Every
 // active worker has a row, with or without hours, and a blank day up to the company's today
 // opens that person's day as a figure does: it is where hours nobody recorded are added.
-// Sessions still open stand in a strip above: none of their time is in any figure. Every
-// figure is the server's (labor/day-hours.ts), formatted here and never added or rounded
-// in the browser. The dates, the presets (use-url-filters.ts) and the open day panel
-// (day-panel.tsx) live in the address, so a reload or a pasted link shows the same thing.
+// Sessions still open stand in a strip above, each line opening that person's day too: none
+// of their time is in any figure. Every figure is the server's (labor/day-hours.ts),
+// formatted here and never added or rounded in the browser. The dates, the presets
+// (use-url-filters.ts) and the open day panel (day-panel.tsx) live in the address, so a
+// reload or a pasted link shows the same thing.
 //
 // The strip reads the same answer as the table, so with Flagged only on it lists only the
 // open sessions whose cell is flagged. A `location` flag reads "No location" or "Off-site"
@@ -469,7 +470,7 @@ function Shown({
         </p>
       )}
       <RefreshFailed reads={[read]} />
-      {answer !== undefined && <OpenStrip cells={stillOpen(answer)} />}
+      {answer !== undefined && <OpenStrip cells={stillOpen(answer)} onOpen={onOpen} />}
       {answer !== undefined && answer.cells.length > 0 && (
         <p className={`body-strong ${styles.total}`}>
           {t.reconTotal(hours(answer.totals.hundredths))}
@@ -532,8 +533,15 @@ function Shown({
 }
 
 // Sessions with no clock-out yet, each with the day it was left open: their time is in no
-// figure until it arrives.
-function OpenStrip({ cells }: { cells: Cell[] }) {
+// figure until it arrives. A line opens that day, which has no row of its own on dates that
+// are not a week.
+function OpenStrip({
+  cells,
+  onOpen,
+}: {
+  cells: Cell[];
+  onOpen: (workerId: string, day: string) => void;
+}) {
   const { t, f } = useStrings();
   if (cells.length === 0) return null;
   return (
@@ -544,7 +552,13 @@ function OpenStrip({ cells }: { cells: Cell[] }) {
       <ul>
         {cells.map((c) => (
           <li key={`${c.workDate}-${c.worker.id}-${c.job.id}`}>
-            {t.week.openSince(c.worker.name, c.job.name, f.weekDay(c.workDate))}
+            <button
+              type="button"
+              className={controls.textAction}
+              onClick={() => onOpen(c.worker.id, c.workDate)}
+            >
+              {t.week.openSince(c.worker.name, c.job.name, f.weekDay(c.workDate))}
+            </button>
           </li>
         ))}
       </ul>

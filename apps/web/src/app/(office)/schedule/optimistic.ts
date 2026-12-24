@@ -74,16 +74,21 @@ export const said = (change: Change): "moved" | "changed" | "removed" | "restore
       ? "removed"
       : "restored";
 
-// The week as it reads once the change is made.
+// The week as it reads once the change is made. A shift given a day of another week leaves
+// this one, and comes back into it when Undo gives it the day it had.
 export function applied(week: Week, change: Change): Week {
   switch (change.kind) {
-    case "update":
+    case "update": {
+      const { shift, to } = change;
+      const comes =
+        to.workDate !== undefined && !week.shifts.some((s) => s.id === shift.id);
       return {
         ...week,
-        shifts: week.shifts.map((s) =>
-          s.id === change.shift.id ? { ...s, ...change.to } : s,
-        ),
+        shifts: [...week.shifts, ...(comes ? [shift] : [])]
+          .map((s) => (s.id === shift.id ? { ...s, ...to } : s))
+          .filter((s) => week.days.includes(s.workDate)),
       };
+    }
     case "remove":
       return { ...week, shifts: week.shifts.filter((s) => s.id !== change.shift.id) };
     case "restore":

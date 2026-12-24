@@ -4,7 +4,8 @@
 // offeredShift, over the weeks this phone has kept, the day's own week read as the form
 // opens), with that shift's hours. Its id is minted when the form opens
 // and kept across tries with what it sent (sync/crew.ts, nextSend): a try again with
-// nothing changed is the same shift. Online only: with no connection the write fails and says so.
+// nothing changed is the same shift. Online only: a write that gets no answer says so, and
+// that it may have been made.
 //
 // A refusal is said under the form, felt and spoken; the saved verdict is the screen's.
 import { mondayOf } from "@trader/api/contract";
@@ -40,7 +41,7 @@ import { Text } from "./text";
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
 const isWeek = (key: string) => key.startsWith("shift.week:");
 
-type Problem = Refusal | "pickPerson" | "pickJob";
+type Problem = Refusal | "unknown" | "pickPerson" | "pickJob";
 
 export type Added = {
   // Takes the new shift back, only as it was made.
@@ -170,7 +171,9 @@ export function AddShiftForm({
         workDate: day,
       });
     } catch {
-      refuse("failed");
+      // It may have been made: the weeks and today are read again.
+      void wrote("add");
+      refuse("unknown");
     } finally {
       setSaving(false);
     }

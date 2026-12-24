@@ -21,11 +21,14 @@ import {
   shiftsOn,
   steppedEnd,
   stripColumns,
+  stripGap,
   weekDays,
   writeRefusal,
   type Week,
   type WeekShift,
 } from "../../src/admin/schedule";
+import { en } from "../../src/i18n/en";
+import { es } from "../../src/i18n/es";
 
 const ANA = "01900000-0000-7000-8000-000000000001";
 const LUIS = "01900000-0000-7000-8000-000000000002";
@@ -113,6 +116,19 @@ describe("the week's strip", () => {
     expect(stripColumns(430, 1.3)).toBe(4);
     expect(stripColumns(430, 1.8)).toBe(2);
     expect(stripColumns(320, 3)).toBe(2);
+  });
+
+  // The failure: the space between the days was left out of the sum, so from 375 to 414 pt,
+  // most iPhones, Sunday stood past the page's edge, and nothing scrolls it into reach.
+  it("ends its last day inside the page's edge on every phone", () => {
+    for (const width of [320, 360, 375, 390, 393, 402, 414, 430, 440]) {
+      const columns = stripColumns(width, 1);
+      const row = columns * 48 + (columns - 1) * stripGap(width, columns);
+      expect(row, `${width} pt`).toBeLessThanOrEqual(width - 32);
+    }
+    // Where there is room the days stand as far apart as anything else on the page.
+    expect(stripGap(430, 7)).toBe(8);
+    expect(stripGap(360, 4)).toBe(8);
   });
 });
 
@@ -322,6 +338,15 @@ describe("a schedule write's refusal", () => {
     expect(seenRefusal({ result: "rejected", code: "stale" })).toBe("gone");
     expect(seenRefusal({ result: "rejected", code: "locked" })).toBe("locked");
     expect(seenRefusal({ result: "rejected", code: "started" })).toBe("clocked");
+  });
+
+  it("with no answer claims nothing: it may have been made, and a try again is safe", () => {
+    const { unknown, failed } = en.crew.refusal;
+    expect(unknown).toMatch(/could not tell.*safe/);
+    expect(es.crew.refusal.unknown).toMatch(/No pudimos saber.*seguro/);
+    for (const words of [unknown, es.crew.refusal.unknown])
+      expect(words).not.toMatch(/nothing|did not|no se (guardó|cambió|pudo)/i);
+    expect(unknown).not.toBe(failed);
   });
 
   it("reads a planned day's own answer", () => {

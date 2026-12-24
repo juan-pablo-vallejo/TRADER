@@ -2,11 +2,12 @@
 // A shift nobody has started is edited (its person, its job, its day and its hours, as the
 // office's is) or removed with no question; a started one can only end early. Undo
 // sends the opposite change, the removed shift planned again under its own id
-// (admin/schedule.ts, restoreOf). The week is a kept read (admin/kept.ts). Every write is
+// (admin/schedule.ts, restoreOf). A shift goes to any week: the arrows over its sheet's seven
+// days take the day chosen with them. The week is a kept read (admin/kept.ts). Every write is
 // the office's own procedure, made with a connection; the server's refusal is said in the
-// sheet from its own code. A save over what somebody else changed since the sheet opened
-// stops: the sheet stays, with what was chosen and, at each field both changed, what is
-// stored now.
+// sheet from its own code, and a write with no answer is said as one that may have been
+// made. A save over what somebody else changed since the sheet opened stops: the sheet
+// stays, with what was chosen and, at each field both changed, what is stored now.
 import {
   addDays,
   compareNames,
@@ -38,6 +39,7 @@ import {
   steppedEnd,
   type Stored,
   stripColumns,
+  stripGap,
   weekDays,
   writeRefusal,
   type Week,
@@ -71,7 +73,7 @@ type Open =
   | { kind: "add" }
   // The shift as the sheet was opened on it, and the fields somebody else changed too.
   | { kind: "shift"; shift: WeekShift; conflicts: Field[] };
-type Problem = SeenRefusal | "not_after_start";
+type Problem = SeenRefusal | "unknown" | "not_after_start";
 
 export default function Schedule() {
   const { t, language } = useStrings();
@@ -172,6 +174,11 @@ export default function Schedule() {
     announce(why);
   };
   const refuse = (p: Problem) => stop(problemText(p));
+  // No answer came: it may have been made, so the week is read again.
+  const unanswered = (write: "edit" | "remove" | "endEarly") => {
+    void wrote(write);
+    refuse("unknown");
+  };
   // A verdict the server gave: seen in the toast, felt and said. Nothing written (no
   // change to send) is seen and said, and not felt: the success haptic is a write's.
   const say = (next: Omit<ToastState, "id">, verdict: "success" | null) => {
@@ -181,37 +188,41 @@ export default function Schedule() {
     announce(next.text);
     return id;
   };
-  // Undo: the opposite write, its outcome said where the toast was.
-  const undoing =
-    (
-      id: number,
-      back: () => Promise<Parameters<typeof seenRefusal>[0]>,
-      done: string,
-      write: "add" | "edit" | "remove",
-    ) =>
-    () => {
+  // Undo: the opposite write, its outcome said where the toast was. With no answer it may
+  // have been undone, and is offered again: undone twice is undone once.
+  const undoing = (
+    id: number,
+    back: () => Promise<Parameters<typeof seenRefusal>[0]>,
+    done: string,
+    write: "add" | "edit" | "remove",
+  ) => {
+    const undo = () => {
       setToast((was) => (was?.id === id ? { ...was, busy: true } : was));
       void back()
         .then((answer) => seenRefusal(answer))
-        .catch((): SeenRefusal => "failed")
+        .catch(() => "unknown" as const)
         .then((refusal) => {
           // Said where its toast was, unless a newer one has taken its place.
           const put = (next: ToastState) =>
             setToast((was) => (was?.id === id ? next : was));
-          // Refused, the week this phone has read is not the newest either.
+          // Not done, the week this phone has read may not be the newest either.
           void wrote(write);
           if (refusal === null) {
             put({ id, text: done });
             felt("success");
             announce(done);
-          } else {
-            const text = s.notUndone(t.crew.refusal[refusal]);
-            put({ id, text, stays: true });
-            felt("error");
-            announce(text);
+            return;
           }
+          const lost = refusal === "unknown";
+          const why = t.crew.refusal[refusal];
+          const text = lost ? why : s.notUndone(why);
+          put({ id, text, undo: lost ? undo : undefined, stays: true });
+          felt("error");
+          announce(text);
         });
     };
+    return undo;
+  };
 
   const form: ShiftPlan = {
     userId,
@@ -284,7 +295,7 @@ export default function Schedule() {
         "success",
       );
     } catch {
-      refuse("failed");
+      unanswered("edit");
     } finally {
       setSaving(false);
     }
@@ -313,7 +324,7 @@ export default function Schedule() {
         "success",
       );
     } catch {
-      refuse("failed");
+      unanswered("remove");
     } finally {
       setSaving(false);
     }
@@ -338,7 +349,7 @@ export default function Schedule() {
         "success",
       );
     } catch {
-      refuse("failed");
+      unanswered("endEarly");
     } finally {
       setSaving(false);
     }
@@ -353,6 +364,8 @@ export default function Schedule() {
     strip.push(row);
   }
 
+  // With no connection nothing can be changed; what was tried can always be tried again.
+  const held = saving || (kept.failed && problem === null);
   const said = problem !== null && (
     <Text testID="schedule-problem" style={text.attention} accessibilityRole="alert">
       {problem}
@@ -379,46 +392,19 @@ export default function Schedule() {
     <Screen testID="schedule" band={<AdminBand title={s.title} />}>
       <ScrollView contentContainerStyle={styles.page}>
         {/* The week, with the ones before and after. */}
-        <View style={styles.weekHead}>
-          <Press
-            testID="schedule-week-previous"
-            accessibilityRole="button"
-            accessibilityLanguage={speech}
-            accessibilityLabel={s.previousWeek}
-            onPress={() => {
-              setAsked(addDays(weekStart, -7));
-              setPicked(null);
-            }}
-            style={styles.arrow}
-          >
-            <Ionicons name="chevron-back" size={icon.control} color={color.action} />
-          </Press>
-          <Text
-            testID="schedule-week"
-            style={[text.bodyStrong, styles.weekName]}
-            accessibilityRole="header"
-          >
-            {`${dayName(days[0]!, language)} – ${dayName(days[6]!, language)}`}
-          </Text>
-          <Press
-            testID="schedule-week-next"
-            accessibilityRole="button"
-            accessibilityLanguage={speech}
-            accessibilityLabel={s.nextWeek}
-            onPress={() => {
-              setAsked(addDays(weekStart, 7));
-              setPicked(null);
-            }}
-            style={styles.arrow}
-          >
-            <Ionicons name="chevron-forward" size={icon.control} color={color.action} />
-          </Press>
-        </View>
+        <WeekSteps
+          testID="schedule-week"
+          days={days}
+          onStep={(by) => {
+            setAsked(addDays(weekStart, by));
+            setPicked(null);
+          }}
+        />
 
         {/* The days: a radio group, the chosen day in their navy, today ringed. */}
         <View accessibilityRole="radiogroup" style={styles.strip}>
           {strip.map((row, r) => (
-            <View key={r} style={styles.stripRow}>
+            <View key={r} style={[styles.stripRow, { gap: stripGap(width, columns) }]}>
               {row.map((d, c) => {
                 if (d === null) return <View key={`gap-${c}`} style={styles.fill} />;
                 const chosen = d === day;
@@ -637,7 +623,7 @@ export default function Schedule() {
                 <Button
                   testID="end-early-save"
                   label={saving ? t.saving : s.endEarly}
-                  disabled={saving || kept.failed}
+                  disabled={held}
                   onPress={() => void endEarly(opened)}
                 />
                 <Button
@@ -677,8 +663,18 @@ export default function Schedule() {
                 </View>
                 <Text style={text.label}>{s.day}</Text>
                 {theirs("workDate")}
+                {/* Another week: the day chosen goes with it, so one is always chosen. */}
+                <WeekSteps
+                  testID="shift-week"
+                  days={weekDays(mondayOf(workDate))}
+                  onStep={(by) => {
+                    const next = addDays(workDate, by);
+                    setWorkDate(next);
+                    announce(`${s.day}: ${dayName(next, language)}`);
+                  }}
+                />
                 <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {days.map((d, i) => (
+                  {weekDays(mondayOf(workDate)).map((d, i) => (
                     <Choice
                       key={d}
                       testID={`shift-day-${i}`}
@@ -715,14 +711,14 @@ export default function Schedule() {
                 <Button
                   testID="shift-save"
                   label={saving ? t.saving : s.save}
-                  disabled={saving || kept.failed}
+                  disabled={held}
                   onPress={() => void saveEdit(opened)}
                 />
                 <Button
                   testID="shift-remove"
                   kind="secondary"
                   label={s.remove}
-                  disabled={saving || kept.failed}
+                  disabled={held}
                   onPress={() => void remove(opened)}
                 />
                 <Button
@@ -741,6 +737,51 @@ export default function Schedule() {
   );
 }
 
+// A week by its first and last days, between the arrows to the one before and the next.
+function WeekSteps({
+  testID,
+  days,
+  onStep,
+}: {
+  testID: string;
+  days: readonly string[];
+  onStep: (by: -7 | 7) => void;
+}) {
+  const { t, language } = useStrings();
+  const speech = useSpeech();
+  return (
+    <View style={styles.weekHead}>
+      <Press
+        testID={`${testID}-previous`}
+        accessibilityRole="button"
+        accessibilityLanguage={speech}
+        accessibilityLabel={t.schedule.previousWeek}
+        onPress={() => onStep(-7)}
+        style={styles.arrow}
+      >
+        <Ionicons name="chevron-back" size={icon.control} color={color.action} />
+      </Press>
+      <Text
+        testID={testID}
+        style={[text.bodyStrong, styles.weekName]}
+        accessibilityRole="header"
+      >
+        {`${dayName(days[0]!, language)} – ${dayName(days[6]!, language)}`}
+      </Text>
+      <Press
+        testID={`${testID}-next`}
+        accessibilityRole="button"
+        accessibilityLanguage={speech}
+        accessibilityLabel={t.schedule.nextWeek}
+        onPress={() => onStep(7)}
+        style={styles.arrow}
+      >
+        <Ionicons name="chevron-forward" size={icon.control} color={color.action} />
+      </Press>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { gap: space[4], paddingBottom: space[6] },
@@ -755,7 +796,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   strip: { gap: space[2] },
-  stripRow: { flexDirection: "row", gap: space[2] },
+  stripRow: { flexDirection: "row" },
   day: {
     flex: 1,
     alignItems: "center",

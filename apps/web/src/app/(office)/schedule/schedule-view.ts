@@ -7,7 +7,9 @@ import type { inferRouterOutputs } from "@trpc/server";
 
 import type { Catalog } from "../../i18n/en";
 import type { Formatters } from "../../format";
+import { dayInHours } from "../today/today-view";
 import {
+  addDays,
   compareNames,
   instantToWall,
   isDay,
@@ -132,6 +134,21 @@ export const hoursOf = (
   f: Pick<Formatters, "span">,
 ) => f.span(shift.expectedStart, shift.expectedEnd);
 
+// A shift's day as a note says it: its weekday, and its year instead where no day on screen
+// is of that year.
+export const dayText = (
+  day: string,
+  shown: Pick<Week, "days">,
+  f: Pick<Formatters, "day" | "weekDay">,
+): string =>
+  shown.days.some((d) => d.slice(0, 4) === day.slice(0, 4)) ? f.weekDay(day) : f.day(day);
+
+// Where Correct in Hours goes from a started shift: its own week, on that person's day.
+export function correctHref(shift: WeekShift): string {
+  const monday = mondayOf(shift.workDate);
+  return dayInHours(shift.worker.id, shift.workDate, monday, addDays(monday, 6));
+}
+
 export type Row = {
   id: string;
   name: string;
@@ -241,12 +258,12 @@ export function issueText(
   switch (issue.code) {
     case "duplicate_shift":
       return s.issue.duplicate;
-    case "overlap":
-      return s.issue.overlap(
-        label(issue.shiftIds[0]),
-        label(issue.shiftIds[1]),
-        f.span(issue.start, issue.end),
-      );
+    case "overlap": {
+      // The shift being saved first, whichever the server names first.
+      const [a, b] = issue.shiftIds.map(label) as [string, string];
+      const [one, other] = b === s.thisShift ? [b, a] : [a, b];
+      return s.issue.overlap(one, other, f.span(issue.start, issue.end));
+    }
     case "duplicate_shift_id":
     case "invalid_interval":
       return s.issue.changed;
@@ -288,20 +305,23 @@ export function refusalText(
   }
 }
 
-// What came of taking back the shifts an add made: null when every one is gone, else why
-// the first that is not could not be: the server's own reason, before an answer lost.
+// What came of taking back the shifts an add made: done when every one is gone, else why the
+// first that is not could not be, the server's own reason before an answer lost.
 export function undoOfAdd(
   answers: readonly PromiseSettledResult<{ result: string } & Partial<Refusal>>[],
   s: Words,
-  lost: string,
   label: (shiftId: string) => string,
   f: Pick<Formatters, "span">,
-): string | null {
+): { outcome: "done" | "refused" | "failed"; text: string } {
   for (const answer of answers) {
-    if (answer.status === "fulfilled" && answer.value.result === "rejected")
-      return refusalText(s, answer.value as Refusal, label, f);
+    if (answer.status === "fulfilled" && answer.value.result === "rejected") {
+      const why = refusalText(s, answer.value as Refusal, label, f);
+      return { outcome: "refused", text: s.notUndone(why) };
+    }
   }
-  return answers.some((answer) => answer.status === "rejected") ? lost : null;
+  return answers.some((answer) => answer.status === "rejected")
+    ? { outcome: "failed", text: s.unknownOutcome }
+    : { outcome: "done", text: s.undoneAdd };
 }
 
 export const leftOutText = (

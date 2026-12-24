@@ -60,7 +60,7 @@ and `www` only send a visitor to `app.jpteq.app`.
   signal; a change needs a connection.
 - Today, an admin's, where the app opens: the office's Today at a glance, what needs
   attention first, then who is on the clock, who is expected, and money.
-- Schedule, admins only: the crew's week, a day at a time. Add one shift on one day, the
+- Schedule, admins only: any week of the crew's, a day at a time. Add one shift on one day, the
   person's last job and hours offered; change its person, job, day or hours until it
   starts; remove it, with Undo; end a started one early.
 - Invoices, admins only: the list with status, balance and Not sent; one invoice with its

@@ -469,6 +469,11 @@ for lang in en es; do
        and a.work_date between date_trunc('week', now() at time zone c.timezone)::date
          and date_trunc('week', now() at time zone c.timezone)::date + 6
        and a.work_date <> (now() at time zone c.timezone)::date" 1
+  expect "($lang) moved to the next week and back, it is one shift, and none is left there" \
+    "select count(*) from shifts a
+     join users u on u.id = a.user_id join companies c on c.id = u.company_id
+     where u.email = '$MARCUS'
+       and a.work_date > date_trunc('week', now() at time zone c.timezone)::date + 6" 0
   expect "($lang) Marcus's started shift now ends earlier, still locked by his clock-in" \
     "select count(*) from shifts
      where id = '$shift' and locked_by_event_id = '$start'

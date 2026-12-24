@@ -601,6 +601,8 @@ export type Catalog = {
       gone: string;
       not_earlier: string;
       failed: string;
+      // No answer came: it may have been made.
+      unknown: string;
     };
     job: {
       here: string;

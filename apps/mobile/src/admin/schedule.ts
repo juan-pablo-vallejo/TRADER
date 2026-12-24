@@ -42,6 +42,13 @@ export function stripColumns(windowWidth: number, fontScale: number): 7 | 4 | 2 
   return windowWidth - 2 * space[4] >= 7 * size.target ? 7 : 4;
 }
 
+// The space between a row's days: the page's own, or the less that is left beside seven
+// whole targets, so Sunday is never past the page's edge.
+export function stripGap(windowWidth: number, columns: number): number {
+  const left = windowWidth - 2 * space[4] - columns * size.target;
+  return Math.min(space[2], left / (columns - 1));
+}
+
 // A day's shifts, as the office lists them: by start, then end, then the person's name.
 export function shiftsOn(week: Week, day: string): WeekShift[] {
   return week.shifts

@@ -564,6 +564,8 @@ export const en: Catalog = {
       gone: "This shift was removed on another screen.",
       not_earlier: "Choose a time before the end the shift has now.",
       failed: "That did not go through. Check your connection and try again.",
+      unknown:
+        "We could not tell whether that went through. Check your connection and try again: it is safe.",
     },
     job: {
       here: "Here now",

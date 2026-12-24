@@ -86,9 +86,11 @@ export function nextShift(person: Person): Person["shifts"][number] | null {
   );
 }
 
-// Where Correct goes: Hours on the day the session was left open, with that person's day
-// panel open on it.
+// Hours on a range of days, that day alone unless told, with the person's day panel open.
+export const dayInHours = (who: string, day: string, from = day, to = day): string =>
+  `/hours?range=dates&from=${from}&to=${to}&who=${who}&day=${day}`;
+
+// Where Correct goes: Hours on the day the session was left open.
 export const correctHref = (
   row: Extract<Attention<Person["person"]>, { kind: "open" }>,
-): string =>
-  `/hours?range=dates&from=${row.sinceDay}&to=${row.sinceDay}&who=${row.person.id}&day=${row.sinceDay}`;
+): string => dayInHours(row.person.id, row.sinceDay);

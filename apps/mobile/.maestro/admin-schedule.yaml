@@ -2,8 +2,8 @@
 # "es", chosen in Me first). The admin has Today, Schedule, Invoices, Crew and Me, and no
 # Week; Invoices opens on its list. On Schedule the admin adds a shift today for Sam
 # Carter on Harbor View unit 4B, gives it to Marcus Bell on Whitmore exterior repaint on
-# another day of the week, removes it there and
-# brings it back with Undo; then ends Marcus Bell's started shift early (suite.sh gives him
+# another day of the week, removes it there and brings it back with Undo, moves it to the
+# next week and back; then ends Marcus Bell's started shift early (suite.sh gives him
 # one a clock-in has locked, on the job whose name starts with ${JOB}: each round its own,
 # as the round before's stays on today). People and jobsites are chosen by their names, the
 # same in both languages; everything else by id. suite.sh reads the server's tables after.
@@ -214,7 +214,31 @@ appId: app.jpteq.trader
     centerElement: true
     timeout: 30000
 - takeScreenshot: schedule-undone-${LANG}
-# End early: Marcus Bell's started shift, today.
+# Another week: the shift is moved a week on by the arrow in its own sheet, is found on that
+# week by the page's arrow, and is moved back the same way.
+- tapOn: "Marcus Bell, Whitmore exterior repaint, .*"
+- assertVisible:
+    id: "shift-sheet"
+- scrollUntilVisible:
+    element:
+      id: "shift-week-next"
+    centerElement: true
+- tapOn:
+    id: "shift-week-next"
+- takeScreenshot: schedule-next-week-${LANG}
+- scrollUntilVisible:
+    element:
+      id: "shift-save"
+    centerElement: true
+- tapOn:
+    id: "shift-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "shift-sheet"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Marcus Bell, Whitmore exterior repaint, .*"
+    timeout: 30000
 - repeat:
     times: 2
     commands:
@@ -222,6 +246,50 @@ appId: app.jpteq.trader
           start: 50%, 35%
           end: 50%, 85%
 - waitForAnimationToEnd
+- tapOn:
+    id: "schedule-week-next"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: '${"schedule-day-" + output.other}'
+      - assertVisible:
+          id: '${"schedule-day-" + output.other}'
+          selected: true
+- scrollUntilVisible:
+    element: "Marcus Bell, Whitmore exterior repaint, .*"
+    centerElement: true
+    timeout: 30000
+- takeScreenshot: schedule-found-next-week-${LANG}
+- tapOn: "Marcus Bell, Whitmore exterior repaint, .*"
+- assertVisible:
+    id: "shift-sheet"
+- scrollUntilVisible:
+    element:
+      id: "shift-week-previous"
+    centerElement: true
+- tapOn:
+    id: "shift-week-previous"
+- scrollUntilVisible:
+    element:
+      id: "shift-save"
+    centerElement: true
+- tapOn:
+    id: "shift-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "shift-sheet"
+    timeout: 30000
+# End early: Marcus Bell's started shift, today, on the week the page began on.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 85%
+- waitForAnimationToEnd
+- tapOn:
+    id: "schedule-week-previous"
 - retry:
     maxRetries: 2
     commands:

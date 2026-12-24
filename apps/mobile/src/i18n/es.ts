@@ -590,6 +590,8 @@ export const es: Catalog = {
       gone: "Este turno se quitó en otra pantalla.",
       not_earlier: "Elige una hora anterior al final que el turno tiene ahora.",
       failed: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo.",
+      unknown:
+        "No pudimos saber si eso se hizo. Revisa tu conexión e inténtalo de nuevo: es seguro.",
     },
     job: {
       here: "Aquí ahora",

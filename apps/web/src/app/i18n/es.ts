@@ -233,6 +233,8 @@ export const es: Catalog = {
     undoneChange: "Deshecho: el turno quedó como estaba.",
     undoneAdd: "Deshecho: no se agregó nada.",
     notDone: (why) => `No se guardó nada. ${why}`,
+    unknownOutcome:
+      "No pudimos saber si eso se hizo. Revisa la semana; intentarlo de nuevo es seguro.",
     openAgain: "Abrirlo de nuevo",
     notUndone: (why) => `No se pudo deshacer. ${why}`,
     added: (n) => (n === 1 ? "1 turno agregado." : `${n} turnos agregados.`),
@@ -242,6 +244,7 @@ export const es: Catalog = {
     endAfterStart: "El final debe ser después del inicio.",
     overlap: (other, hours) => end(`Se cruza con ${other} durante ${hours}`),
     thisShift: "Este turno",
+    anotherShift: "otro turno",
     cannotSave: "Esto no se puede guardar:",
     overlapRefused:
       "Una persona está en una sola obra a la vez. Cambia las horas o el día.",
