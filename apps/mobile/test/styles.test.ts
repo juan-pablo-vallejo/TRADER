@@ -7,6 +7,8 @@
 //   pieces carry its font, its voice and its 48-point target.
 // - No Dimensions.get: a screen asks layout.ts, which follows the window as it changes.
 // - Every radio, checkbox, switch and tab says its state to a screen reader.
+// - What a person only reads is text, and no field: one that wraps keeps a drag that starts
+//   on it, on an iPhone, and the page stays still.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +75,12 @@ describe("the phone's styles", () => {
         const tag = rest.slice(0, rest.search(/\n\s*>|\/>/) + 1);
         expect([file, m[1], /accessibilityState=/.test(tag)]).toEqual([file, m[1], true]);
       }
+    }
+  });
+
+  it("draws what a person only reads as text, never as a field they cannot type in", () => {
+    for (const [file, source] of sources) {
+      expect([file, source.includes("editable={false}")]).toEqual([file, false]);
     }
   });
 });

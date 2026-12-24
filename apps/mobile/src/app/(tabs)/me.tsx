@@ -58,6 +58,34 @@ import { Text } from "../../ui/text";
 const ZWSP = String.fromCharCode(0x200b);
 const breakable = (address: string): string => address.replace(/([@.])/g, `$1${ZWSP}`);
 
+// What the person reads and cannot change: greyed, and said as not editable. Text in a
+// field's box, and not a field: on an iPhone a field that wraps keeps a drag that starts on it
+// and the page stays still, and at a large text size it breaks an address inside a name (the
+// breaks offered here are unseen, and spoken as typed).
+function ReadOnly({
+  testID,
+  label,
+  value,
+}: {
+  testID: string;
+  label: string;
+  value: string;
+}) {
+  const speech = useSpeech();
+  return (
+    <View
+      testID={testID}
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
+      accessibilityLanguage={speech}
+      accessibilityState={{ disabled: true }}
+      style={[styles.input, styles.readOnly]}
+    >
+      <Text style={[text.body, styles.readOnlyText]}>{breakable(value)}</Text>
+    </View>
+  );
+}
+
 export default function Me() {
   const { t, language, setLanguage } = useStrings();
   const speech = useSpeech();
@@ -282,49 +310,30 @@ export default function Me() {
             />
           ) : (
             <>
-              <Field
-                testID="me-name"
-                accessibilityLabel={t.me.name}
-                accessibilityLanguage={speech}
-                accessibilityState={{ disabled: true }}
-                style={[styles.input, styles.readOnly]}
-                value={name}
-                editable={false}
-                // Read, not typed: the whole value wraps, never cut short at a large text size.
-                multiline
-                selectTextOnFocus={false}
-              />
+              <ReadOnly testID="me-name" label={t.me.name} value={name} />
               <Text style={text.secondary}>{t.me.nameByOffice}</Text>
             </>
           )}
-          {signIn.map((row) => (
-            <View key={row.kind} style={styles.field}>
-              <Text style={text.label}>
-                {row.kind === "phone" ? t.me.signInPhone : t.me.signInEmail}
-              </Text>
-              {/* Read-only: greyed, and said as not editable. Only the office (or TRADER's
-                  support, for an admin) changes how a person signs in. Text, not a field:
-                  at a large text size an address breaks only after its @ or at a dot, never
-                  inside a name (breaks offered there, unseen, and spoken as typed). */}
-              <View
-                testID={`me-sign-in-${row.kind}`}
-                accessible
-                accessibilityLabel={`${
-                  row.kind === "phone" ? t.me.signInPhone : t.me.signInEmail
-                }: ${row.value}`}
-                accessibilityLanguage={speech}
-                accessibilityState={{ disabled: true }}
-                style={[styles.input, styles.readOnly, styles.readOnlyBox]}
-              >
-                <Text style={[text.body, styles.readOnlyText]}>
-                  {breakable(row.value)}
+          {/* Only the office (or TRADER's support, for an admin) changes how a person signs
+              in. */}
+          {signIn.map((row) => {
+            const label = row.kind === "phone" ? t.me.signInPhone : t.me.signInEmail;
+            return (
+              <View key={row.kind} style={styles.field}>
+                <Text style={text.label}>{label}</Text>
+                <ReadOnly
+                  testID={`me-sign-in-${row.kind}`}
+                  label={label}
+                  value={row.value}
+                />
+                <Text style={text.secondary}>
+                  {row.changedBy === "office"
+                    ? t.me.signInByOffice
+                    : t.me.signInBySupport}
                 </Text>
               </View>
-              <Text style={text.secondary}>
-                {row.changedBy === "office" ? t.me.signInByOffice : t.me.signInBySupport}
-              </Text>
-            </View>
-          ))}
+            );
+          })}
           {loaded && !hasEmail && api !== null && (
             <AddEmail
               api={api}
@@ -539,10 +548,10 @@ const styles = StyleSheet.create({
   // Greyed, so it reads as locked: a grey fill, a hairline in place of a control's navy
   // edge, and the secondary ink (above 4.5:1 on the fill).
   readOnly: {
+    justifyContent: "center",
+    paddingVertical: space[2],
     backgroundColor: color.neutralTint,
     borderColor: color.border,
-    color: color.inkSecondary,
   },
-  readOnlyBox: { justifyContent: "center", paddingVertical: space[2] },
   readOnlyText: { color: color.inkSecondary },
 });
