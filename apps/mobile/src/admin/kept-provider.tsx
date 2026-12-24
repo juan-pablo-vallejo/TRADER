@@ -77,7 +77,11 @@ export function useKept<T>(
   key: string | null,
   fetch: (api: Api) => Promise<T>,
   { every }: { every?: number } = {},
-): Kept<T> & { refresh: () => Promise<void> } {
+): Kept<T> & {
+  refresh: () => Promise<void>;
+  // The answer kept now, for a caller that has waited for a read past the screen's drawing.
+  latest: () => T | null;
+} {
   const { store, api } = useKeptContext();
   const { refused, heard } = useSync();
   const view = useSyncExternalStore(store.subscribe, () => store.get<T>(key ?? NOTHING));
@@ -109,7 +113,8 @@ export function useKept<T>(
     }, [key, read, every, refused]),
   );
   const refresh = useCallback(() => read(true), [read]);
-  return { ...underSignIn(view, refused), refresh };
+  const latest = useCallback(() => store.get<T>(key ?? NOTHING).value, [key, store]);
+  return { ...underSignIn(view, refused), refresh, latest };
 }
 
 // Every answer kept for the reads a match names, as they change.

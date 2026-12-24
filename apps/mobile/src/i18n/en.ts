@@ -205,10 +205,11 @@ export const en: Catalog = {
       not_issued:
         "This invoice is a draft, so there is nothing to send. Issue it in the office.",
       void: "This invoice is void, so it is not sent.",
-      id_conflict: "That did not go through. Send it again.",
-      failed: "That did not go through. Check this phone's connection and send it again.",
-      unsure:
+      id_conflict:
         "The earlier email may have gone out. Check Emails on the invoice before sending it again.",
+      not_sent: "That did not go through. Send it again.",
+      failed:
+        "No answer came back. Check this phone's connection and try again: the same email is never sent twice.",
     },
     pay: "Record a payment",
     payOf: (n) => `Record a payment on invoice ${n}`,
@@ -236,11 +237,10 @@ export const en: Catalog = {
       overpaid: (owed) => `That is more than the ${owed} still owed.`,
       not_issued: "This invoice is a draft, so no payment can be recorded on it yet.",
       void: "This invoice is void, so no payment is recorded on it.",
-      id_conflict: "That did not go through. Nothing was saved. Try again.",
+      id_conflict:
+        "The earlier payment may have gone through. Check Payments before recording it again.",
       failed:
         "No answer came back. Check this phone's connection and try again: the same payment is never recorded twice.",
-      unsure:
-        "The earlier payment may have gone through. Check Payments before recording it again.",
     },
     cancel: "Cancel",
   },

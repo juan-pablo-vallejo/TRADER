@@ -221,11 +221,11 @@ export const es: Catalog = {
       not_issued:
         "Esta factura es un borrador, así que no hay nada que enviar. Emítela en la oficina.",
       void: "Esta factura está anulada, así que no se envía.",
-      id_conflict: "No se pudo completar. Envíala de nuevo.",
-      failed:
-        "No se pudo completar. Revisa la conexión de este teléfono y envíala de nuevo.",
-      unsure:
+      id_conflict:
         "Puede que el correo anterior se haya enviado. Revisa los correos de la factura antes de enviarla otra vez.",
+      not_sent: "No se pudo completar. Envíala de nuevo.",
+      failed:
+        "No llegó respuesta. Revisa la conexión de este teléfono e inténtalo de nuevo: el mismo correo nunca se envía dos veces.",
     },
     pay: "Anotar un pago",
     payOf: (n) => `Anotar un pago en la factura ${n}`,
@@ -254,11 +254,10 @@ export const es: Catalog = {
       not_issued:
         "Esta factura es un borrador, así que todavía no se le puede anotar un pago.",
       void: "Esta factura está anulada, así que no se le anota ningún pago.",
-      id_conflict: "No se pudo completar. No se guardó nada. Inténtalo de nuevo.",
+      id_conflict:
+        "Puede que el pago anterior se haya anotado. Revisa los pagos antes de anotarlo otra vez.",
       failed:
         "No llegó respuesta. Revisa la conexión de este teléfono e inténtalo de nuevo: el mismo pago nunca se anota dos veces.",
-      unsure:
-        "Puede que el pago anterior se haya anotado. Revisa los pagos antes de anotarlo otra vez.",
     },
     cancel: "Cancelar",
   },

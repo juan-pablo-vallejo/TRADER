@@ -134,7 +134,7 @@ export function refusalOf(answer: Answer): Refusal | null {
 // server compares the contents under an id, so anything changed between tries is a new
 // write, under a new id and read at its own minute.
 export type HeldWrite = { id: string; sent: string | null; at: string | null };
-export type Send = { id: string; sent: string; at: string };
+type Send = { id: string; sent: string; at: string };
 
 export const heldWrite = (id: string): HeldWrite => ({ id, sent: null, at: null });
 

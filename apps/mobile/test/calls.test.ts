@@ -17,7 +17,7 @@ import { expect, it, vi } from "vitest";
 // React Native's own module does not load in a test; admin/schedule.ts needs none of it.
 vi.mock("react-native", () => ({ useWindowDimensions: () => ({}) }));
 
-import { amountText, centsOf, reopenWrite, trySend } from "../src/admin/invoices";
+import { amountText, centsOf, createWrites } from "../src/admin/invoices";
 import {
   editOf,
   endEarlyOffered,
@@ -174,33 +174,26 @@ it("records every call this build makes, as sent", async () => {
   await call(api.invoice.totals.query());
   await call(api.invoice.read.query({ invoiceId: INVOICE }));
   const paid = amountText(125_000);
-  const pay = reopenWrite(
-    undefined,
-    { paid, paidOn: NOW.day, method: "check" as const, memo: "" },
-    newId,
+  const payWrites = createWrites<string>(newId);
+  await payWrites.send(
+    INVOICE,
+    { id: payWrites.open(INVOICE, []).id, form: paid },
+    (id) =>
+      api.invoice.recordPayment.mutate({
+        id,
+        invoiceId: INVOICE,
+        amountCents: centsOf(paid)!,
+        paidOn: NOW.day,
+        method: "check",
+        note: null,
+      }),
   );
-  const cents = centsOf(pay.form.paid)!;
-  const paying = trySend(pay.write, [String(cents), NOW.day, "check", ""], newId);
-  if ("reread" in paying) throw new Error("a first send is never read again");
-  await call(
-    api.invoice.recordPayment.mutate({
-      id: paying.send.id,
-      invoiceId: INVOICE,
-      amountCents: cents,
-      paidOn: NOW.day,
-      method: "check",
-      note: null,
-    }),
-  );
-  const address = "customer@example.com";
-  const emailing = trySend(
-    reopenWrite(undefined, { to: address }, newId).write,
-    [address],
-    newId,
-  );
-  if ("reread" in emailing) throw new Error("a first send is never read again");
-  await call(
-    api.invoice.send.mutate({ id: emailing.send.id, invoiceId: INVOICE, to: address }),
+  const to = "customer@example.com";
+  const emailWrites = createWrites<string>(newId);
+  await emailWrites.send(
+    INVOICE,
+    { id: emailWrites.open(INVOICE, []).id, form: to },
+    (id) => api.invoice.send.mutate({ id, invoiceId: INVOICE, to }),
   );
   await call(api.invoice.pdf.query({ invoiceId: INVOICE }));
   // The Demo sign-in (ui/phone-sign-in.tsx).

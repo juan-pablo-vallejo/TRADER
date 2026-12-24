@@ -217,9 +217,12 @@ export type Catalog = {
       provider_unreachable: string;
       not_issued: string;
       void: string;
+      // Changed after an earlier try that had arrived: that one stands.
       id_conflict: string;
+      // On record as failed.
+      not_sent: string;
+      // No answer came: whether it went is not known.
       failed: string;
-      unsure: string;
     };
     // Record a payment.
     pay: string;
@@ -249,9 +252,9 @@ export type Catalog = {
       overpaid: (owed: string) => string;
       not_issued: string;
       void: string;
+      // As the email's two.
       id_conflict: string;
       failed: string;
-      unsure: string;
     };
     cancel: string;
   };

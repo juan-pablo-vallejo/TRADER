@@ -4,21 +4,24 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  afterSend,
   amountText,
+  canBegin,
   canEmail,
   canPay,
   centsOf,
+  createWrites,
   looksLikeEmail,
   nextStep,
   notSent,
   paidOnStep,
   paymentProblem,
-  reopenWrite,
+  refusedAs,
   sendVerdict,
   STATUS_TONES,
-  trySend,
 } from "../../src/admin/invoices";
+import { changedBy, createKept, READS } from "../../src/admin/kept";
+import { en } from "../../src/i18n/en";
+import { es } from "../../src/i18n/es";
 
 const SENT = new Date("2026-12-10T15:00:00Z");
 
@@ -113,63 +116,297 @@ describe("the address an invoice is emailed to", () => {
   });
 });
 
-describe("a payment or an email, sent again", () => {
-  type Pay = { paid: string; memo: string };
-  const ids = () => {
-    let n = 0;
-    return () => `id-${++n}`;
+// The two sheets' writes, against the server's own rule for each: what an id first brought
+// stands, the same again is a duplicate, and anything else under it is refused
+// (packages/api, invoices/payments.ts and send.ts). A form is one word here, the amount or
+// the address. "refused" is one the server takes nothing of; "no mail" is an address the
+// mail service would not take, a send on record as failed.
+type Answer = { result: string; code?: string; outcome?: string; failure?: string };
+const KINDS = {
+  "a payment": {
+    first: { result: "recorded" },
+    again: { result: "duplicate" },
+    refusal: { result: "rejected", code: "overpaid" },
+  },
+  "an email": {
+    first: { result: "sent" },
+    again: { result: "duplicate", outcome: "sent" },
+    refusal: { result: "rejected", code: "void" },
+  },
+} as const;
+const CONFLICT = { result: "rejected", code: "id_conflict" };
+const FAILED = { result: "failed", failure: "provider_unreachable" };
+
+// The office's server, the line to it and the phone. A try reaches the server when `arrive`
+// says so, in any order, and its answer reaches the phone, or is lost, when the test says.
+function weakSignal(kind: keyof typeof KINDS) {
+  const rows: { id: string; form: string }[] = [];
+  const judge = (id: string, form: string): Answer => {
+    const there = rows.find((r) => r.id === id);
+    if (there !== undefined) return there.form === form ? KINDS[kind].again : CONFLICT;
+    if (form === "refused") return KINDS[kind].refusal;
+    rows.push({ id, form });
+    return form === "no mail" ? FAILED : KINDS[kind].first;
   };
-  const OFFERED: Pay = { paid: "500.00", memo: "" };
+  type Try = { arrive: () => void; answered: () => void; lost: () => void };
+  const tries: Try[] = [];
+  const ask = (id: string, form: string) =>
+    new Promise<Answer>((resolve, reject) => {
+      let answer: Answer | null = null;
+      const arrive = () => {
+        answer ??= judge(id, form);
+      };
+      tries.push({
+        arrive,
+        answered: () => {
+          arrive();
+          resolve(answer!);
+        },
+        lost: () => reject(new Error("no answer")),
+      });
+    });
+  let n = 0;
+  const writes = createWrites<string>(() => `id-${++n}`);
+  // What the phone last read of the invoice.
+  let listed: string[] = [];
+  return {
+    tries,
+    // What the server holds, and what of it the phone has read.
+    held: () => rows.map((r) => r.form),
+    read: () => {
+      listed = rows.map((r) => r.id);
+    },
+    // The invoice opened and its sheet with it: the form it shows, null where the invoice's
+    // own is offered, and its button.
+    sheet: () => {
+      const write = writes.open("invoice", listed);
+      let act = write.id;
+      return {
+        shows: write.form,
+        press: async (form: string) => {
+          const came = await writes.send("invoice", { id: act, form }, (id) =>
+            ask(id, form),
+          );
+          act = came.next;
+          return came;
+        },
+      };
+    },
+  };
+}
 
-  it("is the same request after an answer was lost and the sheet opened again", () => {
-    const mint = ids();
-    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
-    const typed: Pay = { paid: "120.00", memo: "deposit" };
-    const sent = trySend(first.write, ["12000", "deposit"], mint);
-    if (!("send" in sent)) throw new Error("not sent");
-    // No answer: closed, then opened again on the old figure owed.
-    const lost = afterSend(sent.send, typed, "none", mint);
-    const again = reopenWrite(lost, OFFERED, mint);
-    // Shown as it was sent, not as offered now.
-    expect(again.form).toEqual(typed);
-    const retry = trySend(again.write, ["12000", "deposit"], mint);
-    expect(retry).toEqual({ send: sent.send });
-    expect("send" in retry && retry.send.id).toBe(sent.send.id);
+describe.each(["a payment", "an email"] as const)("%s, sent and sent again", (kind) => {
+  const { first, again, refusal } = KINDS[kind];
+
+  // The failure: pressed on a weak signal, the invoice left while the button still said
+  // Recording, opened again and pressed again: two payments, or two emails to the customer.
+  it("opens again as it was sent while its answer is awaited, and happens once", async () => {
+    const { sheet, tries, held } = weakSignal(kind);
+    const one = sheet().press("200");
+    const back = sheet();
+    expect(back.shows).toBe("200");
+    const two = back.press("200");
+    tries[0]!.answered();
+    tries[1]!.answered();
+    expect((await one).answer).toEqual(first);
+    expect((await two).answer).toEqual(again);
+    expect(held()).toEqual(["200"]);
   });
 
-  it("is a new write once an answer came: recorded, duplicate or refused", () => {
-    const mint = ids();
-    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
-    const sent = trySend(first.write, ["50000", ""], mint);
-    if (!("send" in sent)) throw new Error("not sent");
-    const done = afterSend(sent.send, OFFERED, "answered", mint);
-    const again = reopenWrite(done, OFFERED, mint);
-    expect(again.form).toEqual(OFFERED);
-    const next = trySend(again.write, ["50000", ""], mint);
-    if (!("send" in next)) throw new Error("not sent");
-    expect(next.send.id).not.toBe(sent.send.id);
+  it("happens once when the answer comes after the screen was left, with its sheet open again", async () => {
+    const { sheet, tries, held } = weakSignal(kind);
+    const one = sheet().press("200");
+    const back = sheet();
+    // The first screen's answer comes to nobody: this sheet still says Record.
+    tries[0]!.answered();
+    await one;
+    const two = back.press("200");
+    tries[1]!.answered();
+    expect((await two).answer).toEqual(again);
+    expect(held()).toEqual(["200"]);
   });
 
-  it("reads the invoice again first when the payment is changed after a lost answer", () => {
-    const mint = ids();
-    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
-    const sent = trySend(first.write, ["50000", ""], mint);
-    if (!("send" in sent)) throw new Error("not sent");
-    const lost = afterSend(sent.send, OFFERED, "none", mint);
-    const again = reopenWrite(lost, OFFERED, mint);
-    expect(trySend(again.write, ["40000", ""], mint)).toEqual({ reread: true });
-    // After the read, a new write under a new id.
-    const fresh = reopenWrite<Pay>(undefined, { paid: "100.00", memo: "" }, mint);
-    const next = trySend(fresh.write, ["40000", ""], mint);
-    if (!("send" in next)) throw new Error("not sent");
-    expect(next.send.id).not.toBe(sent.send.id);
+  it("is the same one after its answer was lost, until the invoice lists it", async () => {
+    const { sheet, tries, held, read } = weakSignal(kind);
+    const one = sheet().press("200");
+    tries[0]!.arrive();
+    tries[0]!.lost();
+    expect((await one).answer).toBeUndefined();
+    const back = sheet();
+    expect(back.shows).toBe("200");
+    const two = back.press("200");
+    tries[1]!.arrive();
+    tries[1]!.lost();
+    await two;
+    expect(held()).toEqual(["200"]);
+    // Read again, the invoice lists it: what is asked for now is another one, the same
+    // amount or address included.
+    read();
+    const next = sheet();
+    expect(next.shows).toBeNull();
+    const three = next.press("200");
+    tries[2]!.answered();
+    expect((await three).answer).toEqual(first);
+    expect(held()).toEqual(["200", "200"]);
   });
 
-  it("keeps a changed form before anything was sent under its first id", () => {
-    const mint = ids();
-    const first = reopenWrite<Pay>(undefined, OFFERED, mint);
-    const sent = trySend(first.write, ["100", ""], mint);
-    expect("send" in sent && sent.send.id).toBe(first.write.held.id);
+  it("changed after a first try, happens once, whichever of the two arrives first", async () => {
+    for (const [order, stands] of [
+      [[0, 1], "200"],
+      [[1, 0], "250"],
+    ] as const) {
+      const { sheet, tries, held } = weakSignal(kind);
+      const one = sheet().press("200");
+      const back = sheet();
+      const two = back.press("250");
+      for (const i of order) tries[i]!.arrive();
+      tries[0]!.answered();
+      tries[1]!.answered();
+      // The one that came second is told that the other stands.
+      expect((await one).answer).toEqual(stands === "200" ? first : CONFLICT);
+      expect((await two).answer).toEqual(stands === "250" ? first : CONFLICT);
+      expect(held()).toEqual([stands]);
+    }
+  });
+
+  it("refused, is let go of, and what is sent next happens once with the first try still out", async () => {
+    const { sheet, tries, held } = weakSignal(kind);
+    const one = sheet().press("200");
+    const back = sheet();
+    const two = back.press("refused");
+    tries[1]!.answered();
+    expect((await two).answer).toEqual(refusal);
+    // Nothing is held: the sheet starts from the invoice again.
+    const anew = sheet();
+    expect(anew.shows).toBeNull();
+    const three = anew.press("250");
+    tries[2]!.answered();
+    expect((await three).answer).toEqual(first);
+    // The first arrives last of all.
+    tries[0]!.answered();
+    expect((await one).answer).toEqual(CONFLICT);
+    expect(held()).toEqual(["250"]);
+  });
+
+  it("keeps the last form sent when an earlier try is lost or refused after it", async () => {
+    const { sheet, tries } = weakSignal(kind);
+    const one = sheet().press("refused");
+    void sheet().press("250");
+    tries[0]!.answered();
+    await one;
+    expect(sheet().shows).toBe("250");
+  });
+
+  it("says so of an answer to one that another answer had ended", async () => {
+    const { sheet, tries } = weakSignal(kind);
+    const one = sheet().press("200");
+    const two = sheet().press("250");
+    tries[1]!.answered();
+    expect(await two).toMatchObject({ answer: first, late: false });
+    tries[0]!.answered();
+    expect(await one).toMatchObject({ answer: CONFLICT, late: true });
+  });
+
+  // The failure: the invoice left while the answer was awaited, and opened again as it came.
+  // It still showed what was owed before, its button began a new one, and one was two.
+  it("once it went, begins another only from the invoice read since", async () => {
+    const { sheet, tries, held, read } = weakSignal(kind);
+    const kept = createKept(() => 0);
+    const key = READS.invoice("invoice");
+    const reads: { answered: () => void; lost: () => void }[] = [];
+    const opened = kept.read(
+      key,
+      () =>
+        new Promise<void>((resolve, reject) => {
+          reads.push({
+            answered: () => {
+              read();
+              resolve();
+            },
+            lost: () => reject(new Error("no answer")),
+          });
+        }),
+    );
+    reads[0]!.answered();
+    await opened;
+    expect(canBegin(kept.get(key))).toBe(true);
+
+    const one = sheet().press("200");
+    tries[0]!.answered();
+    await one;
+    // What the screen that was left does with the answer (its `wrote`).
+    const wrote = changedBy(kind === "a payment" ? "pay" : "send");
+    const again = kept.invalidate(wrote);
+    expect(canBegin(kept.get(key))).toBe(false);
+    reads[1]!.lost();
+    await again;
+    expect(canBegin(kept.get(key))).toBe(false);
+    const third = kept.invalidate(wrote);
+    reads[2]!.answered();
+    await third;
+    expect(canBegin(kept.get(key))).toBe(true);
+    // The invoice lists it now, and what is begun is another one, meant as one.
+    const next = sheet();
+    expect(next.shows).toBeNull();
+    const two = next.press("200");
+    tries[1]!.answered();
+    expect((await two).answer).toEqual(first);
+    expect(held()).toEqual(["200", "200"]);
+  });
+});
+
+describe("an email the mail service did not take", () => {
+  it("is on record under its id, so the next press is a new send", async () => {
+    const { sheet, tries, held } = weakSignal("an email");
+    const open = sheet();
+    const one = open.press("no mail");
+    tries[0]!.answered();
+    expect((await one).answer).toEqual(FAILED);
+    const two = open.press("no mail");
+    tries[1]!.answered();
+    expect((await two).answer).toEqual(FAILED);
+    const three = open.press("billing");
+    tries[2]!.answered();
+    expect((await three).answer).toEqual({ result: "sent" });
+    expect(held()).toEqual(["no mail", "no mail", "billing"]);
+  });
+});
+
+describe("a request the server would not read", () => {
+  // The API's own error, as its client gives it.
+  const error = (code: string) => Object.assign(new Error(code), { data: { code } });
+
+  // The failure: an address the phone lets through and the server does not was answered
+  // with "check this phone's connection", however often it was sent.
+  it("is a refusal of the field the phone checks more roughly, never a lost answer", async () => {
+    const writes = createWrites<string>(() => "id");
+    const { answer, next } = await writes.send(
+      "invoice",
+      { id: "id", form: "a@b.c" },
+      () => Promise.reject(error("BAD_REQUEST")).catch(refusedAs("bad_address")),
+    );
+    expect(sendVerdict(answer)).toBe("bad_address");
+    expect(paymentProblem(refusedAs("bad_amount")(error("BAD_REQUEST")))).toBe(
+      "bad_amount",
+    );
+    // Nothing was taken: the form is let go, and the id is the next try's.
+    expect(writes.open("invoice", [])).toEqual({ id: next, form: null });
+  });
+
+  it("is not what any other failure is: whether it was taken is not known", async () => {
+    for (const lost of [
+      error("INTERNAL_SERVER_ERROR"),
+      error("UNAUTHORIZED"),
+      new TypeError("Network request failed"),
+      undefined,
+    ]) {
+      const writes = createWrites<string>(() => "id");
+      const { answer } = await writes.send("invoice", { id: "id", form: "a@b.co" }, () =>
+        Promise.reject(lost).catch(refusedAs("bad_address")),
+      );
+      expect(sendVerdict(answer)).toBe("failed");
+      expect(writes.open("invoice", [])).toEqual({ id: "id", form: "a@b.co" });
+    }
   });
 });
 
@@ -183,10 +420,22 @@ describe("an email's answer", () => {
     expect(sendVerdict({ result: "failed", failure: "provider_unreachable" })).toBe(
       "provider_unreachable",
     );
-    expect(sendVerdict({ result: "duplicate", outcome: "failed" })).toBe("failed");
     for (const code of ["not_issued", "void", "id_conflict"] as const)
       expect(sendVerdict({ result: "rejected", code })).toBe(code);
     expect(sendVerdict(undefined)).toBe("failed");
+  });
+
+  // The failure: "That did not go through" said of an email nobody could tell about.
+  it("says it did not go only of a send on record as failed, never of one with no answer", () => {
+    expect(sendVerdict({ result: "duplicate", outcome: "failed" })).toBe("not_sent");
+    for (const { invoices } of [en, es]) {
+      const { not_sent, failed } = invoices.sendProblem;
+      expect(failed).not.toContain(not_sent.split(".")[0]);
+      // As a payment's is: what to do, and that doing it again is one email.
+      expect(failed.split(":")[0]).toBe(invoices.payProblem.failed.split(":")[0]);
+    }
+    expect(en.invoices.sendProblem.failed).toContain("never sent twice");
+    expect(es.invoices.sendProblem.failed).toContain("nunca se envía dos veces");
   });
 });
 

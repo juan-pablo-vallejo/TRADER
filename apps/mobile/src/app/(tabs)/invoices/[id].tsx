@@ -4,9 +4,9 @@
 // the invoice, as the office's does (admin/invoices.ts, nextStep), and Record a payment's
 // method starts at the one the customer last paid with, and says so. Each write is the
 // office's own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted when
-// its sheet opens; how a write whose answer is lost is kept and tried again is
-// admin/invoices.ts (reopenWrite, trySend). After a write the list, its figures, this
-// invoice and Today's money are read again (admin/kept.ts).
+// its sheet opens; how one is kept as it was sent, and is never done twice, is
+// admin/invoices.ts (createWrites). After each try, answered or not, the list, its figures,
+// this invoice and Today's money are read again (admin/kept.ts).
 //
 // The PDF is the office's page (`invoice.pdf`), written to the app's cache and shown by the
 // phone's own viewer: Quick Look on iOS, an installed PDF app on Android, each with its own
@@ -29,23 +29,22 @@ import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import {
-  afterSend,
   amountText,
+  canBegin,
   canEmail,
   canPay,
   centsOf,
+  createWrites,
   type Invoice,
   looksLikeEmail,
   nextStep,
   notSent,
   paidOnStep,
   paymentProblem,
-  reopenWrite,
+  refusedAs,
   sendVerdict,
   type PayProblem,
   type SendVerdict,
-  type SheetWrite,
-  trySend,
 } from "../../../admin/invoices";
 import { READS } from "../../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../../admin/kept-provider";
@@ -71,8 +70,7 @@ const newId = () => mint(Date.now());
 const METHODS = PAYMENT_METHODS;
 type Method = PaymentMethod;
 
-// Each invoice's payment and email in flight, by invoice id. Held outside the screen, so
-// leaving the invoice and coming back keeps a send whose answer was lost.
+// The payments and the emails under way, held outside the screen (admin/invoices.ts).
 // `byLast`: the method stands at the customer's last one, which the sheet then says.
 type PayForm = {
   paid: string;
@@ -81,18 +79,15 @@ type PayForm = {
   byLast: boolean;
   memo: string;
 };
-const payWrites = new Map<string, SheetWrite<PayForm>>();
-const emailWrites = new Map<string, SheetWrite<{ to: string }>>();
-
-// The line that an earlier send may have gone through, where the catalog has it.
-const mayHaveGone = (problems: object): string | null =>
-  "unsure" in problems && typeof problems.unsure === "string" ? problems.unsure : null;
+const payWrites = createWrites<PayForm>(newId);
+const emailWrites = createWrites<{ to: string }>(newId);
+type SendProblem = Exclude<SendVerdict, "sent">;
 
 export default function InvoiceScreen() {
   const { t, language } = useStrings();
   const s = t.invoices;
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { snapshot } = useSync();
+  const { snapshot, refused } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
   const admin = snapshot?.data.me.role === "admin";
@@ -105,8 +100,15 @@ export default function InvoiceScreen() {
   );
   const invoice = kept.value;
 
-  const [open, setOpen] = useState<null | "pay" | "email">(null);
-  const [busy, setBusy] = useState(false);
+  // The open sheet and the act it is on; and how many tries of each kind this screen still
+  // waits for: while it waits for one, that kind's sheet sends no other.
+  const [open, setOpen] = useState<null | { kind: "pay" | "email"; act: string }>(null);
+  const [waiting, setWaiting] = useState({ pay: 0, email: 0 });
+  const busy = open !== null && waiting[open.kind] > 0;
+  // An answer can come long after its press, the sheet closed by then or on another act: what
+  // is done with it goes by the sheet as it stands, not as it was drawn at the press.
+  const stands = useRef(open);
+  stands.current = open;
   const [pdfBusy, setPdfBusy] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toasts = useRef(0);
@@ -121,9 +123,7 @@ export default function InvoiceScreen() {
   const form = (): PayForm => ({ paid, paidOn, method, byLast, memo });
   // Email to customer's field, and its problem.
   const [to, setTo] = useState("");
-  const [sendProblem, setSendProblem] = useState<SendVerdict | "bad_address" | null>(
-    null,
-  );
+  const [sendProblem, setSendProblem] = useState<SendProblem | null>(null);
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
   const title =
@@ -137,152 +137,156 @@ export default function InvoiceScreen() {
     day: dayName(dayIn(instant, zone), language),
     time: timeOfDay(instant, zone, language),
   });
-  const say = (words: string) => {
+  // What was done, or why it was not, on the page: a refusal stays until it is closed.
+  const tell = (words: string, outcome: "success" | "error") => {
     toasts.current += 1;
-    setToast({ id: toasts.current, text: words });
-    felt("success");
+    setToast({ id: toasts.current, text: words, stays: outcome === "error" });
+    felt(outcome);
     announce(words);
   };
+  const onSheet = (act: string) => stands.current?.act === act;
+  const close = () => setOpen(null);
+  const closeOf = (act: string) => setOpen((held) => (held?.act === act ? null : held));
+  const wait = (kind: "pay" | "email", more: 1 | -1) =>
+    setWaiting((tries) => ({ ...tries, [kind]: tries[kind] + more }));
+  // A line that asks for a connection, but where the server refuses the sign-in: that is why.
+  const noAnswer = (words: string) => (refused ? t.today.nothingLoaded.signIn : words);
 
   const openPay = (x: Invoice) => {
-    const { write, form: shown } = reopenWrite<PayForm>(
-      payWrites.get(x.id),
-      {
-        paid: amountText(x.owedCents),
-        paidOn: today,
-        ...offeredMethod(x.customerLastMethod),
-        memo: "",
-      },
-      newId,
+    const write = payWrites.open(
+      x.id,
+      x.payments.map((p) => p.id),
     );
-    payWrites.set(x.id, write);
+    const shown = write.form ?? {
+      paid: amountText(x.owedCents),
+      paidOn: today,
+      ...offeredMethod(x.customerLastMethod),
+      memo: "",
+    };
     setPaid(shown.paid);
     setPaidOn(shown.paidOn);
     setMethod(shown.method);
     setByLast(shown.byLast);
     setMemo(shown.memo);
-    setPayProblem(null);
-    setOpen("pay");
+    // As it was sent, with no answer to it: said, unless this screen still waits for one.
+    setPayProblem(write.form === null || waiting.pay > 0 ? null : "failed");
+    setOpen({ kind: "pay", act: write.id });
   };
   const openEmail = (x: Invoice) => {
-    const { write, form: shown } = reopenWrite(
-      emailWrites.get(x.id),
-      { to: x.customerEmail ?? "" },
-      newId,
+    const write = emailWrites.open(
+      x.id,
+      x.sends.map((y) => y.id),
     );
-    emailWrites.set(x.id, write);
-    setTo(shown.to);
-    setSendProblem(null);
-    setOpen("email");
-  };
-  const close = () => setOpen(null);
-
-  // A send changed after one whose answer was lost: that one may have gone through. Said
-  // first, then the invoice is read again and the sheet closed, so what is owed is offered
-  // again only from the invoice as it is now; the next send is a new write.
-  const startOver = async (kind: "pay" | "send", x: Invoice) => {
-    (kind === "pay" ? payWrites : emailWrites).delete(x.id);
-    const line = mayHaveGone(kind === "pay" ? s.payProblem : s.sendProblem);
-    if (line !== null) {
-      toasts.current += 1;
-      setToast({ id: toasts.current, text: line, stays: true });
-      felt("error");
-      announce(line);
-    }
-    setBusy(true);
-    try {
-      await wrote(kind);
-    } finally {
-      setBusy(false);
-      close();
-    }
+    setTo(write.form?.to ?? x.customerEmail ?? "");
+    setSendProblem(write.form === null || waiting.email > 0 ? null : "failed");
+    setOpen({ kind: "email", act: write.id });
   };
 
-  const refusePay = (p: PayProblem, x: Invoice) => {
+  const payWords = (p: PayProblem, owedCents: number): string =>
+    p === "overpaid"
+      ? s.payProblem.overpaid(cash(owedCents))
+      : p === "failed"
+        ? noAnswer(s.payProblem.failed)
+        : s.payProblem[p];
+  // Why a payment was not recorded: in its sheet, or on the page once that was closed.
+  const refusePay = (p: PayProblem, act: string) => {
+    const words = payWords(p, kept.latest()?.owedCents ?? 0);
+    if (!onSheet(act)) return tell(words, "error");
     setPayProblem(p);
     felt("error");
-    announce(
-      p === "overpaid" ? s.payProblem.overpaid(cash(x.owedCents)) : s.payProblem[p],
-    );
+    announce(words);
   };
-  const record = async (x: Invoice) => {
+  const record = async (x: Invoice, act: string) => {
     const cents = centsOf(paid);
-    if (cents === null || cents === 0) return refusePay("bad_amount", x);
-    if (api === null) return refusePay("failed", x);
+    if (cents === null || cents === 0) return refusePay("bad_amount", act);
+    if (api === null) return refusePay("failed", act);
     const note = memo.trim() === "" ? null : memo.trim();
-    const write =
-      payWrites.get(x.id) ?? reopenWrite<PayForm>(undefined, form(), newId).write;
-    const tried = trySend(write, [String(cents), paidOn, method, note ?? ""], newId);
-    if ("reread" in tried) return startOver("pay", x);
-    const { send } = tried;
-    const sentFrom = form();
-    payWrites.set(x.id, { ...write, held: send });
-    setBusy(true);
     setPayProblem(null);
+    wait("pay", 1);
     try {
-      const answer = await api.invoice.recordPayment.mutate({
-        id: send.id,
-        invoiceId: x.id,
-        amountCents: cents,
-        paidOn,
-        method,
-        note,
-      });
+      const { answer, late } = await payWrites.send(
+        x.id,
+        { id: act, form: form() },
+        (paymentId) =>
+          api.invoice.recordPayment
+            .mutate({
+              id: paymentId,
+              invoiceId: x.id,
+              amountCents: cents,
+              paidOn,
+              method,
+              note,
+            })
+            .catch(refusedAs("bad_amount")),
+      );
+      const read = wrote("pay");
       const problem = paymentProblem(answer);
-      payWrites.set(x.id, afterSend(send, sentFrom, "answered", newId));
-      if (problem !== null) {
-        void wrote("pay");
-        return refusePay(problem, x);
+      // Another try's answer has ended this one, and its sheet is gone: it was told then.
+      if (late && !onSheet(act)) return;
+      if (problem === null) {
+        closeOf(act);
+        return tell(s.recorded(cash(cents), x.number ?? 0), "success");
       }
-      close();
-      void wrote("pay");
-      say(s.recorded(cash(cents), x.number ?? 0));
-    } catch {
-      // No answer: kept, so a try again, now or after the sheet opens again, is this same
-      // payment.
-      payWrites.set(x.id, afterSend(send, sentFrom, "none", newId));
-      refusePay("failed", x);
+      if (problem === "id_conflict") {
+        // An earlier try had arrived, and this one is not the same: that one stands. The
+        // sheet closes once the invoice is read again, so what is owed is offered next only
+        // from the invoice as it is now.
+        tell(s.payProblem.id_conflict, "error");
+        await read;
+        return closeOf(act);
+      }
+      // The sheet's figure follows the invoice; the page's is said once, so once it is read.
+      if (problem === "overpaid" && !onSheet(act)) await read;
+      refusePay(problem, act);
     } finally {
-      setBusy(false);
+      wait("pay", -1);
     }
   };
 
-  const refuseSend = (p: SendVerdict | "bad_address") => {
+  const sendWords = (p: SendProblem): string =>
+    p === "bad_address"
+      ? s.badAddress
+      : p === "failed"
+        ? noAnswer(s.sendProblem.failed)
+        : s.sendProblem[p];
+  const refuseSend = (p: SendProblem, act: string) => {
+    if (!onSheet(act)) return tell(sendWords(p), "error");
     setSendProblem(p);
     felt("error");
-    announce(
-      p === "bad_address"
-        ? s.badAddress
-        : s.sendProblem[p as Exclude<SendVerdict, "sent">],
-    );
+    announce(sendWords(p));
   };
-  const email = async (x: Invoice) => {
-    if (!looksLikeEmail(to)) return refuseSend("bad_address");
-    if (api === null) return refuseSend("failed");
+  const email = async (x: Invoice, act: string) => {
+    if (!looksLikeEmail(to)) return refuseSend("bad_address", act);
+    if (api === null) return refuseSend("failed", act);
     const address = to.trim().toLowerCase();
-    const write = emailWrites.get(x.id) ?? reopenWrite(undefined, { to }, newId).write;
-    const tried = trySend(write, [address], newId);
-    if ("reread" in tried) return startOver("send", x);
-    const { send } = tried;
-    emailWrites.set(x.id, { ...write, held: send });
-    setBusy(true);
     setSendProblem(null);
+    wait("email", 1);
     try {
-      const verdict = sendVerdict(
-        await api.invoice.send.mutate({ id: send.id, invoiceId: x.id, to: address }),
+      const { answer, next, late } = await emailWrites.send(
+        x.id,
+        { id: act, form: { to } },
+        (sendId) =>
+          api.invoice.send
+            .mutate({ id: sendId, invoiceId: x.id, to: address })
+            .catch(refusedAs("bad_address")),
       );
-      // Answered: sent or not, the next press is a new send, and a failed one is on record.
-      emailWrites.set(x.id, afterSend(send, { to }, "answered", newId));
-      void wrote("send");
-      if (verdict !== "sent") return refuseSend(verdict);
-      close();
-      say(s.sent(address));
-    } catch {
-      // No answer: kept, so a try again is this same send.
-      emailWrites.set(x.id, afterSend(send, { to }, "none", newId));
-      refuseSend("failed");
+      const read = wrote("send");
+      const verdict = sendVerdict(answer);
+      if (late && !onSheet(act)) return;
+      if (verdict === "sent") {
+        closeOf(act);
+        return tell(s.sent(address), "success");
+      }
+      if (verdict === "id_conflict") {
+        tell(s.sendProblem.id_conflict, "error");
+        await read;
+        return closeOf(act);
+      }
+      refuseSend(verdict, act);
+      // One that failed is on record under its id: the sheet's next press is a new send.
+      setOpen((held) => (held?.act === act ? { ...held, act: next } : held));
     } finally {
-      setBusy(false);
+      wait("email", -1);
     }
   };
 
@@ -298,10 +302,7 @@ export default function InvoiceScreen() {
       await file.write(page.pdf, { encoding: "base64" });
       await file.preview({ title: page.filename, mimeType: "application/pdf" });
     } catch {
-      toasts.current += 1;
-      setToast({ id: toasts.current, text: s.pdfFailed, stays: true });
-      felt("error");
-      announce(s.pdfFailed);
+      tell(s.pdfFailed, "error");
     } finally {
       setPdfBusy(false);
     }
@@ -378,7 +379,7 @@ export default function InvoiceScreen() {
                 testID="invoice-pay"
                 kind={nextStep(invoice) === "record" ? "primary" : "secondary"}
                 label={s.pay}
-                disabled={kept.failed}
+                disabled={!canBegin(kept)}
                 onPress={() => openPay(invoice)}
               />
             )}
@@ -387,14 +388,15 @@ export default function InvoiceScreen() {
                 testID="invoice-email"
                 kind={nextStep(invoice) === "send" ? "primary" : "secondary"}
                 label={s.email}
-                disabled={kept.failed}
+                disabled={!canBegin(kept)}
                 onPress={() => openEmail(invoice)}
               />
             )}
-            {/* With no connection neither can be done: greyed, and said why. */}
+            {/* With no connection, or a sign-in the server refuses, neither can be done:
+                greyed, and said why. */}
             {kept.failed && (canPay(invoice) || canEmail(invoice)) && (
               <Text testID="invoice-needs-connection" style={text.secondary}>
-                {t.kept.needsConnection}
+                {noAnswer(t.kept.needsConnection)}
               </Text>
             )}
             {invoice.state !== "draft" && (
@@ -531,13 +533,13 @@ export default function InvoiceScreen() {
         title={
           invoice === null || invoice.number === null
             ? ""
-            : open === "pay"
+            : open?.kind === "pay"
               ? s.payOf(invoice.number)
               : s.emailOf(invoice.number)
         }
-        testID={open === "pay" ? "pay-sheet" : "email-sheet"}
+        testID={open?.kind === "pay" ? "pay-sheet" : "email-sheet"}
       >
-        {invoice !== null && open === "pay" && (
+        {invoice !== null && open?.kind === "pay" && (
           <>
             <Text style={text.secondary}>{s.payExplain}</Text>
             <Text style={text.label}>{s.amount}</Text>
@@ -553,11 +555,9 @@ export default function InvoiceScreen() {
               style={[text.body, styles.field, styles.figures]}
             />
             {said(
-              payProblem === "bad_amount"
-                ? s.payProblem.bad_amount
-                : payProblem === "overpaid"
-                  ? s.payProblem.overpaid(cash(invoice.owedCents))
-                  : null,
+              payProblem === "bad_amount" || payProblem === "overpaid"
+                ? payWords(payProblem, invoice.owedCents)
+                : null,
               "pay-amount-problem",
             )}
             <Text style={text.label}>{s.paidOn}</Text>
@@ -636,7 +636,7 @@ export default function InvoiceScreen() {
               payProblem !== null &&
                 payProblem !== "bad_amount" &&
                 payProblem !== "overpaid"
-                ? s.payProblem[payProblem]
+                ? payWords(payProblem, invoice.owedCents)
                 : null,
               "pay-problem",
             )}
@@ -644,7 +644,7 @@ export default function InvoiceScreen() {
               testID="pay-save"
               label={busy ? s.recording : s.record}
               disabled={busy}
-              onPress={() => void record(invoice)}
+              onPress={() => void record(invoice, open.act)}
             />
             <Button
               testID="pay-cancel"
@@ -654,7 +654,7 @@ export default function InvoiceScreen() {
             />
           </>
         )}
-        {invoice !== null && open === "email" && (
+        {invoice !== null && open?.kind === "email" && (
           <>
             <Text style={text.secondary}>{s.emailExplain}</Text>
             <Text style={text.label}>{s.sendTo}</Text>
@@ -673,19 +673,12 @@ export default function InvoiceScreen() {
               }}
               style={[text.body, styles.field]}
             />
-            {said(
-              sendProblem === null
-                ? null
-                : sendProblem === "bad_address"
-                  ? s.badAddress
-                  : s.sendProblem[sendProblem as Exclude<SendVerdict, "sent">],
-              "email-problem",
-            )}
+            {said(sendProblem === null ? null : sendWords(sendProblem), "email-problem")}
             <Button
               testID="email-send"
               label={busy ? s.sending : s.send}
               disabled={busy}
-              onPress={() => void email(invoice)}
+              onPress={() => void email(invoice, open.act)}
             />
             <Button
               testID="email-cancel"

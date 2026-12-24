@@ -11,7 +11,6 @@ import {
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
-import { heldWrite, nextSend, type HeldWrite, type Send } from "../sync/crew";
 
 export type InvoiceList = Awaited<ReturnType<Api["invoice"]["list"]["query"]>>;
 export type Invoice = Awaited<ReturnType<Api["invoice"]["read"]["query"]>>;
@@ -60,6 +59,13 @@ export const canPay = (invoice: {
   owedCents: number;
 }) => invoice.state === "issued" && invoice.owedCents > 0;
 
+// Whether either can be begun from the invoice as this phone holds it (admin/kept.ts): not
+// where it could not be read, nor after a write that changed it until it is read again. A
+// payment whose answer came once its screen was left is missing from that copy, which offers
+// the amount as still owed: recorded from it, it would be two payments.
+export const canBegin = (kept: { failed: boolean; stale: boolean }): boolean =>
+  !kept.failed && !kept.stale;
+
 // Cents as the amount field shows them: "1250.50".
 export const amountText = (cents: number): string =>
   `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
@@ -81,67 +87,78 @@ export function paidOnStep(day: string, by: -1 | 1, today: string): string {
   return next > today ? today : next;
 }
 
+// A request the server would not read as it was written, though the phone's rougher check
+// had let it through: refused like any other, for the one field each sheet leaves to it (an
+// amount past what a payment can hold, an address). Any other failure is no answer.
+type Refused<C extends string> = { result: "rejected"; code: C };
+export const refusedAs =
+  <C extends string>(code: C) =>
+  (error: unknown): Refused<C> => {
+    const why = (error as { data?: { code?: unknown } | null } | null | undefined)?.data;
+    if (why?.code !== "BAD_REQUEST") throw error;
+    return { result: "rejected", code };
+  };
+
 // Why a payment was not recorded, by the server's own code; null once it is (a duplicate
 // is the same payment, recorded the first time). No answer is `failed`.
 export type PayProblem =
   Extract<PayAnswer, { result: "rejected" }>["code"] | "bad_amount" | "failed";
-export function paymentProblem(answer: PayAnswer | undefined): PayProblem | null {
+export function paymentProblem(
+  answer: PayAnswer | Refused<"bad_amount"> | undefined,
+): PayProblem | null {
   if (answer === undefined) return "failed";
   return answer.result === "rejected" ? answer.code : null;
 }
 
-// A write from one of the invoice's two sheets (a payment, an email), held between tries
-// and across the sheet closing and opening again. `form` is what the sheet showed when it
-// was last sent; `unanswered` says no answer to that send came, so the server may have
-// recorded it.
-export type SheetWrite<F> = { held: HeldWrite; form: F | null; unanswered: boolean };
+// The payments, or the emails, sent from the invoices' sheets, one act an invoice, held
+// outside the screen: leaving the invoice and coming back finds the act where it was. The id
+// is the act's, not the form's: it is kept until the invoice holds something under it. The
+// server answers a repeat of one id as a duplicate and refuses other contents under it, so
+// whatever the form holds by then, and in whatever order its tries arrive, one act is never
+// recorded or emailed twice. The office keeps its own the same way (apps/web's
+// invoice-screen.tsx, useAct).
+export type SheetWrite<F> = {
+  id: string;
+  // The form as it was last sent, while no answer to it is known; null otherwise.
+  form: F | null;
+};
+type Answer = { result: string; code?: string };
 
-const newWrite = <F>(id: string): SheetWrite<F> => ({
-  held: heldWrite(id),
-  form: null,
-  unanswered: false,
-});
-
-// Opening the sheet. While the last send is unanswered its write is kept, and its form
-// shown as it was sent, so a try again is that same request and the server answers it
-// `duplicate` rather than recording it twice. Otherwise a new write, under a new id, from
-// what the sheet offers now.
-export function reopenWrite<F>(
-  write: SheetWrite<F> | undefined,
-  offered: F,
-  mint: () => string,
-): { write: SheetWrite<F>; form: F } {
-  if (write !== undefined && write.unanswered && write.form !== null) {
-    return { write, form: write.form };
-  }
-  return { write: newWrite<F>(mint()), form: offered };
+export function createWrites<F>(mint: () => string) {
+  // By invoice.
+  const held = new Map<string, SheetWrite<F>>();
+  return {
+    // The act a sheet opens on: the one under way, as it was sent, unless the invoice lists
+    // it by now.
+    open(invoiceId: string, listed: readonly string[]): SheetWrite<F> {
+      const write = held.get(invoiceId);
+      return write === undefined || listed.includes(write.id)
+        ? { id: mint(), form: null }
+        : write;
+    },
+    // One try of an act, held as it is sent from the moment it leaves. Gives the server's
+    // answer, undefined where none came and the act stands; the id of the sheet's next try;
+    // and whether another try's answer had ended the act before this one came.
+    async send<A extends Answer>(
+      invoiceId: string,
+      write: { id: string; form: F },
+      ask: (id: string) => Promise<A>,
+    ): Promise<{ answer: A | undefined; next: string; late: boolean }> {
+      held.set(invoiceId, write);
+      const answer = await ask(write.id).catch(() => undefined);
+      const now = held.get(invoiceId);
+      const late = now?.id !== write.id;
+      if (answer === undefined) return { answer, next: write.id, late };
+      if (answer.result !== "rejected" || answer.code === "id_conflict") {
+        if (!late) held.delete(invoiceId);
+        return { answer, next: mint(), late };
+      }
+      // Refused: nothing is there under the id, which the next try uses.
+      if (now === write) held.set(invoiceId, { id: write.id, form: null });
+      return { answer, next: write.id, late };
+    },
+  };
 }
-
-// Sending what the sheet holds, as the strings the server compares under an id. The form
-// as it was sent is the same write, under the same id. One changed after an unanswered
-// send is not sent: the earlier one may have gone through, so the invoice is read again
-// first and the sheet starts over from it, under a new id.
-export function trySend<F>(
-  write: SheetWrite<F>,
-  content: readonly string[],
-  mint: () => string,
-): { send: Send } | { reread: true } {
-  const sent = JSON.stringify(content);
-  if (write.unanswered && write.held.sent !== null && write.held.sent !== sent) {
-    return { reread: true };
-  }
-  return { send: nextSend(write.held, content, "", mint) };
-}
-
-// After a send: any answer (recorded, duplicate, a refusal) ends the write, and the next
-// is new; no answer keeps it, unanswered, with the form it was sent from.
-export const afterSend = <F>(
-  send: Send,
-  form: F,
-  answer: "answered" | "none",
-  mint: () => string,
-): SheetWrite<F> =>
-  answer === "answered" ? newWrite<F>(mint()) : { held: send, form, unanswered: true };
 
 // One address, roughly: said wrong under the field before anything is sent. The server's
 // own check (invoice.send's input) is the rule.
@@ -149,20 +166,24 @@ export const looksLikeEmail = (typed: string): boolean =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed.trim());
 
 // What became of an email: sent, now or the first time this send was asked; the mail
-// service's failure; or the server's refusal. A repeat of a send that failed, and no
-// answer at all, are `failed`: it may be sent again.
+// service's failure; `not_sent`, a repeat of a send that failed; or the server's refusal. No
+// answer is `failed`: whether it went is not known.
 export type SendVerdict =
   | "sent"
+  | "not_sent"
   | Extract<SendAnswer, { result: "failed" }>["failure"]
   | Extract<SendAnswer, { result: "rejected" }>["code"]
+  | "bad_address"
   | "failed";
-export function sendVerdict(answer: SendAnswer | undefined): SendVerdict {
+export function sendVerdict(
+  answer: SendAnswer | Refused<"bad_address"> | undefined,
+): SendVerdict {
   if (answer === undefined) return "failed";
   switch (answer.result) {
     case "sent":
       return "sent";
     case "duplicate":
-      return answer.outcome === "sent" ? "sent" : "failed";
+      return answer.outcome === "sent" ? "sent" : "not_sent";
     case "failed":
       return answer.failure;
     case "rejected":
