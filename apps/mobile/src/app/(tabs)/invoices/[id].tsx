@@ -52,6 +52,7 @@ import { announce, felt } from "../../../feedback";
 import { dayName, money, timeOfDay } from "../../../format";
 import { useStrings } from "../../../i18n";
 import { createMinter } from "../../../ids";
+import { signInRefused } from "../../../sync/failures";
 import { useSync } from "../../../sync/provider";
 import { border, color, icon, size, space } from "../../../theme";
 import { Choice } from "../../../ui/choice";
@@ -87,7 +88,7 @@ export default function InvoiceScreen() {
   const { t, language } = useStrings();
   const s = t.invoices;
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { snapshot, refused } = useSync();
+  const { snapshot, refused, heard } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
   const admin = snapshot?.data.me.role === "admin";
@@ -150,7 +151,8 @@ export default function InvoiceScreen() {
   const wait = (kind: "pay" | "email", more: 1 | -1) =>
     setWaiting((tries) => ({ ...tries, [kind]: tries[kind] + more }));
   // A line that asks for a connection, but where the server refuses the sign-in: that is why.
-  const noAnswer = (words: string) => (refused ? t.today.nothingLoaded.signIn : words);
+  const signIn = t.today.nothingLoaded.signIn;
+  const noAnswer = (words: string) => (refused ? signIn : words);
 
   const openPay = (x: Invoice) => {
     const write = payWrites.open(
@@ -185,9 +187,11 @@ export default function InvoiceScreen() {
   const payWords = (p: PayProblem, owedCents: number): string =>
     p === "overpaid"
       ? s.payProblem.overpaid(cash(owedCents))
-      : p === "failed"
-        ? noAnswer(s.payProblem.failed)
-        : s.payProblem[p];
+      : p === "sign_in"
+        ? signIn
+        : p === "failed"
+          ? noAnswer(s.payProblem.failed)
+          : s.payProblem[p];
   // Why a payment was not recorded: in its sheet, or on the page once that was closed.
   const refusePay = (p: PayProblem, act: string) => {
     const words = payWords(p, kept.latest()?.owedCents ?? 0);
@@ -204,23 +208,23 @@ export default function InvoiceScreen() {
     setPayProblem(null);
     wait("pay", 1);
     try {
-      const { answer, late } = await payWrites.send(
+      const { answer, error, late } = await payWrites.send(
         x.id,
         { id: act, form: form() },
         (paymentId) =>
-          api.invoice.recordPayment
-            .mutate({
+          heard(
+            api.invoice.recordPayment.mutate({
               id: paymentId,
               invoiceId: x.id,
               amountCents: cents,
               paidOn,
               method,
               note,
-            })
-            .catch(refusedAs("bad_amount")),
+            }),
+          ).catch(refusedAs("bad_amount")),
       );
       const read = wrote("pay");
-      const problem = paymentProblem(answer);
+      const problem = paymentProblem(answer, error);
       // Another try's answer has ended this one, and its sheet is gone: it was told then.
       if (late && !onSheet(act)) return;
       if (problem === null) {
@@ -246,9 +250,11 @@ export default function InvoiceScreen() {
   const sendWords = (p: SendProblem): string =>
     p === "bad_address"
       ? s.badAddress
-      : p === "failed"
-        ? noAnswer(s.sendProblem.failed)
-        : s.sendProblem[p];
+      : p === "sign_in"
+        ? signIn
+        : p === "failed"
+          ? noAnswer(s.sendProblem.failed)
+          : s.sendProblem[p];
   const refuseSend = (p: SendProblem, act: string) => {
     if (!onSheet(act)) return tell(sendWords(p), "error");
     setSendProblem(p);
@@ -262,16 +268,16 @@ export default function InvoiceScreen() {
     setSendProblem(null);
     wait("email", 1);
     try {
-      const { answer, next, late } = await emailWrites.send(
+      const { answer, error, next, late } = await emailWrites.send(
         x.id,
         { id: act, form: { to } },
         (sendId) =>
-          api.invoice.send
-            .mutate({ id: sendId, invoiceId: x.id, to: address })
-            .catch(refusedAs("bad_address")),
+          heard(
+            api.invoice.send.mutate({ id: sendId, invoiceId: x.id, to: address }),
+          ).catch(refusedAs("bad_address")),
       );
       const read = wrote("send");
-      const verdict = sendVerdict(answer);
+      const verdict = sendVerdict(answer, error);
       if (late && !onSheet(act)) return;
       if (verdict === "sent") {
         closeOf(act);
@@ -294,15 +300,15 @@ export default function InvoiceScreen() {
     if (api === null) return;
     setPdfBusy(true);
     try {
-      const page = await api.invoice.pdf.query({ invoiceId: x.id });
+      const page = await heard(api.invoice.pdf.query({ invoiceId: x.id }));
       if (page.result !== "rendered") throw new Error(page.reason);
       const file = new File(Paths.cache, page.filename);
       if (file.exists) file.delete();
       file.create();
       await file.write(page.pdf, { encoding: "base64" });
       await file.preview({ title: page.filename, mimeType: "application/pdf" });
-    } catch {
-      tell(s.pdfFailed, "error");
+    } catch (error) {
+      tell(signInRefused(error) ? signIn : s.pdfFailed, "error");
     } finally {
       setPdfBusy(false);
     }

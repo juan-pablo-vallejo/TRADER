@@ -4,6 +4,7 @@
 // email the person's; from then on it shows greyed with the number, and the office changes
 // it. A refusal is said in the server's own terms (catalog, addEmail.refused), beside the
 // step it belongs to, and aloud. Needs a connection: a call that does not go through says so.
+// A refused sign-in is said by Me, below this form, with the way back in.
 import { signInIdentifier } from "@trader/api/contract";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -11,6 +12,8 @@ import { StyleSheet, View } from "react-native";
 import type { Api } from "../api";
 import { announce, felt } from "../feedback";
 import { useSpeech, useStrings } from "../i18n";
+import { signInRefused } from "../sync/failures";
+import { useSync } from "../sync/provider";
 import { border, color, size, space, type } from "../theme";
 import { Button, text } from "./controls";
 import { Field } from "./field";
@@ -20,6 +23,7 @@ type Refusal = keyof ReturnType<typeof useStrings>["t"]["addEmail"]["refused"];
 
 export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
   const { t, language } = useStrings();
+  const { heard } = useSync();
   const a = t.addEmail;
   const speech = useSpeech();
   const [step, setStep] = useState<"email" | "code">("email");
@@ -41,7 +45,9 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
     setBusy(true);
     setNote(null);
     try {
-      const answer = await api.me.sendEmailCode.mutate({ email: typed.email, language });
+      const answer = await heard(
+        api.me.sendEmailCode.mutate({ email: typed.email, language }),
+      );
       if (answer.result === "sent") {
         setEmail(typed.email);
         setCode("");
@@ -49,8 +55,8 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
       } else {
         say(answer.code);
       }
-    } catch {
-      say("failed");
+    } catch (error) {
+      if (!signInRefused(error)) say("failed");
     } finally {
       setBusy(false);
     }
@@ -60,7 +66,7 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
     setBusy(true);
     setNote(null);
     try {
-      const answer = await api.me.addEmail.mutate({ code });
+      const answer = await heard(api.me.addEmail.mutate({ code }));
       if (answer.result === "added") {
         felt("success");
         announce(a.added);
@@ -70,8 +76,8 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
         // A code that can no longer work: back to the email, to ask for a new one.
         if (answer.code === "no_code") setStep("email");
       }
-    } catch {
-      say("failed");
+    } catch (error) {
+      if (!signInRefused(error)) say("failed");
     } finally {
       setBusy(false);
     }

@@ -592,6 +592,8 @@ export const es: Catalog = {
       failed: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo.",
       unknown:
         "No pudimos saber si eso se hizo. Revisa tu conexión e inténtalo de nuevo: es seguro.",
+      sign_in:
+        "El sistema de la oficina no aceptó este inicio de sesión. Inicia sesión de nuevo.",
     },
     job: {
       here: "Aquí ahora",
@@ -644,7 +646,8 @@ export const es: Catalog = {
       wrong_code: "Ese código no funcionó. Revísalo o pide uno nuevo.",
       too_many: "Demasiados intentos. Inténtalo de nuevo en un día.",
       address_held: "Este correo inicia sesión en otra cuenta. Usa otro correo.",
-      failed: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo.",
+      failed:
+        "No pudimos saber si eso se hizo. Revisa tu conexión e inténtalo de nuevo: es seguro.",
     },
   },
   adminToday: {
@@ -717,7 +720,8 @@ export const es: Catalog = {
       "No se pudieron cargar tus datos: este teléfono no llegó a la oficina. Conéctate e inténtalo de nuevo.",
     save: "Guardar",
     saved: "Guardado.",
-    saveFailed: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo.",
+    saveFailed:
+      "No pudimos saber si eso se hizo. Revisa tu conexión e inténtalo de nuevo: es seguro.",
     build: (build) => `Versión ${build}`,
     testReportSent: "Informe de prueba enviado.",
   },

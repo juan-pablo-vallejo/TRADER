@@ -566,6 +566,7 @@ export const en: Catalog = {
       failed: "That did not go through. Check your connection and try again.",
       unknown:
         "We could not tell whether that went through. Check your connection and try again: it is safe.",
+      sign_in: "The office's system did not accept this sign-in. Sign in again.",
     },
     job: {
       here: "Here now",
@@ -617,7 +618,8 @@ export const en: Catalog = {
       wrong_code: "That code did not work. Check it, or ask for a new one.",
       too_many: "Too many tries. Try again in a day.",
       address_held: "This email signs in to another account. Use another email.",
-      failed: "That did not go through. Check your connection and try again.",
+      failed:
+        "We could not tell whether that went through. Check your connection and try again: it is safe.",
     },
   },
   adminToday: {
@@ -689,7 +691,8 @@ export const en: Catalog = {
       "Your details could not load: this phone could not reach the office. Connect and try again.",
     save: "Save",
     saved: "Saved.",
-    saveFailed: "That did not go through. Check your connection and try again.",
+    saveFailed:
+      "We could not tell whether that went through. Check your connection and try again: it is safe.",
     build: (build) => `Build ${build}`,
     testReportSent: "Test report sent.",
   },

@@ -11,6 +11,7 @@ import {
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
+import { noVerdict } from "../sync/crew";
 
 export type InvoiceList = Awaited<ReturnType<Api["invoice"]["list"]["query"]>>;
 export type Invoice = Awaited<ReturnType<Api["invoice"]["read"]["query"]>>;
@@ -100,13 +101,18 @@ export const refusedAs =
   };
 
 // Why a payment was not recorded, by the server's own code; null once it is (a duplicate
-// is the same payment, recorded the first time). No answer is `failed`.
+// is the same payment, recorded the first time). No answer is `failed`, or `sign_in` where
+// the server refused the sign-in.
 export type PayProblem =
-  Extract<PayAnswer, { result: "rejected" }>["code"] | "bad_amount" | "failed";
+  | Extract<PayAnswer, { result: "rejected" }>["code"]
+  | "bad_amount"
+  | "failed"
+  | "sign_in";
 export function paymentProblem(
   answer: PayAnswer | Refused<"bad_amount"> | undefined,
+  error?: unknown,
 ): PayProblem | null {
-  if (answer === undefined) return "failed";
+  if (answer === undefined) return noVerdict(error, "failed");
   return answer.result === "rejected" ? answer.code : null;
 }
 
@@ -137,18 +143,23 @@ export function createWrites<F>(mint: () => string) {
         : write;
     },
     // One try of an act, held as it is sent from the moment it leaves. Gives the server's
-    // answer, undefined where none came and the act stands; the id of the sheet's next try;
-    // and whether another try's answer had ended the act before this one came.
+    // answer, undefined where none came and the act stands, with the error it ended in; the
+    // id of the sheet's next try; and whether another try's answer had ended the act before
+    // this one came.
     async send<A extends Answer>(
       invoiceId: string,
       write: { id: string; form: F },
       ask: (id: string) => Promise<A>,
-    ): Promise<{ answer: A | undefined; next: string; late: boolean }> {
+    ): Promise<{ answer: A | undefined; error?: unknown; next: string; late: boolean }> {
       held.set(invoiceId, write);
-      const answer = await ask(write.id).catch(() => undefined);
+      let error: unknown;
+      const answer = await ask(write.id).catch((reason: unknown) => {
+        error = reason;
+        return undefined;
+      });
       const now = held.get(invoiceId);
       const late = now?.id !== write.id;
-      if (answer === undefined) return { answer, next: write.id, late };
+      if (answer === undefined) return { answer, error, next: write.id, late };
       if (answer.result !== "rejected" || answer.code === "id_conflict") {
         if (!late) held.delete(invoiceId);
         return { answer, next: mint(), late };
@@ -167,18 +178,20 @@ export const looksLikeEmail = (typed: string): boolean =>
 
 // What became of an email: sent, now or the first time this send was asked; the mail
 // service's failure; `not_sent`, a repeat of a send that failed; or the server's refusal. No
-// answer is `failed`: whether it went is not known.
+// answer is `failed`: whether it went is not known; or `sign_in`, as a payment's is.
 export type SendVerdict =
   | "sent"
   | "not_sent"
   | Extract<SendAnswer, { result: "failed" }>["failure"]
   | Extract<SendAnswer, { result: "rejected" }>["code"]
   | "bad_address"
-  | "failed";
+  | "failed"
+  | "sign_in";
 export function sendVerdict(
   answer: SendAnswer | Refused<"bad_address"> | undefined,
+  error?: unknown,
 ): SendVerdict {
-  if (answer === undefined) return "failed";
+  if (answer === undefined) return noVerdict(error, "failed");
   switch (answer.result) {
     case "sent":
       return "sent";

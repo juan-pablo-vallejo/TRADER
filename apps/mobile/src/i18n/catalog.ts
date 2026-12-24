@@ -603,6 +603,8 @@ export type Catalog = {
       failed: string;
       // No answer came: it may have been made.
       unknown: string;
+      // The server refuses the sign-in: today.nothingLoaded.signIn.
+      sign_in: string;
     };
     job: {
       here: string;
@@ -655,6 +657,7 @@ export type Catalog = {
       wrong_code: string;
       too_many: string;
       address_held: string;
+      // No answer came: the code may have been sent, or the email added.
       failed: string;
     };
   };
@@ -711,6 +714,7 @@ export type Catalog = {
     notLoaded: string;
     save: string;
     saved: string;
+    // No answer came: it may have been saved.
     saveFailed: string;
     build: (build: string) => string;
     // A staging build only: the answer to a long press on the build's number.

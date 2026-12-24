@@ -49,7 +49,7 @@ apps/mobile/src/ui/job-sheet.tsx         clock                        06-job-she
 apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew,earlier-day 12-today-no-shift,15-crew
 apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-refused,schedule-stale-capture,schedule-stale-review,sign-in-ended 08-sync-sheet,32-sync-waiting,33-sync-refused,34-sync-paused
 apps/mobile/src/ui/sign-in-again.tsx     sign-in-ended,admin-sign-in-ended -
-apps/mobile/src/sync/crew.ts             crew,admin-schedule          -
+apps/mobile/src/sync/crew.ts             crew,admin-schedule,admin-invoices -
 apps/mobile/src/sync/week.ts             schedule,schedule-none       -
 apps/mobile/src/sync/today.ts            clock,schedule-offered,schedule-none,schedule-refused,earlier-day,sign-in-ended -
 apps/mobile/src/sync/entry.ts            offline-capture,schedule-refused 08-sync-sheet,32-sync-waiting,33-sync-refused

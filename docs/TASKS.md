@@ -247,11 +247,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   390 and 1280 in both languages: a draft, and an invoice sent and owed, paid, and void.
 - Done when: each state is seen.
 
-**The admin's phone: what the drawing found** (interface-change)
-
-- Built, the admin's flows green in both languages on both phones.
-- Done when: airplane mode shows each kept screen with its buttons greyed.
-
 **The whole-app sweep** (interface-change)
 
 - `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,

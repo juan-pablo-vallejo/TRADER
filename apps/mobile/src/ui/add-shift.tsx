@@ -29,10 +29,12 @@ import {
   heldWrite,
   type HeldWrite,
   nextSend,
+  noVerdict,
   offeredEnd,
   type Refusal,
   schedulable,
 } from "../sync/crew";
+import { useSync } from "../sync/provider";
 import { space } from "../theme";
 import { Choice, TimeStepper } from "./choice";
 import { Button, text } from "./controls";
@@ -70,6 +72,7 @@ export function AddShiftForm({
 }) {
   const { t, language } = useStrings();
   const api = useAdminApi();
+  const { heard } = useSync();
   const wrote = useWrote();
   const people = useKept(person === null ? READS.people : null, (a) =>
     a.people.list.query(),
@@ -155,10 +158,12 @@ export function AddShiftForm({
     setProblem(null);
     const plan = { userId: personId, jobId, expectedStart: start, expectedEnd: end };
     try {
-      const answer = await api.shift.create.mutate({
-        ...plan,
-        days: [{ id: send.id, workDate: day }],
-      });
+      const answer = await heard(
+        api.shift.create.mutate({
+          ...plan,
+          days: [{ id: send.id, workDate: day }],
+        }),
+      );
       const refusal = writeRefusal(answer);
       if (refusal !== null) {
         held.current = answered(send, true, () => mint(Date.now()));
@@ -170,10 +175,10 @@ export function AddShiftForm({
         personName: name,
         workDate: day,
       });
-    } catch {
+    } catch (error) {
       // It may have been made: the weeks and today are read again.
       void wrote("add");
-      refuse("unknown");
+      refuse(noVerdict(error, "unknown"));
     } finally {
       setSaving(false);
     }

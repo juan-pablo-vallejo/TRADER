@@ -36,6 +36,7 @@ import {
   heldWrite,
   type HeldWrite,
   nextSend,
+  noVerdict,
   offeredEnd,
   refusalOf,
   type CrewPerson,
@@ -71,7 +72,7 @@ type Open =
   | { kind: "job"; id: string }
   | { kind: "locate"; id: string };
 
-type Problem = Refusal | "pickPerson" | "pickJob" | "noFix";
+type Problem = Refusal | "unknown" | "pickPerson" | "pickJob" | "noFix";
 
 // A tone and an icon per status: never color alone, the word is always beside them.
 const TONE: Record<
@@ -123,7 +124,7 @@ export default function CrewTab() {
   // name: the catalog's one range, which breaks only between its two times.
   const timeRange = (start: string, end: string): string =>
     t.today.shiftHours(wallTime(start, language), wallTime(end, language));
-  const { snapshot, refused } = useSync();
+  const { snapshot, refused, heard } = useSync();
   const [view, setView] = useState<"person" | "job">("person");
   const [open, setOpen] = useState<Open>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -231,6 +232,12 @@ export default function CrewTab() {
     announce(said);
     if (write !== null) await wrote(write);
   };
+  // No answer came: it may have been made, so what it would change is read again. A refused
+  // sign-in wrote nothing, and says so instead.
+  const unanswered = (error: unknown, write: Write) => {
+    void wrote(write);
+    refuse(noVerdict(error, "unknown"));
+  };
 
   const saveMove = async () => {
     if (api === null || open?.kind !== "move") return refuse("failed");
@@ -247,22 +254,24 @@ export default function CrewTab() {
     const at = send.at;
     setSaving(true);
     try {
-      const answer = await api.shift.moveToday.mutate({
-        id: send.id,
-        userId: open.personId,
-        jobId,
-        at,
-        // Always: with no shift covering the minute the server has no end to inherit.
-        expectedEnd: end > at ? end : offeredEnd(at),
-      });
+      const answer = await heard(
+        api.shift.moveToday.mutate({
+          id: send.id,
+          userId: open.personId,
+          jobId,
+          at,
+          // Always: with no shift covering the minute the server has no end to inherit.
+          expectedEnd: end > at ? end : offeredEnd(at),
+        }),
+      );
       const refusal = refusalOf(answer);
       if (refusal !== null) {
         held.current = answered(send, true, () => mint(Date.now()));
         return refuse(refusal);
       }
       await written(t.crew.form.moved, "move");
-    } catch {
-      refuse("failed");
+    } catch (error) {
+      unanswered(error, "move");
     } finally {
       setSaving(false);
     }
@@ -276,14 +285,16 @@ export default function CrewTab() {
       const fix = await currentFix();
       if (fix === null) return refuse("noFix");
       // The place alone: job.setLocation writes nothing the office typed.
-      const answer = await api.job.setLocation.mutate({
-        jobId: id,
-        location: { ...fix, radiusM: SET_RADIUS_M },
-      });
+      const answer = await heard(
+        api.job.setLocation.mutate({
+          jobId: id,
+          location: { ...fix, radiusM: SET_RADIUS_M },
+        }),
+      );
       if (answer.result !== "updated") return refuse("failed");
       await written(t.crew.job.set, "locate");
-    } catch {
-      refuse("failed");
+    } catch (error) {
+      unanswered(error, "locate");
     } finally {
       setSaving(false);
     }

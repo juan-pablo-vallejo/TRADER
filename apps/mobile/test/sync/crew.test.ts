@@ -13,6 +13,7 @@ import {
   nextSend,
   offeredEnd,
   quarterAfter,
+  noVerdict,
   refusalOf,
   schedulable,
   stepTime,
@@ -189,6 +190,22 @@ describe("the crew by job", () => {
 });
 
 describe("a refusal, as one of the tab's sentences", () => {
+  it("tells a refused sign-in from no answer, in the words of an admin's card", () => {
+    const refused = { data: { code: "UNAUTHORIZED" } };
+    expect(noVerdict(refused, "unknown")).toBe("sign_in");
+    expect(noVerdict(new Error("Network request failed"), "unknown")).toBe("unknown");
+    for (const t of [en, es])
+      expect(t.crew.refusal.sign_in).toBe(t.today.nothingLoaded.signIn);
+  });
+
+  // The failure: "That did not go through", of a name or an email the server had taken.
+  it("says of a write no answer came to that nobody could tell, on Me as on the crew's tabs", () => {
+    for (const t of [en, es]) {
+      expect(t.me.saveFailed).toBe(t.crew.refusal.unknown);
+      expect(t.addEmail.refused.failed).toBe(t.crew.refusal.unknown);
+    }
+  });
+
   it("names what the server answered, and anything unknown as a failure", () => {
     expect(refusalOf({ result: "created" })).toBeNull();
     expect(refusalOf({ result: "moved" })).toBeNull();

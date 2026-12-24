@@ -51,7 +51,7 @@ import { useSpeech, useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
 import { CYCLE_MS } from "../../sync/clock";
-import { offeredEnd, schedulable } from "../../sync/crew";
+import { noVerdict, offeredEnd, schedulable } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
 import { border, color, icon, size, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
@@ -81,7 +81,7 @@ export default function Schedule() {
   const speech = useSpeech();
   const { width, fontScale } = useWindowDimensions();
   const huge = useLayout().text === "huge";
-  const { snapshot, refused } = useSync();
+  const { snapshot, refused, heard } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
   const admin = snapshot?.data.me.role === "admin";
@@ -174,10 +174,11 @@ export default function Schedule() {
     announce(why);
   };
   const refuse = (p: Problem) => stop(problemText(p));
-  // No answer came: it may have been made, so the week is read again.
-  const unanswered = (write: "edit" | "remove" | "endEarly") => {
+  // No answer came: it may have been made, so the week is read again. A refused sign-in
+  // wrote nothing, and says so instead.
+  const unanswered = (error: unknown, write: "edit" | "remove" | "endEarly") => {
     void wrote(write);
-    refuse("unknown");
+    refuse(noVerdict(error, "unknown"));
   };
   // A verdict the server gave: seen in the toast, felt and said. Nothing written (no
   // change to send) is seen and said, and not felt: the success haptic is a write's.
@@ -198,9 +199,9 @@ export default function Schedule() {
   ) => {
     const undo = () => {
       setToast((was) => (was?.id === id ? { ...was, busy: true } : was));
-      void back()
+      void heard(back())
         .then((answer) => seenRefusal(answer))
-        .catch(() => "unknown" as const)
+        .catch((error: unknown) => noVerdict(error, "unknown"))
         .then((refusal) => {
           // Said where its toast was, unless a newer one has taken its place.
           const put = (next: ToastState) =>
@@ -270,7 +271,7 @@ export default function Schedule() {
     if (before !== null) return refuse(before);
     setSaving(true);
     try {
-      const answer = await api.shift.update.mutate(to);
+      const answer = await heard(api.shift.update.mutate(to));
       if (answer.result === "rejected" && answer.code === "stale") {
         return meanwhile(x, answer.stored);
       }
@@ -294,8 +295,8 @@ export default function Schedule() {
         },
         "success",
       );
-    } catch {
-      unanswered("edit");
+    } catch (error) {
+      unanswered(error, "edit");
     } finally {
       setSaving(false);
     }
@@ -306,7 +307,7 @@ export default function Schedule() {
     if (api === null) return refuse("failed");
     setSaving(true);
     try {
-      const answer = await api.shift.remove.mutate(removalOf(x));
+      const answer = await heard(api.shift.remove.mutate(removalOf(x)));
       if (answer.result === "rejected" && answer.code === "stale") {
         return meanwhile(x, answer.stored);
       }
@@ -323,8 +324,8 @@ export default function Schedule() {
         },
         "success",
       );
-    } catch {
-      unanswered("remove");
+    } catch (error) {
+      unanswered(error, "remove");
     } finally {
       setSaving(false);
     }
@@ -336,10 +337,9 @@ export default function Schedule() {
     if (api === null) return refuse("failed");
     setSaving(true);
     try {
-      const answer = await api.shift.endEarly.mutate({
-        shiftId: x.id,
-        expectedEnd: endAt,
-      });
+      const answer = await heard(
+        api.shift.endEarly.mutate({ shiftId: x.id, expectedEnd: endAt }),
+      );
       const refusal = writeRefusal(answer);
       if (refusal !== null) return refuse(refusal);
       close();
@@ -348,8 +348,8 @@ export default function Schedule() {
         { text: answer.result === "unchanged" ? s.unchanged : s.endedEarly },
         "success",
       );
-    } catch {
-      unanswered("endEarly");
+    } catch (error) {
+      unanswered(error, "endEarly");
     } finally {
       setSaving(false);
     }

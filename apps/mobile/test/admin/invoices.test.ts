@@ -394,17 +394,20 @@ describe("a request the server would not read", () => {
   });
 
   it("is not what any other failure is: whether it was taken is not known", async () => {
-    for (const lost of [
-      error("INTERNAL_SERVER_ERROR"),
-      error("UNAUTHORIZED"),
-      new TypeError("Network request failed"),
-      undefined,
-    ]) {
+    for (const [lost, said] of [
+      [error("INTERNAL_SERVER_ERROR"), "failed"],
+      // Nothing of this try was taken; an earlier one under the id may have been.
+      [error("UNAUTHORIZED"), "sign_in"],
+      [new TypeError("Network request failed"), "failed"],
+      [undefined, "failed"],
+    ] as const) {
       const writes = createWrites<string>(() => "id");
-      const { answer } = await writes.send("invoice", { id: "id", form: "a@b.co" }, () =>
+      const came = await writes.send("invoice", { id: "id", form: "a@b.co" }, () =>
         Promise.reject(lost).catch(refusedAs("bad_address")),
       );
-      expect(sendVerdict(answer)).toBe("failed");
+      expect(came.answer).toBeUndefined();
+      expect(sendVerdict(undefined, came.error)).toBe(said);
+      expect(paymentProblem(undefined, came.error)).toBe(said);
       expect(writes.open("invoice", [])).toEqual({ id: "id", form: "a@b.co" });
     }
   });

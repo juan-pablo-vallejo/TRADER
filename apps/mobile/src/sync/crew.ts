@@ -11,6 +11,7 @@ import {
 import type { Api } from "../api";
 import { timeOfDay } from "../format";
 import type { Catalog, Language } from "../i18n/catalog";
+import { signInRefused } from "./failures";
 
 export type Crew = Awaited<ReturnType<Api["overview"]["today"]["query"]>>;
 export type CrewPerson = Crew["people"][number];
@@ -114,7 +115,7 @@ const REFUSALS = [
   "stale",
   "not_earlier",
 ] as const;
-export type Refusal = (typeof REFUSALS)[number] | "clocked" | "failed";
+export type Refusal = (typeof REFUSALS)[number] | "clocked" | "failed" | "sign_in";
 
 type Answer =
   { result: string; code?: string; issues?: readonly { code: string }[] } | undefined;
@@ -126,6 +127,11 @@ export function refusalOf(answer: Answer): Refusal | null {
     ? (answer.code as Refusal)
     : "failed";
 }
+
+// A write that got no verdict: the server refused the sign-in, and wrote nothing; else what
+// the caller says of one with no answer.
+export const noVerdict = <P extends string>(error: unknown, otherwise: P) =>
+  signInRefused(error) ? "sign_in" : otherwise;
 
 // A write from one of the tab's sheets (add a shift, move a person), as it is sent and sent
 // again. Its id is minted when the sheet opens and kept with what it sent, the minute of a
