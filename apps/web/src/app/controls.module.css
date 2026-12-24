@@ -141,20 +141,25 @@ a.secondary {
   color: var(--ink-secondary);
 }
 .input,
-/* A select is drawn by the office, its mark included (theme.css, --select-mark), so it is
-   the field's height and edge in every browser. */
 .select {
   appearance: none;
   font: inherit;
   min-height: var(--target);
-  padding: 0 calc(2 * var(--space-3) + var(--select-mark-width)) 0 var(--space-3);
-  background: var(--surface) var(--select-mark) no-repeat right var(--space-3) center /
-    var(--select-mark-width) auto;
+  padding: 0 var(--space-3);
+  background: var(--surface);
   color: var(--ink);
   border: var(--hairline) solid var(--control-border);
   border-radius: var(--radius-card);
   box-sizing: border-box;
   width: 100%;
+}
+/* A select is drawn by the office, its mark included (theme.css, --select-mark), so it is
+   the field's height and edge in every browser. The mark is a list's alone: a field that is
+   typed in has none. */
+.select {
+  padding-right: calc(2 * var(--space-3) + var(--select-mark-width));
+  background: var(--surface) var(--select-mark) no-repeat right var(--space-3) center /
+    var(--select-mark-width) auto;
 }
 .input:read-only {
   color: var(--ink-secondary);

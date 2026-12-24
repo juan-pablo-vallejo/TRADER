@@ -1144,6 +1144,14 @@ test("shared pieces: the skip link's height, J from the page, a row named once, 
   await expect(panel.getByRole("group", { name: "Change the email" })).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // A list has its mark; a field that is typed in has none, or it reads as a list.
+  await page.goto("/people?do=invite");
+  const invite = page.getByRole("main").locator("form");
+  await expect(invite.locator("select").first()).toHaveCSS("background-image", /^url/);
+  for (const field of await invite.locator("input").all()) {
+    await expect(field).toHaveCSS("background-image", "none");
+  }
+
   // Invoices' band carries the money outstanding; an issued invoice's, what is owed.
   await page.goto("/invoices");
   await expect(page.getByRole("main").locator("p", { hasText: /^Owed/ })).toHaveText(
