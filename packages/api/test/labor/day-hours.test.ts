@@ -474,6 +474,71 @@ describe("labor.hours", () => {
     });
   });
 
+  it("marks a clock-out on a break and a stretch past twelve hours, among the flagged and in no figure", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin } = await office(tx);
+      const entry = (type: "started" | "paused" | "ended", client: string) =>
+        eventIn(tx, d, { worker: d.w1, job: d.J, type, client });
+      // w1: on a break from noon that nobody ended, out at 15:30.
+      await entry("started", T("12:00"));
+      await entry("paused", T("16:00"));
+      await entry("ended", T("19:30"));
+      // w2: twelve hours to the minute, and the day after a minute more.
+      await shift(tx, d, d.w2, T("12:00"), T("00:00", "2026-10-06"));
+      await shift(tx, d, d.w2, T("12:00", "2026-10-06"), T("00:01", "2026-10-07"));
+      await becomeApp(tx);
+
+      const all = await hours(tx, admin.who);
+      const marked = all.cells.map((c) => [
+        c.worker.id,
+        c.workDate,
+        c.hundredths,
+        c.flags,
+      ]);
+      const w1Day = [d.w1, DAY, 400, ["ended_on_break"]];
+      const w2Next = [d.w2, "2026-10-06", 1202, ["long_stretch"]];
+      expect(marked).toHaveLength(3);
+      expect(marked).toEqual(
+        expect.arrayContaining([w1Day, [d.w2, DAY, 1200, []], w2Next]),
+      );
+      expect(all.totals).toEqual({
+        hundredths: 400 + 1200 + 1202,
+        openSessions: 0,
+        flaggedEntries: 2,
+      });
+      expect(all.workers.find((w) => w.worker.id === d.w2)!.days).toMatchObject([
+        { workDate: DAY, flaggedEntries: 0, flags: [] },
+        { workDate: "2026-10-06", flaggedEntries: 1, flags: ["long_stretch"] },
+      ]);
+
+      // Flagged only keeps the marked days, and leaves out the twelve hours.
+      const flagged = await hours(tx, admin.who, { flagged: true });
+      expect(
+        flagged.cells.map((c) => [c.worker.id, c.workDate, c.hundredths, c.flags]),
+      ).toEqual([w1Day, w2Next]);
+
+      // The office adds the break's end at 12:30: the mark goes with what it was about, and
+      // what is left is the added entry's own flags.
+      const fixed = await appCallerIn(tx, admin.who).labor.correct({
+        workerId: d.w1,
+        operations: [
+          {
+            kind: "append",
+            id: uuidv7(),
+            type: "resumed",
+            jobId: d.J,
+            clientTimestamp: new Date(T("16:30")),
+          },
+        ],
+      });
+      expect(fixed.result).toBe("accepted");
+      const after = await hours(tx, admin.who, { workerId: d.w1 });
+      expect(after.cells.map((c) => [c.hundredths, c.flags])).toEqual([
+        [700, ["corrected", "user_timed"]],
+      ]);
+    });
+  });
+
   // The push's own writer, as w1's phone sends a day it captured with no connection.
   function offlineDay(tx: Tx, d: WorkDay) {
     const now = new Date();

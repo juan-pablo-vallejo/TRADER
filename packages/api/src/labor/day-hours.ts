@@ -14,7 +14,7 @@
 // it names who the range is about, so a person nobody recorded anything for is on the screen
 // too. The range is refused past its bound, never truncated, and there is no limit, so
 // nothing in it is left out.
-import { entryFlag, companies, jobs, users, entries } from "@trader/db/schema";
+import { companies, jobs, users, entries } from "@trader/db/schema";
 import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -26,8 +26,8 @@ import { forbidden } from "../core/trpc";
 import { readJob } from "../jobs/list";
 import { sessionAccounting } from "./accounting";
 import { dayHours, type DayCell } from "./hours";
-import { REASON_ORDER } from "../sync/flags";
 import { RANGE_REFUSAL, rangeWithinBound } from "./ledger";
+import { DAY_FLAGS } from "./marks";
 import { compareNames } from "../contract/order";
 
 // Every cell of the workers named, whatever its date or job: the caller selects.
@@ -64,7 +64,7 @@ export const hoursInput = z
     to: workDay,
     workerId: z.uuid().optional(),
     jobId: z.uuid().optional(),
-    // Only the cells an entry of which carries a flag: every sum below is then of those.
+    // Only the cells that carry a flag or a mark: every sum below is then of those.
     flagged: z.boolean().optional(),
   })
   .refine(rangeWithinBound, RANGE_REFUSAL);
@@ -75,7 +75,7 @@ const figures = {
   hundredths: z.number().int(),
   // Sessions with no clock-out yet: nothing of theirs is above.
   openSessions: z.number().int(),
-  // Entries that carry a flag, each counted once.
+  // Entries that carry a flag, a stretch's marks being its clock-out's, each counted once.
   flaggedEntries: z.number().int(),
 };
 type Figures = { [K in keyof typeof figures]: number };
@@ -109,8 +109,9 @@ export const hoursOutput = z.strictObject({
       job: z.strictObject({ id: z.uuid(), name: z.string() }),
       workDate: z.iso.date(),
       ...figures,
-      // Every flag of the entries behind the cell, in the enum's order.
-      flags: z.array(z.enum(entryFlag.enumValues)),
+      // Every flag of the entries behind the cell, and every mark of its stretches
+      // (marks.ts), in their order.
+      flags: z.array(z.enum(DAY_FLAGS)),
     }),
   ),
   // Each worker with a cell above and the sum of their cells, by name then id; and that
@@ -123,7 +124,7 @@ export const hoursOutput = z.strictObject({
         z.strictObject({
           workDate: z.iso.date(),
           ...figures,
-          flags: z.array(z.enum(entryFlag.enumValues)),
+          flags: z.array(z.enum(DAY_FLAGS)),
         }),
       ),
     }),
@@ -245,7 +246,7 @@ export async function readHours(
       return {
         workDate,
         ...sumOf(those),
-        flags: REASON_ORDER.filter((f) => those.some((c) => c.flags.includes(f))),
+        flags: DAY_FLAGS.filter((f) => those.some((c) => c.flags.includes(f))),
       };
     });
   const workers = people.flatMap((worker) => {

@@ -24,3 +24,20 @@ export const clockAfter = (step: ClockStep, entry: ClockEntry): ClockStep | unde
 // How many minutes before a shift's start a clock-in is admitted, where the schedule is
 // enforced (shifts/eligibility.ts); the phone offers the shift from the same minute.
 export const EARLY_MINUTES = 15;
+
+// How many hours one stretch may last, from clock-in to clock-out with its breaks, before the
+// office is asked to look at it (labor/marks.ts): a longer one is marked, one of exactly this
+// long is not.
+export const LONG_STRETCH_HOURS = 12;
+
+// What a stretch can be marked with. `ended_on_break`: the clock-out came while a break was
+// running, so all the time since that break began is break. `long_stretch`: more than
+// LONG_STRETCH_HOURS from clock-in to clock-out, breaks included.
+export const MARKS = ["ended_on_break", "long_stretch"] as const;
+export type Mark = (typeof MARKS)[number];
+
+// Whether a person's day on a job has a line of its own, on Hours' list and in the payroll
+// file: one with hours, and a marked one whatever its hours round to, since a break nobody
+// ended can take a whole day.
+export const hasLine = (day: { hundredths: number; flags: readonly string[] }): boolean =>
+  day.hundredths > 0 || MARKS.some((mark) => day.flags.includes(mark));

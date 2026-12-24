@@ -110,6 +110,7 @@ describe("labor.ledger", () => {
           accounting: "eligible",
           eligibleWorkedMs: 4 * HOUR,
           corrected: false,
+          marks: [],
           events: [started, ended].map((id, i) => ({
             id,
             type: i === 0 ? "started" : "ended",
@@ -304,6 +305,45 @@ describe("labor.ledger", () => {
         [false, []],
       ]);
       expect(sessions[1]!.events.map((e) => e.flags)).toEqual([[], []]);
+    });
+  });
+
+  it("marks a stretch as it stands: a clock-out on a break, more than twelve hours, never a voided one", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin } = await office(tx);
+      const entry = (type: "started" | "paused" | "ended", client: string) =>
+        eventIn(tx, d, { worker: d.w1, job: d.J, type, client });
+      // In at 08:00, on a break from noon, out at 20:30; and the next day the same, voided.
+      const started = [];
+      for (const day of [DAY, "2026-10-06"]) {
+        const next = day === DAY ? "2026-10-06" : "2026-10-07";
+        started.push(await entry("started", T("12:00", day)));
+        await entry("paused", T("16:00", day));
+        await entry("ended", T("00:30", next));
+      }
+      await eventIn(tx, d, {
+        worker: d.w1,
+        job: d.J,
+        type: "voided",
+        client: T("12:00", "2026-10-07"),
+        voids: started[1]!,
+        initiator: admin.id,
+        flags: ["corrected"],
+      });
+      await shift(tx, d, d.w1, T("12:00", "2026-10-08"), T("00:00", "2026-10-09"));
+      await entry("started", T("12:00", "2026-10-09"));
+      await becomeApp(tx);
+
+      const { sessions } = await ledger(tx, admin.who, d.w1);
+      expect(sessions.map((s) => [s.workDate, s.marks])).toEqual([
+        [DAY, ["ended_on_break", "long_stretch"]],
+        ["2026-10-06", []],
+        // Twelve hours to the minute, and one still on the clock.
+        ["2026-10-08", []],
+        ["2026-10-09", []],
+      ]);
+      // A mark is worked out, never stored: every entry's own flags are as they were.
+      expect(sessions[0]!.events.map((e) => e.flags)).toEqual([[], [], []]);
     });
   });
 

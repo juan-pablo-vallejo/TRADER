@@ -1,11 +1,13 @@
 // labor.export: payroll hours for any range of work dates, as a file. One row per worker,
 // work date and job with hours that have ended; the figure is that cell's own
 // (labor/hours.ts: the day's total on the job, rounded once, half-up to the hundredth) and
-// nothing here adds or rounds. Each row carries the flags of the entries behind it, so
-// whoever runs payroll sees what the office may still want to look at. Hours only: no rate,
-// no pay. There is no pay period: the same range asked again later answers what the ledger
-// says then, and nothing is frozen by an export. Names are today's; ids are in the file so a
-// renamed person or job is still the same one. A read: no write.
+// nothing here adds or rounds. Each row carries the flags of the entries behind it and the
+// marks of its stretches (labor/marks.ts), so whoever runs payroll sees what the office may
+// still want to look at; a marked day is a row even at 0.00 (contract/clock.ts, hasLine).
+// Hours only: no rate, no pay. There is no pay period: the same range
+// asked again later answers what the ledger says then, and nothing is frozen by an export.
+// Names are today's; ids are in the file so a renamed person or job is still the same one. A
+// read: no write.
 import { z } from "zod";
 
 import { workDay } from "../shifts/write";
@@ -13,6 +15,7 @@ import type { Tx } from "../core/context";
 import { csv, hoursText, text } from "../core/csv";
 import type { AppUser } from "../core/resolve-user";
 import { readHours, type HoursOutput } from "./day-hours";
+import { hasLine } from "../contract/clock";
 import { compareNames } from "../contract/order";
 
 // Any range that runs forward: a year of payroll is one file.
@@ -29,7 +32,8 @@ export const exportOutput = z.strictObject({
   // What the file adds up to, for the office to check against the screen.
   hundredths: z.number().int(),
   // What the range still holds that the office may want to settle first: entries that
-  // carry a flag, and sessions with no clock-out, whose time is in no row of the file.
+  // carry a flag or a mark, and sessions with no clock-out, whose time is in no row of the
+  // file.
   flaggedEntries: z.number().int(),
   openSessions: z.number().int(),
 });
@@ -49,7 +53,7 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 // Pure: the file of what the hours read answered. By employee name, then work date, then job.
 export function payrollCsv(cells: HoursOutput["cells"]): string {
   const rows = cells
-    .filter((c) => c.hundredths > 0)
+    .filter(hasLine)
     .sort(
       (a, b) =>
         compareNames(a.worker.name, b.worker.name) ||

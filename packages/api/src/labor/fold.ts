@@ -112,6 +112,8 @@ export type Session = {
   workedMs: number;
   breakMs: number;
   elapsedMs: number | null;
+  // The clock-out came while a break was running, and closed it.
+  endedOnBreak: boolean;
   eventSourceIds: string[];
 };
 
@@ -244,6 +246,7 @@ export function replay(events: readonly LaborEvent[]): Replay {
         workedMs: 0,
         breakMs: 0,
         elapsedMs: null,
+        endedOnBreak: false,
         eventSourceIds: [],
       };
       sessions.push(current);
@@ -255,6 +258,7 @@ export function replay(events: readonly LaborEvent[]): Replay {
         current.endedAt = effectiveAt(source);
         current.complete = true;
         current.elapsedMs = t - current.startedAt.getTime();
+        current.endedOnBreak = state === "paused";
       }
     }
     if (current === null) throw new Error("unreachable: a legal non-start has a session");

@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useArrival } from "../../arrival";
 import { announce, felt } from "../../feedback";
-import { dayName, duration, timeOfDay, wallTime } from "../../format";
+import { duration, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
 import { lastReading } from "../../location";
 import type { Captured } from "../../sync/capture";
@@ -22,7 +22,7 @@ import { offerAt, type Tap } from "../../sync/clock";
 import { entryWhen, whyRefused } from "../../sync/entry";
 import { useSync } from "../../sync/provider";
 import {
-  fromEarlierDay,
+  clockWords,
   jobOffered,
   nothingLoaded,
   oneTapSwitch,
@@ -219,8 +219,16 @@ export default function Today() {
   // The day's hours count the running clock from the same marks as the timer (today.ts).
   const workedToday = workedOn(data, records, at.day, now);
   const session = sessionWorkedMs(data, records, clock, now);
-  const earlier =
-    clock.status !== "off" && fromEarlierDay(wallClock(clock.since, zone).day, at.day);
+  // What is said of a clock that is on, its running break and an earlier day's included.
+  const words =
+    clock.status === "off"
+      ? null
+      : clockWords(
+          { data, records, clock, job: nameOf(clock.jobId), now },
+          language,
+          t.today,
+        );
+  const earlier = words?.earlier ?? null;
 
   // One capture: written to the store, answered with "Saved on this phone", a short haptic
   // and the same words spoken.
@@ -236,7 +244,18 @@ export default function Today() {
   const card = cardJob === null ? null : (facts.get(cardJob) ?? null);
   const shift =
     offer?.kind === "eligible" && offer.shift.job.id === cardJob ? offer.shift : null;
+  // The way to the office, where it has set a number: under a sentence that names WhatsApp the
+  // logo alone, under any other its words too.
   const officeChat = whatsAppLink(data.company.phone);
+  const askOffice = (testID: string, label: boolean) =>
+    officeChat !== null && (
+      <WhatsAppButton
+        testID={testID}
+        label={label}
+        spoken={t.today.whatsAppSpoken}
+        onPress={() => void Linking.openURL(officeChat).catch(() => undefined)}
+      />
+    );
   const spoken = spokenTimer(session);
   const noShift = offer !== null && offer.kind !== "eligible" && clock.status === "off";
   const sheetJob = opened === null ? null : (facts.get(opened) ?? null);
@@ -273,9 +292,12 @@ export default function Today() {
           >
             {clock.status === "paused" ? t.today.onBreak : t.today.onTheClock}
           </Text>
-          {!earlier && (
-            <Text style={[text.secondary, onNavy && styles.onNavySoft]}>
-              {t.today.since(timeOfDay(clock.since, zone, language))}
+          {words !== null && words.since !== null && (
+            <Text
+              testID="clock-since"
+              style={[text.secondary, onNavy && styles.onNavySoft]}
+            >
+              {words.since}
             </Text>
           )}
         </View>
@@ -367,13 +389,7 @@ export default function Today() {
           {t.today.pickToClockIn}
         </Text>
       )}
-      {noShift && officeChat !== null && (
-        <WhatsAppButton
-          testID="whatsapp-office"
-          spoken={t.today.whatsAppSpoken}
-          onPress={() => void Linking.openURL(officeChat).catch(() => undefined)}
-        />
-      )}
+      {noShift && askOffice("whatsapp-office", false)}
       {/* On the clock or on a break, Clock out keeps its place and its look: the main
           button, last at the foot. Above it the break's button changes, Start break to End
           break, beside Switch job while working. */}
@@ -418,7 +434,7 @@ export default function Today() {
       {clock.status !== "off" && (
         <Button
           testID="clock-out"
-          label={earlier ? t.today.clockOutNow : t.today.clockOut}
+          label={earlier === null ? t.today.clockOut : t.today.clockOutNow}
           onPress={() => setAsking("clock-out")}
         />
       )}
@@ -458,15 +474,15 @@ export default function Today() {
           </Press>
         )}
 
-        {clock.status !== "off" && earlier && (
+        {earlier !== null && (
           <View testID="today-earlier" style={styles.said} accessibilityRole="alert">
             <Ionicons name="alert-circle" size={icon.line} color={color.attentionInk} />
-            <Text style={[text.body, styles.earlierText]}>
-              {t.today.earlier(
-                nameOf(clock.jobId),
-                dayName(wallClock(clock.since, zone).day, language),
-              )}
-            </Text>
+            <View style={styles.earlier}>
+              <Text testID="today-earlier-text" style={[text.body, styles.earlierText]}>
+                {earlier}
+              </Text>
+              {askOffice("today-earlier-whatsapp", true)}
+            </View>
           </View>
         )}
 
@@ -578,16 +594,18 @@ export default function Today() {
       </ScrollView>
       {!huge && foot}
 
-      {/* Clock out asks once, naming the job and the time worked. */}
+      {/* Clock out asks once, naming the job, the time worked and a running break. A session
+          from an earlier day has the way to the office here too, after the clock-out as its
+          words put it. */}
       <Sheet
         visible={asking === "clock-out" && clock.status !== "off"}
         onClose={() => setAsking(null)}
         title={t.today.clockOutTitle}
         testID="clock-out-sheet"
       >
-        {clock.status !== "off" && (
+        {words !== null && (
           <Text testID="clock-out-body" style={text.body}>
-            {t.today.clockOutBody(duration(session), nameOf(clock.jobId))}
+            {words.clockOut}
           </Text>
         )}
         <Button
@@ -598,6 +616,7 @@ export default function Today() {
             void capture({ action: "end" });
           }}
         />
+        {earlier !== null && askOffice("clock-out-whatsapp", true)}
         <Button
           testID="clock-out-cancel"
           kind="secondary"
@@ -653,7 +672,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.attentionTint,
   },
   refused: { alignItems: "center", backgroundColor: color.problemTint },
-  earlierText: { flex: 1, color: color.attentionInk },
+  earlier: { flex: 1, gap: space[2] },
+  earlierText: { color: color.attentionInk },
   card: {
     ...lift,
     gap: space[1],

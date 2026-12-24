@@ -8,10 +8,11 @@
 // A cell's milliseconds are those of its sessions that have ended. A session still open adds
 // nothing until its clock-out arrives: it is counted apart, so a figure never moves while
 // someone is on the clock. A voided session adds nothing anywhere. A cell carries every flag
-// of the entries its sessions are made of. Hours are integer hundredths everywhere: no float
-// is ever an hour.
-import { REASON_ORDER, type EntryFlag } from "../sync/flags";
+// of the entries its sessions are made of, and the marks of those sessions (marks.ts). Hours
+// are integer hundredths everywhere: no float is ever an hour.
+import type { EntryFlag } from "../sync/flags";
 import type { sessionAccounting } from "./accounting";
+import { DAY_FLAGS, marksOf, type DayFlag } from "./marks";
 import { workDate } from "./work-date";
 
 // 0.01 h.
@@ -37,10 +38,12 @@ export type DayCell = {
   // Sessions with no clock-out yet.
   openSessions: number;
   // Entries in effect behind this cell's sessions that carry a flag: what the office may
-  // want to look at before it runs payroll. An entry is counted once, whatever it holds.
+  // want to look at before it runs payroll. A session's marks are its clock-out's. An entry
+  // is counted once, whatever it holds.
   flaggedEntries: number;
-  // Every flag of the entries in effect behind this cell's sessions, in the enum's order.
-  flags: EntryFlag[];
+  // Every flag of the entries in effect behind this cell's sessions, then every mark of
+  // those sessions, in DAY_FLAGS' order.
+  flags: DayFlag[];
 };
 
 // One worker's cells, from that worker's whole folded ledger, ordered by work date then job.
@@ -51,7 +54,7 @@ export function dayHours(
   timeZone: string,
   flagsOf: (eventId: string) => readonly EntryFlag[],
 ): DayCell[] {
-  const cells = new Map<string, DayCell & { seen: Set<EntryFlag> }>();
+  const cells = new Map<string, DayCell & { seen: Set<DayFlag> }>();
   for (const s of folded.structural.sessions) {
     const counted = folded.byRoot.get(s.rootEventId);
     if (counted === undefined)
@@ -74,8 +77,10 @@ export function dayHours(
       };
       cells.set(key, cell);
     }
-    for (const id of s.eventSourceIds) {
-      const held = flagsOf(id);
+    const marks = marksOf(s);
+    const last = s.eventSourceIds.length - 1;
+    for (const [i, id] of s.eventSourceIds.entries()) {
+      const held: DayFlag[] = [...flagsOf(id), ...(i === last ? marks : [])];
       if (held.length > 0) cell.flaggedEntries++;
       for (const f of held) cell.seen.add(f);
     }
@@ -86,7 +91,7 @@ export function dayHours(
     .map(({ seen, ...c }) => ({
       ...c,
       hundredths: roundHours(c.workedMs),
-      flags: REASON_ORDER.filter((f) => seen.has(f)),
+      flags: DAY_FLAGS.filter((f) => seen.has(f)),
     }))
     .sort(
       (a, b) =>

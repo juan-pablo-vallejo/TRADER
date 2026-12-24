@@ -2,8 +2,11 @@
 // falls in, the crew by job, and a refusal as one of the tab's sentences.
 import { describe, expect, it } from "vitest";
 
+import { en } from "../../src/i18n/en";
+import { es } from "../../src/i18n/es";
 import {
   byJob,
+  clockSince,
   coveringShift,
   heldWrite,
   answered,
@@ -105,6 +108,38 @@ describe("the shift a minute falls in", () => {
     expect(coveringShift(p, "10:59")?.jobId).toBe(J);
     expect(coveringShift(p, "11:00")?.jobId).toBe(K);
     expect(coveringShift(p, "15:30")).toBeNull();
+  });
+});
+
+describe("a person on a break, as an admin reads it", () => {
+  const clock = { ...on(J), since: new Date("2026-11-16T13:00:00Z") } as Exclude<
+    CrewPerson["clock"],
+    { status: "off" }
+  >;
+  // Intl writes a no-break space before "PM".
+  const since = (status: "working" | "paused", language: "en" | "es") =>
+    clockSince(
+      { ...clock, status },
+      "America/New_York",
+      language,
+      language === "en" ? en : es,
+    ).replace(/[\u00a0\u202f]/g, " ");
+
+  // The failure: beside "On a break", the clock-in's time read as the break's.
+  it("has the clock-in's time said to be the clock's, on Crew and on Today", () => {
+    expect(since("paused", "en")).toBe("On the clock since 8:00 AM");
+    expect(since("paused", "es")).toBe("Trabajando desde las 8:00 a. m.");
+    expect(en.adminToday.onBreakAt("Elm St", "8:00 AM")).toBe(
+      "On a break at Elm St. On the clock since 8:00 AM.",
+    );
+    expect(es.adminToday.onBreakAt("Elm St", "1:00 p. m.")).toBe(
+      "En descanso en Elm St. Trabajando desde la 1:00 p. m.",
+    );
+  });
+
+  it("while working has the time alone: the status already says on the clock", () => {
+    expect(since("working", "en")).toBe("Since 8:00 AM");
+    expect(since("working", "es")).toBe("Desde las 8:00 a. m.");
   });
 });
 

@@ -297,15 +297,19 @@ export type Catalog = {
     since: (time: string) => string;
     switchJob: string;
     switchTitle: string;
-    // Clock out asks once, in a sheet that names the job and the time worked.
+    // Clock out asks once, in a sheet that names the job, the time worked and a running
+    // break: its start, with the day when that is not today.
     clockOutTitle: string;
     clockOutBody: (hours: string, job: string) => string;
+    clockOutBreak: (time: string, day: string | null) => string;
     keepWorking: string;
-    // A session still open from an earlier day.
+    // A session still open from an earlier day, and what to do, said over it and in the
+    // clock-out sheet.
     earlier: (job: string, day: string) => string;
+    askToCorrect: string;
     clockOutNow: string;
-    // The office's button where there is no shift: a WhatsApp chat with the office's number,
-    // and what a screen reader says of it.
+    // The office's button, where there is no shift and by a session left open: a WhatsApp chat
+    // with the office's number, and what a screen reader says of it.
     whatsAppSpoken: string;
     // Said by a screen reader when a tap has been saved; the mark itself is a check.
     captured: string;
@@ -526,6 +530,8 @@ export type Catalog = {
       expected: string;
       done: string;
     };
+    // Beside On a break: the time a person clocked in, not the break's start.
+    clockSince: (time: string) => string;
     noShift: string;
     earlierTitle: string;
     earlierRow: (job: string, day: string) => string;

@@ -2,9 +2,9 @@
 
 // A person's day, in the side panel a cell of the Hours week opens: each session of that
 // work date as the server derives it, and under it each entry with its time, who recorded
-// it and its flags. A correction stands beside the entry it replaced, both values shown:
-// nothing here is erased. Times are in the zone the work dates were judged in, never the
-// browser's.
+// it and its flags; the clock-out also says what its stretch is marked for. A correction
+// stands beside the entry it replaced, both values shown: nothing here is erased. Times are
+// in the zone the work dates were judged in, never the browser's.
 //
 // It is also where the office fixes a mistake, and the action is named Correct, never
 // Edit: nothing is edited. The hours shown while times are typed are a preview only
@@ -155,14 +155,21 @@ export function DayPanel({
   );
 }
 
-// An entry's flags as badges. A `location` flag says which it is: no stamp was recorded,
-// or one was and it is off the jobsite.
-function EntryFlags({ entry }: { entry: LedgerEvent }) {
+// An entry's flags as badges, then the marks it is shown with. A `location` flag says which
+// it is: no stamp was recorded, or one was and it is off the jobsite.
+function EntryFlags({
+  entry,
+  marks = [],
+}: {
+  entry: LedgerEvent;
+  marks?: LedgerSession["marks"];
+}) {
   const { t } = useStrings();
-  if (entry.flags.length === 0) return null;
+  const held = [...entry.flags, ...marks];
+  if (held.length === 0) return null;
   return (
     <span className={styles.badges}>
-      {entry.flags.map((flag) => (
+      {held.map((flag) => (
         <StatusBadge
           key={flag}
           tone="attention"
@@ -180,8 +187,8 @@ function EntryFlags({ entry }: { entry: LedgerEvent }) {
 }
 
 // A session's entries: one line per entry in effect, in the order they happened, and
-// under each the entries a correction replaced, with what they said. A void is a line of
-// its own, last.
+// under each the entries a correction replaced, with what they said. The session's marks are
+// on its clock-out, the entry to correct. A void is a line of its own, last.
 function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
   const { t, f } = useStrings();
   const byRoot = new Map<string, LedgerEvent[]>();
@@ -208,7 +215,7 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
           <p className={styles.entry}>
             <span className="body-strong">{t.entryTypes[now.type]}</span>
             <span className={styles.time}>{f.stamp(now.clientTimestamp, zone)}</span>
-            <EntryFlags entry={now} />
+            <EntryFlags entry={now} marks={now.type === "ended" ? session.marks : []} />
           </p>
           {/* Who recorded the value that stands, directly under it; then each value it
               replaced, newest first, with who recorded that one in the same sentence, so

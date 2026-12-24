@@ -46,7 +46,7 @@ apps/mobile/src/biometric*.ts            biometric,biometric-key-set,biometric-k
 # Today, the clock and the sync path.
 apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedule-none,schedule-refused,earlier-day,location-denied,stamps-off,arrival-offer 05-today,07-today-working,09-today-break,12-today-no-shift,29-switch-job
 apps/mobile/src/ui/job-sheet.tsx         clock                        06-job-sheet
-apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew           12-today-no-shift,15-crew
+apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew,earlier-day 12-today-no-shift,15-crew
 apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-refused,schedule-stale-capture,schedule-stale-review,sign-in-ended 08-sync-sheet,32-sync-waiting,33-sync-refused,34-sync-paused
 apps/mobile/src/ui/sign-in-again.tsx     sign-in-ended,admin-sign-in-ended -
 apps/mobile/src/sync/crew.ts             crew,admin-schedule          -

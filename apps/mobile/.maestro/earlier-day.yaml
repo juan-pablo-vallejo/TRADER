@@ -1,16 +1,25 @@
 # A session left open from an earlier day (suite.sh wrote yesterday's clock-in): Today says
-# so first, and Clock out now ends it, asked once like any clock-out.
+# so first, with the way to the office, which corrects the time; and Clock out now ends it,
+# asked once like any clock-out, with the same words and the same way.
 appId: app.jpteq.trader
 ---
 - runFlow:
     file: parts/sign-in.yaml
 - assertVisible:
     id: "today-earlier"
+- assertVisible:
+    id: "today-earlier-whatsapp"
+# The time it began is not of today, and is not given as if it were.
+- assertNotVisible:
+    id: "clock-since"
 - takeScreenshot: today-earlier-day
 - tapOn:
     id: "clock-out"
 - assertVisible:
     id: "clock-out-body"
+- assertVisible:
+    id: "clock-out-whatsapp"
+- takeScreenshot: today-earlier-day-clock-out
 - tapOn:
     id: "clock-out-confirm"
 - assertVisible:

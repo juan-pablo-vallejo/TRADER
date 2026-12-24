@@ -4,6 +4,7 @@
 // The phone app's strings are its own two catalogs (apps/mobile/src/i18n).
 import {
   EARLY_MINUTES,
+  LONG_STRETCH_HOURS,
   MAX_JOBSITE_RADIUS_M,
   MIN_JOBSITE_RADIUS_M,
 } from "@trader/api/contract";
@@ -1058,6 +1059,9 @@ export const en = {
     location: "Location",
     clock_skewed: "Phone clock off",
     unscheduled: "Not on the schedule",
+    // The marks: what a stretch from clock in to clock out holds, breaks included.
+    ended_on_break: "Clocked out on a break",
+    long_stretch: `Over ${LONG_STRETCH_HOURS} hours on the clock`,
   },
   reconExplain: "Each person's hours by day and job, for the days you choose.",
   // Beside the hours themselves, where they are read (hours-screen.tsx).

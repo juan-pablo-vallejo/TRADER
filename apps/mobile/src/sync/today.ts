@@ -12,8 +12,10 @@ import {
   wallClock,
 } from "@trader/api/contract";
 
+import { dayName, duration, timeOfDay } from "../format";
+import type { Catalog, Language } from "../i18n/catalog";
 import { metresBetween } from "./place";
-import { offerAt, type ClockState } from "./clock";
+import { clockState, offerAt, type ClockState } from "./clock";
 import type { CycleResult } from "./engine";
 import type { OutboxRecord } from "./types";
 
@@ -22,21 +24,36 @@ const SKEW_MS = CLOCK_SKEW_TOLERANCE_MS;
 
 type Mark = { id: string; at: number; type: LaborPayload["type"]; jobId: string };
 
+type Pulled = PullOutput["events"][number];
+
+// Which of an entry and the times the office gave it is the one that counts: the last one the
+// server received, those of one save told apart by their ids (packages/api, labor/fold.ts,
+// compareAcceptance).
+const lastGiven = (a: Pulled, b: Pulled): Pulled => {
+  if (a.correctsEventId === null) return b;
+  if (b.correctsEventId === null) return a;
+  const later = a.serverTimestamp.getTime() - b.serverTimestamp.getTime();
+  return later > 0 || (later === 0 && a.id > b.id) ? a : b;
+};
+
 // The marks the timer and the hours read: the pull's events (a voided one and one the office
-// replaced left out), then this phone's records the pull does not show yet, a refused one
-// left out. `trusted` is false for a record not answered yet: it moves the clock only as
-// the server's rule would (clock.ts).
+// replaced left out, the time it gave before the last included), then this phone's records
+// the pull does not show yet, a refused one left out. `trusted` is false for a record not
+// answered yet: it moves the clock only as the server's rule would (clock.ts).
 function marksOf(
   data: PullOutput,
   records: readonly OutboxRecord[],
 ): { pulled: Mark[]; local: (Mark & { trusted: boolean })[] } {
   const known = new Set(data.events.map((e) => e.id));
-  const replaced = new Set(
-    data.events.flatMap((e) => (e.correctsEventId === null ? [] : [e.correctsEventId])),
-  );
+  const entry = (e: Pulled) => e.correctsEventId ?? e.id;
+  const inEffect = new Map<string, Pulled>();
+  for (const e of data.events) {
+    const held = inEffect.get(entry(e));
+    inEffect.set(entry(e), held === undefined ? e : lastGiven(held, e));
+  }
   return {
     pulled: data.events
-      .filter((e) => e.type !== "voided" && !replaced.has(e.id))
+      .filter((e) => e.type !== "voided" && inEffect.get(entry(e)) === e)
       .map((e) => ({
         id: e.id,
         at: e.clientTimestamp.getTime(),
@@ -213,6 +230,67 @@ export function spokenTimer(ms: number): { hours: number; minutes: number } {
 // date order.
 export const fromEarlierDay = (sinceDay: string, today: string): boolean =>
   sinceDay < today;
+
+// When the break the clock is on began: the time held by the entry that put the clock on it.
+// The record of this phone without which the clock would not be on a break; else the pull's
+// last break start, the office's where it moved it. Null off a break.
+function breakStart(
+  data: PullOutput,
+  records: readonly OutboxRecord[],
+  clock: ClockState,
+): Date | null {
+  if (clock.status !== "paused") return null;
+  for (let n = records.length - 1; n >= 0; n -= 1) {
+    if (clockState(data, records.slice(0, n)).status !== "paused") {
+      return records[n]!.payload.clientTimestamp;
+    }
+  }
+  const starts = marksOf(data, [])
+    .pulled.filter((m) => m.type === "paused")
+    .map((m) => m.at);
+  return starts.length === 0 ? null : new Date(Math.max(...starts));
+}
+
+// What Today says of a clock that is on: the time beside its state; over a session left open
+// from an earlier day, what to do; and what the clock-out question says. On a break the time
+// is the break's own start, never the clock-in's, and the question names the break, whose time
+// the clock-out does not count. A time of an earlier day is given with its day, or not at all.
+export function clockWords(
+  on: {
+    data: PullOutput;
+    records: readonly OutboxRecord[];
+    clock: Exclude<ClockState, { status: "off" }>;
+    // The name of the job the clock is on.
+    job: string;
+    now: number;
+  },
+  language: Language,
+  t: Catalog["today"],
+): { since: string | null; earlier: string | null; clockOut: string } {
+  const { data, records, clock, job, now } = on;
+  const zone = data.company.timezone;
+  const time = (at: Date) => timeOfDay(at, zone, language);
+  // The day of an instant before today, as it is written; null for one of today's.
+  const earlierDay = (at: Date) => {
+    const { day } = wallClock(at, zone);
+    return fromEarlierDay(day, wallClock(new Date(now), zone).day)
+      ? dayName(day, language)
+      : null;
+  };
+  const pause = breakStart(data, records, clock);
+  const since = clock.status === "paused" ? pause : clock.since;
+  const left = earlierDay(clock.since);
+  const correct = left === null ? [] : [t.askToCorrect];
+  return {
+    since: since === null || earlierDay(since) !== null ? null : t.since(time(since)),
+    earlier: left === null ? null : [t.earlier(job, left), ...correct].join(" "),
+    clockOut: [
+      t.clockOutBody(duration(sessionWorkedMs(data, records, clock, now)), job),
+      ...(pause === null ? [] : [t.clockOutBreak(time(pause), earlierDay(pause))]),
+      ...correct,
+    ].join(" "),
+  };
+}
 
 // An entry the server has not answered for: not sent yet, or in the air.
 export const waits = (r: OutboxRecord): boolean =>

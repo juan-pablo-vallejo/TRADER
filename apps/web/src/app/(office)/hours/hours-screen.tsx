@@ -369,7 +369,7 @@ function Shown({
   // The company's day, by its own zone: a blank day after it is still to come.
   const today = answer === undefined ? "" : dayIn(new Date(at), answer.timezone);
 
-  // A day's figure: the hours, the flags as badges, and a mark for a session still open.
+  // A day's figure: the hours, the flags as badges, and a badge for a session still open.
   const figure = (d: { hundredths: number; openSessions: number } | null) =>
     d === null
       ? ""

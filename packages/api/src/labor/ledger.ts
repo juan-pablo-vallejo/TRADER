@@ -12,6 +12,7 @@
 // after and may be newer. The whole ledger is read whatever the range, because the fold is
 // defined over all of it; the range selects sessions, and there is no limit, so nothing in the
 // range is ever left out. No coordinates or rounded hours.
+import { MARKS } from "../contract/clock";
 import { ROLES } from "../contract/enums";
 import { entryFlag, companies, jobs, jobStatus, users, entries } from "@trader/db/schema";
 import { eq, inArray } from "drizzle-orm";
@@ -21,6 +22,7 @@ import { workDay } from "../shifts/write";
 import type { Tx } from "../core/context";
 import { forbidden } from "../core/trpc";
 import { eventEffect, sessionAccounting } from "./accounting";
+import { marksOf } from "./marks";
 import { workDate } from "./work-date";
 import { MAX_RANGE_DAYS } from "../contract/limits";
 import { daysBetween } from "../contract/calendar";
@@ -88,6 +90,9 @@ const session = z.strictObject({
   eligibleWorkedMs: z.number().int(),
   // A source in effect is a correction.
   corrected: z.boolean(),
+  // Why the office should look at the stretch as it stands (marks.ts), shown with its
+  // clock-out. None while it is open, nor once it is voided.
+  marks: z.array(z.enum(MARKS)),
   // By recorded time, then receipt, then id.
   events: z.array(event),
 });
@@ -245,6 +250,7 @@ export async function workerLedger(
       accounting: counted.accounting,
       eligibleWorkedMs: counted.eligibleWorkedMs,
       corrected: s.eventSourceIds.some((id) => corrections.has(id)),
+      marks: marksOf(s),
       events,
     };
   });

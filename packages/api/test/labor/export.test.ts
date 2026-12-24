@@ -8,6 +8,7 @@ import type { Db } from "@trader/db";
 import type { Tx } from "../../src/core/context";
 import { compareNames } from "../../src/contract/order";
 import { PAYROLL_COLUMNS, payrollCsv } from "../../src/labor/export";
+import type { DayFlag } from "../../src/labor/marks";
 import {
   appCallerIn,
   becomeApp,
@@ -100,6 +101,44 @@ describe("labor.export", () => {
       expect(rowsOf(file.csv).slice(1)).toEqual([
         ["w1", d.w1, DAY, "J", d.J, "8.00", "offline location"],
       ]);
+    });
+  });
+
+  it("names a stretch's marks after the entries' flags, in the same columns, and counts them", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await workDayIn(tx);
+      const admin = await boundIn(tx, d.companyId, "admin");
+      // w1: on a break from noon that nobody ended, out at 15:30 with no connection.
+      await eventIn(tx, d, {
+        worker: d.w1,
+        job: d.J,
+        type: "started",
+        client: at("12:00"),
+      });
+      await eventIn(tx, d, {
+        worker: d.w1,
+        job: d.J,
+        type: "paused",
+        client: at("16:00"),
+      });
+      await eventIn(tx, d, {
+        worker: d.w1,
+        job: d.J,
+        type: "ended",
+        client: at("19:30"),
+        flags: ["offline"],
+      });
+      // w2: clocked out the next morning.
+      await session(tx, d, d.w2, d.K, at("12:00"), at("10:55", 0, "2026-10-06"));
+      await becomeApp(tx);
+      const file = await appCallerIn(tx, admin.who).labor.export({ from: DAY, to: DAY });
+      expect(rowsOf(file.csv)).toEqual([
+        ["employee", "employee_id", "work_date", "job", "job_id", "hours", "flags"],
+        ["w1", d.w1, DAY, "J", d.J, "4.00", "offline ended_on_break"],
+        ["w2", d.w2, DAY, "K", d.K, "22.92", "long_stretch"],
+      ]);
+      // What the office is asked to look at first: the two clock-outs, each once.
+      expect(file).toMatchObject({ hundredths: 400 + 2292, flaggedEntries: 2 });
     });
   });
 
@@ -230,6 +269,34 @@ describe("payrollCsv", () => {
         "ana,id-ana,2026-10-06,'=SUM(A1),id-=SUM(A1),4.50,\r\n" +
         "Tom,id-Tom,2026-10-06,Porch,id-Porch,8.00,\r\n",
     );
+  });
+
+  it("keeps a marked day whatever its hours round to, and no other day without hours", () => {
+    const cell = (worker: string, flags: DayFlag[]) => ({
+      worker: { id: `id-${worker}`, name: worker },
+      job: { id: "id-J", name: "J" },
+      workDate: "2026-10-05",
+      hundredths: 0,
+      openSessions: 0,
+      flaggedEntries: 1,
+      flags,
+    });
+    // Ana's break, ten seconds after her clock-in and never ended, took the whole day.
+    const csv = payrollCsv([
+      cell("Ana", ["offline", "ended_on_break", "long_stretch"]),
+      cell("Eva", ["location"]),
+    ]);
+    expect(rowsOf(csv).slice(1)).toEqual([
+      [
+        "Ana",
+        "id-Ana",
+        "2026-10-05",
+        "J",
+        "id-J",
+        "0.00",
+        "offline ended_on_break long_stretch",
+      ],
+    ]);
   });
 
   it("puts an accented name beside its letter, as every list does", () => {

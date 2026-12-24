@@ -32,14 +32,18 @@ describe("worked and break duration", () => {
     expect(s!.workedMs).toBe(8 * HOUR - 45 * MINUTE);
   });
 
-  it("counts a pause closed by the end as break", () => {
+  it("counts a pause closed by the end as break, and says the end came during it", () => {
     const ev = builder();
-    const [s] = foldSessions([
-      ev("started", at("08:00")),
-      ev("paused", at("15:00")),
-      ev("ended", at("16:00")),
-    ]);
+    const start = ev("started", at("08:00"));
+    const pause = ev("paused", at("15:00"));
+    const end = ev("ended", at("16:00"));
+    const [s] = foldSessions([start, pause, end]);
     expect(s).toMatchObject({ workedMs: 7 * HOUR, breakMs: HOUR, elapsedMs: 8 * HOUR });
+    expect(s!.endedOnBreak).toBe(true);
+    // Not while the break still runs, nor after an end that came once it was over.
+    expect(foldSessions([start, pause])[0]!.endedOnBreak).toBe(false);
+    const over = foldSessions([start, pause, ev("resumed", at("15:30")), end]);
+    expect(over[0]!.endedOnBreak).toBe(false);
   });
 
   it("keeps worked plus break equal to elapsed for a complete session", () => {

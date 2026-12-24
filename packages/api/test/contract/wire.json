@@ -4848,7 +4848,9 @@
                       "user_timed",
                       "location",
                       "clock_skewed",
-                      "unscheduled"
+                      "unscheduled",
+                      "ended_on_break",
+                      "long_stretch"
                     ]
                   }
                 }
@@ -4938,7 +4940,9 @@
                             "user_timed",
                             "location",
                             "clock_skewed",
-                            "unscheduled"
+                            "unscheduled",
+                            "ended_on_break",
+                            "long_stretch"
                           ]
                         }
                       }
@@ -5221,6 +5225,16 @@
                 "corrected": {
                   "type": "boolean"
                 },
+                "marks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ended_on_break",
+                      "long_stretch"
+                    ]
+                  }
+                },
                 "events": {
                   "type": "array",
                   "items": {
@@ -5381,6 +5395,7 @@
                 "accounting",
                 "eligibleWorkedMs",
                 "corrected",
+                "marks",
                 "events"
               ],
               "additionalProperties": false
@@ -13461,6 +13476,10 @@
       "not_permitted",
       "time_in_future",
       "not_scheduled"
+    ],
+    "MARKS": [
+      "ended_on_break",
+      "long_stretch"
     ],
     "OUTSTANDING": [
       "issued",

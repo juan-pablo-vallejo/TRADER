@@ -180,6 +180,16 @@ describe("a longer range", () => {
     ]);
   });
 
+  it("lists a marked day whatever its hours round to, as the payroll file does", () => {
+    // Tom's break, begun as he clocked in and never ended, took the whole day.
+    const taken = cell(tom, K, "2026-10-06", {
+      flags: ["ended_on_break"],
+      flaggedEntries: 1,
+    });
+    const passed = cell(eva, J, "2026-10-06", { flags: ["location"], flaggedEntries: 1 });
+    expect(listRows({ ...answer, cells: [passed, taken] })).toEqual([taken]);
+  });
+
   it("sets sessions still open apart, whether or not the cell has hours", () => {
     expect(stillOpen(answer).map((c) => [c.worker.name, c.workDate, c.job.name])).toEqual(
       [

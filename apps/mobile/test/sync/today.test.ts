@@ -13,11 +13,14 @@ import {
 } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
-import type { ClockState } from "../../src/sync/clock";
+import { en } from "../../src/i18n/en";
+import { es } from "../../src/i18n/es";
+import { clockState, type ClockState } from "../../src/sync/clock";
 import type { CycleResult } from "../../src/sync/engine";
 import {
   attentionNews,
   chipWord,
+  clockWords,
   fromEarlierDay,
   mapsLink,
   nothingLoaded,
@@ -71,6 +74,23 @@ const pulled = (
   voidsEventId: null,
   flags: [],
 });
+// A break's start as the office moved it twice, to each of two times: the server received the
+// second later, or with the first in one save, where the id says which is the last.
+const movedTwice = (
+  of: number,
+  first: number,
+  second: number,
+): PullOutput["events"][] => {
+  const move = (n: number, at: number, received: number) => ({
+    ...pulled(n, "paused", at, id(of)),
+    serverTimestamp: new Date(received),
+  });
+  const LATER = T0 + 600 * MIN;
+  return [LATER, LATER + MIN].flatMap((received) => {
+    const both = [move(91, first, LATER), move(92, second, received)];
+    return [both, [...both].reverse()];
+  });
+};
 const record = (
   n: number,
   type: OutboxRecord["payload"]["type"],
@@ -139,6 +159,25 @@ describe("the running timer", () => {
     ];
     const paused: ClockState = { ...working, status: "paused" };
     expect(sessionWorkedMs(data, records, paused, T0 + 60 * MIN)).toBe(20 * MIN);
+  });
+
+  // The failure: every time the office had given stood, so the hours stopped at the earliest.
+  it("reads an entry the office moved twice at the last time it gave", () => {
+    const paused: ClockState = { ...working, status: "paused" };
+    for (const [first, second] of [
+      [20, 40],
+      [40, 20],
+    ] as const)
+      for (const moves of movedTwice(2, T0 + first * MIN, T0 + second * MIN)) {
+        const data = snapshot({
+          events: [
+            pulled(1, "started", T0),
+            pulled(2, "paused", T0 + 10 * MIN),
+            ...moves,
+          ],
+        });
+        expect(sessionWorkedMs(data, [], paused, T0 + 60 * MIN)).toBe(second * MIN);
+      }
   });
 
   it("ignores what happened before this session began", () => {
@@ -246,6 +285,165 @@ describe("a session left open", () => {
     expect(fromEarlierDay("2026-10-31", "2026-11-01")).toBe(true);
     expect(fromEarlierDay("2026-11-16", "2026-11-16")).toBe(false);
     expect(fromEarlierDay("2026-11-17", "2026-11-16")).toBe(false);
+  });
+});
+
+describe("what Today says of a clock that is on", () => {
+  // In New York: 8:00 AM and noon of Monday, November 16.
+  const EIGHT = T0 + 60 * MIN;
+  const NOON = T0 + 300 * MIN;
+  const DAY = 24 * 60 * MIN;
+  const LANGUAGES = [
+    ["en", en.today],
+    ["es", es.today],
+  ] as const;
+  // Intl writes a no-break space before "PM", and the catalogs hold a time to one line.
+  const plain = (said: string | null) => said?.replace(/[\u00a0\u202f]/g, " ") ?? null;
+  // What is said at `now` with these entries pulled and these still on this phone.
+  const words = (
+    [language, t]: (typeof LANGUAGES)[number],
+    events: PullOutput["events"],
+    records: readonly OutboxRecord[],
+    now: number,
+  ) => {
+    const start = events.find((e) => e.type === "started")!;
+    const data = snapshot({
+      events,
+      sessions: [
+        {
+          rootEventId: start.id,
+          jobId: J,
+          workDate: "2026-11-16",
+          startedAt: start.clientTimestamp,
+          endedAt: null,
+          state: events.at(-1)!.type === "paused" ? "paused" : "working",
+          workedMs: 0,
+          breakMs: 0,
+          voided: false,
+        },
+      ],
+    });
+    const clock = clockState(data, records);
+    if (clock.status === "off") throw new Error("the clock is off");
+    const said = clockWords({ data, records, clock, job: "Elm St", now }, language, t);
+    return {
+      since: plain(said.since),
+      earlier: plain(said.earlier),
+      clockOut: plain(said.clockOut),
+    };
+  };
+  const [EN, ES] = LANGUAGES;
+
+  // The failure: at 12:05 the phone read "On a break, Since 8:00 AM", the clock-in's time,
+  // and the question gave the hours with no word of the break.
+  it("on a break gives the break's own start, and the clock-out question names the break", () => {
+    const clockIn = pulled(1, "started", EIGHT);
+    const now = NOON + 5 * MIN;
+    for (const [events, records] of [
+      [[clockIn, pulled(2, "paused", NOON)], []],
+      // Tapped with no signal: still on this phone.
+      [[clockIn], [record(2, "paused", NOON)]],
+    ] as const) {
+      expect(words(EN, [...events], records, now)).toEqual({
+        since: "Since 12:00 PM",
+        earlier: null,
+        clockOut:
+          "4 h 00 min worked at Elm St. You have been on a break since 12:00 PM. That time is not counted.",
+      });
+      expect(words(ES, [...events], records, now)).toEqual({
+        since: "Desde las 12:00 p. m.",
+        earlier: null,
+        clockOut:
+          "4 h 00 min trabajadas en Elm St. Estás en descanso desde las 12:00 p. m. Ese tiempo no se cuenta.",
+      });
+    }
+  });
+
+  it("while working gives the clock-in's time, and names no break that has ended", () => {
+    const events = [
+      pulled(1, "started", EIGHT),
+      pulled(2, "paused", NOON),
+      pulled(3, "resumed", NOON + 30 * MIN),
+    ];
+    expect(words(EN, events, [], NOON + 60 * MIN)).toEqual({
+      since: "Since 8:00 AM",
+      earlier: null,
+      clockOut: "4 h 30 min worked at Elm St.",
+    });
+  });
+
+  // The failure: the next morning's clock-out put the whole night on the first day, and
+  // nobody was told to have it corrected.
+  it("left on from an earlier day, says to clock out now and ask the office to correct the time", () => {
+    const events = [pulled(1, "started", EIGHT)];
+    const now = EIGHT + DAY - 65 * MIN;
+    expect(words(EN, events, [], now)).toEqual({
+      since: null,
+      earlier:
+        "You are still on the clock at Elm St from Mon, Nov 16. Clock out now, then ask the office to correct the time.",
+      clockOut:
+        "22 h 55 min worked at Elm St. Clock out now, then ask the office to correct the time.",
+    });
+    expect(words(ES, events, [], now)).toEqual({
+      since: null,
+      earlier:
+        "Sigues trabajando en Elm St desde el lun, 16 nov. Marca salida ahora y luego pide a la oficina que corrija la hora.",
+      clockOut:
+        "22 h 55 min trabajadas en Elm St. Marca salida ahora y luego pide a la oficina que corrija la hora.",
+    });
+  });
+
+  it("gives a break left running from an earlier day with its day, and one begun today by its time", () => {
+    const clockIn = pulled(1, "started", EIGHT);
+    const left = [clockIn, pulled(2, "paused", NOON)];
+    const now = EIGHT + DAY;
+    expect(words(EN, left, [], now)).toMatchObject({
+      // A bare "Since 12:00 PM" would read as today's.
+      since: null,
+      clockOut:
+        "4 h 00 min worked at Elm St. You have been on a break since Mon, Nov 16 at 12:00 PM. That time is not counted. Clock out now, then ask the office to correct the time.",
+    });
+    expect(words(ES, left, [], now)).toMatchObject({
+      since: null,
+      clockOut:
+        "4 h 00 min trabajadas en Elm St. Estás en descanso desde el lun, 16 nov a las 12:00 p. m. Ese tiempo no se cuenta. Marca salida ahora y luego pide a la oficina que corrija la hora.",
+    });
+    const today = [record(2, "paused", EIGHT + DAY - 10 * MIN)];
+    expect(words(EN, [clockIn], today, now)).toMatchObject({ since: "Since 7:50 AM" });
+  });
+
+  it("takes the running break's start from the entry that began it, the office's where it moved it", () => {
+    const clockIn = pulled(1, "started", EIGHT);
+    const paused = pulled(2, "paused", NOON);
+    const at = (events: PullOutput["events"], records: readonly OutboxRecord[]) =>
+      words(EN, events, records, NOON + 60 * MIN).since;
+    expect(at([clockIn, paused, pulled(3, "paused", NOON + 20 * MIN, id(2))], [])).toBe(
+      "Since 12:20 PM",
+    );
+    // Moved twice: the last time it gave, the later one of the day or not.
+    for (const [first, second, said] of [
+      [20, 40, "Since 12:40 PM"],
+      [40, 20, "Since 12:20 PM"],
+    ] as const)
+      for (const moves of movedTwice(2, NOON + first * MIN, NOON + second * MIN))
+        expect(at([clockIn, paused, ...moves], [])).toBe(said);
+    // A second break, after one that ended.
+    expect(
+      at(
+        [clockIn, paused],
+        [record(3, "resumed", NOON + 10 * MIN), record(4, "paused", NOON + 40 * MIN)],
+      ),
+    ).toBe("Since 12:40 PM");
+    // An End break the server refused ends nothing, and a clock-in it would not take on top
+    // of an open session starts nothing.
+    expect(
+      at([clockIn, paused], [record(3, "resumed", NOON + 10 * MIN, "rejected")]),
+    ).toBe("Since 12:00 PM");
+    expect(at([clockIn, paused], [record(3, "started", NOON + 10 * MIN)])).toBe(
+      "Since 12:00 PM",
+    );
+    // The phone's clock set back past the clock-in: the time its own entry holds.
+    expect(at([clockIn], [record(2, "paused", EIGHT - 10 * MIN)])).toBe("Since 7:50 AM");
   });
 });
 

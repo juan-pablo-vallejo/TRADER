@@ -24,12 +24,13 @@ import { Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { READS, type Write } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import { announce, felt } from "../../feedback";
-import { age, dayName, duration, timeOfDay, wallTime } from "../../format";
+import { age, dayName, duration, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { currentFix } from "../../location";
 import {
   byJob,
+  clockSince,
   coveringShift,
   answered,
   heldWrite,
@@ -193,9 +194,7 @@ export default function CrewTab() {
   const statusLabel = (status: CrewStatus) => t.crew.status[status];
   const line = (person: CrewPerson): string => {
     if (person.clock.status !== "off") {
-      return `${nameOf(person.clock.jobId)}\n${t.today.since(
-        timeOfDay(person.clock.since, zone, language),
-      )}`;
+      return `${nameOf(person.clock.jobId)}\n${clockSince(person.clock, zone, language, t)}`;
     }
     const next = person.shifts.find((s) => !s.clockedIn) ?? person.shifts.at(-1);
     return next === undefined
@@ -593,7 +592,7 @@ export default function CrewTab() {
                   {opened.clock.status !== "off" && (
                     <Text style={[text.secondary, !stacked && styles.fill]}>
                       {t.crew.person.at(nameOf(opened.clock.jobId))} ·{" "}
-                      {t.today.since(timeOfDay(opened.clock.since, zone, language))}
+                      {clockSince(opened.clock, zone, language, t)}
                     </Text>
                   )}
                 </View>

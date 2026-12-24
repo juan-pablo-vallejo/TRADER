@@ -145,6 +145,50 @@ describe("dayHours", () => {
     });
   });
 
+  it("marks a clock-out on a break and a stretch past twelve hours, and changes no figure", () => {
+    const ev = builder();
+    // 08:00 to 20:30 in New York, on a break from noon that nobody ended.
+    const start = ev("started", at("12:00"));
+    const end = ev("ended", at("00:30", "2026-10-06"));
+    const ledger = [start, ev("paused", at("16:00")), end];
+    expect(cells(ledger)).toEqual([
+      {
+        workerId: WORKER,
+        jobId: JOB_A,
+        workDate: "2026-10-05",
+        workedMs: 4 * HOUR,
+        hundredths: 400,
+        openSessions: 0,
+        // The clock-out, once for both.
+        flaggedEntries: 1,
+        flags: ["ended_on_break", "long_stretch"],
+      },
+    ]);
+    // Beside flags of their own: after them, and the clock-out is still one entry.
+    expect(
+      cells(ledger, flagged([start, ["unscheduled"]], [end, ["offline"]]))[0],
+    ).toMatchObject({
+      hundredths: 400,
+      flaggedEntries: 2,
+      flags: ["offline", "unscheduled", "ended_on_break", "long_stretch"],
+    });
+  });
+
+  it("marks a night's long stretch on the day it started, where all its hours are", () => {
+    const ev = builder();
+    // 20:00 on the 5th to 08:30 in New York, and an hour from 09:00 on the 6th.
+    const ledger = [
+      ev("started", at("00:00", "2026-10-06")),
+      ev("ended", at("12:30", "2026-10-06")),
+      ev("started", at("13:00", "2026-10-06")),
+      ev("ended", at("14:00", "2026-10-06")),
+    ];
+    expect(cells(ledger).map((c) => [c.workDate, c.hundredths, c.flags])).toEqual([
+      ["2026-10-05", 1250, ["long_stretch"]],
+      ["2026-10-06", 100, []],
+    ]);
+  });
+
   it("adds nothing for a session that is still open", () => {
     const ev = builder();
     const ledger = [

@@ -4,6 +4,7 @@
 // What a customer receives (the invoice, its PDF, its email) is not here: it is English.
 import {
   EARLY_MINUTES,
+  LONG_STRETCH_HOURS,
   MAX_JOBSITE_RADIUS_M,
   MIN_JOBSITE_RADIUS_M,
 } from "@trader/api/contract";
@@ -969,6 +970,8 @@ export const es: Catalog = {
     location: "Ubicación",
     clock_skewed: "Reloj erróneo",
     unscheduled: "Fuera del horario",
+    ended_on_break: "Salida en descanso",
+    long_stretch: `Tramo de más de ${LONG_STRETCH_HOURS} horas`,
   },
   reconExplain: "Las horas de cada persona por día y obra, en los días que elijas.",
   reconRules:

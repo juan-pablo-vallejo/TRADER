@@ -1,8 +1,8 @@
 // A status as a badge, on the five tones of theme.css: neutral, active, done, attention,
 // problem. Always an icon and a word beside the tint: the color alone says nothing to
 // someone who cannot tell it apart. The icon is decoration and hidden from a screen
-// reader, which reads the word. `FlagBadges` is the flags of an entry, a day or a cell, each
-// in the catalog's word for it.
+// reader, which reads the word. `FlagBadges` is the flags of a cell of the hours, the marks of
+// its stretches among them, each in the catalog's word for it.
 import styles from "./badge.module.css";
 import { useStrings } from "./i18n";
 import type { Catalog } from "./i18n/en";
@@ -73,8 +73,8 @@ export function FlagCount({ flags }: { flags: readonly Flag[] }) {
   );
 }
 
-// Why the office may want to look: one badge per flag, in the order given (the server's,
-// which is the enum's). Nothing at all for no flags.
+// Why the office may want to look: one badge per flag, in the order given (the server's).
+// Nothing at all for no flags.
 export function FlagBadges({ flags }: { flags: readonly Flag[] }) {
   const { t } = useStrings();
   if (flags.length === 0) return null;

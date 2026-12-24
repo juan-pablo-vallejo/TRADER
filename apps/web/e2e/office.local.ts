@@ -393,18 +393,23 @@ test("Hours: the figures keep their own dates and totals until the dates asked f
     total: await band.locator("..").innerText(),
     table: await table.innerText(),
   });
-  let release: () => void = () => undefined;
+  // Each read waits until it is let go, which is not before it has left.
+  const held: (() => void)[] = [];
   const hold = () =>
     page.route("**/api/trpc/**labor.hours**", async (route) => {
-      await new Promise<void>((done) => (release = done));
+      await new Promise<void>((done) => held.push(done));
       await route.continue();
     });
+  const release = async () => {
+    await expect.poll(() => held.length).toBe(1);
+    held.pop()!();
+  };
   const thisWeek = await shown();
   await hold();
   await page.getByRole("button", { name: "Last week" }).click();
   await expect(table).toHaveAttribute("aria-busy", "true");
   expect(await shown()).toEqual(thisWeek);
-  release();
+  await release();
   await expect(table).not.toHaveAttribute("aria-busy", "true");
   const lastWeek = await shown();
   expect(lastWeek.dates).not.toBe(thisWeek.dates);
@@ -415,7 +420,7 @@ test("Hours: the figures keep their own dates and totals until the dates asked f
   await page.getByLabel("Flagged only").check();
   await expect(table).toHaveAttribute("aria-busy", "true");
   expect(await shown()).toEqual(lastWeek);
-  release();
+  await release();
   await expect(table).not.toHaveAttribute("aria-busy", "true");
   await expect(main.getByRole("row").filter({ hasText: "Sam Carter" })).toHaveCount(0);
 
@@ -985,6 +990,85 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
   ).toBeVisible();
   await expect(correct).toBeFocused();
   await page.unroute("**/api/trpc/**labor.correct**");
+});
+
+test("Hours: a stretch past twelve hours and a clock-out on a break are marked on their day until corrected", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  // Last week's Saturday, which nobody else worked.
+  const saturday = companyDay(lastMonday() + 5);
+  const main = page.getByRole("main");
+  const cell = main
+    .getByRole("row")
+    .filter({ hasText: "Sam Carter" })
+    .locator(`td[data-key="${saturday.iso}"]`);
+  const panel = page.getByRole("dialog");
+  const entry = (name: string) => panel.getByRole("listitem").filter({ hasText: name });
+  const correct = panel.getByRole("button", { name: /^Correct / });
+  const save = panel.getByRole("button", { name: "Save correction" });
+  const long = "Over 12 hours on the clock";
+  const onBreak = "Clocked out on a break";
+
+  // In at 7:00 AM and out at 8:30 PM: the clock-out says so, and the clock-in does not. On a
+  // job no other test bills: these hours stay.
+  await cell.getByRole("button").click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel.locator("#missing-job").selectOption({ label: "Harbor View unit 4B" });
+  await panel.locator("#missing-start").fill(`${saturday.iso}T07:00`);
+  await panel.locator("#missing-end").fill(`${saturday.iso}T20:30`);
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(entry("Clock out")).toContainText(long);
+  await expect(entry("Clock out")).not.toContainText(onBreak);
+  await expect(entry("Clock in")).not.toContainText(long);
+
+  // A break from noon that nobody ended: all the time after it is break, and it says so.
+  await correct.click();
+  await panel.getByRole("button", { name: "Add an entry" }).click();
+  await panel
+    .getByLabel("Entry 1", { exact: true })
+    .selectOption({ label: "Break start" });
+  await panel.getByLabel("Entry 1 time").fill(`${saturday.iso}T12:00`);
+  await save.click();
+  await expect(entry("Clock out")).toContainText(onBreak);
+  await expect(entry("Clock out")).toContainText(long);
+  await expect(entry("Break start")).not.toContainText(onBreak);
+
+  // The day in the week counts them by name, beside the hours the entries give.
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(cell).toContainText("5.00 h");
+  await expect(cell.getByRole("img")).toHaveAccessibleName(
+    `4 flags: Corrected, Entered by hand, ${onBreak}, ${long}`,
+  );
+
+  // On dates that are not a week the day's line says both, and it opens the same day.
+  await page.goto(
+    `/hours?range=dates&from=${companyDay(lastMonday()).iso}&to=${companyDay(lastMonday() + 7).iso}&flagged=1`,
+  );
+  const line = main.getByRole("row").filter({ hasText: saturday.weekDay });
+  await expect(line).toContainText(onBreak);
+  await expect(line).toContainText(long);
+  await line.getByRole("button").click();
+
+  // The clock-out put back to 5:00 PM and the break ended: neither is true any more.
+  await correct.click();
+  await panel.getByLabel("Clock out", { exact: true }).fill(`${saturday.iso}T17:00`);
+  await panel.getByRole("button", { name: "Add an entry" }).click();
+  await panel.getByLabel("Entry 1", { exact: true }).selectOption({ label: "Break end" });
+  await panel.getByLabel("Entry 1 time").fill(`${saturday.iso}T12:30`);
+  await save.click();
+  await expect(entry("Clock out")).toContainText("Was ");
+  await expect(panel.getByText(onBreak)).toHaveCount(0);
+  await expect(panel.getByText(long)).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(line).toContainText("9.50 h");
+  await expect(line).toContainText("Corrected");
+  await expect(line).not.toContainText(onBreak);
+  await expect(line).not.toContainText(long);
+  expect(wrong, "nothing went wrong").toEqual([]);
 });
 
 test("Hours at phone width: a refusal that comes as its panel closes is still in sight", async ({

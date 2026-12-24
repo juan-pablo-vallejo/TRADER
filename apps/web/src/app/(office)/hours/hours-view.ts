@@ -6,7 +6,7 @@
 import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
 
-import { addDays, isDay, MAX_RANGE_DAYS, mondayOf } from "@trader/api/contract";
+import { addDays, hasLine, isDay, MAX_RANGE_DAYS, mondayOf } from "@trader/api/contract";
 
 type Outputs = inferRouterOutputs<AppRouter>;
 export type Hours = Outputs["labor"]["hours"];
@@ -166,12 +166,13 @@ export function weekTotals(
   return days.map((day) => answer.days.find((d) => d.workDate === day) ?? null);
 }
 
-// The cells with hours, for a range that is not a week: by person (the server's order, by
-// name), then by work date and job.
+// The cells with a line of their own (contract/clock.ts, hasLine: the payroll file's rule),
+// for a range that is not a week: by person (the server's order, by name), then by work date
+// and job.
 export function listRows(answer: Hours): Cell[] {
   const order = new Map(answer.workers.map((w, index) => [w.worker.id, index]));
   return answer.cells
-    .filter((c) => c.hundredths > 0)
+    .filter(hasLine)
     .map((cell, index) => ({ cell, index }))
     .sort(
       (a, b) =>

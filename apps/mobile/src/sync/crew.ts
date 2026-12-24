@@ -9,6 +9,8 @@ import {
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
+import { timeOfDay } from "../format";
+import type { Catalog, Language } from "../i18n/catalog";
 
 export type Crew = Awaited<ReturnType<Api["overview"]["today"]["query"]>>;
 export type CrewPerson = Crew["people"][number];
@@ -52,6 +54,18 @@ export function coveringShift(
 ): CrewPerson["shifts"][number] | null {
   return person.shifts.find((s) => s.start <= minute && minute < s.end) ?? null;
 }
+
+// Since when a person is on the clock, beside the word for their status. The server gives the
+// clock-in's time alone, so beside On a break it is said to be the clock's, never the break's.
+export const clockSince = (
+  clock: Exclude<CrewPerson["clock"], { status: "off" }>,
+  zone: string,
+  language: Language,
+  t: Pick<Catalog, "crew" | "today">,
+): string =>
+  (clock.status === "paused" ? t.crew.clockSince : t.today.since)(
+    timeOfDay(clock.since, zone, language),
+  );
 
 type JobGroup = {
   job: CrewJob;
