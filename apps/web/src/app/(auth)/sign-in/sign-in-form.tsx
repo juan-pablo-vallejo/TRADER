@@ -36,6 +36,7 @@ import { useStrings } from "../../i18n";
 import styles from "../auth.module.css";
 import google from "./google-button.module.css";
 import { endingOf, keptFrom, readKept, writeKept } from "./last-address";
+import { until } from "./until";
 
 // What the form says under its field. A refusal from Clerk, by name; a field that is
 // neither a number nor an email; or a sign-in Clerk left at a step this form has none for.
@@ -71,6 +72,10 @@ export function useClerkStalled(): boolean {
   }, [clerk.loaded]);
   return !clerk.loaded && (late || clerk.status === "error");
 }
+
+// How long a step waits for the sign-in it needs to be the one Clerk's library holds
+// (offerAnswered and withGoogle, below).
+const HELD_WAIT_MS = 5_000;
 
 // What a step answers when the browser is on its way to the office.
 const LEAVING = Symbol("leaving");
@@ -154,6 +159,26 @@ export function SignInForm({
       not_loaded: s.notLoaded,
     })[which];
 
+  // The page asks for a passkey by itself as it opens (`autofill`, below), which starts a
+  // sign-in, and a browser holds one at Clerk at a time: whichever is answered last is the one
+  // held, so a code asked for in that same moment would be sent, or checked, on the wrong
+  // one. A step waits until the passkey's is there, which its new id shows, and then starts
+  // its own. `before` is the id held until then.
+  const offered = useRef<{ before: string | undefined } | null>(null);
+  const offerAnswered = async () => {
+    await until(
+      () => offered.current === null || signIn.id !== offered.current.before,
+      HELD_WAIT_MS,
+    );
+    offered.current = null;
+  };
+  // The sign-in the page holds now: a step's own `signIn` is the one it was pressed with, and
+  // a reset (withGoogle) puts another in its place.
+  const live = useRef(signIn);
+  useEffect(() => {
+    live.current = signIn;
+  }, [signIn]);
+
   // One step of the sign-in: busy while it runs, and whatever it threw is a failure said
   // in the form, never an unhandled one: read as an answered refusal is, so the provider's
   // limit is not called a lost connection.
@@ -167,6 +192,7 @@ export function SignInForm({
     setDoing(act);
     setNote(null);
     try {
+      await offerAnswered();
       const answer = await step();
       // A finished sign-in is leaving for the office: the form stays busy through that.
       if (answer === LEAVING) return;
@@ -216,11 +242,15 @@ export function SignInForm({
     void attempt(async () => {
       // The field's passkey offer (below) has already started a sign-in of its own, and
       // Clerk's `sso` goes to Google only for a sign-in it starts itself: on one already
-      // started it does nothing at all (@clerk/clerk-js 6.43.1, SignInFuture.sso), and the
-      // button would do nothing. So the passkey's is set aside first. The code
-      // buttons need nothing of the kind: each call starts its own sign-in.
+      // started it does nothing at all, and says nothing (@clerk/clerk-js 6.43.1,
+      // SignInFuture.sso). So the passkey's is set aside first, and Google is asked for on
+      // the one put in its place: the one set aside keeps its id. The code buttons need
+      // nothing of the kind: each call starts its own sign-in.
       await signIn.reset();
-      const { error } = await signIn.sso({
+      if (!(await until(() => live.current.id === undefined, HELD_WAIT_MS))) {
+        return "failed";
+      }
+      const { error } = await live.current.sso({
         strategy: "oauth_google",
         redirectUrl: returnTo,
         redirectCallbackUrl: ssoCallbackFrom(returnTo),
@@ -294,14 +324,20 @@ export function SignInForm({
   useEffect(() => {
     if (!clerk.loaded || !passkeys) return;
     let gone = false;
+    const mine = { before: signIn.id };
+    offered.current = mine;
     void (async () => {
       const inField =
         (await window.PublicKeyCredential.isConditionalMediationAvailable?.()) === true;
-      if (!inField || gone) return;
-      const note = await withPasskey("autofill").catch(() => null);
-      if (note === LEAVING) setBusy(true);
-      else if (!gone && note !== null) setNote(note);
-    })();
+      return inField && !gone ? await withPasskey("autofill") : null;
+    })()
+      .catch(() => null)
+      .then((note) => {
+        // Over, or never asked for: nothing to wait for.
+        if (offered.current === mine) offered.current = null;
+        if (note === LEAVING) setBusy(true);
+        else if (!gone && note !== null) setNote(note);
+      });
     return () => {
       gone = true;
     };

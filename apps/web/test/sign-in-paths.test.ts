@@ -165,12 +165,16 @@ describe("the sign-in form", () => {
     expect(mark).not.toMatch(/https?:\/\/(?!www\.w3\.org\/)/);
     expect(form).toContain('<img src="/google-g.svg" alt="" width={20} height={20} />');
     expect(form).toContain('strategy: "oauth_google"');
-    // A sign-in the passkey offer already started stops Clerk going to Google: set aside.
+    // A sign-in the passkey offer already started stops Clerk going to Google: set aside, and
+    // Google asked for on the one in its place, which the press's own `signIn` is not.
     const google = form.slice(
       form.indexOf("const withGoogle"),
-      form.indexOf("signIn.sso("),
+      form.indexOf("const finish = async"),
     );
-    expect(google).toContain("await signIn.reset();");
+    expect(google).toMatch(
+      /await signIn\.reset\(\);[^]*live\.current\.id === undefined[^]*await live\.current\.sso\(/,
+    );
+    expect(form).not.toContain("signIn.sso(");
     for (const source of [form, back, sheet]) {
       expect(code(source)).not.toMatch(/google\.com|gstatic|googleapis/);
     }

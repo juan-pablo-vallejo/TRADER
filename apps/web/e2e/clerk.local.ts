@@ -2,7 +2,13 @@
 // machine (clerk.config.ts, run by `scripts/staging.sh local`). What no unit test can see:
 // the form only exists where Clerk is the identity, and its every step is Clerk's answer.
 // Each test is named for what a person sees.
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Page,
+  type Request,
+} from "@playwright/test";
 
 import { LAST_ADDRESS_KEY } from "../src/app/(auth)/sign-in/last-address";
 import { clerk, READDRESS_PHONE, readdressLogin } from "./clerk-fixtures";
@@ -17,6 +23,37 @@ async function openSignIn(page: Page, path = "/sign-in"): Promise<void> {
     undefined,
     { timeout: 60_000 },
   );
+}
+
+// The page asks Clerk for a passkey by itself as it opens, for the offer the browser makes in
+// the field, and that starts a sign-in of its own. Held here, as a slow connection holds it,
+// until the test lets it go: a press can come before its answer or after it.
+const startsSignIn = (request: Request) =>
+  new URL(request.url()).pathname === "/v1/client/sign_ins";
+const isOffer = (request: Request) =>
+  startsSignIn(request) && request.postData()?.includes("strategy=passkey") === true;
+async function holdOffer(page: Page): Promise<() => void> {
+  let letGo!: () => void;
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(
+    (url) => url.pathname === "/v1/client/sign_ins",
+    async (route) => {
+      if (isOffer(route.request())) await held;
+      await route.continue();
+    },
+  );
+  return letGo;
+}
+
+// Google's page itself is never loaded: that the browser asks for it is the answer.
+async function pressGoogle(page: Page): Promise<{ asked: Promise<Request> }> {
+  await page.route("https://accounts.google.com/**", (route) => route.abort());
+  const asked = page.waitForRequest(
+    (request) => new URL(request.url()).host === "accounts.google.com",
+    { timeout: 30_000 },
+  );
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  return { asked };
 }
 
 // One of the suite's two people signed in by a single-use ticket, made with the development
@@ -61,16 +98,14 @@ async function addAuthenticator(context: BrowserContext, page: Page): Promise<vo
 
 test.describe.configure({ mode: "serial" });
 
-test("Continue with Google leaves for accounts.google.com", async ({ page }) => {
-  // Google's page itself is never loaded: that the browser asks for it is the answer.
-  await page.route("https://accounts.google.com/**", (route) => route.abort());
+test("Continue with Google, pressed as the page opens, leaves for accounts.google.com", async ({
+  page,
+}) => {
+  const letGo = await holdOffer(page);
   await openSignIn(page);
-  const toGoogle = page.waitForRequest(
-    (request) => new URL(request.url()).host === "accounts.google.com",
-    { timeout: 30_000 },
-  );
-  await page.getByRole("button", { name: "Continue with Google" }).click();
-  await toGoogle;
+  const { asked } = await pressGoogle(page);
+  letGo();
+  await asked;
 });
 
 // An address nobody's login holds, at Clerk's reserved test domain: no mail is ever sent.
@@ -140,6 +175,23 @@ test("when Clerk's script never arrives, the form and the Google return say so",
   });
   await expect(page.getByRole("link", { name: "Back to sign-in" })).toBeVisible();
   await expect(page.getByText("Signing you in…")).toHaveCount(0);
+});
+
+// Here and not beside its pair: Clerk takes five new sign-ins in ten seconds from one place
+// (Clerk's docs, read 2026-12-24), and the test above starts none.
+test("Continue with Google, pressed once the page has settled, leaves for accounts.google.com", async ({
+  page,
+}) => {
+  await openSignIn(page);
+  // The page's own request is answered, and the sign-in it started is the one held.
+  await page.waitForFunction(() => {
+    const { Clerk } = window as unknown as {
+      Clerk?: { client?: { signIn?: { id?: string } } };
+    };
+    return Clerk?.client?.signIn?.id !== undefined;
+  });
+  const { asked } = await pressGoogle(page);
+  await asked;
 });
 
 test.describe("in Spanish on a phone", () => {
@@ -398,8 +450,11 @@ test("a worker whose phone is lost is signed out everywhere, and so is one given
   await isOut(worker);
   await replaced.close();
 
-  // "Use a different number or email" once the code has gone out: the address this browser
-  // kept is gone from it, and the field to type another in shows.
+  // A code asked for the moment the page is ready, before its own request for a passkey is
+  // answered, is checked where it was sent: a wrong one is said to be wrong, and not that the
+  // connection failed. (The right one is nobody's to know: the instance's test mode is off.)
+  // Then "Use a different number or email": the address this browser kept is gone from it, and
+  // the field to type another in shows.
   const shared = await browser.newContext();
   const desk = await shared.newPage();
   await openSignIn(desk);
@@ -408,16 +463,33 @@ test("a worker whose phone is lost is signed out everywhere, and so is one given
     ([key, value]) => localStorage.setItem(key!, value!),
     [LAST_ADDRESS_KEY, email],
   );
-  // Pressed as a person presses it, after the page's own request for a passkey is answered.
-  const offered = desk.waitForResponse(
-    (r) =>
-      new URL(r.url()).pathname === "/v1/client/sign_ins" &&
-      r.request().postData()?.includes("strategy=passkey") === true,
-  );
+  const letGo = await holdOffer(desk);
   await openSignIn(desk);
-  await offered;
   await desk.getByRole("button", { name: "Send a code to the email ending" }).click();
+  // Longer than Clerk takes to send a code: a form that did not wait has sent its own by now,
+  // and the passkey's answer lands last.
+  await desk.waitForTimeout(1_500);
+  const answered = desk
+    .waitForResponse((r) => isOffer(r.request()))
+    .then(() => performance.now());
+  const asked = desk
+    .waitForRequest((r) => startsSignIn(r) && !isOffer(r), { timeout: 15_000 })
+    .then(
+      () => performance.now(),
+      () => null,
+    );
+  letGo();
+  const answeredAt = await answered;
   await expect(desk.getByLabel("Code", { exact: true })).toBeVisible();
+  await desk.getByLabel("Code", { exact: true }).fill("000000");
+  await expect(desk.locator("#sign-in-note")).toHaveText(
+    "That code did not work. Check it, or ask for a new one.",
+  );
+  // On the passkey's answer, and not at the end of the time a press would wait for it.
+  const askedAt = await asked;
+  expect(askedAt, "asked for after the passkey's was let go").not.toBeNull();
+  expect(askedAt! - answeredAt).toBeGreaterThanOrEqual(0);
+  expect(askedAt! - answeredAt).toBeLessThan(2_000);
   expect(await kept()).toBe(email);
   await desk.getByRole("button", { name: "Use a different number or email" }).click();
   await expect(desk.getByLabel("Mobile number or email")).toBeVisible();
