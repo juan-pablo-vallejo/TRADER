@@ -328,7 +328,8 @@ export const es: Catalog = {
       resumed: "Fin de descanso",
       ended: "Salida",
     },
-    unsent: "Guardado en este teléfono. Se enviará cuando haya conexión.",
+    unsent:
+      "Guardado en este teléfono. Se enviará cuando TRADER esté abierto y haya conexión.",
     unsentHeld: "Guardado en este teléfono. Aún no se ha enviado.",
     refused: "El sistema de la oficina no aceptó este registro.",
     refusals: {
@@ -375,7 +376,7 @@ export const es: Catalog = {
     offline: "Sin conexión. Tus registros están guardados en este teléfono.",
     working: "Enviando…",
     paused:
-      "El sistema de la oficina pausó el envío. Tus registros están guardados en este teléfono y se envían solos en cuanto lo permita. No tienes que hacer nada.",
+      "El sistema de la oficina pausó el envío. Tus registros están guardados en este teléfono. Abre TRADER de nuevo más tarde para enviarlos.",
     readOnly:
       "El envío está en pausa por ahora. Tus registros están guardados en este teléfono.",
     updateRequired:
@@ -452,6 +453,9 @@ export const es: Catalog = {
       `${end(`Empieza a ${las(time)} ${time}`)} Marca entrada cuando llegues.`,
     endTitle: (job) => `Tu turno en ${job} terminó`,
     endBody: (time) => `Terminó a ${las(time)} ${time} y sigues trabajando.`,
+    unsentClockOut: "Tu salida no se ha enviado",
+    unsentHours: "Tus horas no se han enviado",
+    unsentBody: "Abre TRADER donde haya señal.",
   },
   locationPage: {
     title: "La ubicación al marcar",

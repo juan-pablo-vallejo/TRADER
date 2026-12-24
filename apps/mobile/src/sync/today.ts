@@ -214,6 +214,10 @@ export function spokenTimer(ms: number): { hours: number; minutes: number } {
 export const fromEarlierDay = (sinceDay: string, today: string): boolean =>
   sinceDay < today;
 
+// An entry the server has not answered for: not sent yet, or in the air.
+export const waits = (r: OutboxRecord): boolean =>
+  r.standing === "pending" || r.standing === "syncing";
+
 // Where this phone's entries stand: the chip's four looks.
 export type ChipState = "sent" | "saved" | "sending" | "attention";
 
@@ -319,9 +323,7 @@ export function waiting(input: {
   refused: boolean;
 }): Waiting {
   const { records, last } = input;
-  const unsent = records.filter(
-    (r) => r.standing === "pending" || r.standing === "syncing",
-  ).length;
+  const unsent = records.filter(waits).length;
   const refusal = unanswered(input.data, records);
   const held: Waiting["held"] = input.refused
     ? "sign_in"
@@ -364,12 +366,6 @@ export function waiting(input: {
 // with sending held or a wrong clock, nothing was refused and what waits is safe here.
 export const chipWord = (where: Waiting): ChipState | "refused" =>
   where.state === "attention" && where.unanswered !== null ? "refused" : where.state;
-
-// How many entries a cycle just heard refused: what is felt and said at once (provider.tsx).
-// Only the cycle that read the refusal counts it; a refused record is never sent again, so
-// no later cycle counts it twice.
-export const newlyRefused = (result: CycleResult): number =>
-  result.outcome === "synced" ? result.rejected : 0;
 
 // Whether a tap is stamped with a location at all: the pull's own word for this person
 // (their setting, else the company's). Off, the app neither asks for a location nor sends
@@ -507,7 +503,7 @@ export const sheetButton = (where: Waiting): SheetButton =>
 export const signInHeld = (online: boolean | null): boolean => online === false;
 
 // What is said as the chip turns to Needs attention: what the person must do. A refusal is
-// said by the cycle that heard it (newlyRefused), so it is not said twice here.
+// said as its answer is heard (provider.tsx, replied), so it is not said twice here.
 export type AttentionNews = "sign_in" | "paused" | "update" | "wrong_clock";
 export function attentionNews(where: Waiting): AttentionNews | null {
   if (where.state !== "attention") return null;

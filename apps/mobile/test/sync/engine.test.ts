@@ -24,7 +24,6 @@ import {
   SNAPSHOT_KEY,
   SNAPSHOT_SHAPE,
 } from "../../src/sync/engine";
-import { newlyRefused } from "../../src/sync/today";
 import type { PushAnswer, Transport } from "../../src/sync/types";
 import { memoryStore } from "../memory-store";
 
@@ -141,6 +140,8 @@ async function phone() {
   // The first cycle of a sign-in: nothing to push, the pull says who this is.
   let session = new AbortController();
   await runCycle(store, srv.transport, now, session.signal);
+  // What the phone is told as the server answers for what a cycle sent: how many it refused.
+  const told: number[] = [];
   const capture = async (count: number) => {
     const ids: string[] = [];
     for (let i = 0; i < count; i += 1) {
@@ -161,8 +162,17 @@ async function phone() {
     now,
     capture,
     advance: (ms: number) => (clock += ms),
+    told,
     cycle: (deadlineMs = 50) =>
-      runCycle(store, srv.transport, now, session.signal, undefined, deadlineMs),
+      runCycle(
+        store,
+        srv.transport,
+        now,
+        session.signal,
+        undefined,
+        deadlineMs,
+        (refused) => told.push(refused),
+      ),
     // As session.tsx does: the session ends first, then the snapshot goes.
     signOut: () => {
       session.abort();
@@ -276,22 +286,28 @@ describe("a cycle", () => {
     ]);
   });
 
-  it("tells of a refusal once, on the cycle that heard it, through a lost answer and a resend", async () => {
+  it("tells of a refusal once, as its answer is heard, through a lost answer and a resend", async () => {
     const p = await phone();
     const [id] = await p.capture(1);
     p.srv.refuse.set(id!, "not_scheduled");
     // The answer is lost: nothing is known yet, so nothing is felt or said.
     p.srv.dropResponse = true;
-    expect(newlyRefused(await p.cycle())).toBe(0);
+    await p.cycle();
+    expect(p.told).toEqual([]);
     expect(p.standing(id!)).toBe("pending");
     // Sent again under the same id, refused: said now, once.
-    expect(newlyRefused(await p.cycle())).toBe(1);
+    await p.cycle();
+    expect(p.told).toEqual([1]);
     // The cycles after it send nothing and say nothing.
-    expect(newlyRefused(await p.cycle())).toBe(0);
-    expect(newlyRefused({ outcome: "unreachable" })).toBe(0);
+    await p.cycle();
+    p.srv.statusDown = true;
+    await p.cycle();
+    p.srv.statusDown = false;
+    expect(p.told).toEqual([1]);
     const [second] = await p.capture(1);
     p.srv.refuse.set(second!, "not_scheduled");
-    expect(newlyRefused(await p.cycle())).toBe(1);
+    await p.cycle();
+    expect(p.told).toEqual([1, 1]);
   });
 
   // The failure: the admin turns the clock by notification off, and the pull that would say
@@ -914,6 +930,49 @@ describe("a call that never answers", () => {
     expect(await p.cycle()).toMatchObject({ settled: 1, pulled: false });
     p.srv.hang = null;
     expect(await p.cycle()).toMatchObject({ pulled: true, drained: true });
+  });
+
+  // The app may be closed long before the pull is given up, and what the phone says of an
+  // entry the server has by then (its reminder that it was not sent) must be gone.
+  it("does not hold back what the server answered: told, with every entry marked, before the pull is waited for", async () => {
+    const p = await phone();
+    const ids = await p.capture(2);
+    p.srv.refuse.set(ids[0]!, "not_scheduled");
+    p.srv.hang = "pull";
+    let order: unknown[] = [];
+    const { pull } = p.srv.transport;
+    p.srv.transport.pull = () => {
+      order = [...order, { told: [...p.told], entries: ids.map(p.standing) }];
+      return pull();
+    };
+    // An answer that is lost answers for nothing.
+    p.srv.dropResponse = true;
+    await p.cycle();
+    expect(await p.cycle()).toMatchObject({ settled: 1, rejected: 1, pulled: false });
+    // Nothing sent, nothing answered.
+    await p.cycle();
+    expect(order).toEqual([
+      { told: [], entries: ["pending", "pending"] },
+      { told: [1], entries: ["rejected", "settled"] },
+      { told: [1], entries: ["rejected", "settled"] },
+    ]);
+  });
+
+  // Told then, a refusal of the person who left would be felt and said on the sign-in screen.
+  it("is not told of when its session ends just after the answer, though the entry is marked", async () => {
+    const p = await phone();
+    const [id] = await p.capture(1);
+    p.srv.refuse.set(id!, "not_scheduled");
+    const { due } = p.store;
+    p.store.due = async (...ask) => {
+      const next = await due(...ask);
+      // Nothing more to send: the answer is in, and the pull has not begun.
+      if (next.length === 0) await p.signOut();
+      return next;
+    };
+    expect(await p.cycle()).toEqual({ outcome: "ended" });
+    expect(p.standing(id!)).toBe("rejected");
+    expect(p.told).toEqual([]);
   });
 });
 

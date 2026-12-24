@@ -307,7 +307,8 @@ export const en: Catalog = {
       resumed: "Break ended",
       ended: "Clock out",
     },
-    unsent: "Saved on this phone. It will be sent when there is a connection.",
+    unsent:
+      "Saved on this phone. It will be sent when TRADER is open and there is a connection.",
     unsentHeld: "Saved on this phone. Not sent yet.",
     refused: "The office's system did not accept this entry.",
     refusals: {
@@ -354,7 +355,7 @@ export const en: Catalog = {
     offline: "No connection. Your entries are saved on this phone.",
     working: "Sending…",
     paused:
-      "Sending is paused by the office's system. Your entries are saved on this phone and go by themselves once it allows. There is nothing to do.",
+      "Sending is paused by the office's system. Your entries are saved on this phone. Open TRADER again later to send them.",
     readOnly: "Sending is paused for now. Your entries are saved on this phone.",
     updateRequired: "Update the app to send your entries. They are saved on this phone.",
     signInAgain: "Sign in again to send your entries. They are saved on this phone.",
@@ -426,6 +427,9 @@ export const en: Catalog = {
     startBody: (time) => `It starts at ${time}. Clock in when you are there.`,
     endTitle: (job) => `Your shift at ${job} has ended`,
     endBody: (time) => `It ended at ${time} and you are still on the clock.`,
+    unsentClockOut: "Your clock-out has not been sent",
+    unsentHours: "Your hours have not been sent",
+    unsentBody: "Open TRADER where there is signal.",
   },
   locationPage: {
     title: "Location at the clock",

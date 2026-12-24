@@ -53,11 +53,11 @@ apps/mobile/src/sync/crew.ts             crew,admin-schedule          -
 apps/mobile/src/sync/week.ts             schedule,schedule-none       -
 apps/mobile/src/sync/today.ts            clock,schedule-offered,schedule-none,schedule-refused,earlier-day,sign-in-ended -
 apps/mobile/src/sync/entry.ts            offline-capture,schedule-refused 08-sync-sheet,32-sync-waiting,33-sync-refused
-apps/mobile/src/sync/reminders.ts        clock                        -
+apps/mobile/src/sync/reminders.ts        clock,offline-capture,deliver -
 apps/mobile/src/sync/arrival.ts          arrival-switch,arrival-offer,clock -
 apps/mobile/src/sync/network.ts          reconnect,offline-capture,deliver -
 apps/mobile/src/sync/*                   clock,deliver,offline-capture,schedule-offered,schedule-refused,schedule-stale-capture,schedule-stale-review,earlier-day,sign-in-ended -
-apps/mobile/src/reminders.tsx            clock                        -
+apps/mobile/src/reminders.tsx            clock,offline-capture,deliver -
 apps/mobile/src/location.ts              clock,location-denied,stamps-off,arrival-switch 46-location-page
 apps/mobile/src/location-rules.ts        clock,location-denied,stamps-off 46-location-page
 

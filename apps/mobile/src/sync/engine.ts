@@ -146,9 +146,10 @@ export function runCycle(
   ended: AbortSignal,
   failed?: Failed,
   deadlineMs?: number,
+  replied?: (refused: number) => void,
 ): Promise<CycleResult> {
   const next = (turns.get(store) ?? Promise.resolve()).then(() =>
-    cycle(store, transport, now, ended, failed, deadlineMs),
+    cycle(store, transport, now, ended, failed, deadlineMs, replied),
   );
   turns.set(
     store,
@@ -168,6 +169,10 @@ async function cycle(
   // does about a thrown call does not depend on it.
   failed: Failed = () => undefined,
   deadlineMs: number = CALL_DEADLINE_MS,
+  // Told once the server has answered for what this cycle sent, with how many entries it
+  // refused. It does not wait for the pull that follows, which over a weak signal may take
+  // long, or not end before the app is closed.
+  replied: (refused: number) => void = () => undefined,
 ): Promise<CycleResult> {
   const over = () => ended.aborted;
   const gone: CycleResult = { outcome: "ended" };
@@ -287,6 +292,8 @@ async function cycle(
     drained = (await store.due(owner, 1)).length === 0;
   }
 
+  if (over()) return gone;
+  if (settled + rejected > 0) replied(rejected);
   const pulled = (await pull()) !== null;
   if (over()) return gone;
   return { outcome: "synced", state, settled, rejected, drained, pulled, clockSkewMs };

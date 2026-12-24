@@ -45,7 +45,7 @@ import {
 } from "./engine";
 import { createFailureLog, hearing } from "./failures";
 import { createReconnect, reachable } from "./network";
-import { attentionNews, newlyRefused, skewStands, stampsOn, waiting } from "./today";
+import { attentionNews, skewStands, stampsOn, waiting } from "./today";
 import type { OutboxRecord, Snapshot, Transport } from "./types";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
@@ -100,6 +100,25 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return kept;
   }, []);
 
+  // The entries alone, as the store has them now.
+  const redraw = useCallback(async () => {
+    const me = (await readSnapshot(deviceStore))?.data.me.id;
+    if (me !== undefined) setRecords(await deviceStore.records(me));
+  }, []);
+
+  // The server has answered for what was sent. The entries are drawn as its answer leaves
+  // them, and a refusal is felt and said as the chip turns: once, since a refused entry is
+  // never sent again.
+  const replied = useCallback(
+    async (refusedNow: number) => {
+      await redraw();
+      if (refusedNow === 0) return;
+      felt("error");
+      announce(strings.current.sync.refusedNews(refusedNow));
+    },
+    [redraw],
+  );
+
   // The answer to a call of a session that has ended says nothing of the next one.
   const heard = useMemo(
     () =>
@@ -153,6 +172,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             Date.now,
             ended,
             failures.note,
+            undefined,
+            (refusedNow) => void replied(refusedNow),
           );
           // Signed out meanwhile: nothing here is drawn, felt or said of it.
           if (result.outcome === "ended") return result;
@@ -163,12 +184,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           if (inFront() && stampsOn(kept?.data ?? null)) void refreshLocation();
           setLast(result);
           setSkewMs((before) => skewStands(before, result));
-          // The refused count rose: felt and said once, as the chip turns to Needs attention.
-          const refusedNow = newlyRefused(result);
-          if (refusedNow > 0) {
-            felt("error");
-            announce(strings.current.sync.refusedNews(refusedNow));
-          }
           return result;
         } finally {
           setSyncing(false);
@@ -177,7 +192,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       { now: Date.now, endedWell },
     );
     return askedInFront(syncer, inFront);
-  }, [signedIn, session, ended, heard, refresh]);
+  }, [signedIn, session, ended, heard, refresh, replied]);
 
   // What is on the phone is shown before any network answer.
   useEffect(() => {
@@ -264,12 +279,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         report: reportCaptureFailure,
       });
       if (done !== "saved") return done;
-      const me = (await readSnapshot(deviceStore))?.data.me.id;
-      if (me !== undefined) setRecords(await deviceStore.records(me));
+      await redraw();
       if (request !== null) void request("tap");
       return done;
     },
-    [request],
+    [request, redraw],
   );
 
   const sync = useCallback(async () => {

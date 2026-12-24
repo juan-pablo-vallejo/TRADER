@@ -437,6 +437,11 @@ export type Catalog = {
     startBody: (time: string) => string;
     endTitle: (job: string) => string;
     endBody: (time: string) => string;
+    // An entry that has waited on the phone for 30 minutes: the clock-out, or the hours. It
+    // goes only once the app is open.
+    unsentClockOut: string;
+    unsentHours: string;
+    unsentBody: string;
   };
   // Before the phone first asks for location (app/location-page.tsx): fixed words that only
   // the owner changes; test/i18n.test.ts exempts them from its word rules.

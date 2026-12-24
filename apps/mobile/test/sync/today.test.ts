@@ -434,6 +434,10 @@ describe("a refused entry", () => {
     expect(word([clockOut], [clockIn, office(8, "started", REFUSED, later)])).toBe(
       "refused",
     );
+    // Monday's clock-in, taken off by the office on Tuesday, answers nothing of Tuesday's.
+    const tuesday = refused(5, "started", REFUSED, REFUSED);
+    const taken = office(8, "voided", later, later, { voidsEventId: id(1) });
+    expect(word([tuesday], [clockIn, taken])).toBe("refused");
     // A clock-in the server refused at 7:10, and the one it took at 7:20: the ten minutes
     // between are the office's to add.
     const first = refused(5, "started", T0 + 10 * MIN, T0 + 10 * MIN);

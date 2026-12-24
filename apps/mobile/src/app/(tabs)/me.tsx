@@ -41,7 +41,7 @@ import { headersFor, useSession } from "../../session";
 import { deviceStore } from "../../store/device";
 import { signInRefused } from "../../sync/failures";
 import { useSync } from "../../sync/provider";
-import { stampsOn } from "../../sync/today";
+import { stampsOn, waits } from "../../sync/today";
 import { border, color, grows, size, space, type } from "../../theme";
 import { Band } from "../../ui/band";
 import { KeptOffline } from "../../ui/kept-offline";
@@ -224,9 +224,7 @@ export default function Me() {
 
   const hasEmail = signIn.some((row) => row.kind === "email");
   const pairs = mePairs({ language, key });
-  const unsent = records.filter(
-    (r) => r.standing === "pending" || r.standing === "syncing",
-  ).length;
+  const unsent = records.filter(waits).length;
   return (
     <Screen
       testID="me"

@@ -35,10 +35,11 @@ and `www` only send a visitor to `app.jpteq.app`.
   used on the phone is offered, kept on that phone alone.
 - Today: the shift's job on a card and one Clock in button. On the clock: a running timer,
   break, switch job (one tap when the schedule leaves one job), and clock out, which asks
-  once. Works offline, sends later, and sends the moment the signal returns; a chip
-  always says where the entries stand. The job opens to its address in the phone's maps and
-  the office's notes. A reminder from the phone itself 15 minutes before a shift's start and
-  at its end, always on. Location is stamped at each tap, unless the company's switch or the
+  once. Works offline, and sends the moment the signal returns while the app is open; a
+  chip always says where the entries stand. The job opens to its address in the phone's maps
+  and the office's notes. Reminders from the phone itself, always on: 15 minutes before a
+  shift's start, at its end, and when an entry has waited 30 minutes to be sent. Location is
+  stamped at each tap, unless the company's switch or the
   person's turns it off, and the app says what it reads before the phone asks. With no
   schedule to choose by, the job offered is the shift's, else the jobsite the phone stands in.
 - The clock by notification, for a worker an admin turns it on for in People, once that
@@ -394,6 +395,7 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
 | 31  | A and B: tap the same notification again if it is still listed. Then walk 300 m off and tap what arrives                                                                                                                                                                                                        | Still one clock-in each. The offer to clock out arrives; a tap and Face ID or fingerprint end the clock. Hours on L shows one session each, with no location flag                                                                                    |
 | 32  | A and B: restart the phone, open the app once, swipe it away; B: battery saver on. L: both on job 1 again. Walk back in. That evening, each phone's battery page                                                                                                                                                | The notification arrives on both. TRADER's share of the battery, told to Claude                                                                                                                                                                      |
 | 33  | L, People: deactivate Walk Worker. B: open the app, tap the chip, "Sign in again", by fingerprint                                                                                                                                                                                                               | The chip reads "Needs attention". Fingerprint is refused and the key is gone                                                                                                                                                                         |
+| 34  | A: airplane mode on, clock in, swipe the app away. When the reminder comes, tap it, then airplane mode off                                                                                                                                                                                                      | It arrives after 30 minutes with the app closed, and opens Today. "Sent" within seconds of the signal                                                                                                                                                |
 
 - Not walked: an expired code, too many tries and a locked sign-in rest on their tests; the
   phone's 25 s wait for the server rests on its tests.

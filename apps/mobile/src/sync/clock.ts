@@ -133,6 +133,12 @@ export function recordsFor(tap: Tap, state: ClockState, c: Capture): NewRecord[]
   }
 }
 
+// Whether an end and the entry after it are one job switch, as recordsFor times them. A person
+// who clocks out and in again cannot do it in a millisecond.
+export const isSwitch = (ended: OutboxRecord, next: OutboxRecord | undefined): boolean =>
+  next?.payload.type === "started" &&
+  next.payload.clientTimestamp.getTime() === ended.payload.clientTimestamp.getTime() + 1;
+
 type Shift = PullOutput["shifts"][number];
 
 const minutes = (wall: string) =>
