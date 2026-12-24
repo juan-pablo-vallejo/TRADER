@@ -385,10 +385,11 @@ git fetch -q origin && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/pr
 
 ### Day-one support
 
-- A worker's number or email changed, or their phone was lost: an admin changes it in
-  People, in the person's panel. They are signed out everywhere, the Face ID or fingerprint
-  key on the old phone stops working, and they sign in again with the new address. An
-  admin's own addresses are the owner's to change, on their Clerk user.
+- A worker's number or email changed: an admin changes it in People, in the person's panel.
+  Their phone was lost: have the carrier stop its SIM, which still gets their codes, then
+  press Sign out everywhere in the same panel. Either way they are signed out everywhere
+  within a minute, the Face ID or fingerprint key on the old phone stops working, and they
+  sign in again. An admin's own sign-in is the owner's to change, on their Clerk user.
 - "Where are my hours?": an entry lives on the phone until it syncs, and the phone shows
   what needs attention.
 

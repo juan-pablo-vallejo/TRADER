@@ -84,7 +84,7 @@ const TAKEN: Record<string, Refusal | undefined> = {
 // The caller FOR SHARE and the person FOR UPDATE, in id order as every writer of people
 // takes users rows. A deactivated caller is UNAUTHORIZED and one who is no longer an admin
 // FORBIDDEN, as everywhere; a person who is missing or another company's is FORBIDDEN.
-async function lockBoth(tx: Tx, user: AppUser, userId: string) {
+export async function lockBoth(tx: Tx, user: AppUser, userId: string) {
   const columns = {
     id: users.id,
     role: users.role,

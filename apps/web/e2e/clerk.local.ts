@@ -218,10 +218,46 @@ test("an admin is offered a passkey on Today, signs in with it, and removes it",
   await removeAll();
 });
 
-test("a worker given an email by the office is signed out everywhere", async ({
+test("Back after Sign out shows nothing of the person who signed out", async ({
+  page,
+}) => {
+  await signInAs(page, ADMIN_PHONE);
+  await page.goto("/people");
+  const row = page.getByRole("main").getByRole("table").getByRole("rowheader").first();
+  await expect(row).toBeVisible();
+  const person = (await row.innerText()).trim();
+  await account(page).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL((url) => url.pathname === "/sign-in");
+  await page.waitForFunction(
+    () => (window as unknown as { Clerk?: { user?: unknown } }).Clerk?.user === null,
+  );
+
+  // The same page of the browser's all along: a row drawn for a moment and then taken away
+  // counts as shown.
+  await page.evaluate((name) => {
+    const seen = window as unknown as { drawnAgain: boolean };
+    seen.drawnAgain = false;
+    new MutationObserver(() => {
+      seen.drawnAgain ||= document.body.innerText.includes(name);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, person);
+  await page.goBack();
+  await page.waitForURL((url) => url.pathname === "/people");
+  await expect(page.getByText("Sign in to continue.")).toBeVisible();
+  await expect(account(page)).toHaveCount(0);
+  await expect(page.getByText(person)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { drawnAgain?: boolean }).drawnAgain),
+    "a row of theirs was drawn, if only for a moment",
+  ).toBe(false);
+});
+
+test("a worker whose phone is lost is signed out everywhere, and so is one given an email by the office", async ({
   page,
   browser,
 }) => {
+  test.setTimeout(420_000);
   const name = "Readdress Fixture";
   const email = "readdress.fixture+clerk_test@example.com";
   await signInAs(page, ADMIN_PHONE);
@@ -236,15 +272,49 @@ test("a worker given an email by the office is signed out everywhere", async ({
   ).toBeVisible();
 
   // The worker, in a browser of their own. Their first request binds their login to the row.
+  const asks = (at: Page) =>
+    at.evaluate(async () => (await fetch("/api/trpc/me.get")).status);
   const theirs = await browser.newContext();
-  const worker = await theirs.newPage();
+  const lost = await theirs.newPage();
+  await signInAs(lost, READDRESS_PHONE);
+  expect(await asks(lost), "signed in, they are answered").toBe(200);
+
+  // Clerk holds no session of theirs at once. A token already issued is verified without a
+  // call to Clerk and lives a minute at most: their next request after it is refused.
+  const isOut = async (at: Page) => {
+    const login = await readdressLogin();
+    expect(login, "the suite's login exists").not.toBeNull();
+    const live = (await clerk(
+      `/sessions?${new URLSearchParams({ user_id: login!.id, status: "active" }).toString()}`,
+    )) as unknown[];
+    expect(live, "no active session at Clerk").toHaveLength(0);
+    await expect.poll(() => asks(at), { timeout: 90_000, intervals: [5_000] }).toBe(401);
+  };
+
+  // The number stays theirs and nothing is changed. That the office says it was done is
+  // also Clerk's answer for the phone app's keys: the act fails when they cannot be read.
+  // The page is opened again first, since it was read before they had ever signed in.
+  await page.goto("/people");
+  await page.getByRole("button", { name: `Open ${name}` }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Sign out everywhere" }).click();
+  await panel
+    .getByRole("group", { name: "Sign out everywhere" })
+    .getByRole("button", { name: "Sign out everywhere" })
+    .click();
+  await expect(
+    panel.getByText("Signed out everywhere. They sign in again with the same address."),
+  ).toBeVisible();
+  await isOut(lost);
+  await theirs.close();
+
+  // On another phone, with the same number.
+  const replaced = await browser.newContext();
+  const worker = await replaced.newPage();
   await signInAs(worker, READDRESS_PHONE);
-  const asks = () =>
-    worker.evaluate(async () => (await fetch("/api/trpc/me.get")).status);
-  expect(await asks(), "signed in, they are answered").toBe(200);
+  expect(await asks(worker), "signed in again, they are answered").toBe(200);
 
   const change = async (to: string, done: string) => {
-    const panel = page.getByRole("dialog");
     await panel.getByLabel("Email", { exact: true }).fill(to);
     await panel.getByRole("button", { name: "Change the email" }).click();
     await panel
@@ -253,19 +323,9 @@ test("a worker given an email by the office is signed out everywhere", async ({
       .click();
     await expect(panel.getByText(done)).toBeVisible();
   };
-  await page.getByRole("button", { name: `Open ${name}` }).click();
   await change(email, "Changed. They are signed out, and sign in with it from now on.");
-
-  // Clerk holds no session of theirs at once. A token already issued is verified without a
-  // call to Clerk and lives a minute at most: their next request after it is refused.
-  const login = await readdressLogin();
-  expect(login, "the suite's login exists").not.toBeNull();
-  const live = (await clerk(
-    `/sessions?${new URLSearchParams({ user_id: login!.id, status: "active" }).toString()}`,
-  )) as unknown[];
-  expect(live, "no active session at Clerk").toHaveLength(0);
-  await expect.poll(asks, { timeout: 90_000, intervals: [5_000] }).toBe(401);
-  await theirs.close();
+  await isOut(worker);
+  await replaced.close();
 
   // "Use a different number or email" once the code has gone out: the address this browser
   // kept is gone from it, and the field to type another in shows.
@@ -277,7 +337,14 @@ test("a worker given an email by the office is signed out everywhere", async ({
     ([key, value]) => localStorage.setItem(key!, value!),
     [LAST_ADDRESS_KEY, email],
   );
+  // Pressed as a person presses it, after the page's own request for a passkey is answered.
+  const offered = desk.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/v1/client/sign_ins" &&
+      r.request().postData()?.includes("strategy=passkey") === true,
+  );
   await openSignIn(desk);
+  await offered;
   await desk.getByRole("button", { name: "Send a code to the email ending" }).click();
   await expect(desk.getByLabel("Code", { exact: true })).toBeVisible();
   expect(await kept()).toBe(email);

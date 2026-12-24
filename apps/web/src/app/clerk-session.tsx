@@ -13,6 +13,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { SIGN_IN_PATH, signInFrom } from "../server/sign-in-paths";
+import { signOutOfOffice } from "./clerk-sign-out";
 import controls from "./controls.module.css";
 import { EmptyState } from "./empty-state";
 import { useStrings } from "./i18n";
@@ -20,11 +21,12 @@ import { useStrings } from "./i18n";
 export function ClerkSignOut() {
   const { t } = useStrings();
   const clerk = useClerk();
+  const queryClient = useQueryClient();
   return (
     <button
       type="button"
       className={controls.textAction}
-      onClick={() => void clerk.signOut({ redirectUrl: SIGN_IN_PATH })}
+      onClick={() => void signOutOfOffice(clerk, queryClient, SIGN_IN_PATH)}
     >
       {t.signOut}
     </button>
@@ -67,11 +69,13 @@ export function ClerkRefused() {
   );
 }
 
-// Everything the browser holds was answered for one person. The office shell stays mounted
-// across a sign-out and the next sign-in, so its queries would keep the last person's
-// answers — their name in the header, their screens behind the next person's refusal. When
-// Clerk's user changes, in either direction, every query is emptied and asked again as
-// whoever is there now. Drawn once, by providers.tsx, inside the query client.
+// Everything the browser holds was answered for one person. When Clerk's user changes while
+// the office is on screen, in either direction (signed out in another tab, or everywhere),
+// every query is emptied and asked again as whoever is there now: or the last person's name
+// would stay in the header, and their rows behind a refusal. The office's own Sign out is
+// not seen here: the office has left the page before Clerk says nobody is signed in, so the
+// button empties what the browser holds itself (clerk-sign-out.ts). Drawn once, by
+// providers.tsx, inside the query client.
 export function ClerkSessionReset() {
   const { isLoaded, userId } = useAuth();
   const queryClient = useQueryClient();

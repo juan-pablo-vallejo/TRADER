@@ -789,11 +789,14 @@ export const es: Catalog = {
     changeNumber: "Cambiar el número de acceso",
     changeEffect: (name, address) =>
       `Quien tenga ${address} podrá iniciar sesión como ${name}. La sesión de ${name} se cierra en todas partes y vuelve a iniciarla con esa dirección.`,
+    sameEffect: (name, address) =>
+      `${name} ya tiene ${address}. Esto comprueba que su acceso coincida. Si no coincide, se corrige, y su sesión se cierra en todas partes.`,
     removeEffect: (name, address) =>
       `${name} ya no iniciará sesión con ${address}, y su sesión se cierra en todas partes.`,
     addressChanged:
       "Cambiado. Su sesión se cerró, y de ahora en adelante inicia sesión con esa dirección.",
-    addressMatched: "Su acceso ya coincide con esto.",
+    addressMatched:
+      "Su acceso ya coincide con esto. Su sesión se cerró, y podrá iniciarla de nuevo con esa dirección.",
     emailInvalid: "Escribe un correo, o déjalo vacío para quitarlo.",
     emailTakenBy: (name) => `${name} ya tiene ese correo. No se cambió nada.`,
     phoneTakenBy: (name) => `${name} ya tiene ese número de celular. No se cambió nada.`,
@@ -809,6 +812,20 @@ export const es: Catalog = {
         "Esta persona aún no tiene un acceso que cambiar. Se podrá cambiar cuando haya iniciado sesión.",
       company_closed:
         "Esta empresa de demostración no puede cambiar la dirección de nadie.",
+    },
+    signOutEverywhere: "Cerrar su sesión en todas partes",
+    signOutEffect: (name) =>
+      `La sesión de ${name} se cierra en todos sus teléfonos y navegadores en menos de un minuto, y vuelve a iniciarla con la misma dirección. No se pierde nada de lo que registró.`,
+    signedOut:
+      "Su sesión se cerró en todas partes. Podrá iniciarla de nuevo con la misma dirección.",
+    signOutFailed:
+      "Puede que eso no se haya hecho: su sesión puede seguir abierta. Intentarlo de nuevo es seguro.",
+    signOutRefused: {
+      admin: "La sesión de un administrador no se cierra desde aquí.",
+      deactivated: "Esta persona está desactivada. No se cambió nada.",
+      no_login:
+        "Esta persona no tiene un acceso, así que nadie ha iniciado sesión como ella.",
+      company_closed: "Esta empresa de demostración no puede cerrar la sesión de nadie.",
     },
     addressWas: {
       email: {

@@ -98,8 +98,9 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
   gone.
 - People: invite by mobile number, by email or both; send the invitation by WhatsApp or by
   email and see where it stands (not sent, sent, verified); change a worker's email and
-  sign-in number, which signs them out and is kept on record; make admin, deactivate,
-  reactivate, location on or off per person, the clock by notification on or off per worker.
+  sign-in number, which signs them out and is kept on record; sign a worker out everywhere,
+  for a lost phone; make admin, deactivate, reactivate, location on or off per person, the
+  clock by notification on or off per worker.
 - Settings: the company's details as they print on an invoice, schedule enforcement,
   location, Me, language and passkeys.
 
@@ -398,6 +399,7 @@ cd ~/Documents/TRADER && gh workflow run "Preview builds" --ref main
 | 32  | A and B: restart the phone, open the app once, swipe it away; B: battery saver on. L: both on job 1 again. Walk back in. That evening, each phone's battery page                                                                                                                                                | The notification arrives on both. TRADER's share of the battery, told to Claude                                                                                                                                                                      |
 | 33  | L, People: deactivate Walk Worker. B: open the app, tap the chip, "Sign in again", by fingerprint                                                                                                                                                                                                               | The chip reads "Needs attention". Fingerprint is refused and the key is gone                                                                                                                                                                         |
 | 34  | A: airplane mode on, clock in, swipe the app away. When the reminder comes, tap it, then airplane mode off                                                                                                                                                                                                      | It arrives after 30 minutes with the app closed, and opens Today. "Sent" within seconds of the signal                                                                                                                                                |
+| 35  | L, People, Walk Painter: Sign out everywhere. A: open the app, tap the chip, "Sign in again", by Face ID                                                                                                                                                                                                        | It asks first, naming them. Within a minute the chip reads "Needs attention". Face ID is refused: "You can no longer sign in with Face ID on this phone. Use a code instead." The same address's code signs in                                       |
 
 - Not walked: an expired code, too many tries and a locked sign-in rest on their tests; the
   phone's 25 s wait for the server rests on its tests.

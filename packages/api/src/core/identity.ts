@@ -53,15 +53,17 @@ export type IdentityAdapter = {
 // the one tagged with the row's id; it is never looked for by an address, since an address
 // may be another person's, in another company. It answers:
 //   `done`       the login was changed, and whatever could sign in as the person before
-//                (sessions, passkeys, links to other accounts) was ended with it;
+//                (sessions, passkeys, the phone app's Face ID or fingerprint keys, links to
+//                other accounts) was ended with it;
 //   `unchanged`  the login already held exactly these addresses, and nothing was touched;
 //   `no_login`   no login is this row's: nothing was changed;
 //   `held`       an address is another login's: nothing of the person's row may change.
 // It throws when the provider could not be reached or refused, like `admit`. Asked again
 // with the same addresses it finishes what an earlier call left half-done; and `fresh`,
-// true when the person's row itself changed in this call, has it end whatever could sign in as
-// the person even where the login already holds the addresses, which is how a call that
-// stopped after the addresses and before the sign-out is finished too.
+// true when the person's row itself changed in this call and when the office signs them out
+// everywhere (people/sign-out.ts), has it end whatever could sign in as the person even where
+// the login already holds the addresses, which is how a call that stopped after the
+// addresses and before the sign-out is finished too.
 export type Readdressed = "done" | "unchanged" | "no_login" | "held";
 
 export type IdentityDirectory = {

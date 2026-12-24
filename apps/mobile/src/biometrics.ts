@@ -7,6 +7,7 @@
 // When each is offered is biometric-rules.ts.
 import { useAuth } from "@clerk/expo";
 import { useBiometricCredentials } from "@clerk/expo/biometrics";
+import { signInErrorCode, signInFailure, type SignInFailure } from "@trader/api/contract";
 import {
   AuthenticationType,
   supportedAuthenticationTypesAsync,
@@ -24,8 +25,9 @@ type KeyName = "faceId" | "touchId" | "fingerprint";
 
 type KeySignIn =
   | { ok: true; session: Session }
-  // `cancelled`: the person closed the system's sheet, which says nothing.
-  | { ok: false; cancelled: boolean };
+  // `cancelled`: the person closed the system's sheet, which says nothing. `refused`: the
+  // provider answered that this key signs nobody in. `note`: what else is said of it.
+  | { ok: false; cancelled: boolean; refused: boolean; note: SignInFailure };
 
 type Biometrics = {
   name: KeyName;
@@ -70,6 +72,23 @@ const cancelled = (error: unknown): boolean => {
   return codes.some((c) => typeof c === "string" && /cancel/i.test(c));
 };
 
+const FAILED = { ok: false, cancelled: false, refused: false, note: "failed" } as const;
+
+// What the provider said of the key, from what its library threw: the server's own answer is
+// the cause (@clerk/expo 4.16.1). Its limit on tries and a person it has locked out pass, so
+// they say nothing of the key.
+function refusal(error: unknown): { refused: boolean; note: SignInFailure } {
+  const answer = (error as { cause?: unknown } | null)?.cause ?? error;
+  const status = (answer as { status?: unknown } | null)?.status;
+  const code = signInErrorCode(answer);
+  if (code === "too_many_requests" || code === "user_locked")
+    return { refused: false, note: signInFailure(code) };
+  return {
+    refused: typeof status === "number" && status >= 400 && status < 500,
+    note: "failed",
+  };
+}
+
 function useClerkBiometrics(): Biometrics {
   const credentials = useBiometricCredentials();
   // Clerk's object is the same before and after it loads. This one is made anew as it does,
@@ -102,12 +121,12 @@ function useClerkBiometrics(): Biometrics {
         try {
           const result = await credentials.signIn();
           if (result.status !== "complete" || result.createdSessionId === null) {
-            return { ok: false, cancelled: false };
+            return FAILED;
           }
           await result.setActive({ session: result.createdSessionId });
           return { ok: true, session: { kind: "clerk" } };
         } catch (error) {
-          return { ok: false, cancelled: cancelled(error) };
+          return { ok: false, cancelled: cancelled(error), ...refusal(error) };
         }
       },
       revokeHere: async () => {
@@ -140,7 +159,7 @@ function useStandInBiometrics(): Biometrics {
       signIn: async () => {
         const kept = await deviceStore.read(STAND_IN_KEY);
         return kept === null
-          ? { ok: false, cancelled: false }
+          ? FAILED
           : { ok: true, session: JSON.parse(kept) as Session };
       },
       revokeHere: async () => {

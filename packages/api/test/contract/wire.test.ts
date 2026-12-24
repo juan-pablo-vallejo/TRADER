@@ -33,7 +33,7 @@ describe("the wire contract", () => {
       ),
       lists,
     };
-    expect(paths).toHaveLength(59);
+    expect(paths).toHaveLength(60);
     await expect(`${JSON.stringify(wire, null, 2)}\n`).toMatchFileSnapshot("./wire.json");
   });
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canHoldKey,
+  keyIsGone,
   keySwitch,
   offersBiometric,
   offersKeySignIn,
@@ -82,6 +83,33 @@ describe("the key's button and switch", () => {
     for (const by of ["code", "google", "apple", "demo"] as const) {
       expect([by, revokesKey(by)]).toEqual([by, false]);
     }
+  });
+});
+
+// The failure: signed out everywhere from the office, a person was told by Face ID to check
+// their connection, and it stayed the screen's main button.
+describe("a sign-in by the key that did not go through", () => {
+  it("means the key is gone when the provider refused it or the phone holds none", () => {
+    expect(keyIsGone(true, null)).toBe(true);
+    for (const reason of [
+      "no_local_credential",
+      "local_key_missing",
+      "server_credential_missing",
+      "server_credential_revoked",
+    ] as const)
+      expect([reason, keyIsGone(false, reason)]).toEqual([reason, true]);
+  });
+
+  it("keeps the key when nothing was said of it", () => {
+    for (const reason of [
+      null,
+      "environment_unavailable",
+      "native_api_disabled",
+      "feature_disabled",
+      "unsupported_platform",
+      "biometric_authentication_unavailable",
+    ] as const)
+      expect([reason, keyIsGone(false, reason)]).toEqual([reason, false]);
   });
 });
 

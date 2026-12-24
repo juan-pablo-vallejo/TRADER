@@ -10,8 +10,9 @@
 // it is sent by TRADER (people.sendInvitation).
 //
 // A worker's sign-in addresses are changed here, each asked about first: whoever has the
-// new address can sign in as that person, and the person is signed out everywhere. An
-// admin's are shown and not changed.
+// new address can sign in as that person, and the person is signed out everywhere. For a
+// phone that was lost they are signed out everywhere with no address changed. An admin's
+// are shown and not changed.
 import { whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -36,7 +37,7 @@ import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { uuidv7 } from "../../uuidv7";
-import { holderOf } from "./address-holder";
+import { holderOf, sameAddress } from "./address-holder";
 import { invitationText } from "./invitation";
 import styles from "./people.module.css";
 import { WriteButton } from "../../write-button";
@@ -705,6 +706,8 @@ function Addresses({ row }: { row: Row }) {
           <p className="secondary">{p.addressesExplain}</p>
           <Address row={row} kind="email" />
           <Address row={row} kind="sign_in_phone" />
+          {/* Nobody is signed in as a person who has never signed in. */}
+          {!row.invited && <SignOutEverywhere row={row} />}
         </>
       ) : (
         // Nothing to change here while deactivated: said, never an empty heading.
@@ -795,6 +798,7 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
     trpc.people.setSignInPhone.mutationOptions({ onSuccess: answered, onError: failed }),
   );
   const value = typed.trim() === "" ? null : typed.trim();
+  const same = sameAddress(kind === "email" ? "email" : "phone", value, current);
   const save = () => {
     setNote(null);
     setRefused(null);
@@ -839,13 +843,19 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
         effect={
           value === null
             ? p.removeEffect(row.name, shown(current))
-            : p.changeEffect(row.name, value)
+            : same
+              ? p.sameEffect(row.name, value)
+              : p.changeEffect(row.name, value)
         }
         disabled={setEmail.isPending || setNumber.isPending}
         // The value's form is checked before the question states what it will do: an
         // address that is not one is refused at its field, and nothing is asked.
         guard={() => {
-          if (value === null) return true;
+          if (value === null) {
+            // Nothing typed where there is nothing: there is nothing to ask about.
+            if (same) setNote({ saved: true, text: t.unchanged });
+            return !same;
+          }
           const ok =
             kind === "email"
               ? ((document.getElementById(id) as HTMLInputElement | null)?.validity
@@ -855,6 +865,41 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
           return ok;
         }}
         onConfirm={save}
+      />
+      <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
+    </div>
+  );
+}
+
+// Their phone was lost and its number stays theirs: every sign-in of theirs is ended and no
+// address changes. A press that failed may have ended some of it, and is safe to repeat.
+function SignOutEverywhere({ row }: { row: Row }) {
+  const { t } = useStrings();
+  const p = t.personPanel;
+  const trpc = useTRPC();
+  const [note, setNote] = useState<{ text: string; saved: boolean } | null>(null);
+  const signOut = useMutation(
+    trpc.people.signOutEverywhere.mutationOptions({
+      onSuccess: (answer) =>
+        setNote(
+          answer.result === "signed_out"
+            ? { saved: true, text: p.signedOut }
+            : { saved: false, text: p.signOutRefused[answer.code] },
+        ),
+      onError: () => setNote({ saved: false, text: p.signOutFailed }),
+    }),
+  );
+  return (
+    <div className={styles.addressField}>
+      <DestructiveAction
+        plain
+        label={p.signOutEverywhere}
+        effect={p.signOutEffect(row.name)}
+        disabled={signOut.isPending}
+        onConfirm={() => {
+          setNote(null);
+          signOut.mutate({ userId: row.id });
+        }}
       />
       <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
     </div>

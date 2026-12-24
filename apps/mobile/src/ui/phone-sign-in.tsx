@@ -44,6 +44,7 @@ import {
   offersBiometric,
   offersKeySignIn,
   keyCheck,
+  keyIsGone,
   revokesKey,
   type SignedInBy,
 } from "../biometric-rules";
@@ -88,11 +89,13 @@ const unbroken = (heading: string) => heading.replace(/-/g, "\u2011");
 // fits the line.
 const HEADING_GROWS = 1.5;
 
-// What the form says for each refusal, in the screen's language.
-export function sentence(s: Catalog["signIn"], note: Note): string {
+// What the form says for each refusal, in the screen's language. `key` is what the phone's
+// lock is called on it.
+function sentence(s: Catalog["signIn"], note: Note, key: string): string {
   return {
     unknown: s.notAdded,
     apple_unknown: s.notAddedApple,
+    key_gone: s.keyGone(key),
     wrong_code: s.codeWrong,
     expired_code: s.codeExpired,
     too_many: s.tooMany,
@@ -133,6 +136,7 @@ export function PhoneSignIn({
   const [trouble, setTrouble] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const biometrics = useBiometrics();
+  const words = (which: Note) => sentence(s, which, t.biometric.names[biometrics.name]);
   // Whether this phone holds a key that signs someone in: asked as the screen opens, and
   // again once Clerk has loaded, before which it cannot tell (biometrics.ts).
   const [keyReady, setKeyReady] = useState(false);
@@ -190,7 +194,7 @@ export function PhoneSignIn({
       }
       if (done.note !== null) {
         felt("error");
-        announce(sentence(s, done.note));
+        announce(words(done.note));
         // Where typing again helps, a wrong code above all, the field keeps the keyboard;
         // where it cannot, the keyboard goes (sign-in-steps.ts, keepsKeyboard).
         if (keepsKeyboard(done.note)) codeField.current?.focus();
@@ -204,6 +208,14 @@ export function PhoneSignIn({
     } finally {
       setBusy(false);
     }
+  };
+
+  // The phone's key signs nobody in any more: not offered here, and nobody's in Me. The next
+  // sign-in by a code is offered a new one.
+  const dropKey = async () => {
+    await deviceStore.write(KEY_FOR, null);
+    await deviceStore.write(KEY_MADE_AT, null);
+    setKeyReady(false);
   };
 
   // Every way in ends here. The provider has a session: ask the server whether a company
@@ -226,9 +238,7 @@ export function PhoneSignIn({
       if (refused) {
         if (revokesKey(by)) {
           await biometrics.revokeHere();
-          await deviceStore.write(KEY_FOR, null);
-          await deviceStore.write(KEY_MADE_AT, null);
-          setKeyReady(false);
+          await dropKey();
         }
         await provider.forgetStale();
         setForm(FIELD);
@@ -270,7 +280,7 @@ export function PhoneSignIn({
         // A sheet the person closed says nothing.
         if (done.note !== null) {
           felt("error");
-          announce(sentence(s, done.note));
+          announce(words(done.note));
         }
       }
     } catch {
@@ -292,9 +302,12 @@ export function PhoneSignIn({
       const signedIn = await biometrics.signIn();
       if (signedIn.ok) await admit(signedIn.session, "biometric");
       else if (!signedIn.cancelled) {
-        setNote("failed");
+        const gone = keyIsGone(signedIn.refused, await biometrics.availability());
+        if (gone) await dropKey();
+        const why: Note = gone ? "key_gone" : signedIn.note;
+        setNote(why);
         felt("error");
-        announce(s.failed);
+        announce(words(why));
       }
     } catch {
       setNote("failed");
@@ -353,7 +366,7 @@ export function PhoneSignIn({
   // on Android, where the page does not scroll clear of it.
   const noteLine = note !== null && (
     <Text testID="sign-in-note" style={text.attention} accessibilityRole="alert">
-      {sentence(s, note)}
+      {words(note)}
     </Text>
   );
 

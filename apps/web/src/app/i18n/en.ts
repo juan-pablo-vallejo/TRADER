@@ -860,10 +860,15 @@ export const en = {
     changeNumber: "Change the sign-in number",
     changeEffect: (name: string, address: string) =>
       `Whoever has ${address} will be able to sign in as ${name}. ${name} is signed out everywhere and signs in again with it.`,
+    // The address typed is the one already there: saving it signs nobody out unless their
+    // sign-in has to be corrected.
+    sameEffect: (name: string, address: string) =>
+      `${name} already has ${address}. This checks that their sign-in matches it. If it does not, it is corrected, and they are signed out everywhere.`,
     removeEffect: (name: string, address: string) =>
       `${name} will no longer sign in with ${address}, and is signed out everywhere.`,
     addressChanged: "Changed. They are signed out, and sign in with it from now on.",
-    addressMatched: "Their sign-in now matches this.",
+    addressMatched:
+      "Their sign-in now matches this. They are signed out, and sign in again with it.",
     emailInvalid: "Enter an email address, or leave it empty to take it away.",
     // The invite form's emailTakenBy, without its "Their row is below": here the list is
     // behind the panel.
@@ -883,6 +888,19 @@ export const en = {
       no_login:
         "This person has no sign-in to change yet. It can be changed once they have signed in.",
       company_closed: "This demo company cannot change anyone's address.",
+    },
+    // For a phone that was lost while its number stays (people.signOutEverywhere).
+    signOutEverywhere: "Sign out everywhere",
+    signOutEffect: (name: string) =>
+      `${name} is signed out of every phone and browser within a minute, and signs in again with the same address. Nothing they recorded is lost.`,
+    signedOut: "Signed out everywhere. They sign in again with the same address.",
+    signOutFailed:
+      "That may not have gone through: they may still be signed in. Trying again is safe.",
+    signOutRefused: {
+      admin: "An admin is not signed out from here.",
+      deactivated: "They are deactivated. Nothing was changed.",
+      no_login: "They have no sign-in, so nobody is signed in as them.",
+      company_closed: "This demo company cannot sign anyone out.",
     },
     addressWas: {
       email: {

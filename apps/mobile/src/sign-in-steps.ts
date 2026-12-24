@@ -48,8 +48,10 @@ export type SocialAnswer =
 // What the form says under its field: a refusal, by name; a field that is neither a number
 // nor an email; a Demo number and code the door did not take.
 // `apple_unknown`: Apple's account matched no login. Apple may have hidden the email, which
-// the person can change, so it is told how, apart from an unknown address.
-export type Note = SignInFailure | "bad_address" | "bad_demo" | "apple_unknown";
+// the person can change, so it is told how, apart from an unknown address. `key_gone`: the
+// phone's Face ID or fingerprint key signs nobody in any more (biometric-rules.ts).
+export type Note =
+  SignInFailure | "bad_address" | "bad_demo" | "apple_unknown" | "key_gone";
 
 export type Form =
   { at: "field" } | { at: "code"; to: SignInIdentifier; sentAt: number } | { at: "demo" };

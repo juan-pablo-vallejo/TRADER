@@ -86,6 +86,7 @@ const EXPECTED: Record<string, Gate> = {
   "people.noteInvitation": ADMIN,
   "people.setEmail": ADMIN,
   "people.setSignInPhone": ADMIN,
+  "people.signOutEverywhere": ADMIN,
   "people.setRole": ADMIN,
   "people.deactivate": ADMIN,
   "people.reactivate": ADMIN,

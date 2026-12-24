@@ -1,9 +1,10 @@
 // people.setEmail and people.setSignInPhone: the office changes the address a worker signs
-// in with. The provider is a stand-in that keeps what it was handed and answers as it is
-// told; the real one is apps/web's (clerk-directory.ts). Rolled-back transactions: a
-// change's record is never deleted. Two calls at once, and a clock tap during a change,
-// need real commits and are address-commit.test.ts's; the table's own guards are the db
-// suite's (core/address-changes.test.ts).
+// in with; and people.signOutEverywhere, which ends their sign-ins and changes no address.
+// The provider is a stand-in that keeps what it was handed and answers as it is told; the
+// real one is apps/web's (clerk-directory.ts). Rolled-back transactions: a change's record
+// is never deleted. Two calls at once, and a clock tap during a change, need real commits
+// and are address-commit.test.ts's; the table's own guards are the db suite's
+// (core/address-changes.test.ts).
 import { addressChanges, users } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
@@ -37,13 +38,16 @@ afterAll(async () => {
 type Told = Parameters<IdentityDirectory["readdress"]>[0];
 
 // A provider that keeps what it was handed and answers as it is told, or fails.
-function provider(answer: Readdressed | Error = "done") {
+function provider(
+  answer: Readdressed | Error | ((person: Told) => Readdressed) = "done",
+) {
   const told: Told[] = [];
   const directory: IdentityDirectory = {
     ...localDirectory,
     readdress: (person) => {
       told.push(person);
-      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      if (answer instanceof Error) return Promise.reject(answer);
+      return Promise.resolve(typeof answer === "function" ? answer(person) : answer);
     },
   };
   return { told, directory };
@@ -429,6 +433,139 @@ describe("people.setEmail and people.setSignInPhone", () => {
       expect(await standing()).toBe("sent");
       await call.setSignInPhone({ userId: o.byNumber, phone: "+14015550144" });
       expect(await standing()).toBe("not_sent");
+    });
+  });
+});
+
+// A phone was lost and its number stays: nothing changes but who is signed in.
+describe("people.signOutEverywhere", () => {
+  it("hands the provider the addresses the row already has, to end every sign-in, and writes nothing", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const before = await o.state(o.worker.id);
+      // `unchanged`: where no provider is connected, there is nothing to end.
+      for (const answer of ["done", "unchanged"] as const) {
+        const p = provider(answer);
+        expect(
+          await o.as(o.c.who, p.directory).signOutEverywhere({ userId: o.worker.id }),
+        ).toEqual({ result: "signed_out" });
+        expect(p.told).toEqual([
+          {
+            id: o.worker.id,
+            subject: o.worker.subject,
+            email: o.worker.email,
+            phone: "+14015550121",
+            fresh: true,
+          },
+        ]);
+      }
+      expect(await o.state(o.worker.id)).toEqual(before);
+      expect(before.changes).toEqual([]);
+    });
+  });
+
+  it("says it was not done when the provider is down or answers too late, and is done when pressed again", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const before = await o.state(o.worker.id);
+      for (const failure of [
+        new Error("the provider refused"),
+        new DOMException("timed out", "TimeoutError"),
+      ]) {
+        const down = provider(failure);
+        expect(
+          await outcome(
+            o.as(o.c.who, down.directory).signOutEverywhere({ userId: o.worker.id }),
+          ),
+        ).toBe("INTERNAL_SERVER_ERROR");
+        const up = provider();
+        expect(
+          await o.as(o.c.who, up.directory).signOutEverywhere({ userId: o.worker.id }),
+        ).toEqual({ result: "signed_out" });
+        // The same person, the same addresses: whatever the first press left is ended.
+        expect(up.told).toEqual(down.told);
+      }
+      expect(await o.state(o.worker.id)).toEqual(before);
+    });
+  });
+
+  it("is not stopped by an address of theirs that another login holds", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      // Invited with both while the email was already someone's login: theirs was made with
+      // the number alone. The other way round, the number is the one that is held.
+      for (const held of ["email", "phone"] as const) {
+        const p = provider((person) => (person[held] === null ? "done" : "held"));
+        expect(
+          await o.as(o.c.who, p.directory).signOutEverywhere({ userId: o.worker.id }),
+        ).toEqual({ result: "signed_out" });
+        expect(p.told.at(-1)).toEqual({
+          id: o.worker.id,
+          subject: o.worker.subject,
+          email: o.worker.email,
+          phone: "+14015550121",
+          fresh: true,
+          [held]: null,
+        });
+      }
+      // No address of the row's is on the login: nothing was ended, and nothing says it was.
+      for (const userId of [o.worker.id, o.byNumber]) {
+        const none = provider("held");
+        expect(
+          await outcome(o.as(o.c.who, none.directory).signOutEverywhere({ userId })),
+        ).toBe("INTERNAL_SERVER_ERROR");
+        // Never without an address: that would take the login's last one off.
+        expect(none.told.every((t) => t.email !== null || t.phone !== null)).toBe(true);
+      }
+    });
+  });
+
+  it("refuses an admin, the caller's own among them, and a person deactivated or with no login", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const p = provider();
+      const call = o.as(o.c.who, p.directory);
+      for (const [userId, code] of [
+        [o.otherAdmin.id, "admin"],
+        [o.c.userId, "admin"],
+        [o.gone, "deactivated"],
+      ] as const) {
+        expect(await call.signOutEverywhere({ userId })).toEqual({
+          result: "rejected",
+          code,
+        });
+      }
+      expect(p.told).toEqual([]);
+      expect(
+        await o
+          .as(o.c.who, provider("no_login").directory)
+          .signOutEverywhere({ userId: o.byNumber }),
+      ).toEqual({ result: "rejected", code: "no_login" });
+    });
+  });
+
+  it("is the office's alone, in its own company, and refused to the closed one", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const p = provider();
+      // A worker, for another or for themselves.
+      for (const userId of [o.byEmail, o.worker.id]) {
+        expect(
+          await outcome(o.as(o.worker.who, p.directory).signOutEverywhere({ userId })),
+        ).toBe("FORBIDDEN");
+      }
+      // Another company's person, and nobody at all: one answer.
+      for (const userId of [o.strangerId, uuidv7()]) {
+        expect(
+          await outcome(o.as(o.c.who, p.directory).signOutEverywhere({ userId })),
+        ).toBe("FORBIDDEN");
+      }
+      expect(
+        await o
+          .as(o.c.who, p.directory, { companyId: o.c.companyId, allowed: [] })
+          .signOutEverywhere({ userId: o.worker.id }),
+      ).toEqual({ result: "rejected", code: "company_closed" });
+      expect(p.told).toEqual([]);
     });
   });
 });

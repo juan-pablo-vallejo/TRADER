@@ -32,8 +32,10 @@ type Login = {
   primary_phone_number_id: string | null;
   passkeys: { id: string }[];
   external_accounts: { id: string }[];
-  // Not on Clerk's user object: its sessions, read by their own call.
+  // Not on Clerk's user object: its sessions, and the phone app's Face ID or fingerprint
+  // keys, each read by their own call.
   sessions: { id: string; status: string }[];
+  keys: { id: string }[];
 };
 
 const login = (id: string, over: Partial<Login> = {}): Login => ({
@@ -46,10 +48,18 @@ const login = (id: string, over: Partial<Login> = {}): Login => ({
   passkeys: [],
   external_accounts: [],
   sessions: [],
+  keys: [],
   ...over,
 });
 
-type Call = { method: string; path: string; body: unknown; signal: unknown };
+type Call = {
+  method: string;
+  path: string;
+  body: unknown;
+  signal: unknown;
+  // The Backend API version the call names, or null.
+  version: string | null;
+};
 
 const exists = (param: string) =>
   Response.json(
@@ -80,7 +90,20 @@ function clerk(
     }
     if (first === "users" && third === undefined && call.method === "GET") {
       const found = one(second);
-      return found === undefined ? missing() : Response.json(found);
+      if (found === undefined) return missing();
+      const { sessions: _sessions, keys: _keys, ...user } = found;
+      return Response.json(user);
+    }
+    if (first === "users" && third === "biometric_credentials") {
+      const found = one(second);
+      // An older version of the API has no such path.
+      if (found === undefined || call.version !== "2026-05-12") return missing();
+      if (call.method === "GET") {
+        return Response.json({ data: found.keys, total_count: found.keys.length });
+      }
+      if (!found.keys.some((k) => k.id === fourth)) return missing();
+      found.keys = found.keys.filter((k) => k.id !== fourth);
+      return Response.json({ id: fourth, status: "revoked" });
     }
     if (first === "users" && call.method === "DELETE") {
       const found = one(second);
@@ -146,6 +169,7 @@ function clerk(
       path: String(url).replace("https://api.clerk.com/v1", ""),
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
       signal: init?.signal,
+      version: new Headers(init?.headers).get("clerk-api-version"),
     };
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${KEY}`);
     calls.push(call);
@@ -175,10 +199,12 @@ const stateOf = (l: Login) => ({
     l.phone_numbers.find((p) => p.id === l.primary_phone_number_id)?.phone_number ?? null,
   passkeys: l.passkeys.length,
   linked: l.external_accounts.length,
+  keys: l.keys.length,
   signedIn: l.sessions.filter((s) => s.status === "active").length,
 });
 
-// A person who has signed in: both addresses, a passkey, a Google link, two sessions.
+// A person who has signed in: both addresses, a passkey, a Google link, two sessions, and
+// a phone that opens by its Face ID or fingerprint key.
 const signedIn = () =>
   login("user_bound", {
     external_id: ROW,
@@ -193,13 +219,14 @@ const signedIn = () =>
       { id: "sess_2", status: "active" },
       { id: "sess_old", status: "ended" },
     ],
+    keys: [{ id: "bio_1" }],
   });
 
 // No call finds anybody by an address: a login is read by its id or by the row's tag.
 const namesNoAddress = (calls: Call[]) => {
   for (const call of calls.filter((c) => c.method === "GET")) {
     expect(call.path).toMatch(
-      /^\/users\/user_[a-z_]+$|^\/users\?external_id=[0-9a-f-]+&limit=2$|^\/sessions\?user_id=user_[a-z_]+&status=active&limit=100$/,
+      /^\/users\/user_[a-z_]+(?:\/biometric_credentials)?$|^\/users\?external_id=[0-9a-f-]+&limit=2$|^\/sessions\?user_id=user_[a-z_]+&status=active&limit=100$/,
     );
   }
   expect(calls.map((c) => c.path).join(" ")).not.toMatch(/@|%40|%2B1|\+1\d/);
@@ -224,6 +251,7 @@ describe("an address change at Clerk", () => {
       primaryPhone: PHONE,
       passkeys: 0,
       linked: 0,
+      keys: 0,
       signedIn: 0,
     });
     // The new address went on, verified and primary, before anything came off.
@@ -242,6 +270,7 @@ describe("an address change at Clerk", () => {
       "POST /email_addresses",
       "DELETE /users/user_bound/external_accounts/eac_g",
       "DELETE /users/user_bound/passkeys/idn_k",
+      "DELETE /users/user_bound/biometric_credentials/bio_1",
       "DELETE /email_addresses/idn_e",
       "POST /sessions/sess_1/revoke",
       "POST /sessions/sess_2/revoke",
@@ -301,8 +330,91 @@ describe("an address change at Clerk", () => {
       ...before,
       passkeys: 0,
       linked: 0,
+      keys: 0,
       signedIn: 0,
     });
+  });
+
+  // A phone was lost and its number stays: the office's Sign out everywhere hands over the
+  // addresses the login already has.
+  it("ends the phone's Face ID or fingerprint keys before the sessions, so that none is left by one meanwhile", async () => {
+    const lost = signedIn();
+    lost.keys.push({ id: "bio_2" });
+    const c = clerk([lost], (call) => {
+      // The lost phone is opened by its key as the office signs it out.
+      if (call.path.endsWith("/biometric_credentials/bio_1")) {
+        lost.sessions.push({ id: "sess_by_key", status: "active" });
+      }
+      return null;
+    });
+    const same = { id: ROW, subject: "user_bound", email: OLD_EMAIL, phone: PHONE };
+    const before = stateOf(lost);
+    expect(await c.directory.readdress({ ...same, fresh: true })).toBe("done");
+    expect(stateOf(lost)).toEqual({
+      ...before,
+      passkeys: 0,
+      linked: 0,
+      keys: 0,
+      signedIn: 0,
+    });
+    namesNoAddress(c.calls);
+    // The other calls name no version, as they always have.
+    expect(
+      new Set(
+        c.calls
+          .filter((call) => !call.path.includes("/biometric_credentials"))
+          .map((call) => call.version),
+      ),
+    ).toEqual(new Set([null]));
+  });
+
+  it("does not say it is done while a key may be standing, and finishes when asked again", async () => {
+    for (const failing of [
+      (call: Call) => call.path.endsWith("/biometric_credentials"),
+      (call: Call) => call.path.endsWith("/biometric_credentials/bio_1"),
+    ]) {
+      let down = true;
+      const c = clerk([signedIn()], (call) =>
+        down && failing(call)
+          ? Response.json({ errors: [{ code: "upstream" }] }, { status: 500 })
+          : null,
+      );
+      const same = {
+        id: ROW,
+        subject: "user_bound",
+        email: OLD_EMAIL,
+        phone: PHONE,
+        fresh: true,
+      };
+      await expect(c.directory.readdress(same)).rejects.toBeInstanceOf(
+        ClerkDirectoryError,
+      );
+      expect(stateOf(c.logins[0]!).keys).toBe(1);
+      down = false;
+      expect(await c.directory.readdress(same)).toBe("done");
+      expect(stateOf(c.logins[0]!)).toMatchObject({ keys: 0, signedIn: 0 });
+    }
+  });
+
+  it("does not take a list it could not read for an empty one", async () => {
+    for (const list of ["/users/user_bound/biometric_credentials", "/sessions?"]) {
+      // The answer began and its body never came whole: Clerk said 200 and named nobody.
+      const cut = clerk([signedIn()], (call) =>
+        call.method === "GET" && call.path.startsWith(list)
+          ? new Response('[{"id":', { status: 200 })
+          : null,
+      );
+      await expect(
+        cut.directory.readdress({
+          id: ROW,
+          subject: "user_bound",
+          email: OLD_EMAIL,
+          phone: PHONE,
+          fresh: true,
+        }),
+      ).rejects.toBeInstanceOf(ClerkDirectoryError);
+      expect(stateOf(cut.logins[0]!).signedIn).toBe(2);
+    }
   });
 
   it("finishes a change that stopped half-way: the address the person's row no longer holds comes off", async () => {
@@ -430,6 +542,39 @@ describe("an address change at Clerk", () => {
     expect(failing.logins.map(stateOf)).toEqual(was);
   });
 
+  // The person's row goes back with the failure, and the login with it: whoever holds the new
+  // number would otherwise get a code and sign in as them.
+  it("takes an added number back off when what else could sign in as the person cannot be ended", async () => {
+    for (const failing of [
+      "/external_accounts/eac_g",
+      "/passkeys/idn_k",
+      "/biometric_credentials",
+      "/biometric_credentials/bio_1",
+    ]) {
+      const c = clerk([signedIn()], (call) =>
+        call.path.endsWith(failing)
+          ? Response.json({ errors: [{ code: "upstream" }] }, { status: 500 })
+          : null,
+      );
+      const { emails, phones, primaryEmail, primaryPhone } = stateOf(c.logins[0]!);
+      await expect(
+        c.directory.readdress({
+          id: ROW,
+          subject: "user_bound",
+          email: OLD_EMAIL,
+          phone: NEW_PHONE,
+          fresh: true,
+        }),
+      ).rejects.toBeInstanceOf(ClerkDirectoryError);
+      expect(stateOf(c.logins[0]!), failing).toMatchObject({
+        emails,
+        phones,
+        primaryEmail,
+        primaryPhone,
+      });
+    }
+  });
+
   // A change that ran out of time has no time left on its signal: the undo takes its own.
   it("takes an added address back off when a later step times out", async () => {
     let failed: AbortSignal | undefined;
@@ -536,6 +681,7 @@ describe("an email added by its person at Clerk", () => {
       primary_phone_number_id: "idn_p",
       passkeys: [{ id: "idn_k" }],
       sessions: [{ id: "sess_1", status: "active" }],
+      keys: [{ id: "bio_1" }],
     });
 
   it("adds the email, verified and primary, and leaves the person signed in", async () => {
@@ -550,6 +696,7 @@ describe("an email added by its person at Clerk", () => {
       primaryPhone: PHONE,
       passkeys: 1,
       linked: 0,
+      keys: 1,
       signedIn: 1,
     });
     expect(c.calls.find((x) => x.method === "POST")?.body).toMatchObject({

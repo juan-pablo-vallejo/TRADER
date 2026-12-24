@@ -10547,6 +10547,65 @@
         ]
       }
     },
+    "people.signOutEverywhere": {
+      "type": "mutation",
+      "input": [
+        {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "userId"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "output": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "signed_out"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "rejected"
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "deactivated",
+                  "no_login",
+                  "company_closed"
+                ]
+              }
+            },
+            "required": [
+              "result",
+              "code"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "shift.copyConfirm": {
       "type": "mutation",
       "input": [

@@ -43,6 +43,8 @@ export type Catalog = {
     // Settings path and its words are Apple's (support.apple.com/en-us/102571 and
     // es-us/102571, read 2026-11-26).
     notAddedApple: string;
+    // The phone's Face ID or fingerprint key signs nobody in any more.
+    keyGone: (name: string) => string;
     codeWrong: string;
     codeExpired: string;
     tooMany: string;

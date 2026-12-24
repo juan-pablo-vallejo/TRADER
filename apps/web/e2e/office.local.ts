@@ -2752,6 +2752,98 @@ test("Schedule: Add shift knows a person's last job from the week before the one
   await add.getByRole("button", { name: "Close" }).click();
 });
 
+test("People: Sign out everywhere asks first, says when it was not done, and pressed again it is", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const act = panel.getByRole("button", { name: "Sign out everywhere" });
+  const question = panel.getByRole("group", { name: "Sign out everywhere" });
+
+  // Not in an admin's panel, nor in that of a person who has never signed in.
+  const own = (await page.locator("header summary").innerText()).trim();
+  for (const name of [own, "Sam Carter"]) {
+    await main
+      .getByRole("button", { name: `Open ${name}`, exact: true })
+      .first()
+      .click();
+    await expect(panel.getByLabel("Location stamps")).toBeVisible();
+    await expect(act).toHaveCount(0);
+    await panel.getByRole("button", { name: "Close" }).click();
+  }
+
+  // It says what it does, and does nothing before the answer.
+  const writes = "**/api/trpc/**signOutEverywhere**";
+  let asked = 0;
+  await page.route(writes, async (route) => {
+    asked += 1;
+    await route.abort();
+  });
+  await main
+    .getByRole("button", { name: "Open Luis Herrera", exact: true })
+    .first()
+    .click();
+  await act.click();
+  await expect(question).toContainText(
+    "Luis Herrera is signed out of every phone and browser within a minute",
+  );
+  await expect(question).toContainText("Nothing they recorded is lost.");
+  expect(asked).toBe(0);
+
+  // The provider or the connection failed: never said as done.
+  await question.getByRole("button", { name: "Sign out everywhere" }).click();
+  await expect(
+    panel.getByRole("alert").filter({ hasText: "they may still be signed in" }),
+  ).toBeVisible();
+  expect(asked).toBe(1);
+
+  await page.unroute(writes);
+  await act.click();
+  await question.getByRole("button", { name: "Sign out everywhere" }).click();
+  await expect(
+    panel.getByRole("status").filter({ hasText: "Signed out everywhere." }),
+  ).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+});
+
+test("People: an empty field where there is no number asks about nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Open Omar Haddad", exact: true })
+    .click();
+  const person = page.getByRole("dialog");
+  const number = person.locator('input[type="tel"]');
+  const change = person.getByRole("button", { name: "Change the sign-in number" });
+  const question = person.getByRole("group", { name: "Change the sign-in number" });
+  const had = await number.inputValue();
+  const answer = async (to: string) => {
+    await number.fill(to);
+    await change.click();
+    await expect(question).toContainText("signed out everywhere");
+    await question.getByRole("button", { name: "Change the sign-in number" }).click();
+    await expect(
+      person.getByRole("status").filter({ hasText: "Changed." }),
+    ).toBeVisible();
+  };
+  await answer("");
+  // There is none left to take away: no question, and none that says they are signed out.
+  await change.click();
+  await expect(question).toHaveCount(0);
+  await expect(
+    person.getByRole("status").filter({ hasText: "No change." }),
+  ).toBeVisible();
+  await answer(had);
+  await expect(number).toHaveValue(had);
+});
+
 test("People: an address edited after the question is asked is asked about again", async ({
   page,
 }) => {
@@ -2769,6 +2861,13 @@ test("People: an address edited after the question is asked is asked about again
   const person = page.getByRole("dialog");
   const email = person.locator('input[type="email"]');
   const question = person.getByRole("group", { name: "Change the email" });
+  // The one already there signs nobody out unless their sign-in has to be corrected, and
+  // the question says when it does.
+  await email.press("Enter");
+  await expect(question).toContainText("already has tom.nguyen@demo.invalid");
+  await expect(question).toContainText(
+    "If it does not, it is corrected, and they are signed out everywhere.",
+  );
   await email.fill("tom.first@demo.invalid");
   await email.press("Enter");
   await expect(question).toContainText("tom.first@demo.invalid");

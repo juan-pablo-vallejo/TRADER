@@ -1,10 +1,11 @@
-// An address change against real commits: two admins changing one person at once, and the
-// person's own phone sending a clock tap while their address is being changed. Neither can
-// be shown inside one rolled-back transaction. A database of its own (helpers.ts,
-// disposableDb), dropped at the end with everything committed in it. The provider is a
-// stand-in that waits until the test lets it answer, which is where the real one spends
-// its time: inside the change's transaction, with the person's row locked. And two admins
-// emailing one person's invitation at once, the mail service standing in the same way.
+// An address change against real commits: two admins changing one person at once, one of
+// them signing the person out everywhere instead, and the person's own phone sending a clock
+// tap while their address is being changed. None can be shown inside one rolled-back
+// transaction. A database of its own (helpers.ts, disposableDb), dropped at the end with
+// everything committed in it. The provider is a stand-in that waits until the test lets it
+// answer, which is where the real one spends its time: inside the change's transaction,
+// with the person's row locked. And two admins emailing one person's invitation at once,
+// the mail service standing in the same way.
 import { addressChanges, entries, invitationSends, users } from "@trader/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -121,6 +122,32 @@ describe("an address change, on real commits", () => {
       { from: "+14015550170", to: "+14015550171" },
       { from: "+14015550171", to: "+14015550172" },
     ]);
+  }, 20_000);
+
+  // The address the lost phone's owner gave a minute ago is the one that must stay: a
+  // sign-out that handed over the one it replaced would put it back on the login.
+  it("signs a person out everywhere with the address a change before it left them", async () => {
+    const d = await world();
+    const g = gated();
+    const change = caller(
+      d.first.who as VerifiedIdentity,
+      g.directory,
+    ).people.setSignInPhone({ userId: d.w.id, phone: "+14015550173" });
+    await g.wasAsked;
+    const handed: unknown[] = [];
+    const out = caller(d.second.who as VerifiedIdentity, {
+      ...localDirectory,
+      readdress: (person) => {
+        handed.push([person.phone, person.fresh]);
+        return Promise.resolve("done");
+      },
+    }).people.signOutEverywhere({ userId: d.w.id });
+    await waitForLockWait(D.owner, '%from "users"%for update%');
+    expect(handed).toEqual([]);
+    g.open();
+    expect(await change).toMatchObject({ result: "changed" });
+    expect(await out).toEqual({ result: "signed_out" });
+    expect(handed).toEqual([["+14015550173", true]]);
   }, 20_000);
 
   it("holds a clock tap from the person's own phone until the change is done, and loses none", async () => {

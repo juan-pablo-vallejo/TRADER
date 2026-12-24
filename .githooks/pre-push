@@ -12,7 +12,7 @@ ledger=$(git rev-parse --git-common-dir)/trader/green
 top=$(git rev-parse --show-toplevel)
 zero=0000000000000000000000000000000000000000
 # What only the Clerk suite exercises: no unit test renders the sign-in.
-CLERK_PATHS='^apps/web/(src/app/\(auth\)/|src/.*/clerk-[^/]*\.tsx$|src/server/clerk-[^/]*\.ts$|src/server/directory\.ts$|e2e/clerk)'
+CLERK_PATHS='^apps/web/(src/app/\(auth\)/|src/.*/clerk-[^/]*\.tsx?$|src/server/directory\.ts$|e2e/clerk)'
 
 # A tree that differs from a checked one in Markdown alone needs no second check: of the
 # steps of `check`, only the format check reads a .md file, and it is run here on the files

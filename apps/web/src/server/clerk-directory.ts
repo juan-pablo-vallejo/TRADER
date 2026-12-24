@@ -22,13 +22,13 @@
 // number alone.
 //
 // `readdress` brings one row's login to the addresses the person's row now holds (packages/api,
-// people/address.ts). The login is read by its own id, the one bound to the row, or found
-// by the row's tag: no call here ever names an address to find anyone by. Clerk's
-// "another user has it" is the answer `held`, with nothing yet changed. Each step is one
-// documented Backend API call (paths from @clerk/backend 3.27.0, read 2026-11-23), all
-// under one deadline, and done again from the top they finish what was left. What is not
-// removed here: a Face ID or fingerprint key from the phone app, for which the Backend
-// API of that version has no call.
+// people/address.ts and people/sign-out.ts). The login is read by its own id, the one bound
+// to the row, or found by the row's tag: no call here ever names an address to find anyone
+// by. Clerk's "another user has it" is the answer `held`, with nothing yet changed. Each step
+// is one documented Backend API call (paths from @clerk/backend 3.27.0, read 2026-11-23; the
+// two for the phone app's Face ID or fingerprint keys, which that package does not have, from
+// Clerk's OpenAPI description of version 2026-05-12, read 2026-12-23), all under one deadline,
+// and done again from the top they finish what was left.
 //
 // Nothing of a response is kept or thrown: it names the person. An error carries the HTTP
 // status and Clerk's error codes, no more.
@@ -41,13 +41,19 @@ const USERS_URL = `${API}/users`;
 // stalled provider costs one admin a failed invitation and never a held connection.
 export const ADMIT_TIMEOUT_MS = 5_000;
 
-// people.setEmail and people.setSignInPhone wait on this inside their transaction, with the
-// person's row locked: one deadline for every call a change makes, not one each.
+// people.setEmail, people.setSignInPhone and people.signOutEverywhere wait on this inside
+// their transaction, with the person's row locked: one deadline for every call `readdress`
+// makes, not one each. signOutEverywhere asks up to three times, each with a deadline of its
+// own, when another login holds one of the person's two addresses (people/sign-out.ts).
 export const READDRESS_TIMEOUT_MS = 5_000;
 // What putting a failed change back may take, after it.
 const UNDO_TIMEOUT_MS = 3_000;
 
 const EXISTS = "form_identifier_exists";
+
+// The calls for the phone app's keys go by these names from this version on, so they say it
+// (`biometric_credentials`; before it, `trusted_devices`). The other calls name none.
+const KEYS_VERSION = "2026-05-12";
 
 export class ClerkDirectoryError extends Error {
   constructor(
@@ -120,12 +126,14 @@ export function createClerkDirectory(deps: {
     method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
     body?: Record<string, unknown>,
+    version?: string,
   ): Promise<Answer & { body: unknown }> => {
     const response = await deps.fetch(`${API}${path}`, {
       method,
       headers: {
         authorization: `Bearer ${deps.secretKey}`,
         ...(body !== undefined && { "content-type": "application/json" }),
+        ...(version !== undefined && { "clerk-api-version": version }),
       },
       ...(body !== undefined && { body: JSON.stringify(body) }),
       signal,
@@ -152,6 +160,13 @@ export function createClerkDirectory(deps: {
       const value = field === null ? "" : (item as Record<string, unknown>)[field];
       return typeof id === "string" && typeof value === "string" ? [{ id, value }] : [];
     });
+  };
+  // What a list read by its own call names. One that cannot be read is not an empty one:
+  // nobody is said to be signed out on the word of it.
+  const listed = (answer: Answer, list: unknown): Held[] => {
+    done(answer);
+    if (!Array.isArray(list)) throw refused(answer);
+    return listOf({ list }, "list", null);
   };
   const segment = (id: string) => encodeURIComponent(id);
 
@@ -212,9 +227,16 @@ export function createClerkDirectory(deps: {
       },
     ];
     let changed = false;
+    // What the login holds and the row does not: it comes off once nothing before it failed.
+    const stale = kinds.flatMap((kind) =>
+      kind.have
+        .filter((h) => kind.want === null || !kind.same(h.value, kind.want))
+        .map((h) => `${kind.path}/${segment(h.id)}`),
+    );
     // What this change added, and each primary it moved, so that a step failing before the
-    // old addresses come off puts the login back as it was: an added, verified address
-    // its person's row does not hold could be bound to another company's invitation.
+    // old addresses come off puts the login back as it was: an added, verified address its
+    // person's row does not hold would sign its holder in as them, or could be bound to
+    // another company's invitation.
     const added: string[] = [];
     const moved: { path: string; id: string }[] = [];
     // Its own deadline: a change that failed by running out of time has no time left on its
@@ -267,25 +289,25 @@ export function createClerkDirectory(deps: {
           changed = true;
         }
       }
+      if (stale.length === 0 && !changed && !person.fresh) return "unchanged";
+      // Whatever else could sign in as the person, before the addresses it may rest on go.
+      const user = `/users/${segment(login.id)}`;
+      for (const account of listOf(login.user, "external_accounts", null)) {
+        const path = `${user}/external_accounts/${segment(account.id)}`;
+        done(await call(signal, "DELETE", path));
+      }
+      for (const passkey of listOf(login.user, "passkeys", null)) {
+        done(await call(signal, "DELETE", `${user}/passkeys/${segment(passkey.id)}`));
+      }
+      const keysPath = `${user}/biometric_credentials`;
+      const keys = await call(signal, "GET", keysPath, undefined, KEYS_VERSION);
+      for (const key of listed(keys, (keys.body as { data?: unknown } | null)?.data)) {
+        const path = `${keysPath}/${segment(key.id)}`;
+        done(await call(signal, "DELETE", path, undefined, KEYS_VERSION));
+      }
     } catch (error) {
       await undo();
       throw error;
-    }
-    const stale = kinds.flatMap((kind) =>
-      kind.have
-        .filter((h) => kind.want === null || !kind.same(h.value, kind.want))
-        .map((h) => `${kind.path}/${segment(h.id)}`),
-    );
-    if (stale.length === 0 && !changed && !person.fresh) return "unchanged";
-    // Whatever else could sign in as the person, before the addresses it may rest on go.
-    const user = `/users/${segment(login.id)}`;
-    for (const account of listOf(login.user, "external_accounts", null)) {
-      done(
-        await call(signal, "DELETE", `${user}/external_accounts/${segment(account.id)}`),
-      );
-    }
-    for (const passkey of listOf(login.user, "passkeys", null)) {
-      done(await call(signal, "DELETE", `${user}/passkeys/${segment(passkey.id)}`));
     }
     for (const path of stale) done(await call(signal, "DELETE", path));
     // Last: nobody is left signed in under what the login was.
@@ -294,8 +316,7 @@ export function createClerkDirectory(deps: {
       "GET",
       `/sessions?user_id=${segment(login.id)}&status=active&limit=100`,
     );
-    done(sessions);
-    for (const session of listOf({ sessions: sessions.body }, "sessions", null)) {
+    for (const session of listed(sessions, sessions.body)) {
       done(await call(signal, "POST", `/sessions/${segment(session.id)}/revoke`));
     }
     return "done";

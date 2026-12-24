@@ -61,6 +61,12 @@ export const offersKeySignIn = (
   keyFor: string | null,
 ): boolean => reason === null && keyFor !== null;
 
+// Whether a sign-in by the key that did not go through means the key is gone: the provider
+// refused it (the office signed the person out everywhere, or changed their address), or the
+// phone holds none any more. Anything else says nothing of the key, which stays.
+export const keyIsGone = (refused: boolean, reason: Unavailable | null): boolean =>
+  refused || (reason !== null && canHoldKey(reason));
+
 // Me's switch for it: on when this person's key is here, offered wherever one could be.
 export function keySwitch(
   reason: Unavailable | null,

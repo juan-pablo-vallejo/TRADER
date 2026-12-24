@@ -31,6 +31,7 @@ import {
   setLocationStampsOutput,
 } from "../people/location";
 import { changeOutput, setRole, setRoleInput, setRoleOutput } from "../people/role";
+import { signOutEverywhere, signOutOutput } from "../people/sign-out";
 import { roleProcedure, router } from "../core/trpc";
 
 export const peopleRouter = router({
@@ -85,6 +86,15 @@ export const peopleRouter = router({
       isClosed(ctx.closed, ctx.user.companyId)
         ? ({ result: "rejected", code: "company_closed" } as const)
         : peopleSetSignInPhone(ctx.tx, ctx.user, input, ctx.directory),
+    ),
+  // Nor are they signed out from here: whoever is trying the demo would lose it.
+  signOutEverywhere: roleProcedure("admin")
+    .input(targetInput)
+    .output(signOutOutput)
+    .mutation(({ ctx, input }) =>
+      isClosed(ctx.closed, ctx.user.companyId)
+        ? ({ result: "rejected", code: "company_closed" } as const)
+        : signOutEverywhere(ctx.tx, ctx.user, input, ctx.directory),
     ),
   setRole: roleProcedure("admin")
     .input(setRoleInput)

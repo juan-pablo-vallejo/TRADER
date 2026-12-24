@@ -10,10 +10,12 @@
 // Rendered only inside Clerk's provider, so only where Clerk is this server's identity:
 // today-screen.tsx and settings-screen.tsx choose by `useClerkOn`, as account.tsx does.
 import { useClerk, useSession, useUser } from "@clerk/nextjs";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
 import { signInFrom } from "../server/sign-in-paths";
+import { signOutOfOffice } from "./clerk-sign-out";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import { Note } from "./note";
@@ -98,6 +100,7 @@ function Outcome({
 }) {
   const { t } = useStrings();
   const clerk = useClerk();
+  const queryClient = useQueryClient();
   const here = usePathname();
   return (
     <>
@@ -109,7 +112,7 @@ function Outcome({
         <button
           type="button"
           className={controls.secondary}
-          onClick={() => void clerk.signOut({ redirectUrl: signInFrom(here) })}
+          onClick={() => void signOutOfOffice(clerk, queryClient, signInFrom(here))}
         >
           {t.passkeys.signInAgain}
         </button>
