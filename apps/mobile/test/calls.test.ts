@@ -21,6 +21,7 @@ import { amountText, centsOf, createWrites } from "../src/admin/invoices";
 import {
   editOf,
   endEarlyOffered,
+  removalOf,
   restoreOf,
   type WeekShift,
 } from "../src/admin/schedule";
@@ -29,7 +30,7 @@ import { createMinter } from "../src/ids";
 import { recordsFor } from "../src/sync/clock";
 import { heldWrite, nextSend } from "../src/sync/crew";
 
-const BUILD_DIR = "../../../packages/api/test/contract/builds/2026-12-16-b84e49c";
+const BUILD_DIR = "../../../packages/api/test/contract/builds/2026-12-24-f11af44";
 const T = Date.UTC(2026, 10, 24, 14, 0, 0);
 // T on the company's clock (America/New_York).
 const NOW = { day: "2026-11-24", minute: "09:00" };
@@ -128,9 +129,22 @@ it("records every call this build makes, as sent", async () => {
       days: [{ id: add.id, workDate: NOW.day }],
     }),
   );
+  // Its Undo, which says what the form had chosen.
+  await call(
+    api.shift.remove.mutate({
+      shiftId: add.id,
+      seen: {
+        userId: OTHER,
+        jobId: JOB,
+        expectedStart: "07:00",
+        expectedEnd: "15:30",
+        workDate: NOW.day,
+      },
+    }),
+  );
   // The Schedule tab (app/(tabs)/schedule.tsx): an edit of the hours, one that gives the
   // shift to another person on another job and day, each with its Undo (admin/schedule.ts,
-  // editOf), a removal and its Undo (restoreOf), an early end, and an added shift's Undo.
+  // editOf), a removal (removalOf) and its Undo (restoreOf), and an early end.
   const shift = {
     id: SHIFT,
     workDate: NOW.day,
@@ -159,7 +173,7 @@ it("records every call this build makes, as sent", async () => {
     await call(api.shift.update.mutate(to));
     await call(api.shift.update.mutate(back));
   }
-  await call(api.shift.remove.mutate({ shiftId: shift.id }));
+  await call(api.shift.remove.mutate(removalOf(shift)));
   await call(api.shift.create.mutate(restoreOf(shift, newId)));
   await call(
     api.shift.endEarly.mutate({
@@ -167,7 +181,6 @@ it("records every call this build makes, as sent", async () => {
       expectedEnd: endEarlyOffered(shift, NOW),
     }),
   );
-  await call(api.shift.remove.mutate({ shiftId: add.id }));
   // The Invoices tab (app/(tabs)/invoices/index.tsx and [id].tsx): the list and its
   // figures, one invoice, a payment, an email and its PDF.
   await call(api.invoice.list.query());
