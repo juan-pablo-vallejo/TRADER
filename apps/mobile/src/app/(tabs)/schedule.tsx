@@ -438,6 +438,7 @@ export default function Schedule() {
                   x.job.name,
                   hours(x),
                   ...(x.locked ? [s.started] : []),
+                  ...(x.worker.active ? [] : [s.deactivated]),
                 ].join(", ")}
                 onPress={() => openShift(x)}
                 style={styles.row}
@@ -457,6 +458,17 @@ export default function Schedule() {
                         tint={color.activeTint}
                         name="time"
                         label={s.started}
+                      />
+                    </View>
+                  )}
+                  {!x.worker.active && (
+                    <View style={styles.mark}>
+                      <Pill
+                        testID={`schedule-shift-${i}-deactivated`}
+                        ink={color.neutralInk}
+                        tint={color.neutralTint}
+                        name="ellipse-outline"
+                        label={s.deactivated}
                       />
                     </View>
                   )}

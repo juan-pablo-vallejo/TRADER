@@ -678,7 +678,7 @@ export const es: Catalog = {
   reactivate: "Reactivar",
   lastAdmin: "Es el último administrador. Primero haz administrador a alguien más.",
   deactivatePersonEffect: (name) =>
-    `${name} no podrá iniciar sesión ni enviar horas desde su teléfono. Las horas que la oficina ya tiene se conservan.`,
+    `${name} no podrá iniciar sesión ni enviar horas desde su teléfono. Las horas que la oficina ya tiene se conservan. Sus turnos por delante se quedan en el horario, marcados.`,
   unchanged: "Sin cambios.",
   active: "Activa",
   customerActive: "Activo",

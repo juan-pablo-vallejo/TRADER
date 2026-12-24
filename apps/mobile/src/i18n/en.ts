@@ -109,6 +109,7 @@ export const en: Catalog = {
     add: "Add a shift",
     addOn: (day) => `Add a shift on ${day}`,
     started: "Started",
+    deactivated: "Deactivated",
     shiftOf: (name) => `${name}'s shift`,
     day: "Day",
     save: "Save the shift",

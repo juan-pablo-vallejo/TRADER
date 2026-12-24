@@ -22,7 +22,7 @@ import { sessionAccounting } from "../labor/accounting";
 import { companyZone } from "../labor/day-hours";
 import { workDate } from "../labor/work-date";
 import { compareNames } from "../contract/order";
-import { addDays, mondayOf } from "../contract/calendar";
+import { addDays, instantNear, mondayOf } from "../contract/calendar";
 
 const wallTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -50,11 +50,12 @@ export const todayOutput = z.strictObject({
   // The company's work date now, and the instant every figure here was computed at.
   today: z.iso.date(),
   asOf: z.date(),
-  // By name, then id.
+  // Whoever has a shift below or began a session today, by name, then id.
   people: z.array(
     z.strictObject({
       person,
-      // Today's, in time order.
+      // Today's, in time order. A deactivated person's only where they clocked in on it:
+      // nobody waits for them on the rest.
       shifts: z.array(
         z.strictObject({
           id: z.uuid(),
@@ -62,7 +63,8 @@ export const todayOutput = z.strictObject({
           start: wallTime,
           end: wallTime,
           // Somebody clocked in on it: a clock-in locked it, or a session of theirs began
-          // on its job today.
+          // on its job today. Of two shifts on one job, the session starts the one whose
+          // hours it shares, else the nearer.
           clockedIn: z.boolean(),
         }),
       ),
@@ -121,6 +123,24 @@ type TodayOutput = z.infer<typeof todayOutput>;
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+// A shift or a session: its job, and its time in milliseconds.
+type Span = { jobId: string; from: number; to: number };
+
+// How far apart two are. Below zero, they share some time.
+const apart = (a: Span, b: Span) => Math.max(a.from - b.to, b.from - a.to);
+
+// Whether one of a person's sessions of the day started this shift: one on its job that
+// shares its hours or, sharing those of none of their shifts there, is nearest to it. So a
+// shift alone on its job is started by any session there; of two, the second waits for its
+// own clock-in, and a session worked through both starts both.
+const startedBy = (sessions: Span[], shift: Span, day: Span[]) =>
+  sessions.some(
+    (s) =>
+      s.jobId === shift.jobId &&
+      (apart(s, shift) < 0 ||
+        day.every((o) => o.jobId !== s.jobId || apart(s, shift) <= apart(s, o))),
+  );
+
 export async function overviewToday(
   tx: Tx,
   user: AppUser,
@@ -160,17 +180,13 @@ export async function overviewToday(
   const ledgers = groupBy(ledger, (row) => row.workerId);
 
   type Clock = z.infer<typeof clock>;
-  type Worked = { clock: Clock; workedMs: number; jobIds: Set<string>; begun: boolean };
+  // `begun`: the sessions begun today, an open one up to now.
+  type Worked = { clock: Clock; workedMs: number; begun: Span[] };
   const worked = new Map<string, Worked>();
   const earlier: { userId: string; jobId: string; since: Date; sinceDay: string }[] = [];
   const earlierState = new Map<string, "working" | "paused">();
   for (const [workerId, rows] of ledgers) {
-    const mine: Worked = {
-      clock: { status: "off" },
-      workedMs: 0,
-      jobIds: new Set(),
-      begun: false,
-    };
+    const mine: Worked = { clock: { status: "off" }, workedMs: 0, begun: [] };
     for (const s of sessionAccounting(rows).structural.sessions) {
       const day = workDate(s.startedAt, timezone);
       if (!s.complete && s.state !== "ended") {
@@ -191,8 +207,11 @@ export async function overviewToday(
         }
       }
       if (day !== today || s.voided) continue;
-      mine.begun = true;
-      mine.jobIds.add(s.jobId);
+      mine.begun.push({
+        jobId: s.jobId,
+        from: s.startedAt.getTime(),
+        to: (s.endedAt ?? now).getTime(),
+      });
       // Closed intervals are the fold's. An open session that is working has one more,
       // still running: from its clock-in to now, less the time already counted either way.
       const running =
@@ -207,7 +226,7 @@ export async function overviewToday(
   const shiftsOf = groupBy(shiftRows, (row) => row.userId);
   const shown = new Set([
     ...shiftsOf.keys(),
-    ...[...worked].filter(([, w]) => w.begun).map(([id]) => id),
+    ...[...worked].filter(([, w]) => w.begun.length > 0).map(([id]) => id),
   ]);
   const named = new Set([...shown, ...earlier.map((e) => e.userId)]);
   const personRows =
@@ -219,6 +238,7 @@ export async function overviewToday(
             name: users.name,
             phone: users.phone,
             signInPhone: users.signInPhone,
+            deactivatedAt: users.deactivatedAt,
           })
           .from(users)
           .where(inArray(users.id, [...named]));
@@ -236,23 +256,36 @@ export async function overviewToday(
     return found;
   };
 
+  const deactivated = new Set(
+    personRows.filter((p) => p.deactivatedAt !== null).map((p) => p.id),
+  );
+  const instantOf = (wall: string) => instantNear(today, wall, timezone).getTime();
+
   const people = [...shown]
     .map((id) => {
       const mine = worked.get(id);
+      const begun = mine?.begun ?? [];
+      const day = (shiftsOf.get(id) ?? []).map((s) => {
+        const [start, end] = [s.start.slice(0, 5), s.end.slice(0, 5)];
+        return { ...s, start, end, from: instantOf(start), to: instantOf(end) };
+      });
       return {
         person: who(id),
-        shifts: (shiftsOf.get(id) ?? []).map((s) => ({
-          id: s.id,
-          jobId: s.jobId,
-          start: s.start.slice(0, 5),
-          end: s.end.slice(0, 5),
-          clockedIn: s.lockedAt !== null || (mine?.jobIds.has(s.jobId) ?? false),
-        })),
+        shifts: day
+          .map((s) => ({
+            id: s.id,
+            jobId: s.jobId,
+            start: s.start,
+            end: s.end,
+            clockedIn: s.lockedAt !== null || startedBy(begun, s, day),
+          }))
+          .filter((s) => s.clockedIn || !deactivated.has(id)),
         clock: mine?.clock ?? ({ status: "off" } as const),
         workedMs: mine?.workedMs ?? 0,
-        workedJobIds: [...(mine?.jobIds ?? [])].sort(compare),
+        workedJobIds: [...new Set(begun.map((s) => s.jobId))].sort(compare),
       };
     })
+    .filter((p) => p.shifts.length > 0 || p.workedJobIds.length > 0)
     .sort(
       (a, b) =>
         compareNames(a.person.name, b.person.name) || compare(a.person.id, b.person.id),

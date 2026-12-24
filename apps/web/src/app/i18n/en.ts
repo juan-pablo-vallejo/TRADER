@@ -735,7 +735,7 @@ export const en = {
   reactivate: "Reactivate",
   lastAdmin: "This is the last admin. Make someone else an admin first.",
   deactivatePersonEffect: (name: string) =>
-    `${name} will not be able to sign in or send hours from their phone. Hours the office already has stay on record.`,
+    `${name} will not be able to sign in or send hours from their phone. Hours the office already has stay on record. Their coming shifts stay on the schedule, marked.`,
   unchanged: "No change.",
   active: "Active",
   // A customer's status has words of its own: in Spanish "cliente" is masculine where

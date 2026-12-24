@@ -7,7 +7,7 @@ import { invoiceCounters, shifts, jobs, users } from "@trader/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { crewStatus } from "../../src/contract";
+import { attention, crewCounts, crewStatus } from "../../src/contract";
 import type { Tx } from "../../src/core/context";
 import type { AppUser } from "../../src/core/resolve-user";
 import { overviewToday } from "../../src/overview/today";
@@ -75,6 +75,12 @@ async function world(tx: Tx) {
 
 const of = (answer: Awaited<ReturnType<typeof overviewToday>>, id: string) =>
   answer.people.find((p) => p.person.id === id);
+
+const deactivate = (tx: Tx, id: string) =>
+  tx
+    .update(users)
+    .set({ deactivatedAt: new Date(at("06:30")) })
+    .where(eq(users.id, id));
 
 describe("overview.today", () => {
   it("answers an empty day as empty, with the company's date and zone", async () => {
@@ -217,6 +223,189 @@ describe("overview.today", () => {
       expect(of(answer, w.w1)!.shifts.map((s) => s.clockedIn)).toEqual([true, false]);
       expect(crewStatus(of(answer, w.w1)!, "11:30")).toBe("expected");
       expect(crewStatus(of(answer, w.w1)!, "12:15")).toBe("late");
+    });
+  });
+
+  it("keeps a locked shift clocked in on when its session was corrected to another's hours", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      const morning = await w.shift(w.w1, w.J, "07:00", "11:00");
+      await w.shift(w.w1, w.J, "12:00", "15:30");
+      const tap = { worker: w.w1, job: w.J };
+      const start = await eventIn(tx, w, {
+        ...tap,
+        type: "started",
+        client: at("07:00"),
+      });
+      await tx
+        .update(shifts)
+        .set({ lockedAt: new Date(at("07:00")), lockedByEventId: start })
+        .where(eq(shifts.id, morning));
+      await eventIn(tx, w, {
+        ...tap,
+        type: "started",
+        client: at("12:00"),
+        server: at("12:30"),
+        corrects: start,
+        initiator: w.admin.id,
+      });
+      const answer = await w.read("13:00");
+      expect(of(answer, w.w1)!.shifts.map((s) => s.clockedIn)).toEqual([true, true]);
+    });
+  });
+
+  it("two shifts at one jobsite: the second waits for its own clock-in, expected and then late", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      await w.shift(w.w1, w.J, "07:00", "11:00");
+      await w.shift(w.w1, w.J, "12:00", "15:30");
+      const tap = (type: "started" | "ended", wall: string) =>
+        eventIn(tx, w, { worker: w.w1, job: w.J, type, client: at(wall) });
+      const read = async (wall: string) => {
+        const answer = await w.read(wall);
+        const mine = of(answer, w.w1)!;
+        return {
+          clockedIn: mine.shifts.map((s) => s.clockedIn),
+          status: crewStatus(mine, wall),
+          late: attention(answer, wall).map((a) => a.kind === "late" && a.start),
+        };
+      };
+      await tap("started", "06:50");
+      await tap("ended", "11:05");
+      expect(await read("11:30")).toEqual({
+        clockedIn: [true, false],
+        status: "expected",
+        late: [],
+      });
+      expect(await read("12:15")).toEqual({
+        clockedIn: [true, false],
+        status: "late",
+        late: ["12:00"],
+      });
+      // Back at last: on the clock, then done with both.
+      await tap("started", "12:20");
+      expect(await read("12:21")).toEqual({
+        clockedIn: [true, true],
+        status: "working",
+        late: [],
+      });
+      await tap("ended", "15:30");
+      expect(await read("16:00")).toEqual({
+        clockedIn: [true, true],
+        status: "done",
+        late: [],
+      });
+    });
+  });
+
+  it("two shifts at one jobsite: a day worked straight through starts both, and the one missed stays late", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      for (const who of [w.w1, w.w2]) {
+        await w.shift(who, w.J, "07:00", "11:00");
+        await w.shift(who, w.J, "12:00", "15:30");
+      }
+      const tap = (worker: string, type: "started" | "ended", wall: string) =>
+        eventIn(tx, w, { worker, job: w.J, type, client: at(wall) });
+      const clockedIn = async (who: string, wall: string) =>
+        of(await w.read(wall), who)!.shifts.map((s) => s.clockedIn);
+      // No clock-out between the two: the second is theirs once its time has come.
+      await tap(w.w1, "started", "07:00");
+      expect(await clockedIn(w.w1, "11:59")).toEqual([true, false]);
+      expect(await clockedIn(w.w1, "12:01")).toEqual([true, true]);
+      await tap(w.w1, "ended", "15:30");
+      expect(await clockedIn(w.w1, "16:00")).toEqual([true, true]);
+      expect(crewStatus(of(await w.read("16:00"), w.w1)!, "16:00")).toBe("done");
+      // The afternoon alone.
+      await tap(w.w2, "started", "11:50");
+      await tap(w.w2, "ended", "15:30");
+      const answer = await w.read("16:00");
+      expect(of(answer, w.w2)!.shifts.map((s) => s.clockedIn)).toEqual([false, true]);
+      expect(crewStatus(of(answer, w.w2)!, "16:00")).toBe("late");
+    });
+  });
+
+  it("a session outside a shift's hours starts the one shift at its jobsite, and the nearer of two", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      const visit = async (worker: string, from: string, to: string) => {
+        const tap = { worker, job: w.J };
+        await eventIn(tx, w, { ...tap, type: "started", client: at(from) });
+        await eventIn(tx, w, { ...tap, type: "ended", client: at(to) });
+      };
+      const clockedIn = async (who: string, wall: string) =>
+        of(await w.read(wall), who)!.shifts.map((s) => s.clockedIn);
+      // One at J, whatever else the day holds at another jobsite.
+      await w.shift(w.w1, w.J, "07:00", "11:00");
+      await w.shift(w.w1, w.K, "12:00", "13:00");
+      await w.shift(w.w1, w.K, "14:00", "15:00");
+      await visit(w.w1, "11:30", "11:45");
+      expect(await clockedIn(w.w1, "11:50")).toEqual([true, false, false]);
+      // Two short ones at J, each come to a little early and left before its time.
+      await w.shift(w.w2, w.J, "08:00", "08:30");
+      await w.shift(w.w2, w.J, "15:00", "16:00");
+      await visit(w.w2, "07:20", "07:40");
+      expect(await clockedIn(w.w2, "08:15")).toEqual([true, false]);
+      await visit(w.w2, "14:30", "14:50");
+      expect(await clockedIn(w.w2, "15:15")).toEqual([true, true]);
+      // Two that touch: the first one's end is no time on the second.
+      const w3 = (await boundIn(tx, w.companyId, "worker")).id;
+      await w.shift(w3, w.J, "08:00", "12:00");
+      await w.shift(w3, w.J, "12:00", "16:00");
+      await visit(w3, "08:00", "12:00");
+      expect(await clockedIn(w3, "12:15")).toEqual([true, false]);
+    });
+  });
+
+  it("does not wait for a deactivated person: neither expected nor late, nor listed for a shift", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      await w.shift(w.w1, w.J, "07:00", "15:30");
+      await w.shift(w.w2, w.K, "07:00", "15:30");
+      expect(attention(await w.read("09:00"), "09:00")).toHaveLength(2);
+      await deactivate(tx, w.w1);
+      const answer = await w.read("09:00");
+      expect(answer.people.map((p) => p.person.id)).toEqual([w.w2]);
+      expect(answer.jobs.map((j) => j.name)).toEqual(["K"]);
+      expect(attention(answer, "09:00").map((a) => a.person.id)).toEqual([w.w2]);
+      expect(crewCounts(answer.people, "06:00")).toMatchObject({ expected: 1, done: 0 });
+    });
+  });
+
+  it("keeps a deactivated person's sessions in view: one left open, however old, and today's work", async () => {
+    await rolledBack(owner, async (tx) => {
+      const w = await world(tx);
+      const tap = (
+        worker: string,
+        job: string,
+        type: "started" | "ended",
+        client: string,
+      ) => eventIn(tx, w, { worker, job, type, client });
+      // Deactivated while on the clock, with another shift to come.
+      const on = await w.shift(w.w1, w.J, "07:00", "11:00");
+      await w.shift(w.w1, w.K, "12:00", "15:30");
+      await tap(w.w1, w.J, "started", at("07:00"));
+      // Left open last night, with a shift today.
+      await w.shift(w.w2, w.K, "07:00", "15:30");
+      await tap(w.w2, w.K, "started", at("16:00", EVE));
+      await deactivate(tx, w.w1);
+      await deactivate(tx, w.w2);
+      let answer = await w.read("09:00");
+      expect(of(answer, w.w1)).toMatchObject({
+        shifts: [{ id: on, clockedIn: true }],
+        clock: { status: "working", jobId: w.J },
+        workedMs: 2 * 3_600_000,
+      });
+      expect(of(answer, w.w2)).toBeUndefined();
+      expect(answer.earlier).toMatchObject([{ person: { id: w.w2 }, jobId: w.K }]);
+      expect(attention(answer, "09:00").map((a) => [a.kind, a.person.id])).toEqual([
+        ["open", w.w2],
+      ]);
+      // Ended by the office: done for today, and the shift to come is not waited for.
+      await tap(w.w1, w.J, "ended", at("10:00"));
+      answer = await w.read("12:30");
+      expect(crewStatus(of(answer, w.w1)!, "12:30")).toBe("done");
+      expect(answer.jobs.map((j) => j.name)).toEqual(["J", "K"]);
     });
   });
 

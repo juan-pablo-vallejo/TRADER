@@ -118,6 +118,8 @@ export type Catalog = {
     add: string;
     addOn: (day: string) => string;
     started: string;
+    // Of the person, not of the shift: the office's own word for them.
+    deactivated: string;
     shiftOf: (name: string) => string;
     day: string;
     save: string;

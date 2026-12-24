@@ -121,6 +121,7 @@ export const es: Catalog = {
     add: "Agregar un turno",
     addOn: (day) => `Agregar un turno el ${day}`,
     started: "Empezado",
+    deactivated: "Desactivada",
     shiftOf: (name) => `Turno de ${name}`,
     day: "Día",
     save: "Guardar el turno",

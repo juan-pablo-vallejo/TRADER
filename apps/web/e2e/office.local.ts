@@ -1483,6 +1483,34 @@ test("Schedule: a shift nobody has started is given to another person, and Undo 
   await dialog.getByRole("button", { name: "Close" }).click();
 });
 
+test("a deactivated person's shifts stay on Schedule marked, by person and by job, as the question before Deactivate says", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Open Luis Herrera", exact: true })
+    .click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Deactivate" }).click();
+  await expect(panel.getByRole("group", { name: "Deactivate" })).toContainText(
+    "Their coming shifts stay on the schedule, marked.",
+  );
+
+  // Priya was given a shift of this week before she was deactivated.
+  await page.goto("/schedule");
+  const table = page.getByRole("main").getByRole("table");
+  await expect(table.getByRole("rowheader", { name: /^Priya Shah/ })).toContainText(
+    "Deactivated",
+  );
+  await page.getByRole("button", { name: "By job", exact: true }).click();
+  const marked = table.locator("[data-shift]").filter({ hasText: "Deactivated" });
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toContainText("Priya Shah");
+});
+
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
   page,
 }) => {
