@@ -32,20 +32,21 @@ export const REQUEST_TIMEOUT_MS = CALL_DEADLINE_MS;
 export const MAX_BATCH_ITEMS = MAX_BATCH_CALLS;
 
 // A fetch that aborts at the deadline, or sooner when its caller aborts. A controller and
-// a timer, not AbortSignal.timeout or .any, which a phone's JavaScript engine may lack.
+// a timer, not AbortSignal.timeout or .any, which a phone's JavaScript engine may lack. The
+// timer runs on once the answer has begun, since the app's fetch answers at the headers: one
+// that stops half way is given up too, and read whole there is nothing left to end.
 export const timedFetch =
   (base: typeof fetch = fetch, ms: number = REQUEST_TIMEOUT_MS): typeof fetch =>
   (input, init) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ms);
+    const end = () => controller.abort();
+    setTimeout(end, ms);
     const caller = init?.signal;
     if (caller != null) {
-      if (caller.aborted) controller.abort();
-      else caller.addEventListener("abort", () => controller.abort());
+      if (caller.aborted) end();
+      else caller.addEventListener("abort", end);
     }
-    return base(input, { ...init, signal: controller.signal }).finally(() =>
-      clearTimeout(timer),
-    );
+    return base(input, { ...init, signal: controller.signal });
   };
 
 export function createApi(

@@ -4,9 +4,9 @@
 // (config.ts) is an email sent as the development headers, which the server honours only
 // where it is enabled and never in production. That somebody is signed in is kept in the
 // device's store, apart from the provider: the app opens on the clock with no network, and
-// a capture never waits on a session. A token the provider
-// cannot give is a call with no identity, which the server answers 401; the sync layer
-// then says to sign in again and keeps every record.
+// a capture never waits on a session. With nobody signed in at the provider a call goes
+// with no identity, which the server answers 401; the sync layer then says to sign in again
+// and keeps every record. While the provider cannot tell, no call is made (token.ts).
 import {
   createContext,
   useCallback,
@@ -27,7 +27,7 @@ import { reportSignOutFailure } from "./report";
 import { deviceStore } from "./store/device";
 import { signOutWith, sweepOwed } from "./sync/arrival";
 import { CALL_DEADLINE_MS, SNAPSHOT_KEY } from "./sync/engine";
-import { bearerFrom, settledWithin } from "./token";
+import { bearerFrom, oneStart, settledWithin, startedFrom } from "./token";
 
 export type Session = ({ kind: "dev" } & DevWho) | { kind: "clerk" };
 
@@ -58,14 +58,35 @@ export async function headersFor(
   return clerkKey === null ? {} : bearer();
 }
 
+const provider = () => {
+  const clerk = getClerkInstance();
+  return {
+    loaded: clerk.loaded,
+    failed: clerk.status === "error",
+    session: clerk.session,
+  };
+};
+
+// Clerk started again on the instance the app's provider made, which starts it once and
+// never again by itself (@clerk/expo 4.16.1 and @clerk/react 6.18.8, read 2026-12-23): its
+// own public `load`, with the options that make it a phone's. Its React side, which the ways
+// in go through, follows once that first start has ended: a hanging one still holds them.
+// Its resource cache is not used: it is experimental, and an empty one reads as signed out.
+const startAgain = oneStart(() =>
+  getClerkInstance().load({
+    standardBrowser: false,
+    experimental: { runtimeEnvironment: "headless" },
+  }),
+);
+
 // The provider's token for this moment, as the header the server's adapter reads; a call
-// is not made at all while the provider is still loading or cannot mint one (token.ts).
-export function bearer(): Promise<Record<string, string>> {
-  return bearerFrom(() => {
-    const clerk = getClerkInstance();
-    return { loaded: clerk.loaded, session: clerk.session };
-  });
-}
+// is not made at all while the provider is not started or cannot mint one (token.ts).
+export const bearer = (): Promise<Record<string, string>> =>
+  bearerFrom(provider, startAgain);
+
+// The provider started, or a throw: what a way in waits for first, which on a phone opened
+// with no signal would otherwise never answer (sign-in-provider.ts).
+export const providerStarted = (): Promise<void> => startedFrom(provider, startAgain);
 
 // A kept session means something only to a build that has its kind of identity.
 const usable = (kept: Session | null): Session | null =>

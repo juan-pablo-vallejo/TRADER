@@ -5,13 +5,14 @@
 // text message: it asks the local server whether a company has added the address, takes 123456
 // as the code and 000000 as one that has expired, and signs in with the development
 // headers. `__DEV__` is false in every release build, so the stand-in is never chosen there.
-import { useClerk, useSignIn, useSSO } from "@clerk/expo";
+import { useAuth, useClerk, useSignIn, useSSO } from "@clerk/expo";
 import { useSignInWithApple } from "@clerk/expo/apple";
 import { signInIdentifier, type SignInIdentifier } from "@trader/api/contract";
 import { makeRedirectUri } from "expo-auth-session";
 import { Platform } from "react-native";
 
 import { createApi, devHeaders, type DevWho } from "./api";
+import { providerStarted } from "./session";
 import type { Answer, Provider, SocialAnswer } from "./sign-in-steps";
 import { CALL_DEADLINE_MS } from "./sync/engine";
 import { settledWithin } from "./token";
@@ -39,11 +40,16 @@ export function useClerkProvider(): Provider {
   const { signIn } = useSignIn();
   const { startSSOFlow } = useSSO();
   const { startAppleAuthenticationFlow } = useSignInWithApple();
+  const { isLoaded } = useAuth();
   // Google: the phone's browser sheet comes back to app.jpteq.trader://sso-callback (app.json's
   // scheme; Clerk's allowed redirects list it). Apple: its own sheet, on an iPhone alone.
   // A result with no session is an account no login holds, for which Clerk starts a
-  // sign-up: it is never activated here, and the instance refuses sign-ups besides.
+  // sign-up: it is never activated here, and the instance refuses sign-ups besides. These
+  // two answer the same with nothing asked when the screen was drawn before Clerk had
+  // loaded, which says nothing of the account: a failure, and a tap goes through once
+  // Clerk's first start has ended (session.tsx, startAgain).
   const social = async (kind: "google" | "apple"): Promise<SocialAnswer> => {
+    if (!isLoaded) return { ok: false, code: undefined, cancelled: false };
     try {
       const result =
         kind === "google"
@@ -80,7 +86,10 @@ export function useClerkProvider(): Provider {
   const complete = (done: Answer): Answer =>
     done.ok && signIn.status !== "complete" ? { ok: false, code: undefined } : done;
   return {
+    // Clerk started first: every way in begins here, and one asked of a Clerk whose start
+    // failed would wait for good. While the first start hangs, a code's request waits for it.
     forgetStale: async () => {
+      await providerStarted();
       if (clerk.session !== null && clerk.session !== undefined) {
         await settledWithin(clerk.signOut(), CALL_DEADLINE_MS);
       }

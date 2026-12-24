@@ -15,6 +15,21 @@ it("aborts a request that never answers at the deadline", async () => {
   });
 });
 
+it("gives up an answer that begins and never ends", async () => {
+  const half: typeof fetch = (_input, init) => {
+    const body = new ReadableStream({
+      start(stream) {
+        stream.enqueue(new TextEncoder().encode("["));
+        const end = () => stream.error(init!.signal!.reason);
+        init?.signal?.addEventListener("abort", end);
+      },
+    });
+    return Promise.resolve(new Response(body));
+  };
+  const answer = await timedFetch(half, 20)("https://api.test/x");
+  await expect(answer.text()).rejects.toMatchObject({ name: "AbortError" });
+});
+
 it("batches at most the server's limit of calls per request", async () => {
   expect(MAX_BATCH_ITEMS).toBe(10);
   const urls: string[] = [];
