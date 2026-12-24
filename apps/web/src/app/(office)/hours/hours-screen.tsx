@@ -1,6 +1,8 @@
 "use client";
 
-// Hours: a week of every person's hours, people by days, read through `labor.hours`.
+// Hours: a week of every person's hours, people by days, read through `labor.hours`. Every
+// active worker has a row, with or without hours, and a blank day up to the company's today
+// opens that person's day as a figure does: it is where hours nobody recorded are added.
 // Sessions still open stand in a strip above: none of their time is in any figure. Every
 // figure is the server's (labor/day-hours.ts), formatted here and never added or rounded
 // in the browser. The dates, the presets (use-url-filters.ts) and the open day panel
@@ -12,6 +14,7 @@
 // day's badge reads "location", since a day's flags are a sum over entries and
 // `labor.hours` does not say which kind.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { dayIn } from "@trader/api/contract";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -38,6 +41,7 @@ import {
   HOURS_FILTERS,
   isWeek,
   listRows,
+  opensDay,
   panelOf,
   rangeOf,
   stillOpen,
@@ -308,6 +312,7 @@ function Shown({
 }) {
   const { t, f, language } = useStrings();
   const trpc = useTRPC();
+  const { at } = useInstant();
   // Other dates keep the rows on screen until their own arrive (query-client.ts).
   const read = useQuery(
     trpc.labor.hours.queryOptions(
@@ -331,8 +336,13 @@ function Shown({
   // Said under the band once its place is there; the table then shows nothing in its own.
   const moved = failed !== undefined && noteSlot !== null;
   const inTable = moved ? <></> : failed;
-  const empty = flagged ? t.week.emptyFlagged : t.emptyReconciliation;
   const days = daysIn(range);
+  // The company's day, by its own zone: a blank day after it is still to come. None while the
+  // figures are still other dates': a day is not blank until its own answer says so.
+  const today =
+    answer === undefined || read.isPlaceholderData
+      ? ""
+      : dayIn(new Date(at), answer.timezone);
 
   // A day's figure: the hours, the flags as badges, and a mark for a session still open.
   const figure = (d: { hundredths: number; openSessions: number } | null) =>
@@ -342,7 +352,7 @@ function Shown({
         ? ""
         : t.hoursValue(hours(d.hundredths));
 
-  const week = answer === undefined ? [] : weekRows(answer, days);
+  const week = answer === undefined ? [] : weekRows(answer, days, flagged);
   const weekColumns: Column<WeekRow>[] = [
     { key: "person", header: t.person, cell: (row) => row.worker.name, total: undefined },
     ...days.map((day, index): Column<WeekRow> => {
@@ -366,13 +376,15 @@ function Shown({
             </>
           );
         },
-        open: (row) =>
-          row.days[index] === null
-            ? null
-            : {
-                label: t.week.openDay(row.worker.name, f.weekDay(day)),
-                onOpen: () => onOpen(row.worker.id, day),
-              },
+        open: (row) => {
+          const recorded = row.days[index] !== null;
+          if (!opensDay({ recorded, day, today, flagged })) return null;
+          const label = recorded ? t.week.openDay : t.week.openBlank;
+          return {
+            label: label(row.worker.name, f.weekDay(day)),
+            onOpen: () => onOpen(row.worker.id, day),
+          };
+        },
         total: total === null ? undefined : t.hoursValue(hours(total.hundredths)),
       };
     }),
@@ -412,6 +424,7 @@ function Shown({
   ];
   const sumOf = (answer: Hours, id: string) =>
     answer.workers.find((w) => w.worker.id === id)?.hundredths ?? 0;
+  const named = answer?.people.find((p) => p.id === person);
 
   return (
     <>
@@ -424,9 +437,7 @@ function Shown({
       </p>
       {person !== null && (
         <p className={`body ${styles.only}`}>
-          {answer?.workers[0] !== undefined && (
-            <span>{t.onlyPerson(answer.workers[0].worker.name)}</span>
-          )}
+          {named !== undefined && <span>{t.onlyPerson(named.name)}</span>}
           <button type="button" className={controls.textAction} onClick={onEveryone}>
             {t.showEveryone}
           </button>
@@ -448,7 +459,15 @@ function Shown({
           rowKey={(row) => row.worker.id}
           loading={read.isPending}
           failed={inTable}
-          empty={empty}
+          // A week has a row for every active worker: with no row, there is none.
+          empty={flagged ? t.week.emptyFlagged : t.week.noCrew}
+          emptyAction={
+            flagged ? undefined : (
+              <Link className={controls.secondary} href="/people">
+                {t.todayScreen.addPeople}
+              </Link>
+            )
+          }
           totalLabel={t.week.allPeople}
           lines
         />
@@ -460,7 +479,13 @@ function Shown({
           rowKey={(c) => `${c.worker.id}-${c.workDate}-${c.job.id}`}
           loading={read.isPending}
           failed={inTable}
-          empty={answer !== undefined && answer.cells.length > 0 ? t.noHoursYet : empty}
+          empty={
+            answer !== undefined && answer.cells.length > 0
+              ? t.noHoursYet
+              : flagged
+                ? t.week.emptyFlagged
+                : t.emptyReconciliation
+          }
           groupOf={(c) => ({
             key: c.worker.id,
             heading: (

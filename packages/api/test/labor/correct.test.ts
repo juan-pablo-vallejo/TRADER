@@ -478,6 +478,44 @@ describe("labor.correct — append, correct, void", () => {
     });
   });
 
+  it("refuses a time in a year no shift can be in, and writes nothing", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin } = await world(tx);
+      await ev(tx, d, d.w1, "started", "08:00");
+      const end = await ev(tx, d, d.w1, "ended", "16:00");
+      await asTenant(tx, d.companyId);
+      const before = await counts(tx, d);
+      const on = <T extends Op>(op: T, client: string) => ({
+        ...op,
+        clientTimestamp: new Date(client),
+      });
+      // A typed year of 0206, the last of 1999, and 2100.
+      for (const client of [
+        "0206-12-22T12:00:00.000Z",
+        "1999-12-31T23:59:59.999Z",
+        "2100-01-01T00:00:00.000Z",
+      ]) {
+        for (const op of [
+          append("started", d.J, "08:00"),
+          correct(end, "ended", d.J, "16:00"),
+        ]) {
+          expect([
+            client,
+            op.kind,
+            await outcome(submit(tx, admin.who, d.w1, [on(op, client)])),
+          ]).toEqual([client, op.kind, "BAD_REQUEST"]);
+        }
+      }
+      expect(await counts(tx, d)).toEqual(before);
+      // The first day that counts, as a shift's does (shifts/write.ts).
+      const first = [
+        on(append("started", d.J, "08:00"), "2000-01-01T12:00:00.000Z"),
+        on(append("ended", d.J, "16:00"), "2000-01-01T20:00:00.000Z"),
+      ];
+      expect((await submit(tx, admin.who, d.w1, first)).result).toBe("accepted");
+    });
+  });
+
   it("refuses a correction of a source no longer in effect", async () => {
     await rolledBack(owner, async (tx) => {
       const { d, admin, admin2 } = await world(tx);

@@ -25,10 +25,11 @@ export type Column<Row> = {
   // Figures: right aligned, tabular, and labeled in a narrow row.
   number?: boolean;
   cell: (row: Row) => ReactNode;
-  // A cell with nothing to say is left out of a narrow row.
+  // A cell with nothing to say is left out of a narrow row, unless it opens something.
   empty?: (row: Row) => boolean;
   // What the cell opens, and the name of that for a screen reader; null when it opens
-  // nothing for this row.
+  // nothing for this row. A cell with no words in it (`cell` gives "") that opens all the same
+  // is drawn as a plus.
   open?: (row: Row) => { label: string; onOpen: () => void } | null;
   // A row's act (its Edit): on a line of its own, a full target tall, in a narrow row.
   action?: boolean;
@@ -141,7 +142,7 @@ export function DataTable<Row>({
                     role={index === 0 ? "rowheader" : undefined}
                     data-label={c.label ?? c.header}
                     data-key={c.key}
-                    data-empty={c.empty?.(row) ? "" : undefined}
+                    data-empty={opens === null && c.empty?.(row) ? "" : undefined}
                     className={[
                       c.number ? table.number : "",
                       c.action ? table.action : "",
@@ -175,7 +176,15 @@ export function DataTable<Row>({
                       >
                         {/* Plain words in an element of their own: the drawing of an
                             opener (table.module.css) is on its first child. */}
-                        {typeof content === "string" ? <span>{content}</span> : content}
+                        {content === "" ? (
+                          <span className={table.plus} aria-hidden="true">
+                            +
+                          </span>
+                        ) : typeof content === "string" ? (
+                          <span>{content}</span>
+                        ) : (
+                          content
+                        )}
                         {!(
                           typeof content === "string" && opens.label.includes(content)
                         ) && (

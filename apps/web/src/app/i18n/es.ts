@@ -991,8 +991,9 @@ export const es: Catalog = {
   addedEntryTime: (n) => `Hora del registro ${n}`,
   saveCorrection: "Guardar corrección",
   correctionSaved: "Guardado.",
+  correctionSavedOn: (day) => `Guardado en otro día: ${day}.`,
   correctionBadTime:
-    "Escribe una fecha y una hora. Una hora que los relojes se saltaron ese día no se puede usar.",
+    "Escribe una fecha, de 2000 a 2099, y una hora. Una hora que los relojes se saltaron ese día no se puede usar.",
   correctionTooMany: "Máximo 20 cambios a la vez. Guarda algunos y después haz el resto.",
   correctionUnsent:
     "No se pudo completar. Inténtalo de nuevo: se envía la misma corrección, así que no puede quedar anotada dos veces.",
@@ -1055,12 +1056,15 @@ export const es: Catalog = {
     total: "Suma",
     allPeople: "Todos",
     openDay: (name, day) => `${name}, ${day}: abrir los registros`,
+    openBlank: (name, day) => `${name}, ${day}: sin horas, abrir el día`,
     openHeading: "Siguen trabajando",
     openSince: (name, job, day) => `${name} en ${job}, desde el ${day}`,
     openExplain:
       "Todavía no hay salida, así que este tiempo no está en ninguna cifra de abajo.",
     stillOpenBadge: "trabajando",
     emptyFlagged: "No hay avisos en estos días.",
+    noCrew:
+      "No hay personal activo, así que no hay horas que mostrar. Agrega a las personas que trabajan contigo.",
     export: "Exportar para nómina",
     exportTitle: "Exportar horas para nómina",
     exportTotal: (hours) => `${hours} h en total`,

@@ -11,6 +11,7 @@ import { entryFlag, jobs, entries } from "@trader/db/schema";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { isWorkDay } from "../contract/calendar";
 import { lockUsersShare } from "../core/locks";
 import type { Tx } from "../core/context";
 import { instant } from "../core/instant";
@@ -25,6 +26,11 @@ import { validateEvents, type RejectionCode } from "./validate";
 const positional = z.enum(["started", "paused", "resumed", "ended"]);
 // The office client's UUIDv7 (invariant 2), the same on every retry.
 const eventId = z.uuid({ version: "v7" });
+// A time as the office types it: on a day a shift can be on. An entry outside those years would
+// count in its job's hours while no day of the Hours screen could show it or void it.
+const workTime = instant.refine((at) => isWorkDay(at.toISOString().slice(0, 10)), {
+  message: "A time between 2000 and 2099.",
+});
 
 // Nothing names a company, an initiator, a stamp, a skew or a reason: those are the server's.
 // A correction states its whole replacement (type and job as well as time), so the stored row
@@ -35,7 +41,7 @@ const operation = z.discriminatedUnion("kind", [
     id: eventId,
     type: positional,
     jobId: z.uuid(),
-    clientTimestamp: instant,
+    clientTimestamp: workTime,
   }),
   z.strictObject({
     kind: z.literal("correct"),
@@ -46,7 +52,7 @@ const operation = z.discriminatedUnion("kind", [
     replacesEventId: z.uuid(),
     type: positional,
     jobId: z.uuid(),
-    clientTimestamp: instant,
+    clientTimestamp: workTime,
   }),
   z.strictObject({ kind: z.literal("void"), id: eventId, voidsEventId: z.uuid() }),
 ]);

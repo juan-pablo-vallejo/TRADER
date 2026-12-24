@@ -6,7 +6,7 @@
 // job. An added entry goes on the session's job as the set leaves it. Times are entered as
 // the company's clock read them (the contract's calendar.ts); an entry whose time was not touched keeps its
 // instant to the millisecond.
-import { instantToWall, wallToInstant } from "@trader/api/contract";
+import { dayIn, instantToWall, isWorkDay, wallToInstant } from "@trader/api/contract";
 import type { AppRouter } from "@trader/api";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
@@ -50,6 +50,11 @@ export const inEffect = (session: LedgerSession): InEffect[] =>
     (e): e is InEffect => e.effect === "in_effect" && e.type !== "voided",
   );
 
+// A time as it was typed, or null: one the zone's clock never read, or on a day work cannot
+// be on (the server refuses both).
+const typedAt = (wall: string, timeZone: string): Date | null =>
+  isWorkDay(wall.slice(0, 10)) ? wallToInstant(wall, timeZone) : null;
+
 export const draftOf = (session: LedgerSession, timeZone: string): SessionDraft => ({
   jobId: session.job.id,
   times: Object.fromEntries(
@@ -72,7 +77,7 @@ export function sessionOperations(
     const timeChanged = wall !== instantToWall(e.clientTimestamp, timeZone);
     const jobChanged = e.type === "started" && draft.jobId !== e.job.id;
     if (!timeChanged && !jobChanged) continue;
-    const at = timeChanged ? wallToInstant(wall, timeZone) : e.clientTimestamp;
+    const at = timeChanged ? typedAt(wall, timeZone) : e.clientTimestamp;
     if (at === null) return { ok: false, problem: "bad_time", field: e.id };
     operations.push({
       kind: "correct",
@@ -84,7 +89,7 @@ export function sessionOperations(
     });
   }
   for (const [i, added] of draft.added.entries()) {
-    const at = wallToInstant(added.at, timeZone);
+    const at = typedAt(added.at, timeZone);
     if (at === null) return { ok: false, problem: "bad_time", field: `added-${i}` };
     operations.push({
       kind: "append",
@@ -102,13 +107,13 @@ export function missingHours(
   draft: { jobId: string; start: string; end: string },
   timeZone: string,
 ): Built {
-  const start = wallToInstant(draft.start, timeZone);
+  const start = typedAt(draft.start, timeZone);
   if (start === null) return { ok: false, problem: "bad_time", field: "start" };
   const operations: Unminted[] = [
     { kind: "append", type: "started", jobId: draft.jobId, clientTimestamp: start },
   ];
   if (draft.end !== "") {
-    const end = wallToInstant(draft.end, timeZone);
+    const end = typedAt(draft.end, timeZone);
     if (end === null) return { ok: false, problem: "bad_time", field: "end" };
     operations.push({
       kind: "append",
@@ -118,6 +123,19 @@ export function missingHours(
     });
   }
   return { ok: true, operations };
+}
+
+// The work date a set puts its hours on: the company's day of the clock-in it writes, since
+// hours stand on the day they start (labor/work-date.ts). Null when it writes none: they
+// stay on the day they were on.
+export function savedDay(
+  operations: readonly Unminted[],
+  timeZone: string,
+): string | null {
+  for (const op of operations)
+    if (op.kind !== "void" && op.type === "started")
+      return dayIn(op.clientTimestamp, timeZone);
+  return null;
 }
 
 // The time worked a draft would give, breaks left out, as the times are typed: a preview
@@ -163,9 +181,9 @@ export const sessionPreview = (
   previewOf([
     ...inEffect(session).map((e) => ({
       type: e.type,
-      at: wallToInstant(draft.times[e.id] ?? "", timeZone),
+      at: typedAt(draft.times[e.id] ?? "", timeZone),
     })),
-    ...draft.added.map((a) => ({ type: a.type, at: wallToInstant(a.at, timeZone) })),
+    ...draft.added.map((a) => ({ type: a.type, at: typedAt(a.at, timeZone) })),
   ]);
 
 export const missingPreview = (
@@ -173,10 +191,10 @@ export const missingPreview = (
   timeZone: string,
 ): Preview =>
   previewOf([
-    { type: "started", at: wallToInstant(draft.start, timeZone) },
+    { type: "started", at: typedAt(draft.start, timeZone) },
     ...(draft.end === ""
       ? []
-      : [{ type: "ended" as const, at: wallToInstant(draft.end, timeZone) }]),
+      : [{ type: "ended" as const, at: typedAt(draft.end, timeZone) }]),
   ]);
 
 // The control a refusal is about, by the operation the server names (its `eventId`), so

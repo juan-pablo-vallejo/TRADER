@@ -126,14 +126,36 @@ export type WeekRow = {
   days: (Day | null)[];
 };
 
-// Each person of the answer as a row of the week, in the server's order (by name).
-export function weekRows(answer: Hours, days: readonly string[]): WeekRow[] {
-  return answer.workers.map((w) => ({
-    worker: w.worker,
-    hundredths: w.hundredths,
-    days: days.map((day) => w.days.find((d) => d.workDate === day) ?? null),
-  }));
+// Everyone the answer is about as a row of the week, in the server's order (by name), with
+// or without hours; with the flagged alone, only who has something flagged.
+export function weekRows(
+  answer: Hours,
+  days: readonly string[],
+  flagged: boolean,
+): WeekRow[] {
+  const sums = new Map(answer.workers.map((w) => [w.worker.id, w]));
+  return answer.people
+    .filter((worker) => !flagged || sums.has(worker.id))
+    .map((worker) => {
+      const theirs = sums.get(worker.id);
+      return {
+        worker,
+        hundredths: theirs?.hundredths ?? 0,
+        days: days.map((day) => theirs?.days.find((d) => d.workDate === day) ?? null),
+      };
+    });
 }
+
+// Whether a day of the week opens the person's day: one with something recorded, and a
+// blank one up to the company's `today`, where hours nobody recorded are added. A coming day
+// has none to add yet. With the flagged alone a blank day may hold hours with nothing
+// flagged, so it stays closed.
+export const opensDay = (on: {
+  recorded: boolean;
+  day: string;
+  today: string;
+  flagged: boolean;
+}): boolean => on.recorded || (!on.flagged && on.day <= on.today);
 
 // The closing row: the server's sum for each day of the range, or null for a day with
 // nothing.

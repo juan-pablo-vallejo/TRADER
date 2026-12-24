@@ -7,12 +7,14 @@ import {
   instantNear,
   instantToWall,
   isDay,
+  isWorkDay,
   minuteIn,
   mondayOf,
   wallClock,
   wallToInstant,
   weekdayOf,
 } from "../../src/contract/calendar";
+import { workDay } from "../../src/shifts/write";
 
 // Property tests as plain loops: every day of several years, and every minute around both of
 // a zone's clock changes, so a rule that only holds on an ordinary day fails here.
@@ -49,6 +51,20 @@ describe("calendar days", () => {
   it("refuses what has the shape of a day and is none", () => {
     for (const bad of ["2026-13-01", "2026-02-30", "2025-02-29", "2026-1-01", "", "x"])
       expect(isDay(bad)).toBe(false);
+  });
+
+  it("knows the days work can be on, planned or recorded, as a shift's day does", () => {
+    for (const [day, can] of [
+      ["0206-12-22", false],
+      ["1999-12-31", false],
+      ["2000-01-01", true],
+      ["2026-12-23", true],
+      ["2099-12-31", true],
+      ["2100-01-01", false],
+    ] as const) {
+      expect([day, isWorkDay(day)]).toEqual([day, can]);
+      expect([day, workDay.safeParse(day).success]).toEqual([day, can]);
+    }
   });
 });
 

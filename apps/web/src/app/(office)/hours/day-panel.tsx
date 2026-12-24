@@ -40,6 +40,7 @@ import {
   missingHours,
   missingPreview,
   refusedField,
+  savedDay,
   sessionOperations,
   sessionPreview,
   voidOperation,
@@ -92,7 +93,9 @@ type JobOption = {
 };
 // What a correction did, said beneath the control that opened its editor.
 type Notice = { key: string; text: string; ok: boolean };
-type Outcome = "saved" | "changed";
+// Written, and on which work date when the set wrote a clock in (correction-set.ts,
+// savedDay); or not, because the ledger had moved.
+type Outcome = { result: "saved"; day: string | null } | { result: "changed" };
 
 // Two instants on the same calendar day in the company's zone.
 const sameDay = (a: string | Date, b: string | Date, zone: string): boolean =>
@@ -278,17 +281,23 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
   };
   // A correction that was written closes its editor and hands focus back to what opened it; one
   // the ledger had moved under stays open on the ledger as it is now. Either way the ledger
-  // is read again: what is shown is the server's.
+  // is read again: what is shown is the server's. Hours that went to another day are not in
+  // this panel once it is: the note says which day, and stands with the focus at the control
+  // that is always here.
   const settle = (key: string) => (outcome: Outcome) => {
-    const written = outcome !== "changed";
-    setNotice({
-      key,
-      text: outcome === "saved" ? t.correctionSaved : t.correctionChanged,
-      ok: written,
-    });
-    if (written) {
+    if (outcome.result === "changed") {
+      setNotice({ key, text: t.correctionChanged, ok: false });
+    } else {
+      const elsewhere = outcome.day === asked.from ? null : outcome.day;
+      const at = elsewhere === null ? key : MISSING;
+      setNotice({
+        key: at,
+        text:
+          elsewhere === null ? t.correctionSaved : t.correctionSavedOn(f.day(elsewhere)),
+        ok: true,
+      });
       setOpen(null);
-      document.getElementById(toggleId(key))?.focus();
+      document.getElementById(toggleId(at))?.focus();
     }
     void ledger.refetch();
     // The week behind the panel shows the hours as they are now.
@@ -409,6 +418,7 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
 // (correction-set.ts), so sending again after no answer cannot record it twice.
 function useCorrection(
   workerId: string,
+  zone: string,
   // The session the editor corrects; null for the missing hours' form.
   session: LedgerSession | null,
   form: RefObject<HTMLFormElement | null>,
@@ -430,8 +440,9 @@ function useCorrection(
     const input: CorrectionInput = minter.current(workerId, operations);
     correct.mutate(input, {
       onSuccess: (answer) => {
-        if (answer.result !== "rejected") return onDone("saved");
-        if (answer.code === "correction_stale") return onDone("changed");
+        if (answer.result !== "rejected")
+          return onDone({ result: "saved", day: savedDay(operations, zone) });
+        if (answer.code === "correction_stale") return onDone({ result: "changed" });
         // The ids are taken: the same set goes again under new ones.
         if (answer.code === "id_conflict") minter.current = createMinter();
         setSaid({
@@ -565,6 +576,7 @@ function SessionCorrection({
   const revealed = useRevealed();
   const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
     workerId,
+    zone,
     session,
     revealed,
     onDone,
@@ -741,6 +753,7 @@ function MissingHours({
   const revealed = useRevealed();
   const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
     workerId,
+    zone,
     null,
     revealed,
     onDone,

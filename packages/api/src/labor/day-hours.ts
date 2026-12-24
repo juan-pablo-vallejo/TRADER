@@ -10,11 +10,12 @@
 // optionally on one job: hours as rounded hundredths with each cell's flags, sessions still
 // open counted beside them and never inside, and the sums of those cells per worker and for
 // the whole answer: a total is the sum of rounded cells and is never rounded again, so the
-// Hours screen and whatever exports it read one figure and add nothing themselves. The range
-// is refused past its bound, never truncated, and there is no limit, so nothing in it is
-// left out.
+// Hours screen and whatever exports it read one figure and add nothing themselves. With them
+// it names who the range is about, so a person nobody recorded anything for is on the screen
+// too. The range is refused past its bound, never truncated, and there is no limit, so
+// nothing in it is left out.
 import { entryFlag, companies, jobs, users, entries } from "@trader/db/schema";
-import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { workDay } from "../shifts/write";
@@ -98,6 +99,9 @@ function sumOf(cells: readonly Figures[]): Figures {
 export const hoursOutput = z.strictObject({
   // The zone every work date here was judged in.
   timezone: z.string(),
+  // Who the range is about, by name then id: the one person asked for; else every active
+  // worker, with or without hours, and anyone else with a cell below.
+  people: z.array(z.strictObject({ id: z.uuid(), name: z.string() })),
   // By work date, then worker id, then job id.
   cells: z.array(
     z.strictObject({
@@ -155,13 +159,12 @@ export async function readHours(
 ): Promise<HoursOutput> {
   // A person or a job that is not visible (another tenant's, under RLS) is the one FORBIDDEN,
   // never an empty answer that could be read as "nothing recorded".
-  if (input.workerId !== undefined) {
-    const [worker] = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, input.workerId));
-    if (worker === undefined) throw forbidden();
-  }
+  const columns = { id: users.id, name: users.name };
+  const asked =
+    input.workerId === undefined
+      ? undefined
+      : await tx.select(columns).from(users).where(eq(users.id, input.workerId));
+  if (asked?.length === 0) throw forbidden();
   if (input.jobId !== undefined && (await readJob(tx, input.jobId)) === undefined) {
     throw forbidden();
   }
@@ -192,25 +195,31 @@ export async function readHours(
       (input.jobId === undefined || c.jobId === input.jobId) &&
       (input.flagged !== true || c.flags.length > 0),
   );
+  const idsOf = (key: "workerId" | "jobId") => [...new Set(kept.map((c) => c[key]))];
+  const people = (
+    asked ??
+    (await tx
+      .select(columns)
+      .from(users)
+      .where(
+        or(
+          and(eq(users.role, "worker"), isNull(users.deactivatedAt)),
+          inArray(users.id, idsOf("workerId")),
+        ),
+      ))
+  ).sort((a, b) => compareNames(a.name, b.name) || compare(a.id, b.id));
   if (kept.length === 0) {
-    return { timezone, cells: [], workers: [], days: [], totals: NOTHING };
+    return { timezone, people, cells: [], workers: [], days: [], totals: NOTHING };
   }
 
-  const names = async (table: typeof users | typeof jobs, ids: string[]) =>
-    new Map(
-      (
-        await tx
-          .select({ id: table.id, name: table.name })
-          .from(table)
-          .where(inArray(table.id, ids))
-      ).map((r) => [r.id, r.name]),
-    );
-  const workerNames = await names(users, [...new Set(kept.map((c) => c.workerId))]);
-  const jobNames = await names(jobs, [...new Set(kept.map((c) => c.jobId))]);
-  const named = (of: Map<string, string>, id: string) => {
-    const name = of.get(id);
-    if (name === undefined) throw new Error(`a referenced row is not visible: ${id}`);
-    return { id, name };
+  const theirJobs = await tx
+    .select({ id: jobs.id, name: jobs.name })
+    .from(jobs)
+    .where(inArray(jobs.id, idsOf("jobId")));
+  const named = (of: { id: string; name: string }[], id: string) => {
+    const found = of.find((r) => r.id === id);
+    if (found === undefined) throw new Error(`a referenced row is not visible: ${id}`);
+    return found;
   };
 
   const cells = kept
@@ -221,8 +230,8 @@ export async function readHours(
         compare(a.jobId, b.jobId),
     )
     .map((c) => ({
-      worker: named(workerNames, c.workerId),
-      job: named(jobNames, c.jobId),
+      worker: named(people, c.workerId),
+      job: named(theirJobs, c.jobId),
       workDate: c.workDate,
       hundredths: c.hundredths,
       openSessions: c.openSessions,
@@ -239,17 +248,13 @@ export async function readHours(
         flags: REASON_ORDER.filter((f) => those.some((c) => c.flags.includes(f))),
       };
     });
-  const workers = [...workerNames]
-    .map(([id, name]) => {
-      const theirs = cells.filter((c) => c.worker.id === id);
-      return { worker: { id, name }, ...sumOf(theirs), days: byDay(theirs) };
-    })
-    .sort(
-      (a, b) =>
-        compareNames(a.worker.name, b.worker.name) || compare(a.worker.id, b.worker.id),
-    );
+  const workers = people.flatMap((worker) => {
+    const theirs = cells.filter((c) => c.worker.id === worker.id);
+    return theirs.length === 0 ? [] : [{ worker, ...sumOf(theirs), days: byDay(theirs) }];
+  });
   return {
     timezone,
+    people,
     cells,
     workers,
     days: byDay(cells).map(({ flags: _, ...day }) => day),

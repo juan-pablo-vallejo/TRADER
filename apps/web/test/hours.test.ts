@@ -58,6 +58,8 @@ describe("hours for the reconciliation through the route handler", () => {
     expect(read.status).toBe(200);
     expect(read.body.result?.data.json).toEqual({
       timezone: "America/New_York",
+      // This company has its admin alone: nobody whose hours could be missing.
+      people: [],
       cells: [],
       workers: [],
       days: [],

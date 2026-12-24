@@ -2,7 +2,7 @@
 // that count per worker, job and work date, through the application's router under the
 // runtime role in rolled-back transactions. Fixtures are written by the owner; the replayed
 // pushes go through the push's own writer.
-import { companies, entries } from "@trader/db/schema";
+import { companies, entries, users } from "@trader/db/schema";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -350,6 +350,68 @@ describe("labor.hours", () => {
     });
   });
 
+  it("names every active worker, with or without hours, and anyone else who has some", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { d, admin } = await office(tx);
+      const other = await workDayIn(tx);
+      const person = async (
+        name: string,
+        role: "worker" | "admin",
+        deactivated = false,
+      ) => {
+        const { id } = await boundIn(tx, d.companyId, role, { deactivated });
+        await tx.update(users).set({ name }).where(eq(users.id, id));
+        return { id, name };
+      };
+      // By name as people read one: the accented beside the plain.
+      const angel = await person("\u00c1ngel", "worker");
+      const zoe = await person("Zoe", "worker");
+      const left = await person("Bo, who left", "worker", true);
+      const gone = await person("Cy, who left before", "worker", true);
+      const boss = await person("Di, an admin", "admin");
+      const away = await person("Ed, an admin with none", "admin");
+      const rolled = { id: d.userId, name: "Rolled" };
+      const [w1, w2] = [
+        { id: d.w1, name: "w1" },
+        { id: d.w2, name: "w2" },
+      ];
+      await shift(tx, d, d.w1, T("12:00"), T("16:00"));
+      await shift(tx, d, left.id, T("12:00", "2026-10-06"), T("16:00", "2026-10-06"));
+      await eventIn(tx, d, {
+        worker: boss.id,
+        job: d.J,
+        type: "started",
+        client: T("12:00", "2026-10-07"),
+        flags: ["offline"],
+      });
+      await shift(tx, other, other.w1, T("12:00"), T("20:00"));
+      await becomeApp(tx);
+
+      const week = await hours(tx, admin.who);
+      expect(week.people).toEqual([angel, left, boss, rolled, w1, w2, zoe]);
+      // The sums are still of those who have a cell alone.
+      expect(week.workers.map((w) => w.worker)).toEqual([left, boss, w1]);
+      expect(JSON.stringify(week)).not.toContain(gone.id);
+      expect(JSON.stringify(week)).not.toContain(away.id);
+      expect(JSON.stringify(week)).not.toContain(other.w1);
+
+      // A week nobody worked still names who could have, and nobody else.
+      const blank = await hours(tx, admin.who, { from: "2026-09-07", to: "2026-09-13" });
+      expect(blank.people).toEqual([angel, rolled, w1, w2, zoe]);
+      expect(blank.cells).toEqual([]);
+
+      // Narrowed to one person, that person alone: with nothing recorded, or no longer active.
+      for (const one of [zoe, gone, away]) {
+        const theirs = await hours(tx, admin.who, { workerId: one.id });
+        expect([theirs.people, theirs.workers]).toEqual([[one], []]);
+      }
+      // The flagged cells alone: the same people, and the sums of who has one.
+      const flagged = await hours(tx, admin.who, { flagged: true });
+      expect(flagged.people).toEqual([angel, boss, rolled, w1, w2, zoe]);
+      expect(flagged.workers.map((w) => w.worker)).toEqual([boss]);
+    });
+  });
+
   it("totals a rounded cell as it stands, and answers zeros for a range with nothing in it", async () => {
     await rolledBack(owner, async (tx) => {
       const { d, admin } = await office(tx);
@@ -370,6 +432,11 @@ describe("labor.hours", () => {
         await hours(tx, admin.who, { from: "2026-09-01", to: "2026-09-07" }),
       ).toEqual({
         timezone: "America/New_York",
+        people: [
+          { id: d.userId, name: "Rolled" },
+          { id: d.w1, name: "w1" },
+          { id: d.w2, name: "w2" },
+        ],
         cells: [],
         workers: [],
         days: [],

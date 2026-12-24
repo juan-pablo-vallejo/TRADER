@@ -1082,8 +1082,10 @@ export const en = {
   addedEntryTime: (n: number) => `Entry ${n} time`,
   saveCorrection: "Save correction",
   correctionSaved: "Saved.",
+  // Hours whose clock in was typed on another day than the panel's: the day, with its year.
+  correctionSavedOn: (day: string) => `Saved on another day: ${day}.`,
   correctionBadTime:
-    "Enter a date and a time. A time the clocks skipped that day cannot be used.",
+    "Enter a date from 2000 to 2099 and a time. A time the clocks skipped that day cannot be used.",
   correctionTooMany: "At most 20 changes at a time. Save some, then make the rest.",
   correctionUnsent:
     "That did not go through. Try again: the same correction is sent, so it cannot be recorded twice.",
@@ -1150,12 +1152,17 @@ export const en = {
     total: "Total",
     allPeople: "Everyone",
     openDay: (name: string, day: string) => `${name}, ${day}: open the entries`,
+    // A day with nothing recorded, drawn as a plus.
+    openBlank: (name: string, day: string) => `${name}, ${day}: no hours, open the day`,
     openHeading: "Still on the clock",
     openSince: (name: string, job: string, day: string) =>
       `${name} at ${job}, since ${day}`,
     openExplain: "No clock-out yet, so this time is in no figure below.",
     stillOpenBadge: "on the clock",
     emptyFlagged: "Nothing is flagged on these days.",
+    // A company with no active worker, and nobody with hours: the way on is People.
+    noCrew:
+      "There is no active crew, so there are no hours to show. Add the people who work for you.",
     export: "Export for payroll",
     exportTitle: "Export hours for payroll",
     exportTotal: (hours: string) => `${hours} h in all`,

@@ -82,9 +82,10 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
   with no location marked. A shift's person, job, day and hours can be changed until it
   starts. An admin can end a started shift early to move someone. Removing a shift asks
   nothing: Undo brings it back.
-- Hours: a week of people by days. Every entry counts. Flags are badges. A day opens in a
-  side panel, where a mistake is fixed with a correcting entry and missing hours start from
-  that day's shift. Payroll hours export as CSV for any date range.
+- Hours: a week of every active worker by days, with hours or without. Every entry counts.
+  Flags are badges. A day opens in a side panel, a blank one too, where a mistake is fixed
+  with a correcting entry and missing hours start from that day's shift. Payroll hours
+  export as CSV for any date range.
 - Jobs, and a page per job: its people, hours, invoices, notes and location. The location
   is found from the address when it is saved, shown with a link to check it, and corrected
   by a pasted link or from the phone. Its radius is the jobsite's own, 250 m unless set and

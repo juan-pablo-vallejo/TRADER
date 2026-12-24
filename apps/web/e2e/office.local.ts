@@ -600,6 +600,121 @@ test("Hours: Export takes the typed dates, a day line is a full target, a correc
   await expect(time).toHaveValue(typed);
 });
 
+// The demo company's day, `n` days from today, as the address writes it and as the office
+// says it: "2026-11-16", "Mon, Nov 16" and "Nov 16, 2026".
+function companyDay(n: number): { iso: string; weekDay: string; long: string } {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const at = new Date(`${today}T12:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + n);
+  const said = (options: Intl.DateTimeFormatOptions) =>
+    at.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+  return {
+    iso: at.toISOString().slice(0, 10),
+    weekDay: said({ weekday: "short", month: "short", day: "numeric" }),
+    long: said({ year: "numeric", month: "short", day: "numeric" }),
+  };
+}
+
+test("Hours: a blank past day opens on the person's shift, and what is added there fills the week", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  // Last week's Wednesday: Sam has a shift that day and no hours anywhere.
+  const monday = -(
+    ((new Date(`${companyDay(0).iso}T12:00:00Z`).getUTCDay() + 6) % 7) +
+    7
+  );
+  const wednesday = companyDay(monday + 2);
+  await page.goto(`/schedule?week=${companyDay(monday).iso}`);
+  await page
+    .getByRole("button", { name: `Add a shift for Sam Carter on ${wednesday.weekDay}` })
+    .click();
+  const shift = page.getByRole("dialog");
+  await shift
+    .getByLabel("Job", { exact: true })
+    .selectOption({ label: "Whitmore exterior repaint" });
+  await shift.getByLabel("Start").fill("08:00");
+  await shift.getByLabel("End").fill("12:00");
+  await shift.locator('button[type="submit"]').click();
+  await expect(shift).toBeHidden();
+
+  // The page itself, before any script runs, holds the row of a person with no hours.
+  const html = await (await page.request.get("/hours?range=last")).text();
+  expect(html).toContain("Sam Carter");
+  await page.goto("/hours?range=last");
+  const row = page.getByRole("main").getByRole("row").filter({ hasText: "Sam Carter" });
+  await expect(row.getByRole("button")).toHaveCount(7);
+  await expect(row).toContainText("0.00 h");
+
+  // By keyboard: the day opens, and its form stands on that day's shift.
+  const cell = row.getByRole("button").nth(2);
+  await expect(cell).toHaveAccessibleName(
+    `Sam Carter, ${wednesday.weekDay}: no hours, open the day`,
+  );
+  await cell.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog");
+  const missing = panel.getByRole("button", { name: "Add missing hours" });
+  await missing.click();
+  const start = panel.locator("#missing-start");
+  const end = panel.locator("#missing-end");
+  await expect(start).toHaveValue(`${wednesday.iso}T08:00`);
+  await expect(end).toHaveValue(`${wednesday.iso}T12:00`);
+
+  // A year mistyped is refused under its field, and nothing is sent.
+  await start.fill(`0206${wednesday.iso.slice(4)}T08:00`);
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.locator("#missing-start-refusal")).toHaveText(
+    "Enter a date from 2000 to 2099 and a time. A time the clocks skipped that day cannot be used.",
+  );
+  await start.fill(`${wednesday.iso}T08:00`);
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(missing).toBeFocused();
+
+  // Hours typed on another day are saved there, and the note says which.
+  const tuesday = companyDay(monday + 1);
+  await missing.click();
+  await start.fill(`${tuesday.iso}T09:00`);
+  await end.fill(`${tuesday.iso}T10:30`);
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(
+    panel.getByText(`Saved on another day: ${tuesday.long}.`, { exact: true }),
+  ).toBeVisible();
+  await expect(missing).toBeFocused();
+
+  // The week behind the panel holds both, and the focus is back on the day.
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(cell).toBeFocused();
+  await expect(cell).toContainText("4.00 h");
+  await expect(row.getByRole("button").nth(1)).toContainText("1.50 h");
+  await expect(row.getByRole("cell").last()).toHaveText("5.50 h");
+
+  // One person asked for, with nothing recorded on the dates: named, with a row, and a day
+  // opens up to today and no further. At phone width each of those is a full target.
+  const id = (await row.getAttribute("data-row")) ?? "";
+  await page.goto(
+    `/hours?range=dates&from=${companyDay(-3).iso}&to=${companyDay(3).iso}&person=${id}`,
+  );
+  await expect(page.getByText("Only Sam Carter.")).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(4);
+  await expect(row.getByRole("button").last()).toHaveAccessibleName(
+    `Sam Carter, ${companyDay(0).weekDay}: no hours, open the day`,
+  );
+  await page.setViewportSize({ width: 390, height: 800 });
+  const box = await row.getByRole("button").last().boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // With the flagged alone, a person with nothing flagged has no row.
+  await page.getByLabel("Flagged only").check();
+  await expect(page.getByText("Nothing is flagged on these days.")).toBeVisible();
+  await expect(page.getByText("Only Sam Carter.")).toBeVisible();
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
 test("the office for a screen reader: titles, names, row headers, quiet regions, the skip link", async ({
   page,
 }) => {

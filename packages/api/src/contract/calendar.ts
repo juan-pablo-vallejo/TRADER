@@ -20,6 +20,11 @@ export function isDay(value: string): boolean {
   return !Number.isNaN(ms) && dayOfUtc(ms) === value;
 }
 
+// Whether work can be on a day, planned or recorded: this century alone. A typed year of 0206
+// is a slip, and a day no screen would show again.
+export const isWorkDay = (day: string): boolean =>
+  day >= "2000-01-01" && day <= "2099-12-31";
+
 // The day `n` calendar days after `day` (before it when `n` is negative).
 export const addDays = (day: string, n: number): string =>
   dayOfUtc(utcOf(day) + n * DAY_MS);

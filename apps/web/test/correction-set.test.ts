@@ -15,6 +15,8 @@ import {
   missingPreview,
   previewOf,
   refusedField,
+  savedDay,
+  sessionPreview,
 } from "../src/app/(office)/hours/correction-set";
 
 const NY = "America/New_York";
@@ -162,6 +164,37 @@ describe("a session's correction set", () => {
     });
   });
 
+  it("names the control holding a year no shift can be in, and never an untouched entry", () => {
+    const s = session();
+    // A year typed as it can be mistyped, and the days either side of what counts.
+    for (const day of ["0206-07-01", "1999-12-31", "2100-01-01"]) {
+      const draft = draftOf(s, NY);
+      draft.times["end-c2"] = `${day}T16:00`;
+      expect([day, sessionOperations(s, draft, NY)]).toEqual([
+        day,
+        { ok: false, problem: "bad_time", field: "end-c2" },
+      ]);
+      expect(sessionPreview(s, draft, NY)).toBeNull();
+      const added = draftOf(s, NY);
+      added.added = [{ type: "ended", at: `${day}T16:00` }];
+      expect(sessionOperations(s, added, NY)).toMatchObject({ field: "added-0" });
+    }
+    // An entry a phone stamped in such a year keeps its own instant when another is changed.
+    const early = {
+      ...s,
+      events: [
+        event("start", "started", "1998-07-01T11:00:00Z"),
+        event("end", "ended", "1998-07-01T19:00:00Z"),
+      ],
+    } as LedgerSession;
+    const draft = draftOf(early, NY);
+    draft.times.end = "2026-07-01T16:00";
+    expect(sessionOperations(early, draft, NY)).toMatchObject({
+      ok: true,
+      operations: [{ replacesEventId: "end" }],
+    });
+  });
+
   it("refuses more than one call takes", () => {
     const s = session();
     const draft = draftOf(s, NY);
@@ -231,6 +264,34 @@ describe("missing hours", () => {
     expect(
       missingHours({ jobId: J1, start: "2026-07-01T07:00", end: "nope" }, NY),
     ).toMatchObject({ field: "end" });
+    const slip = { jobId: J1, start: "0206-07-01T07:00", end: "0206-07-01T15:30" };
+    expect(missingHours(slip, NY)).toMatchObject({ field: "start" });
+    expect(missingHours({ ...slip, start: "2026-07-01T07:00" }, NY)).toMatchObject({
+      field: "end",
+    });
+    expect(missingPreview(slip, NY)).toBeNull();
+  });
+});
+
+describe("the day a set's hours stand on", () => {
+  it("is the company's day of its clock-in, and none when no clock-in is written", () => {
+    // Late in the evening of July 1 in New York, already July 2 in UTC.
+    const night = missingHours(
+      { jobId: J1, start: "2026-07-01T22:00", end: "2026-07-02T02:00" },
+      NY,
+    );
+    expect(night.ok && savedDay(night.operations, NY)).toBe("2026-07-01");
+    const s = session();
+    const later = draftOf(s, NY);
+    later.times.start = "2026-07-03T07:00";
+    later.times["end-c2"] = "2026-07-03T15:30";
+    const moved = sessionOperations(s, later, NY);
+    expect(moved.ok && savedDay(moved.operations, NY)).toBe("2026-07-03");
+    const ended = draftOf(s, NY);
+    ended.times["end-c2"] = "2026-07-02T01:00";
+    const kept = sessionOperations(s, ended, NY);
+    expect(kept.ok && savedDay(kept.operations, NY)).toBeNull();
+    expect(savedDay([{ kind: "void", voidsEventId: "start" }], NY)).toBeNull();
   });
 });
 

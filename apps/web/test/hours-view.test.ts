@@ -12,6 +12,7 @@ import {
   listRows,
   missingDraft,
   missingForm,
+  opensDay,
   rangeOf,
   stillOpen,
   weekOf,
@@ -23,6 +24,7 @@ import {
 import { readFilters, writeFilters } from "../src/app/use-url-filters";
 
 const ana = { id: "00000000-0000-7000-8000-00000000000a", name: "Ana" };
+const eva = { id: "00000000-0000-7000-8000-00000000000c", name: "Eva" };
 const tom = { id: "00000000-0000-7000-8000-00000000000b", name: "Tom" };
 const J = { id: "00000000-0000-7000-8000-0000000000f1", name: "Kitchen" };
 const K = { id: "00000000-0000-7000-8000-0000000000f2", name: "Porch" };
@@ -51,10 +53,12 @@ const day = (workDate: string, hundredths: number, o: Partial<Cell> = {}) => ({
   ...o,
 });
 
-// As the server orders it: cells by date, worker, job; workers by name. Tom's sums are
-// given as 999 where his cells come to 800, to show they are carried, not recomputed.
+// As the server orders it: people and workers by name; cells by date, worker, job. Eva has
+// no hours. Tom's sums are given as 999 where his cells come to 800, to show they are
+// carried, not recomputed.
 const answer: Hours = {
   timezone: "America/New_York",
+  people: [ana, eva, tom],
   cells: [
     cell(ana, J, "2026-10-05", { hundredths: 200 }),
     cell(ana, K, "2026-10-05", { hundredths: 350, openSessions: 1 }),
@@ -107,17 +111,50 @@ describe("a week of hours", () => {
   });
 
   it("puts each person's days in the week's columns, with the server's figures", () => {
-    const rows = weekRows(answer, days);
+    const rows = weekRows(answer, days, false);
     expect(rows.map((r) => [r.worker.name, r.hundredths])).toEqual([
       ["Ana", 1400],
+      ["Eva", 0],
       ["Tom", 999],
     ]);
     expect(rows.map((r) => r.days.map((d) => d?.hundredths ?? null))).toEqual([
       [550, 850, null, null, null, null, null],
+      [null, null, null, null, null, null, null],
       [999, 0, null, null, null, null, null],
     ]);
     // A day's flags are the server's, in its order.
     expect(rows[0]!.days[1]!.flags).toEqual(["offline", "corrected"]);
+  });
+
+  it("keeps the row of the one person asked for, and with the flagged alone only who has one", () => {
+    const none: Hours = {
+      ...answer,
+      people: [eva],
+      cells: [],
+      workers: [],
+      days: [],
+      totals: { hundredths: 0, openSessions: 0, flaggedEntries: 0 },
+    };
+    expect(weekRows(none, days, false)).toEqual([
+      { worker: eva, hundredths: 0, days: days.map(() => null) },
+    ]);
+    expect(weekRows(none, days, true)).toEqual([]);
+    const flagged: Hours = { ...answer, workers: [answer.workers[0]!] };
+    expect(weekRows(flagged, days, true).map((r) => r.worker.name)).toEqual(["Ana"]);
+  });
+
+  it("opens a blank day up to the company's today, and no coming one", () => {
+    const today = "2026-10-07";
+    const opens = (over: { recorded?: boolean; day: string; flagged?: boolean }) =>
+      opensDay({ recorded: false, today, flagged: false, ...over });
+    expect(opens({ day: "2026-10-06" })).toBe(true);
+    expect(opens({ day: today })).toBe(true);
+    expect(opens({ day: "2026-10-08" })).toBe(false);
+    // What is recorded opens whatever its day.
+    expect(opens({ recorded: true, day: "2026-10-08" })).toBe(true);
+    // With the flagged alone a blank day may hold hours with nothing flagged.
+    expect(opens({ day: "2026-10-06", flagged: true })).toBe(false);
+    expect(opens({ recorded: true, day: "2026-10-06", flagged: true })).toBe(true);
   });
 
   it("closes with the server's sum of each day", () => {

@@ -122,6 +122,14 @@
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
 }
+/* A cell with nothing in it that opens all the same (a day nobody recorded): the plus of
+   Schedule's empty days, where the figure would stand. */
+.cellOpen > .plus {
+  font-size: var(--text-heading);
+  line-height: 1;
+  color: var(--action);
+  text-decoration: none;
+}
 /* A row's name is a link or a button that opens the row, but it is read as the row's name:
    ink and not underlined at rest, navy and underlined under the pointer and with the
    focus, which also shows its ring. What it opens is told by the row's own hover and the
