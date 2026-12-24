@@ -3813,6 +3813,19 @@
                           "outcome"
                         ],
                         "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "const": "no_answer"
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": false
                       }
                     ]
                   },
@@ -5480,6 +5493,19 @@
                           "outcome": {
                             "type": "string",
                             "const": "not_found"
+                          }
+                        },
+                        "required": [
+                          "outcome"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "outcome": {
+                            "type": "string",
+                            "const": "no_answer"
                           }
                         },
                         "required": [

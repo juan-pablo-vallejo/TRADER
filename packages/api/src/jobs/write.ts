@@ -16,7 +16,8 @@
 // before the transaction opens (lookUp and lookUpAgain, below; routers/job.ts) and keeps what
 // it found as `google`, with the place's id. An update that sends back the stored pair
 // unchanged keeps its source, id and time. One that names no location keeps the stored place,
-// unless Google found it for an address that the update changes.
+// unless Google found it for an address that the update changes; and a job it leaves with an
+// address and no location is looked up again, whatever it changes, unless it is archived.
 import { invoices, jobStatus, jobs } from "@trader/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -39,7 +40,7 @@ import {
   readJob,
   type Job,
 } from "./list";
-import type { Found } from "./places";
+import { isFound, type Answer } from "./places";
 
 // The new job's id is the office's, made when the form opens and kept on a retry: a resend
 // whose answer was lost finds its own row and writes nothing. `radiusM` is the circle a
@@ -88,7 +89,8 @@ export type UpdateInput = z.infer<typeof updateInput>;
 // What a save tells the office of its lookup: null when none was asked (a location was
 // pasted or kept, or there is no address); else the address as Google wrote it, whether
 // the match is exact, and the pair for a link to check the pin; or that it was not found,
-// and the office pastes a link or sets the place from the phone.
+// and the office pastes a link or sets the place from the phone; or that Google did not
+// answer, which says nothing of the address: a later save asks again.
 export const lookup = z
   .discriminatedUnion("outcome", [
     z.strictObject({
@@ -99,12 +101,15 @@ export const lookup = z
       lng: z.number(),
     }),
     z.strictObject({ outcome: z.literal("not_found") }),
+    z.strictObject({ outcome: z.literal("no_answer") }),
   ])
   .nullable();
 
-// What the lookup before the transaction did: null when none was made, else the address
-// asked about and what was found there.
-export type Asked = { address: string; found: Found | null } | null;
+// What the lookup before the transaction did: the address asked about and the answer. The
+// address is null where a stored job, as it was read, needed no lookup. All of it is null
+// where a new job needs none, and where nobody asks about a stored one (no key, the Demo
+// company).
+export type Asked = { address: string | null; found: Answer } | null;
 
 // Before the transaction: ask Google for a typed address when no location was sent. The
 // caller is admitted first (a question costs money); with no key nothing is asked and
@@ -130,21 +135,25 @@ export async function lookUpAgain(
   admitted: Admitted,
 ): Promise<Asked> {
   if (!ctx.geocoder.configured) return null;
-  const address = await admitted(async (tx, user) => {
+  const asks = await admitted(async (tx, user) => {
     if (isClosed(ctx.closed, user.companyId)) return null;
     const [held] = await selectJob(tx, input.jobId);
-    return held === undefined || !losesPlace(held, input)
-      ? null
-      : addressAfter(held, input);
+    return {
+      address: held === undefined ? null : addressToAsk(held, input, new Date()),
+    };
   });
-  return address === null
-    ? null
-    : { address, found: await ctx.geocoder.byAddress(address) };
+  if (asks === null) return null;
+  const { address } = asks;
+  return {
+    address,
+    found: address === null ? null : await ctx.geocoder.byAddress(address),
+  };
 }
 
 const lookupOf = (asked: Asked): z.infer<typeof lookup> => {
   if (asked === null) return null;
   if (asked.found === null) return { outcome: "not_found" };
+  if (asked.found === "no_answer") return { outcome: "no_answer" };
   const { address, exact, lat, lng } = asked.found;
   return { outcome: "found", address, exact, lat, lng };
 };
@@ -290,7 +299,7 @@ function placed(
         : { locationSource: "pasted" as const, locatedAt: now, placeId: null }),
     };
   }
-  if (asked !== null && asked.found !== null) {
+  if (asked !== null && isFound(asked.found)) {
     return {
       locationLat: asked.found.lat,
       locationLng: asked.found.lng,
@@ -316,23 +325,38 @@ const losesPlace = (held: HeldJob, input: UpdateInput): boolean =>
       (held.locationSource === "google" || held.lat === null)
     : input.location === null;
 
+// The address an update has looked up: that of a job it leaves with no place to serve, one
+// past Google's 30 days included. An archived job is not looked up.
+const addressToAsk = (held: HeldJob, input: UpdateInput, now: Date): string | null =>
+  !input.location &&
+  held.status !== "archived" &&
+  (losesPlace(held, input) || servedPlace(held, now) === null)
+    ? addressAfter(held, input)
+    : null;
+
 // What an update leaves of a job's place, judged under its lock: the columns to write, none
-// where the place stays as it is, and what to say of the lookup. What Google found counts
-// only for the address that is stored in the end.
+// where the place stays as it is, and what to say of the lookup. Google's answer counts only
+// for the address that is stored in the end, and only while the job still needs one: a place
+// set meanwhile, by hand or from the phone, stands.
 function placeAfter(held: HeldJob, input: UpdateInput, asked: Asked, now: Date) {
   const { location, radiusM } = input;
   const circle = location?.radiusM ?? radiusM ?? held.radiusM ?? JOBSITE_RADIUS_M;
   if (location) {
     return { columns: placed(location, circle, null, now, held), lookup: null };
   }
-  if (losesPlace(held, input)) {
-    const address = addressAfter(held, input);
-    const about =
-      address === null ? null : asked === null ? { address, found: null } : asked;
-    const mine = about?.address === address ? about : null;
+  const lost = losesPlace(held, input);
+  const address = addressToAsk(held, input, now);
+  // Where nobody asks, an address that takes the place away is not found, and any other
+  // save says nothing of it.
+  const about = asked ?? (lost ? { address, found: null } : null);
+  const mine = address !== null && about?.address === address ? about : null;
+  if (lost || (mine !== null && isFound(mine.found))) {
     return { columns: placed(null, circle, mine, now), lookup: lookupOf(mine) };
   }
-  return { columns: held.lat === null ? {} : { locationRadiusM: radiusM }, lookup: null };
+  return {
+    columns: held.lat === null ? {} : { locationRadiusM: radiusM },
+    lookup: lookupOf(mine),
+  };
 }
 
 // The customer FOR SHARE, refused when deactivated.

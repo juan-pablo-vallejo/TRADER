@@ -3451,6 +3451,78 @@ test("a job's notes are saved without a word of its place", async ({ page }) => 
   expect(await saved()).toHaveProperty("location");
 });
 
+test("a job with no location is looked up by any save, and Google's silence is not put on the address", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  const job = page.getByRole("row").filter({ hasText: "Greenfield hallway repaint" });
+  await job.locator("[data-open]").click();
+  const panel = page.getByRole("dialog");
+  const jobId = new URL(page.url()).searchParams.get("job")!;
+  const place = panel.getByLabel("Location (optional)");
+  await expect(place).toHaveValue("");
+
+  // The suite has no key, so Google's side of the server's answer is put into it here.
+  const sent: unknown[] = [];
+  let lookup: unknown = { outcome: "no_answer" };
+  await page.route("**/api/trpc/**job.update**", async (route) => {
+    const body = route.request().postDataJSON() as Record<string, { json: unknown }>;
+    sent.push(body["0"]!.json);
+    const response = await route.fetch();
+    const answers = (await response.json()) as {
+      result: { data: { json: { lookup: unknown } } };
+    }[];
+    answers[0]!.result.data.json.lookup = lookup;
+    await route.fulfill({ response, json: answers });
+  });
+  const save = panel.getByRole("button", { name: "Save details", exact: true });
+  const silence = panel.getByText(
+    "Google did not answer, so the location is not set. Save this job again later.",
+  );
+  await save.click();
+  await expect(silence).toBeVisible();
+  await expect(panel.getByText("No change.", { exact: true })).toBeVisible();
+  expect(sent).toEqual([{ jobId, seen: {} }]);
+  // What was changed is saved all the same.
+  await panel.getByLabel("Notes").fill("Ring twice");
+  await save.click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(silence).toBeVisible();
+
+  // Found by a later press: the place fills its field, and there is nothing left to ask.
+  await elsewhere(page, "job.setLocation", {
+    jobId,
+    location: { lat: 41.8301, lng: -71.4101, radiusM: 250 },
+  });
+  lookup = {
+    outcome: "found",
+    address: "55 School St, Seekonk, MA 02771, USA",
+    exact: true,
+    lat: 41.8301,
+    lng: -71.4101,
+  };
+  await save.click();
+  await expect(
+    panel.getByText("Found: 55 School St, Seekonk, MA 02771, USA"),
+  ).toBeVisible();
+  await expect(silence).toHaveCount(0);
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(place).toHaveValue("41.8301, -71.4101");
+  await save.click();
+  await expect(panel.getByText("No change.", { exact: true })).toBeVisible();
+  expect(sent).toHaveLength(3);
+  await page.unroute("**/api/trpc/**job.update**");
+
+  // Put back as it was.
+  await place.fill("");
+  await panel.getByLabel("Notes").fill("");
+  await save.click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(place).toHaveValue("");
+});
+
 test("a job's form left open never writes over the place set from the phone meanwhile", async ({
   page,
 }) => {

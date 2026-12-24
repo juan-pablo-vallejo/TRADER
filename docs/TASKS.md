@@ -88,9 +88,10 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
   entry and missing hours start from that day's shift. Payroll hours export as CSV for any
   date range, with the same marks.
 - Jobs, and a page per job: its people, hours, invoices, notes and location. The location
-  is found from the address when it is saved, shown with a link to check it, and corrected
-  by a pasted link or from the phone. Its radius is the jobsite's own, 250 m unless set and
-  100 m at least, and decides the notification and the flag alike. Customers beside Jobs.
+  is found from the address when it is saved, and later by itself while the job has none,
+  shown with a link to check it, and corrected by a pasted link or from the phone. Its
+  radius is the jobsite's own, 250 m unless set and 100 m at least, and decides the
+  notification and the flag alike. Customers beside Jobs.
 - Invoices, and one invoice: draft → issued → void, numbered in D'Sierra's series, with a
   due date and how to pay, PDF, emailed to the customer, payments recorded from what is
   owed and the method that customer last paid with. The main button is the invoice's next

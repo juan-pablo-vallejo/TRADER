@@ -58,6 +58,8 @@ export default defineConfig({
     env: {
       POSTGRES_DB: "trader_demo_websweep",
       DATABASE_URL: "",
+      // The demo's jobs with no location keep none: nothing is asked of Google.
+      GOOGLE_MAPS_KEY: "",
       TRADER_DEV_IDENTITY: frame ? "" : "enabled",
       ...(frame ? { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "", CLERK_SECRET_KEY: "" } : {}),
     },

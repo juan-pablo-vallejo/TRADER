@@ -45,6 +45,8 @@ export default defineConfig({
     env: {
       POSTGRES_DB: "trader_demo_browser",
       DATABASE_URL: "",
+      // The demo's jobs with no location keep none: nothing is asked of Google.
+      GOOGLE_MAPS_KEY: "",
       TRADER_DEV_IDENTITY: "enabled",
     },
   },

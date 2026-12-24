@@ -252,6 +252,8 @@ async function apiAs(mode) {
           POSTGRES_DB: db,
           DATABASE_URL: "",
           TRADER_DEV_IDENTITY: "enabled",
+          // No key of Google's: the sweep asks Google nothing, whatever `.env` holds.
+          GOOGLE_MAPS_KEY: "",
           ...(mode === "paused" ? { TRADER_SYNC_MODE: "paused" } : {}),
         },
       },

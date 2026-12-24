@@ -996,6 +996,9 @@ export const en = {
     checkPin: "Check the pin on Google Maps",
     notFound:
       "The address was not found. Paste a link, or set the location from the phone at the jobsite.",
+    // Said in the job's form, and in the list after a job is added from it.
+    noAnswer:
+      "Google did not answer, so the location is not set. Save this job again later.",
   },
   // One job's own page.
   jobPage: {

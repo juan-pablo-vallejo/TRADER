@@ -907,6 +907,8 @@ export const es: Catalog = {
     checkPin: "Revisa el pin en Google Maps",
     notFound:
       "No se encontró la dirección. Pega un enlace, o fija la ubicación desde el teléfono en la obra.",
+    noAnswer:
+      "Google no respondió, así que la ubicación no quedó fijada. Guarda esta obra de nuevo más tarde.",
   },
   jobPage: {
     back: "Todas las obras",

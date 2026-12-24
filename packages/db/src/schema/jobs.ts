@@ -37,7 +37,8 @@ export const jobs = pgTable(
     // Where the location came from, when it was read, and Google's id for the place. A
     // `google` location's coordinates are kept 30 days at most, its place id indefinitely
     // (api jobs/places.ts): past 30 days unrefreshed, the three above are cleared and these
-    // stay, located_at cleared with them.
+    // stay, located_at cleared with them. On a job with an address and no location,
+    // located_at is when Google was last asked and did not place it (api jobs/refresh.ts).
     locationSource: locationSource("location_source"),
     locatedAt: timestamp("located_at", { withTimezone: true }),
     placeId: text("place_id"),

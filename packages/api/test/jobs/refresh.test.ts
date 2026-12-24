@@ -1,11 +1,13 @@
 // Google's 30 days, with a clock passed in: a place read 25 days ago is read again by its
 // id; one older than 30 days that cannot be read again loses its coordinates and radius,
-// its id and address kept; pasted and phone locations never expire. Run as an admin under
-// the wall, after that admin's read has answered.
+// its id and address kept, and comes back once it is found again, as the place of a job that
+// never had one does; pasted and phone locations never expire. What a run may ask is
+// counted. Run as an admin under the wall, after that admin's read has answered.
 import { jobs } from "@trader/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { JOBSITE_RADIUS_M } from "../../src/contract/limits";
 import { createContext } from "../../src/core/context";
 import { localDirectory } from "../../src/core/identity";
 import type { AppUser } from "../../src/core/resolve-user";
@@ -14,8 +16,14 @@ import {
   inCallerTransaction,
   PROTECTED_TIMEOUTS,
 } from "../../src/core/trpc";
-import type { Found, Geocoder } from "../../src/jobs/places";
 import {
+  noGeocoder,
+  type Answer,
+  type Found,
+  type Geocoder,
+} from "../../src/jobs/places";
+import {
+  MAX_QUESTIONS,
   refreshAfter,
   refreshPlaces,
   throttledSignIns,
@@ -66,13 +74,19 @@ const MOVED: Found = {
   lat: 41.9,
   lng: -71.5,
   exact: true,
+  ambiguous: false,
 };
 
-function geocoderAnswering(found: Found | null) {
+// The same answer to every question, or one to a place's id and another to an address. Keeps
+// what it was asked, in order.
+function geocoderAnswering(found: Answer, atAddress: Answer = found) {
   const asked: string[] = [];
   const geocoder: Geocoder = {
     configured: true,
-    byAddress: () => Promise.resolve(found),
+    byAddress: (address) => {
+      asked.push(address);
+      return Promise.resolve(atAddress);
+    },
     byPlaceId: (id) => {
       asked.push(id);
       return Promise.resolve(found);
@@ -104,6 +118,33 @@ async function placeIn(
   return row!;
 }
 
+// Jobs with an address and no location, their ids in order.
+async function unplaced(
+  count = 1,
+  status: "open" | "complete" | "archived" = "open",
+): Promise<string[]> {
+  const rows = await owner
+    .insert(jobs)
+    .values(
+      Array.from({ length: count }, () => ({
+        companyId: w.a.companyId,
+        customerId: w.a.customerId,
+        name: "No location",
+        address: "7 Lost Rd",
+        status,
+      })),
+    )
+    .returning({ id: jobs.id });
+  return rows.map((row) => row.id).sort();
+}
+
+// The job under an id that comes after every other, so a run reads it last.
+async function readLast(id: string): Promise<string> {
+  const last = `ffffffff-ffff-4fff-bfff-${crypto.randomUUID().slice(24)}`;
+  await owner.update(jobs).set({ id: last }).where(eq(jobs.id, id));
+  return last;
+}
+
 const rowOf = async (id: string) =>
   (
     await owner
@@ -126,6 +167,7 @@ describe("refreshPlaces", () => {
     const fresh = await placeIn("a", "google", daysAgo(24));
     const { geocoder, asked } = geocoderAnswering(MOVED);
     expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 1,
       refreshed: 1,
       cleared: 0,
     });
@@ -145,6 +187,7 @@ describe("refreshPlaces", () => {
     const recent = await placeIn("a", "google", daysAgo(26));
     const { geocoder } = geocoderAnswering(null);
     expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 4,
       refreshed: 0,
       cleared: 1,
     });
@@ -171,6 +214,216 @@ describe("refreshPlaces", () => {
       }),
     ).job.list();
     expect(listed.find((j) => j.id === old.id)?.location).toBeNull();
+  });
+
+  it("brings a dropped place back once Google answers", async () => {
+    const old = await placeIn("a", "google", daysAgo(31));
+    const run = await asAdminOf("a");
+    // No answer on day 31: the place goes, and its address is not asked about in its stead.
+    const silent = geocoderAnswering("no_answer");
+    expect(await refreshPlaces(run, silent.geocoder, NOW)).toEqual({
+      asked: 1,
+      refreshed: 0,
+      cleared: 1,
+    });
+    expect(silent.asked).toEqual([old.placeId]);
+    const later = new Date(NOW.getTime() + 60 * 60_000);
+    const again = geocoderAnswering(MOVED);
+    expect(await refreshPlaces(run, again.geocoder, later)).toEqual({
+      asked: 1,
+      refreshed: 1,
+      cleared: 0,
+    });
+    expect(again.asked).toEqual([old.placeId]);
+    expect(await rowOf(old.id)).toEqual({
+      lat: 41.9,
+      lng: -71.5,
+      radiusM: JOBSITE_RADIUS_M,
+      source: "google",
+      placeId: "ChIJ-again",
+      locatedAt: later,
+      address: "1 Main St",
+    });
+  });
+
+  it("asks by the address where Google no longer knows the place's id, and keeps its circle", async () => {
+    const due = await placeIn("a", "google", daysAgo(26));
+    await owner.update(jobs).set({ locationRadiusM: 400 }).where(eq(jobs.id, due.id));
+    const { geocoder, asked } = geocoderAnswering(null, MOVED);
+    expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 2,
+      refreshed: 1,
+      cleared: 0,
+    });
+    expect(asked).toEqual([due.placeId, "1 Main St"]);
+    expect(await rowOf(due.id)).toMatchObject({
+      lat: 41.9,
+      radiusM: 400,
+      placeId: "ChIJ-again",
+      locatedAt: NOW,
+    });
+  });
+
+  it("finds a job that never had a location by its address, and leaves an approximate or an ambiguous match to a save", async () => {
+    const [id] = await unplaced();
+    const run = await asAdminOf("a");
+    const inDays = (days: number) => new Date(NOW.getTime() + days * DAY);
+    for (const [days, doubt] of [
+      [0, { exact: false }],
+      [25, { ambiguous: true }],
+    ] as const) {
+      const { geocoder } = geocoderAnswering(null, { ...MOVED, ...doubt });
+      expect(await refreshPlaces(run, geocoder, inDays(days))).toEqual({
+        asked: 1,
+        refreshed: 0,
+        cleared: 0,
+      });
+      expect(await rowOf(id!)).toMatchObject({ lat: null, radiusM: null, source: null });
+    }
+    const later = inDays(50);
+    const exact = geocoderAnswering(null, MOVED);
+    expect(await refreshPlaces(run, exact.geocoder, later)).toEqual({
+      asked: 1,
+      refreshed: 1,
+      cleared: 0,
+    });
+    expect(await rowOf(id!)).toEqual({
+      lat: 41.9,
+      lng: -71.5,
+      radiusM: JOBSITE_RADIUS_M,
+      source: "google",
+      placeId: "ChIJ-again",
+      locatedAt: later,
+      address: "7 Lost Rd",
+    });
+  });
+
+  it("asks again about an address that is not found after 25 days, and at once when there was no answer", async () => {
+    const [id] = await unplaced();
+    const run = await asAdminOf("a");
+    const silent = geocoderAnswering("no_answer");
+    await refreshPlaces(run, silent.geocoder, NOW);
+    await refreshPlaces(run, silent.geocoder, NOW);
+    expect(silent.asked).toEqual(["7 Lost Rd", "7 Lost Rd"]);
+    const { geocoder, asked } = geocoderAnswering(null);
+    const inDays = (days: number) => new Date(NOW.getTime() + days * DAY);
+    for (const [days, times] of [
+      [0, 1],
+      [1, 1],
+      [24, 1],
+      [25, 2],
+      [49, 2],
+    ] as const) {
+      await refreshPlaces(run, geocoder, inDays(days));
+      expect(asked).toHaveLength(times);
+    }
+    expect(await rowOf(id!)).toMatchObject({ lat: null, radiusM: null, source: null });
+  });
+
+  it("looks a finished job up, which can still be clocked into, and an archived one only once it is reopened", async () => {
+    const [archived] = await unplaced(1, "archived");
+    const [complete] = await unplaced(1, "complete");
+    const run = await asAdminOf("a");
+    const { geocoder } = geocoderAnswering(MOVED);
+    const one = { asked: 1, refreshed: 1, cleared: 0 };
+    expect(await refreshPlaces(run, geocoder, NOW)).toEqual(one);
+    expect(await rowOf(archived!)).toMatchObject({ lat: null });
+    expect(await rowOf(complete!)).toMatchObject({ lat: 41.9 });
+    await owner.update(jobs).set({ status: "open" }).where(eq(jobs.id, archived!));
+    expect(await refreshPlaces(run, geocoder, NOW)).toEqual(one);
+    expect(await rowOf(archived!)).toMatchObject({ lat: 41.9 });
+  });
+
+  it("asks and marks nothing with no key, and clears what is past 30 days", async () => {
+    const old = await placeIn("a", "google", daysAgo(31));
+    const [id] = await unplaced();
+    expect(await refreshPlaces(await asAdminOf("a"), noGeocoder, NOW)).toEqual({
+      asked: 0,
+      refreshed: 0,
+      cleared: 1,
+    });
+    expect(await rowOf(old.id)).toMatchObject({ lat: null, locatedAt: null });
+    expect(await rowOf(id!)).toMatchObject({ lat: null, locatedAt: null });
+  });
+
+  it("stops asking once three questions in a row get no answer, and still clears what is past 30 days", async () => {
+    const ids = await unplaced(7);
+    const old = await placeIn("a", "google", daysAgo(31));
+    const last = await readLast(old.id);
+    const answers: Answer[] = ["no_answer", "no_answer", MOVED, "no_answer"];
+    const { geocoder } = geocoderAnswering("no_answer");
+    const inTurn: Geocoder = {
+      ...geocoder,
+      byAddress: () => Promise.resolve(answers.shift() ?? "no_answer"),
+    };
+    expect(await refreshPlaces(await asAdminOf("a"), inTurn, NOW)).toEqual({
+      asked: 6,
+      refreshed: 1,
+      cleared: 1,
+    });
+    expect(await rowOf(ids[2]!)).toMatchObject({ lat: 41.9 });
+    expect(await rowOf(last)).toMatchObject({ lat: null, locatedAt: null });
+  });
+
+  it("asks a bounded number of questions in a run, and leaves the rest as they are to the next", async () => {
+    await unplaced(MAX_QUESTIONS);
+    const old = await placeIn("a", "google", daysAgo(31));
+    const last = await readLast(old.id);
+    await owner.update(jobs).set({ locationRadiusM: 400 }).where(eq(jobs.id, last));
+    const run = await asAdminOf("a");
+    const { geocoder } = geocoderAnswering(MOVED, null);
+    const counts = (asked: number, refreshed = 0) => ({ asked, refreshed, cleared: 0 });
+    expect(await refreshPlaces(run, geocoder, NOW)).toEqual(counts(MAX_QUESTIONS));
+    expect(await rowOf(last)).toMatchObject({ lat: 41.8, radiusM: 400 });
+    expect(await refreshPlaces(run, geocoder, NOW)).toEqual(counts(1, 1));
+    expect(await rowOf(last)).toMatchObject({ lat: 41.9, radiusM: 400, locatedAt: NOW });
+    expect(await refreshPlaces(run, geocoder, NOW)).toEqual(counts(0));
+  });
+
+  it("keeps a place set from the phone, and says nothing of an address changed, while Google is asked about a job with none", async () => {
+    const run = await asAdminOf("a");
+    for (const answer of [MOVED, null]) {
+      const [pinned, moved] = await unplaced(2);
+      const { geocoder } = geocoderAnswering(null);
+      const slow: Geocoder = {
+        ...geocoder,
+        byAddress: async () => {
+          await owner
+            .update(jobs)
+            .set({
+              locationLat: 42.1,
+              locationLng: -71.1,
+              locationRadiusM: 300,
+              locationSource: "phone",
+              locatedAt: daysAgo(0),
+            })
+            .where(eq(jobs.id, pinned!));
+          await owner
+            .update(jobs)
+            .set({ address: "9 Oak St" })
+            .where(eq(jobs.id, moved!));
+          return answer;
+        },
+      };
+      expect(await refreshPlaces(run, slow, NOW)).toEqual({
+        asked: 2,
+        refreshed: 0,
+        cleared: 0,
+      });
+      expect(await rowOf(pinned!)).toMatchObject({
+        lat: 42.1,
+        radiusM: 300,
+        source: "phone",
+        placeId: null,
+      });
+      // Its new address is due as if nothing had been asked.
+      expect(await rowOf(moved!)).toMatchObject({
+        lat: null,
+        address: "9 Oak St",
+        locatedAt: null,
+      });
+      await owner.delete(jobs).where(eq(jobs.companyId, w.a.companyId));
+    }
   });
 
   it("never expires a pasted or a phone location", async () => {
@@ -205,7 +458,8 @@ describe("refreshPlaces", () => {
 
   it("keeps an office save with a pasted location that lands while Google is asked", async () => {
     const due = await placeIn("a", "google", daysAgo(26));
-    const saved = daysAgo(0);
+    // The time of the place before it, so only where it comes from says that it is another.
+    const saved = daysAgo(26);
     const geocoder = geocoderSavingMeanwhile(MOVED, () =>
       owner
         .update(jobs)
@@ -220,6 +474,7 @@ describe("refreshPlaces", () => {
         .where(eq(jobs.id, due.id)),
     );
     expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 1,
       refreshed: 0,
       cleared: 0,
     });
@@ -249,6 +504,7 @@ describe("refreshPlaces", () => {
         .where(eq(jobs.id, due.id)),
     );
     expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 1,
       refreshed: 0,
       cleared: 0,
     });
@@ -259,6 +515,32 @@ describe("refreshPlaces", () => {
       source: null,
       locatedAt: null,
     });
+  });
+
+  it("keeps what a save found, or another run cleared, for the same address while Google is asked", async () => {
+    const run = await asAdminOf("a");
+    const nothing = { asked: 1, refreshed: 0, cleared: 0 };
+    const found = await placeIn("a", "google", daysAgo(26));
+    const saved = { placeId: "ChIJ-saved", locatedAt: daysAgo(0) };
+    const saving = geocoderSavingMeanwhile(MOVED, () =>
+      owner
+        .update(jobs)
+        .set({ locationLat: 42.1, locationLng: -71.1, ...saved })
+        .where(eq(jobs.id, found.id)),
+    );
+    expect(await refreshPlaces(run, saving, NOW)).toEqual(nothing);
+    expect(await rowOf(found.id)).toMatchObject({ lat: 42.1, lng: -71.1, ...saved });
+    // Coordinates that had no time: once cleared, nothing else of the row is different.
+    const untimed = await placeIn("a", "google", daysAgo(26));
+    await owner.update(jobs).set({ locatedAt: null }).where(eq(jobs.id, untimed.id));
+    const clearing = geocoderSavingMeanwhile(MOVED, () =>
+      owner
+        .update(jobs)
+        .set({ locationLat: null, locationLng: null, locationRadiusM: null })
+        .where(eq(jobs.id, untimed.id)),
+    );
+    expect(await refreshPlaces(run, clearing, NOW)).toEqual(nothing);
+    expect(await rowOf(untimed.id)).toMatchObject({ lat: null, locatedAt: null });
   });
 
   it("takes a google place with coordinates and no time read as due: read again, or cleared", async () => {
@@ -272,6 +554,7 @@ describe("refreshPlaces", () => {
       byPlaceId: (id) => Promise.resolve(id === found.placeId ? MOVED : null),
     };
     expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 3,
       refreshed: 1,
       cleared: 1,
     });
@@ -314,6 +597,7 @@ describe("refreshPlaces", () => {
     }
     const { geocoder, asked } = geocoderAnswering(MOVED);
     expect(await refreshPlaces(await asAdminOf("a"), geocoder, NOW)).toEqual({
+      asked: 0,
       refreshed: 0,
       cleared: 1,
     });
@@ -345,7 +629,14 @@ describe("after an admin's read", () => {
     expect(listed.find((j) => j.id === due.id)?.location).toBeNull();
     expect(await rowOf(due.id)).toMatchObject({ lat: 41.8 });
     expect(scheduled).toHaveLength(1);
+    // What it did is one line of the log, by its numbers alone.
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     await scheduled[0]!();
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+    log.mockRestore();
+    expect(lines).toEqual([
+      { trader_places: { requestId: REQUEST_ID, asked: 2, refreshed: 0, cleared: 1 } },
+    ]);
     expect(await rowOf(due.id)).toMatchObject({ lat: null });
     // Once an hour per sign-in: the next read schedules nothing.
     await api.shift.week({ weekStart: "2026-12-14" });

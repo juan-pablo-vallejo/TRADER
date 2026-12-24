@@ -32,7 +32,7 @@ import {
   focusCreateAction,
   focusCreateForm,
 } from "../../page-header";
-import { pick } from "../../record-form";
+import { changedIn, pick } from "../../record-form";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, ToneIcon, type Tone } from "../../status-badge";
@@ -80,12 +80,13 @@ const EMPTY: NewFacts = {
 type Lookup =
   | { outcome: "found"; address: string; exact: boolean; lat: number; lng: number }
   | { outcome: "not_found" }
+  | { outcome: "no_answer" }
   | null;
 
 // The address Google matched, "Approximate" when it is, and a link to see the pin on
 // Google's own map (opened by the person: the office loads nothing of Google's); or that
-// the address was not found, and the two ways to place it. In a status region that is on
-// the page before its words.
+// the address was not found, and the two ways to place it; or that Google did not answer,
+// which is no fault of the address. In a status region that is on the page before its words.
 function LookupResult({ lookup }: { lookup: Lookup }) {
   const { t } = useStrings();
   return (
@@ -111,10 +112,10 @@ function LookupResult({ lookup }: { lookup: Lookup }) {
           </p>
         </>
       )}
-      {lookup?.outcome === "not_found" && (
+      {(lookup?.outcome === "not_found" || lookup?.outcome === "no_answer") && (
         <p className={`secondary ${controls.note} ${controls.error}`}>
           <ToneIcon tone="attention" />
-          {t.jobForm.notFound}
+          {lookup.outcome === "not_found" ? t.jobForm.notFound : t.jobForm.noAnswer}
         </p>
       )}
     </div>
@@ -651,9 +652,10 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
     trpc.job.update.mutationOptions({
       onSuccess: async (answer) => {
         if (answer.result === "updated") {
+          const saved = changedIn(factsOf(form.opened), factsOf(answer.job)).length > 0;
           // The form shows what was saved: a location Google found is now the field's.
           form.answer(answer.job);
-          setNote(t.saved);
+          setNote(saved ? t.saved : t.unchanged);
           setFound(answer.lookup);
         } else if (answer.code === "stale") form.answer(answer.job, answer.fields);
         else return setNote(reason(t, answer.code, "facts"));
@@ -671,8 +673,11 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
     setRefused(located.ok ? null : located.problem);
     if (!element.checkValidity() || !located.ok) return focusFirstRefused(element);
     const changed = form.press(element);
-    // Nothing to save: nothing is asked.
-    if (changed.length === 0) return setNote(t.unchanged);
+    // Nothing to save: nothing is sent, unless the job has an address and no location, which
+    // the server looks up again on any save.
+    const { opened } = form;
+    const unplaced = opened.address !== null && opened.location === null;
+    if (changed.length === 0 && !unplaced) return setNote(t.unchanged);
     const { location, radiusM } = located;
     save.mutate({
       jobId: row.id,
@@ -686,7 +691,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
         },
         changed,
       ),
-      seen: pick(factsSeen(form.opened), changed),
+      seen: pick(factsSeen(opened), changed),
     });
   };
   return (
