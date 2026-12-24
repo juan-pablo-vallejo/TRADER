@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 
-import { drag, toTop } from "./record.mjs";
+import { drag, swipe, toTop } from "./record.mjs";
 
 const LIMIT_MS = 600_000;
 
@@ -224,18 +224,12 @@ export function mcpDriver({ device, lang, people, env }) {
       if (r.error) return;
       writeFileSync(`${at}.json`, JSON.stringify(adapt(JSON.parse(r.text))));
     },
-    // scroll.yaml's and scroll-top.yaml's drags, inline.
+    // The command line's drags (cli.mjs), inline.
     async scroll(sheet, again = false) {
-      const [y0, y1] = drag(sheet, again);
-      await inline(
-        `appId: app.jpteq.trader\n---\n- swipe:\n    start: 50%, ${y0}%\n    end: 50%, ${y1}%\n    duration: 800\n`,
-      );
+      return inline(`appId: app.jpteq.trader\n---\n${swipe(drag(sheet, again), 800)}`);
     },
     async top(sheet) {
-      const swipes = toTop(sheet).map(
-        ([a, b]) =>
-          `- swipe:\n    start: 50%, ${a}%\n    end: 50%, ${b}%\n    duration: 300\n`,
-      );
+      const swipes = toTop(sheet).map((points) => swipe(points, 300));
       await inline(`appId: app.jpteq.trader\n---\n${swipes.join("")}`);
     },
     density: () => 1,

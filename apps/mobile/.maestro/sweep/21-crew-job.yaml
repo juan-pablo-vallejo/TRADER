@@ -1,20 +1,27 @@
 # A jobsite's sheet, from Crew by jobsite: who is there and expected, its address, whether
 # its location is set. At the largest text a jobsite's card is taller than the screen and a
-# tap at its middle can land off it: the card's name is brought into view and tapped. Its id
-# gains "-broken" where a development build finds a word split (ui/text.tsx).
+# tap at its middle can land off it: the card's name is scrolled down to from the page's
+# top until it starts above the tab bar, and tapped on its top edge (16-crew-person.yaml
+# says why). Its id gains "-broken" where a development build finds a word split
+# (ui/text.tsx).
 appId: app.jpteq.trader
 ---
 - retry:
     maxRetries: 2
     commands:
+      - runFlow:
+          file: scroll-top.yaml
+          env:
+            SHEET: none
       - scrollUntilVisible:
           element:
             id: "crew-job-0-name.*"
+            above:
+              id: "tab-crew"
           timeout: 60000
-          speed: 70
-          centerElement: true
       - tapOn:
           id: "crew-job-0-name.*"
+          point: "50%,0%"
       - extendedWaitUntil:
           visible:
             id: "crew-job-sheet"

@@ -276,14 +276,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   (`docs/ARCHITECTURE.md`, Migrating a live database).
 - Done when: `convalidated` is true for it on staging and in production.
 
-**The sweep's three stopping steps** (interface-change)
-
-- On the iPhone SE at the largest text the sweep stops at `21-crew-job` (the jobsite's
-  sheet is not open after the tap), `40-invoices-list` (a row's Not sent mark is below the
-  fold in Spanish) and `44-arrival-page` (the page does not open by itself within ten
-  seconds of Face ID sign-in turning on). Each picture shows a healthy screen.
-- Done when: the three run green at the largest text in both languages.
-
 ### The owner's
 
 `<angle brackets>` mark a value only the owner holds.

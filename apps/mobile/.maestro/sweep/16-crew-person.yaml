@@ -1,22 +1,30 @@
 # A person's sheet, from Crew's first row. At the largest text a row can be taller than the
-# screen, and a tap at its middle can land on the tab bar below it (Week opened in place of
-# the sheet, on the iPhone SE in Spanish): the row's name is brought fully into view and
-# tapped instead. Its id gains "-broken" where a development build finds a word split
-# (ui/text.tsx). Crew redraws as its answer comes in, and can take the page back to its top
-# under the tap: once more then.
+# screen, and it starts behind the tab bar, where Maestro counts it as in view and a tap
+# opens another tab. Centred, as Maestro does it, a first row is dragged up under the band
+# (on the iPhone 17, every time), where a tap opens nothing. So from the page's top, down
+# until the row's name starts above the tab bar, at Maestro's own pace: one such drag is
+# shorter than what shows between the band and the bar. The tap goes to the name's top edge,
+# the one part of it that is sure to be above the bar by then. The name's id gains "-broken"
+# where a development build finds a word split (ui/text.tsx). Crew redraws as its answer
+# comes in, and can take the page back to its top under the tap: once more then.
 appId: app.jpteq.trader
 ---
 - retry:
     maxRetries: 2
     commands:
+      - runFlow:
+          file: scroll-top.yaml
+          env:
+            SHEET: none
       - scrollUntilVisible:
           element:
             id: "crew-person-0-name.*"
+            above:
+              id: "tab-crew"
           timeout: 60000
-          speed: 70
-          centerElement: true
       - tapOn:
           id: "crew-person-0-name.*"
+          point: "50%,0%"
       - extendedWaitUntil:
           visible:
             id: "person-sheet"

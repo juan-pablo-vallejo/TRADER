@@ -1,8 +1,8 @@
 // One sign-in cell of the sweep (signin.sweep.config.ts): Clerk's states of the office's
 // sign-in in English and Spanish, each saved as a picture and a view tree under
 // SWEEP_OUT/signin-<cell>-<language>/, as sweep.shots.ts saves the web cells'. The suite's
-// admin number is in Clerk's fictional range, so no text is sent and every code is 424242
-// (Clerk's documentation, Test emails and phones, read 2026-11-27); it is typed, never printed.
+// admin number is in Clerk's fictional range, so no text is sent (Clerk's documentation, Test
+// emails and phones, read 2026-11-27), and a code is typed only to be refused.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,57 +16,73 @@ const out = process.env.SWEEP_OUT ?? "";
 const PHONE = process.env.E2E_ADMIN_PHONE ?? "";
 const NOBODY = "nobody.invited+clerk_test@example.com";
 
+// The page with Clerk loaded in it, and its own request for the passkey its field offers
+// answered: a person has not typed anything before that, and a state here is reached as they
+// reach it.
 async function open(page: Page): Promise<void> {
+  const offered = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/v1/client/sign_ins" &&
+      r.request().postData()?.includes("strategy=passkey") === true,
+    { timeout: 60_000 },
+  );
   await page.goto("/sign-in");
   await page.waitForFunction(
     () => (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
     undefined,
     { timeout: 60_000 },
   );
+  await offered;
 }
 
 const send = async (page: Page, address: string) => {
+  await open(page);
   await page.locator("#sign-in-address").fill(address);
   await page.locator("#sign-in-address").press("Enter");
 };
 
-// Each state, from a fresh sign-in page.
-const STATES: Record<string, (page: Page, lang: Lang) => Promise<void>> = {
-  "sign-in-not-added": async (page) => {
-    await send(page, NOBODY);
-    await page.locator("#sign-in-note").waitFor();
+// The states, page by page, each reached from the one before it on its page. One page for
+// the three with a code: Clerk sends a number only so many in a while, and a cell asks for
+// two.
+type Reach = (page: Page, lang: Lang) => Promise<void>;
+const PAGES: Record<string, Reach>[] = [
+  {
+    "sign-in-not-added": async (page) => {
+      await send(page, NOBODY);
+      await page.locator("#sign-in-note").waitFor();
+    },
   },
-  "sign-in-code": async (page) => {
-    await send(page, PHONE);
-    await page.locator("#sign-in-code").waitFor();
+  {
+    "sign-in-code": async (page) => {
+      await send(page, PHONE);
+      await page.locator("#sign-in-code").waitFor();
+    },
+    "sign-in-code-refused": async (page) => {
+      // The sixth digit sends it. Refused, and ready for another: not while it is checked.
+      await page.locator("#sign-in-code").fill("000000");
+      await page.locator('#sign-in-code[aria-invalid="true"]:enabled').waitFor();
+    },
+    "sign-in-new-code": async (page, lang) => {
+      // Its name says the seconds left until it can be pressed, and then only what it does.
+      const again = page.getByRole("button", {
+        name: CATALOGS[lang].signInForm.resend,
+        exact: true,
+      });
+      await again.waitFor({ timeout: 90_000 });
+      await again.click();
+      // The state is the sentence that says a new code went out.
+      await page
+        .getByRole("status")
+        .filter({ hasText: CATALOGS[lang].signInForm.codeResent })
+        .waitFor();
+    },
   },
-  "sign-in-code-refused": async (page) => {
-    await send(page, PHONE);
-    await page.locator("#sign-in-code").fill("000000");
-    await page.locator("#sign-in-code").press("Enter");
-    await page
-      .locator('#sign-in-code[aria-invalid="true"], [role="alert"]')
-      .first()
-      .waitFor();
-  },
-  "sign-in-new-code": async (page, lang) => {
-    await send(page, PHONE);
-    await page.locator("#sign-in-code").waitFor();
-    const again = page.getByRole("button", { name: CATALOGS[lang].signInForm.resend });
-    await again.waitFor({ timeout: 90_000 });
-    await again.click();
-    // The state is the sentence that says a new code went out.
-    await page
-      .getByRole("status")
-      .filter({ hasText: CATALOGS[lang].signInForm.codeResent })
-      .waitFor();
-  },
-};
+];
 
 // A cell's record, as sweep.shots.ts keeps it: one pass, its states, those done, its spans,
 // and where Clerk refused to send a code because too many were asked for (a 429 on
 // prepare_first_factor), that refusal quoted, for the verdict to name. A state
-// so stopped is not done, and runs again when the sweep is started again.
+// so stopped, or not reached, is not done, and runs again when the sweep is started again.
 type Pass = { expected: string[]; done: string[]; spans: [number, number][] };
 type CellRecord = {
   platform: "web";
@@ -91,7 +107,7 @@ test("sign-in's states with Clerk, pictured and read", async ({ browser }, info)
     } catch {
       record = null;
     }
-    const names = Object.keys(STATES);
+    const names = PAGES.flatMap((states) => Object.keys(states));
     const was = record?.passes.clerk;
     if (
       record === null ||
@@ -116,8 +132,10 @@ test("sign-in's states with Clerk, pictured and read", async ({ browser }, info)
       writeFileSync(join(dir, "cell.json.tmp"), JSON.stringify(r));
       renameSync(join(dir, "cell.json.tmp"), join(dir, "cell.json"));
     };
-    for (const [name, reach] of Object.entries(STATES)) {
-      if (mine.done.includes(name) && existsSync(join(dir, `${name}.json`))) continue;
+    const isDone = (name: string) =>
+      mine.done.includes(name) && existsSync(join(dir, `${name}.json`));
+    for (const states of PAGES) {
+      if (Object.keys(states).every(isDone)) continue;
       const context = await browser.newContext({
         ...info.project.use,
         reducedMotion: "reduce",
@@ -136,39 +154,44 @@ test("sign-in's states with Clerk, pictured and read", async ({ browser }, info)
               limited = `429 ${new URL(r.url()).pathname}: ${body.slice(0, 200)}`;
             });
       });
-      let tree: Tree;
-      try {
-        await open(page);
-        await reach(page, lang);
-        await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
-        tree = await collect(page, []);
-        const { violations } = await new AxeBuilder({ page }).analyze();
-        for (const v of violations) {
-          if (v.impact === "serious" || v.impact === "critical")
-            tree.faults.push(`axe ${v.id}: ${v.nodes.length} element(s)`);
+      for (const [name, reach] of Object.entries(states)) {
+        let tree: Tree;
+        let reached = false;
+        try {
+          await reach(page, lang);
+          if (isDone(name)) continue;
+          await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+          tree = await collect(page, []);
+          const { violations } = await new AxeBuilder({ page }).analyze();
+          for (const v of violations) {
+            if (v.impact === "serious" || v.impact === "critical")
+              tree.faults.push(`axe ${v.id}: ${v.nodes.length} element(s)`);
+          }
+          reached = true;
+        } catch (error) {
+          await page
+            .screenshot({ path: join(dir, `${name}.png`) })
+            .catch(() => undefined);
+          const width = info.project.use.viewport?.width ?? 0;
+          tree = {
+            platform: "web",
+            width,
+            height: 0,
+            layoutWidth: width,
+            nodes: [],
+            faults: [`not reached: ${(error as Error).message.split("\n")[0]}`],
+          };
         }
-      } catch (error) {
-        await page.screenshot({ path: join(dir, `${name}.png`) }).catch(() => undefined);
-        const width = info.project.use.viewport?.width ?? 0;
-        tree = {
-          platform: "web",
-          width,
-          height: 0,
-          layoutWidth: width,
-          nodes: [],
-          faults: [`not reached: ${(error as Error).message.split("\n")[0]}`],
-        };
+        span[1] = Date.now();
+        // Stopped at Clerk's limit: no tree, and the refusal kept.
+        if (limited !== null) record.limit = limited;
+        else writeFileSync(join(dir, `${name}.json`), JSON.stringify(tree));
+        // Nor can the states after it on this page be reached.
+        if (!reached) break;
+        if (!mine.done.includes(name)) mine.done.push(name);
+        save(record);
       }
       await context.close();
-      span[1] = Date.now();
-      // Stopped at Clerk's limit: no tree, the refusal kept, and the state left to a run after.
-      if (limited !== null) {
-        record.limit = limited;
-        save(record);
-        continue;
-      }
-      writeFileSync(join(dir, `${name}.json`), JSON.stringify(tree));
-      if (!mine.done.includes(name)) mine.done.push(name);
       save(record);
     }
     save(record);

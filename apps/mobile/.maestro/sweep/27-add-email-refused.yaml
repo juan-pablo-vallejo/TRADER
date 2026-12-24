@@ -1,6 +1,8 @@
 # The refusal under Me's email field: the person invited by number (13-add-email, still on
 # Me) gives an email someone in the company already has. The field is dragged to as the stops
-# drag (sign-out.yaml says why), and so is the refusal.
+# drag (sign-out.yaml says why), and so is the refusal. It is reached once it starts above the
+# tab bar: behind it Maestro counts it as in view, and a tenth of the screen more left it there
+# (the iPhone 17 at the largest text).
 appId: app.jpteq.trader
 ---
 - repeat:
@@ -8,19 +10,29 @@ appId: app.jpteq.trader
     while:
       notVisible:
         id: "add-email-address"
+        above:
+          id: "tab-me"
     commands:
       - swipe:
           start: 50%, 55%
           end: 50%, 15%
           duration: 800
-      - swipe:
-          start: 50%, 40%
-          end: 50%, 10%
-          duration: 800
-# It comes into view at the foot, where it can be under the tab bar, which Maestro counts as
-# in view though a tap there lands on a tab (Week, on the iPhone SE): a tenth of the screen
-# more, and the tap near its top. A longer lift put it under the band on the largest
-# iPhone.
+      # From another height, where the first began on a read-only field and moved nothing; not
+      # after one that reached it, which would take it on under the band.
+      - runFlow:
+          when:
+            notVisible:
+              id: "add-email-address"
+              above:
+                id: "tab-me"
+          commands:
+            - swipe:
+                start: 50%, 40%
+                end: 50%, 10%
+                duration: 800
+# Its foot can still be under the tab bar, where a tap lands on a tab (Week, on the iPhone SE):
+# a tenth of the screen more, and the tap near its top. A longer lift put it under the band on
+# the largest iPhone.
 - swipe:
     start: 50%, 55%
     end: 50%, 45%

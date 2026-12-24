@@ -3,8 +3,6 @@
 # fingerprint sign-in is off. The picture is that line.
 appId: app.jpteq.trader
 ---
-- runFlow:
-    file: close-sheets.yaml
 - retry:
     maxRetries: 2
     commands:
@@ -14,6 +12,10 @@ appId: app.jpteq.trader
           visible:
             id: "me"
           timeout: 10000
+- runFlow:
+    file: me-down.yaml
+    env:
+      SEEK: arrival-me-setUp
 - scrollUntilVisible:
     element:
       id: "arrival-me-setUp"

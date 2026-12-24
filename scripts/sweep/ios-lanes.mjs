@@ -3,9 +3,9 @@
 // the simulators of the matrix (lanes.mjs). The first drives its simulator through maestro
 // mcp; the rest through the command line, as one Mac holds one mcp session's runner (port
 // 22087) and no more. The simulators are found by name on iOS 26.2 (two are named "iPhone
-// 17", a runtime apart), each booted and waited for, and the app copied onto one that
-// lacks it. The run refuses
-// to start with a simulator missing or a Metro port taken. The simulators share this Mac's
+// 17", a runtime apart), each booted and waited for, and the same build of the app put on
+// each. The run refuses to start with a simulator missing, two builds it cannot choose
+// between, or a Metro port taken. The simulators share this Mac's
 // loopback and a bundle carries its API's address (apps/mobile/src/config.ts): each lane's
 // Metro is started with its own EXPO_PUBLIC_API_URL.
 //
@@ -13,6 +13,7 @@
 //
 // SWEEP_CELLS, when set, narrows the run to the cells named (a measurement, a retry).
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Console } from "node:console";
 import { homedir } from "node:os";
@@ -84,15 +85,32 @@ for (const l of lanes)
 const app = (udid) => simctl("get_app_container", udid, "app.jpteq.trader").stdout.trim();
 for (const d of pool) simctl("boot", d.device);
 for (const d of pool) simctl("bootstatus", d.device, "-b");
-const source = pool.map((d) => app(d.device)).find(Boolean);
-for (const l of pool)
-  if (!app(l.device)) {
-    if (!source) {
-      console.error("ios-lanes: no simulator has the app: pnpm ios first");
-      process.exit(69);
-    }
-    simctl("install", l.device, source);
-  }
+// One build on all of them: the one last made in this checkout (apps/mobile/ios.sh), else
+// the one a simulator holds. A build older than the code opens on the native module it
+// lacks, so two different ones, and none made here to tell which is right, stop the run.
+const made = join(
+  root,
+  "apps/mobile/ios/build/Build/Products/Debug-iphonesimulator/TRADER.app",
+);
+const id = (path) =>
+  createHash("sha256")
+    .update(readFileSync(join(path, "TRADER.debug.dylib")))
+    .digest("hex");
+const held = pool.map((d) => ({ ...d, path: app(d.device) }));
+const source = existsSync(made) ? made : held.find((d) => d.path)?.path;
+if (!source) {
+  console.error("ios-lanes: no simulator has the app: pnpm ios first");
+  process.exit(69);
+}
+const other = held.filter((d) => d.path && id(d.path) !== id(source));
+if (other.length > 0 && source !== made) {
+  console.error(
+    `ios-lanes: ${other.map((d) => d.name).join(" and ")} and ${held.find((d) => d.path === source).name} hold different builds of the app: pnpm ios here, or take the older one off (xcrun simctl uninstall <udid> app.jpteq.trader)`,
+  );
+  process.exit(69);
+}
+for (const d of held)
+  if (!d.path || other.includes(d)) simctl("install", d.device, source);
 
 // Each lane's API folder: a copy of apps/web at the same depth, the rest of the root linked,
 // outside the repository so the tree's id holds (next dev locks the folder it runs in).

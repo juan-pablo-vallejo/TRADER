@@ -1,9 +1,0 @@
-# One drag toward the screen's foot, for the stops above the default text, on the iPhone
-# driven by the command line (scripts/sweep/cli.mjs): from ${FROM} to ${TO} of the screen's
-# height, at its middle, as record.mjs's drag() says for the page or the open sheet.
-appId: app.jpteq.trader
----
-- swipe:
-    start: 50%, ${FROM}
-    end: 50%, ${TO}
-    duration: 800

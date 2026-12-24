@@ -19,5 +19,13 @@ appId: app.jpteq.trader
       true: ${LANG != "es"}
     commands:
       - assertVisible: "Location at the clock"
-- assertVisible:
-    id: "location-page-continue"
+# Its buttons are reached, below the foot at the largest text, the last of them at the page's
+# end; the picture is of the page's top.
+- scrollUntilVisible:
+    element:
+      id: "location-page-not-now"
+    timeout: 40000
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none

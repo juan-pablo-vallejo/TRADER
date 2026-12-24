@@ -1,0 +1,39 @@
+# Crew turned to ${VIEW}, "person" or "job", from any tab and down to its first name. The counts
+# come first, and at the largest text the switch is at the screen's foot, one half above the
+# other. Not centred: that took it up under the band. From the page's top, until the lower half
+# starts above the tab bar, and a tenth of the screen more, which brings all of it clear:
+# Maestro counts a button behind the bar or the band as in view, and the tap at its middle
+# opened Invoices (in Spanish, on the iPhone 17). Each try begins at the tab, so one that
+# landed elsewhere is made again.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-crew"
+      - extendedWaitUntil:
+          visible:
+            id: "crew"
+          timeout: 10000
+      - runFlow:
+          file: scroll-top.yaml
+          env:
+            SHEET: none
+      - scrollUntilVisible:
+          element:
+            id: "crew-view-job"
+            above:
+              id: "tab-crew"
+          timeout: 30000
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 45%
+          duration: 800
+      - tapOn:
+          id: "crew-view-${VIEW}"
+      - scrollUntilVisible:
+          element:
+            id: "crew-${VIEW}-0-name.*"
+          timeout: 30000
+          speed: 70

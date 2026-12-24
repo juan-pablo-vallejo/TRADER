@@ -1,9 +1,11 @@
 // The sweep's record rules (record.mjs): what a stopped run goes on with, and its wall time.
 //   node --test scripts/sweep/
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { URL } from "node:url";
 
-import { nextFlows, unionSeconds, whole } from "./record.mjs";
+import { drag, nextFlows, swipe, unionSeconds, whole } from "./record.mjs";
 
 const names = ["look", "clock", "admin"];
 const rec = (tree, states) => ({
@@ -67,4 +69,20 @@ test("a tree's shape leaves out another app's window and the words", async () =>
     ]);
   assert.equal(shape(page(100, true)), shape(page(100, false)));
   assert.notEqual(shape(page(100, false)), shape(page(60, false)));
+});
+
+// Maestro reads a swipe's points before it fills in a variable, and stops at one ("Parsing
+// Failed", 2.12.1): the sweep saw the first screenful alone and took it for the whole page.
+test("a swipe's points are numbers, in every flow and in the drags written here", () => {
+  const flows = new URL("../../apps/mobile/.maestro/", import.meta.url);
+  const withVariable = readdirSync(flows, { recursive: true }).filter(
+    (f) =>
+      f.endsWith(".yaml") &&
+      /^\s*(start|end):.*\$\{/m.test(readFileSync(new URL(f, flows), "utf8")),
+  );
+  assert.deepEqual(withVariable, []);
+  assert.equal(
+    swipe(drag("none"), 800),
+    "- swipe:\n    start: 50%, 58%\n    end: 50%, 8%\n    duration: 800\n",
+  );
 });

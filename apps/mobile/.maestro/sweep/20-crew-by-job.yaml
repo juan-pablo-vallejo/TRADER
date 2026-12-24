@@ -12,39 +12,10 @@ appId: app.jpteq.trader
     visible:
       id: "tab-crew"
     timeout: 30000
-# Tapped until the screen shows: a tap that lands while the app redraws is lost.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          id: "tab-crew"
-      - extendedWaitUntil:
-          visible:
-            id: "crew"
-          timeout: 10000
-# The counts come first, and at the largest text the view switch is below the screen's
-# foot: scrolled down to from the page's top, not centred. Centred, it was scrolled up
-# under the band, where Maestro still counts it in view (the scroll view clips it, the tree
-# does not), and the tap at its middle missed it: tried again from the top. An admin's band
-# has no chip, so such a tap opens nothing.
-- retry:
-    maxRetries: 2
-    commands:
-      - runFlow:
-          file: scroll-top.yaml
-          env:
-            SHEET: none
-      - scrollUntilVisible:
-          element:
-            id: "crew-view-job"
-          timeout: 30000
-      - tapOn:
-          id: "crew-view-job"
-      - scrollUntilVisible:
-          element:
-            id: "crew-job-0-name.*"
-          timeout: 30000
-          speed: 70
+- runFlow:
+    file: crew-view.yaml
+    env:
+      VIEW: job
 # Partly in view is enough: at the largest text a jobsite's card is taller than the screen.
 - scrollUntilVisible:
     element:

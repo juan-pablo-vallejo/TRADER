@@ -45,3 +45,10 @@ appId: app.jpteq.trader
                 optional: true
       - assertVisible:
           id: "sync-held.*"
+# The note can come before the whole answer has, with Check now still asking ("Checking…"):
+# the picture is of the sheet at rest.
+- extendedWaitUntil:
+    notVisible:
+      id: "sync-now"
+      enabled: false
+    timeout: 20000

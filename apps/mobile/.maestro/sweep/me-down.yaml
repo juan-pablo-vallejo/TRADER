@@ -1,0 +1,15 @@
+# One drag down a worker's Me from below its middle, unless what is looked for (SEEK, its id)
+# is on the screen already. `scrollUntilVisible` drags from the screen's middle, and on the
+# largest iPhone at the largest text the worker's name lies there: its field is a text view,
+# which keeps a drag that starts on it, so the page would never move.
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      notVisible:
+        id: ${SEEK}
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 45%
+          duration: 600

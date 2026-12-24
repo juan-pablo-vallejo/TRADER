@@ -2,6 +2,11 @@
 # system's (notifications, then location all the time), then Me with its line reading on.
 appId: app.jpteq.trader
 ---
+# The page's end: its last button on the screen, so the one above it is clear of the foot.
+- scrollUntilVisible:
+    element:
+      id: "arrival-page-not-now"
+    timeout: 40000
 - tapOn:
     id: "arrival-page-continue"
 - runFlow:
@@ -16,6 +21,13 @@ appId: app.jpteq.trader
     when:
       platform: iOS
     commands:
+      # At the largest text the question is taller than a small iPhone, and this answer lies
+      # under its foot: its answers are dragged up first. The drag ends above them, so on a
+      # question that fits it lets go on none; on a small one it begins beside the question.
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 45%
+          duration: 600
       - tapOn: "Change to Always Allow"
 - runFlow:
     when:
@@ -31,5 +43,6 @@ appId: app.jpteq.trader
     element:
       id: "arrival-me-on"
     centerElement: true
+    timeout: 40000
 - assertNotVisible:
     id: "arrival-me-set-up"

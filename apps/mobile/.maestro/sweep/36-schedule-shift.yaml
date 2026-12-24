@@ -1,10 +1,14 @@
 # A started shift's sheet: what it is, and End early.
 appId: app.jpteq.trader
 ---
+# Until it starts above the tab bar, and not centred: at the middle text size that took it up
+# under the band, where Maestro counts it as in view and the tap finds nothing.
 - scrollUntilVisible:
     element:
       id: "schedule-shift-0-name"
-    centerElement: true
+      above:
+        id: "tab-schedule"
+    timeout: 40000
 - tapOn:
     id: "schedule-shift-0-name"
 - extendedWaitUntil:

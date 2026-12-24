@@ -9,6 +9,10 @@ appId: app.jpteq.trader
     file: scroll-top.yaml
     env:
       SHEET: none
+- runFlow:
+    file: me-down.yaml
+    env:
+      SEEK: biometric-me-on
 - scrollUntilVisible:
     element:
       id: "biometric-me-on"
@@ -29,11 +33,19 @@ appId: app.jpteq.trader
       true: ${LANG != "es"}
     commands:
       - assertVisible: "The clock by notification"
+# What it asks for, taller than a small phone at the largest text, and then its last button:
+# neither can be brought to the middle of the screen, so neither is asked to.
 - scrollUntilVisible:
     element:
       id: "arrival-page-asks"
-    centerElement: true
+    visibilityPercentage: 10
+    timeout: 40000
 - scrollUntilVisible:
     element:
-      id: "arrival-page-continue"
-    centerElement: true
+      id: "arrival-page-not-now"
+    timeout: 40000
+# The picture is of the page's top.
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none

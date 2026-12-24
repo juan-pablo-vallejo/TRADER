@@ -337,8 +337,10 @@ const timed = async (what, fn) => {
   }
 };
 
-// The phone's state, as the runner knows it: what the flows' variables say.
-const phone = { started: false, answered: new Set(), signedIn: false, sheet: "none" };
+// The phone's state, as the runner knows it: what the flows' variables say. `answered` is
+// who last said "Not now" to the key: the app keeps that one person, and offers it again to
+// anyone else who signs in (src/biometric-rules.ts).
+const phone = { started: false, answered: null, signedIn: false, sheet: "none" };
 // The app cleared and started on sign-in, twice at most: Maestro's driver can drop as it
 // starts beside another simulator's. A Spanish cell's start signs Omar in, so a database and
 // the API come first.
@@ -355,7 +357,7 @@ async function start() {
   if (!r.ok)
     throw new Error(`${cell}: 00-start failed (${join(cellDir, "00-start.log")})`);
   phone.started = true;
-  phone.answered = new Set(lang === "es" ? ["OMAR"] : []);
+  phone.answered = lang === "es" ? "OMAR" : null;
   phone.signedIn = false;
   phone.sheet = "none";
 }
@@ -366,21 +368,26 @@ const vars = (extra) => ({
   SIGNED_IN: phone.signedIn ? "yes" : "no",
   ...extra,
 });
-const offer = (who) => (who && !phone.answered.has(who) ? "yes" : "no");
+const offer = (who) => (who && phone.answered !== who ? "yes" : "no");
 
 // Above the default text: dragged toward the foot, a stop kept each time the tree changes,
 // eleven at most, then back to the top if it moved.
 async function stops(base) {
+  // A drag that did not run leaves the screen as it was, which reads as its foot: said.
+  const scroll = async (again) => {
+    const r = await timed(`${base}-scroll`, () => driver.scroll(phone.sheet, again));
+    if (r?.ok === false) throw new Error(`the drag did not run\n${r.log}`);
+  };
   let n = 2;
   for (; n <= 12; n++) {
-    await timed(`${base}-scroll`, () => driver.scroll(phone.sheet));
+    await scroll(false);
     const at = join(cellDir, `${base}-${n}`);
     await timed(`${base}-${n}-look`, () => driver.look(at));
     const prev = join(cellDir, n === 2 ? base : `${base}-${n - 1}`);
     // A drag that starts on a read-only field moves nothing (Me at the largest text): one
     // more from another height before the page is taken to have ended.
     if (sameShape(`${at}.json`, `${prev}.json`)) {
-      await timed(`${base}-scroll`, () => driver.scroll(phone.sheet, true));
+      await scroll(true);
       await timed(`${base}-${n}-look`, () => driver.look(at));
     }
     if (sameShape(`${at}.json`, `${prev}.json`)) {
@@ -400,7 +407,7 @@ async function runFlow(flow) {
       rmSync(join(cellDir, f));
   let screens = 0;
   let failed = null;
-  // A reset or a fixture that fails is the flow's failure, with its reason kept.
+  // A reset, a fixture or a drag that fails is the flow's failure, with its reason kept.
   const setup = async (what, fn) => {
     try {
       await fn();
@@ -452,13 +459,16 @@ async function runFlow(flow) {
       break;
     }
     if (first) phone.signedIn = Boolean(flow.opening);
-    if (who) phone.answered.add(who);
+    if (who) phone.answered = who;
     if (s.signsIn) phone.signedIn = true;
     if (s.step === "26-sign-in-refused") phone.signedIn = false;
     phone.sheet = s.leaves ?? "none";
     await timed(`${s.step}-look`, () => driver.look(join(cellDir, s.step)));
     screens += 1;
-    if (text !== "default") screens += await stops(s.step);
+    const below = async () => {
+      if (text !== "default") screens += await stops(s.step);
+    };
+    if (!(await setup(`${s.step}-scroll`, below))) break;
   }
   return { failed, screens, span: [began, Date.now()] };
 }

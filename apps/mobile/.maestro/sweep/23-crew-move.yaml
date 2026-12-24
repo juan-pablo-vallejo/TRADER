@@ -5,36 +5,12 @@ appId: app.jpteq.trader
 # The locate sheet cancelled, the jobsite's closes with it.
 - runFlow:
     file: close-sheets.yaml
-# From the page's top down to the switch, not centred: centred, it can be scrolled up under
-# the band, where a tap at its middle lands on the chip (20-crew-by-job says why).
 - runFlow:
-    file: scroll-top.yaml
+    file: crew-view.yaml
     env:
-      SHEET: none
-- scrollUntilVisible:
-    element:
-      id: "crew-view-person"
-    timeout: 60000
-    speed: 70
-- tapOn:
-    id: "crew-view-person"
-# As 16-crew-person: the row's name, never the row's middle, which at the largest text can
-# sit on the tab bar.
-- retry:
-    maxRetries: 2
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "crew-person-0-name.*"
-          timeout: 60000
-          speed: 70
-          centerElement: true
-      - tapOn:
-          id: "crew-person-0-name.*"
-      - extendedWaitUntil:
-          visible:
-            id: "person-sheet"
-          timeout: 10000
+      VIEW: person
+- runFlow:
+    file: 16-crew-person.yaml
 - scrollUntilVisible:
     element:
       id: "person-move"

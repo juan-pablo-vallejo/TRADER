@@ -114,11 +114,18 @@ test("every catalogue entry, pictured and read", async ({ browser }, info) => {
           reducedMotion: "reduce",
           userAgent: use.userAgent,
         });
+        // Each message whole: what is let pass below is told by a message's end. The
+        // browser's own line for a request that failed does not say which, so its address
+        // is added.
         const logged: string[] = [];
         page.on("console", (m) => {
-          if (m.type() === "error") logged.push(m.text().split("\n")[0]!.slice(0, 160));
+          if (m.type() !== "error") return;
+          const words = m.text().split("\n")[0]!;
+          logged.push(
+            words.startsWith("Failed to load") ? `${words} ${m.location().url}` : words,
+          );
         });
-        page.on("pageerror", (e) => logged.push(`thrown: ${e.message.slice(0, 160)}`));
+        page.on("pageerror", (e) => logged.push(`thrown: ${e.message}`));
         held = { page, logged };
         pages.set(key, held);
       }
@@ -153,7 +160,7 @@ test("every catalogue entry, pictured and read", async ({ browser }, info) => {
                 (l) =>
                   !/due to access control checks|Failed to fetch RSC payload/.test(l),
               )
-              .map((l) => `logged: ${l}`),
+              .map((l) => `logged: ${l.slice(0, 600)}`),
           );
       } catch (error) {
         await page
@@ -169,6 +176,9 @@ test("every catalogue entry, pictured and read", async ({ browser }, info) => {
         };
       }
       await release(page, entry, lang);
+      // Left before the next entry begins: what this page still says as its requests are cut
+      // off would count against that one.
+      await page.goto("about:blank").catch(() => undefined);
       writeFileSync(join(dir, `${entry.name}.json`), JSON.stringify(tree));
       if (!mine.done.includes(entry.name)) mine.done.push(entry.name);
       span[1] = Date.now();

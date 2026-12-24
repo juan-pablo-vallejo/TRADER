@@ -1,14 +1,14 @@
 // The sweep's driver on Maestro's command line (phone.mjs): a flow is one `maestro test`
 // through run.sh, a tree one `maestro hierarchy`, both leaving Maestro's driver installed
 // (--no-reinstall-driver); a picture is the system's own. On Android a scroll stop is a
-// drag through adb, with no Maestro call; on the iPhone it is scroll.yaml.
+// drag through adb, with no Maestro call; on the iPhone it is a flow of that one drag.
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 
-import { drag, toTop } from "./record.mjs";
+import { drag, swipe, toTop } from "./record.mjs";
 
 // Ten minutes a call at most: a driver that hangs is one failed flow, not a run that never
 // ends.
@@ -77,7 +77,12 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
     installed ||= r.ok;
     return r;
   };
-  // Several step files in one run: one Maestro start, the app brought to the front first.
+  // Several step files in one run: one Maestro start, the app brought to the front first,
+  // with the permissions it has (run.sh and parts/launch.yaml set them at a fresh start).
+  // Left out, Maestro takes every one as allowed, location while the app is closed too, and
+  // the page that asks for it never comes (44-arrival-page.yaml). Notifications are named
+  // each time: on the iPhone Maestro answers their question itself, by its last launch's
+  // word, and it comes whenever a worker's Today first opens.
   const steps = (files, vars) => {
     n += 1;
     const wrapper = join(gen, `call-${n}.yaml`);
@@ -88,6 +93,8 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
         "---",
         "- launchApp:",
         "    stopApp: false",
+        "    permissions:",
+        "      notifications: allow",
         ...files.flatMap((f) => ["- runFlow:", `    file: ${f}`]),
         "",
       ].join("\n"),
@@ -161,11 +168,15 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
       picture(`${at}.png`);
       await tree(`${at}.json`);
     },
-    // scroll.yaml's drags, the same on both.
+    // The same drags on both; the iPhone's are written with their numbers, since Maestro
+    // reads a swipe's points before it fills in a variable.
     async scroll(sheet, again = false) {
-      const [from, to] = drag(sheet, again);
-      if (platform === "android") swipes([[from, to, 800]]);
-      else await flow(join(sweep, "scroll.yaml"), { FROM: `${from}%`, TO: `${to}%` });
+      const points = drag(sheet, again);
+      if (platform === "android") return swipes([[...points, 800]]);
+      n += 1;
+      const file = join(gen, `call-${n}.yaml`);
+      writeFileSync(file, `appId: app.jpteq.trader\n---\n${swipe(points, 800)}`);
+      return flow(file, {});
     },
     async top(sheet) {
       if (platform === "android") swipes(toTop(sheet).map(([a, b]) => [a, b, 300]));

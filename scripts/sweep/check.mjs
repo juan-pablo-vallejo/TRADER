@@ -132,6 +132,11 @@ const touches = (a, b) =>
   Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 &&
   Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2;
 const fmt = (b) => b.map((v) => Math.round(v)).join(",");
+// An address has no space to break at, and at the largest text one is longer than a phone's
+// line: it is cut where the line ends, whatever the layout does. So a text on two lines whose
+// longest word is an address has nothing broken that a layout could mend.
+const longestWord = (text) =>
+  text.split(/\s+/).reduce((a, b) => (b.length > a.length ? b : a), "");
 
 export function check(tree) {
   const out = [];
@@ -167,7 +172,8 @@ export function check(tree) {
     if (n.truncated) say(`cut short: "${label}"`, b);
     if (n.text && /(…|\.\.\.)$/.test(n.text) && !n.ellipsisAllowed)
       say(`ends in an ellipsis: "${n.text}"`, b);
-    if (n.broken) say(`broken inside a word: "${label}"`, b);
+    if (n.broken && !longestWord(label).includes("@"))
+      say(`broken inside a word: "${label}"`, b);
     if (n.narrow) say(`a column too narrow for its longest word: "${label}"`, b);
     // A scroller shows part of what it holds by design: what it cuts is no fault.
     if (n.scrolls && n.clip && !inside(b, n.clip)) continue;

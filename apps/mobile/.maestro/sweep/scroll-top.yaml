@@ -1,6 +1,6 @@
-# Back to the top of what scroll.yaml scrolled, so the next step starts where it expects:
-# the sheet from near its foot (scroll.yaml says why), else the page from below the band,
-# which does not scroll, from two heights (record.mjs's toTop says why).
+# Back to the top of what was scrolled, so the next step starts where it expects: the sheet
+# from near its foot, else the page from below the band, which does not scroll, from two
+# heights (scripts/sweep/record.mjs says why, of both).
 appId: app.jpteq.trader
 ---
 - runFlow:

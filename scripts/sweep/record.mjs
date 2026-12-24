@@ -82,3 +82,6 @@ export function toTop(sheet) {
     ? [...Array(3).fill([40, 90]), ...Array(3).fill([25, 85])]
     : Array(10).fill([80, 97]);
 }
+// One of those drags as a flow's command, for the iPhone's two drivers.
+export const swipe = ([from, to], ms) =>
+  `- swipe:\n    start: 50%, ${from}%\n    end: 50%, ${to}%\n    duration: ${ms}\n`;
