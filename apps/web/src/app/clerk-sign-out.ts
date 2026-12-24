@@ -5,13 +5,29 @@
 // asks again. The pages Next keeps for Back carry the same answers; Clerk has the router drop
 // them before its sign-out ends (@clerk/nextjs 7.9.25, onAfterSetActive, read 2026-12-23). A
 // sign-out that failed empties nothing: they are still signed in.
+//
+// Clerk loads after the page is drawn, and a sign-out asked for sooner it answers at once and
+// does later (@clerk/react 6.18.6, premountMethodCalls, read 2026-12-24): emptied then, the
+// screens would ask for everything again as the person leaving. So it is waited for first.
 import type { QueryClient } from "@tanstack/react-query";
 
 export async function signOutOfOffice(
-  clerk: { signOut: (options: { redirectUrl: string }) => Promise<void> },
+  clerk: {
+    loaded: boolean;
+    on: (event: "status", told: () => void, options: { notify: boolean }) => void;
+    signOut: (options: { redirectUrl: string }) => Promise<void>;
+  },
   kept: QueryClient,
   redirectUrl: string,
 ): Promise<void> {
+  if (!clerk.loaded) {
+    await new Promise<void>((done) => {
+      const told = () => {
+        if (clerk.loaded) done();
+      };
+      clerk.on("status", told, { notify: true });
+    });
+  }
   await clerk.signOut({ redirectUrl });
   kept.clear();
 }

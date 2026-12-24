@@ -347,10 +347,11 @@ function DraftEditor({
         if (answer.result === "rejected") {
           if (answer.code === "stale") {
             // The stored draft came with the refusal, so it is here to load, and shown at
-            // once when nothing is unsaved, though no read of it follows.
+            // once when nothing is unsaved, though no read of it follows. An answer that
+            // comes once its person has signed out finds none here, and puts none back.
             queryClient.setQueryData(
               trpc.invoice.read.queryKey({ invoiceId: invoice.id }),
-              answer.stored,
+              (shown) => shown && answer.stored,
             );
             setStale(true);
             fail(s.changedNotSaved);

@@ -218,39 +218,110 @@ test("an admin is offered a passkey on Today, signs in with it, and removes it",
   await removeAll();
 });
 
-test("Back after Sign out shows nothing of the person who signed out", async ({
-  page,
-}) => {
-  await signInAs(page, ADMIN_PHONE);
-  await page.goto("/people");
-  const row = page.getByRole("main").getByRole("table").getByRole("rowheader").first();
-  await expect(row).toBeVisible();
-  const person = (await row.innerText()).trim();
-  await account(page).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+// Signed out: the sign-in page, and nobody signed in as Clerk has it.
+async function signedOut(page: Page): Promise<void> {
   await page.waitForURL((url) => url.pathname === "/sign-in");
   await page.waitForFunction(
     () => (window as unknown as { Clerk?: { user?: unknown } }).Clerk?.user === null,
   );
+}
 
-  // The same page of the browser's all along: a row drawn for a moment and then taken away
-  // counts as shown.
-  await page.evaluate((name) => {
+// Back, to the page its person signed out on. It is the same page of the browser's all
+// along: words drawn for a moment and then taken away count as shown.
+async function backShowsNothing(page: Page, path: string, theirs: string): Promise<void> {
+  await page.evaluate((words) => {
     const seen = window as unknown as { drawnAgain: boolean };
     seen.drawnAgain = false;
     new MutationObserver(() => {
-      seen.drawnAgain ||= document.body.innerText.includes(name);
+      seen.drawnAgain ||= document.body.innerText.includes(words);
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
-  }, person);
+  }, theirs);
   await page.goBack();
-  await page.waitForURL((url) => url.pathname === "/people");
+  await page.waitForURL((url) => url.pathname === path);
   await expect(page.getByText("Sign in to continue.")).toBeVisible();
   await expect(account(page)).toHaveCount(0);
-  await expect(page.getByText(person)).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText(theirs);
   expect(
     await page.evaluate(() => (window as unknown as { drawnAgain?: boolean }).drawnAgain),
-    "a row of theirs was drawn, if only for a moment",
+    "words of theirs were drawn, if only for a moment",
   ).toBe(false);
+}
+
+for (const pressed of ["once Clerk has loaded", "before Clerk has loaded"] as const) {
+  test(`Back after Sign out pressed ${pressed} shows nothing of the person who signed out`, async ({
+    page,
+  }) => {
+    await signInAs(page, ADMIN_PHONE);
+    // Clerk has loaded once its API has answered who is signed in, and goes on without the
+    // answer after seven seconds (clerk-js 6.43.1, read 2026-12-24): held back, it is a slow
+    // connection, or someone quick.
+    let answer: () => void = () => undefined;
+    if (pressed === "before Clerk has loaded") {
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(
+        (url) => url.pathname === "/v1/client",
+        async (route) => {
+          await held;
+          await route.continue();
+        },
+      );
+    }
+    await page.goto("/people");
+    const row = page.getByRole("main").getByRole("table").getByRole("rowheader").first();
+    await expect(row).toBeVisible();
+    const person = (await row.innerText()).trim();
+    const loaded = () =>
+      (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true;
+    if (pressed === "once Clerk has loaded") await page.waitForFunction(loaded);
+    await account(page).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    if (pressed === "before Clerk has loaded")
+      expect(await page.evaluate(loaded), "Clerk has not loaded yet").toBe(false);
+    answer();
+    await signedOut(page);
+    await backShowsNothing(page, "/people", person);
+  });
+}
+
+test("a save answered after Sign out brings nothing back for Back to show", async ({
+  page,
+  context,
+}) => {
+  await signInAs(page, ADMIN_PHONE);
+  await page.goto("/invoices?do=invoice");
+  const form = page.getByRole("form", { name: "New invoice" });
+  await form.locator("#invoice-job").selectOption({ index: 1 });
+  await form.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
+  const draft = new URL(page.url()).pathname;
+  const title = await page.getByRole("heading", { level: 1 }).innerText();
+
+  // Changed on another screen meanwhile: the save is refused, and the draft as it is stored
+  // comes with the refusal, to be shown.
+  await page.getByLabel("Tax").fill("1.00");
+  const other = await context.newPage();
+  await other.goto(draft);
+  await other.waitForLoadState("networkidle");
+  await other.getByLabel("Tax").fill("2.00");
+  await other.getByRole("button", { name: "Save draft" }).click();
+  await expect(other.getByText("Draft saved.")).toBeVisible();
+  await other.close();
+  const isSave = (url: URL | string) => String(url).includes("invoice.update");
+  let answer: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(isSave, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  const refused = page.waitForResponse((response) => isSave(response.url()));
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await account(page).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signedOut(page);
+  answer();
+  expect(await (await refused).text()).toContain('"stale"');
+  await backShowsNothing(page, draft, title);
 });
 
 test("a worker whose phone is lost is signed out everywhere, and so is one given an email by the office", async ({
