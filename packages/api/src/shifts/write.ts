@@ -27,6 +27,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Tx } from "../core/context";
+import { editedShift, samePlan } from "../contract/shifts";
 import { lockActiveSelf, lockUsersShare } from "../core/locks";
 import type { AppUser } from "../core/resolve-user";
 import { forbidden } from "../core/trpc";
@@ -38,21 +39,17 @@ import {
   lockPersonDays,
   refusalSchema,
   refused,
+  toWallTime,
+  wallTime,
+  workDay,
 } from "./day";
+import { planned, plannedShifts } from "./list";
+
+// The office's other dates go by it too (labor/, invoices/).
+export { workDay };
 
 // The days one `create` may plan: two working weeks.
 const MAX_DAYS = 14;
-
-// A wall-clock time to the minute, 24-hour, as `<input type="time">` writes it.
-export const wallTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-
-// A calendar day a plan can be on. This century: `z.iso.date()` alone admits year 0000, which
-// Postgres has no date for, and a typed year of 0206 is a slip, not a plan.
-export const workDay = z.iso
-  .date()
-  .refine((day) => day >= "2000-01-01" && day <= "2099-12-31", {
-    message: "A day between 2000 and 2099.",
-  });
 
 // Both are HH:MM, so text order is time order.
 const endsAfterStart = (v: { expectedStart: string; expectedEnd: string }) =>
@@ -81,6 +78,15 @@ export const createInput = z
   })
   .refine(endsAfterStart, END_AFTER_START);
 
+// The shift as the caller read it before it changed it or took it away.
+const seenShift = z.strictObject({
+  userId: z.uuid(),
+  jobId: z.uuid(),
+  workDate: workDay,
+  expectedStart: wallTime,
+  expectedEnd: wallTime,
+});
+
 export const updateInput = z
   .strictObject({
     shiftId: z.uuid(),
@@ -91,10 +97,18 @@ export const updateInput = z
     // that knows neither field sends what it always did.
     userId: z.uuid().optional(),
     jobId: z.uuid().optional(),
+    // With it, the call changes only what differs from it, and never writes over what
+    // somebody else has changed since. Left out, the plan is replaced whole, as it always
+    // was for a phone that does not send it.
+    seen: seenShift.optional(),
   })
   .refine(endsAfterStart, END_AFTER_START);
 
-export const removeInput = z.strictObject({ shiftId: z.uuid() });
+// With `seen`, only the shift as it was seen is removed; left out, whatever it has become.
+export const removeInput = z.strictObject({
+  shiftId: z.uuid(),
+  seen: seenShift.optional(),
+});
 
 export type CreateInput = z.infer<typeof createInput>;
 export type UpdateInput = z.infer<typeof updateInput>;
@@ -132,11 +146,19 @@ export const createOutput = z.discriminatedUnion("result", [
 ]);
 
 // `locked`: a clock-in was admitted on this shift; attendance is corrected in the labor
-// ledger. `stale`: the shift moved to another day, or was given to another person, while
-// this call waited; read it again.
+// ledger. `stale`: somebody else changed the shift since the caller read it, or it moved to
+// another day or person while this call waited. It says what is `stored` now: nothing, for a
+// shift that is no longer there.
 const lockedOrStale = z.strictObject({
   result: z.literal("rejected"),
   code: z.enum(["locked", "stale"]),
+  stored: planned.optional(),
+});
+
+const stale = async (tx: Tx, shiftId: string) => ({
+  result: "rejected" as const,
+  code: "stale" as const,
+  stored: (await plannedShifts(tx, eq(shifts.id, shiftId), new Date()))[0],
 });
 
 // The shift's person is an admin now: it may be removed, never changed.
@@ -159,9 +181,6 @@ export const removeOutput = z.union([
   lockedOrStale,
   ...refusalSchema,
 ]);
-
-// Postgres writes a `time` back with seconds.
-export const toWallTime = (stored: string) => stored.slice(0, 5);
 
 export async function createShifts(
   tx: Tx,
@@ -305,10 +324,29 @@ export async function lockShift(
   };
 }
 
+// The plan of a shift's row, times to the minute.
+const planOfRow = (row: {
+  userId: string;
+  jobId: string;
+  workDate: string;
+  expectedStart: string;
+  expectedEnd: string;
+}) => ({
+  userId: row.userId,
+  jobId: row.jobId,
+  workDate: row.workDate,
+  expectedStart: toWallTime(row.expectedStart),
+  expectedEnd: toWallTime(row.expectedEnd),
+});
+
 // The day, the times, and the person and the job where the call names them. A change that
 // keeps the shift's own person and job is allowed whatever has become of them since, but for
 // a person made an admin: it grants nothing, and the read shows what stands in the way. A
 // person or a job the shift is given to is held to `create`'s rules.
+//
+// A call that says what it saw changes only what differs from it (contract, editedShift). A
+// field somebody else has changed since to something else is `stale`, and so is a plan the
+// day refuses while the caller has not seen the shift as it is: its form could not show why.
 export async function updateShift(
   tx: Tx,
   user: AppUser,
@@ -325,67 +363,67 @@ export async function updateShift(
       .for("share");
     if (job === undefined) throw forbidden();
   }
+  // The day and the person it would go to, where the call changes them: their locks.
   const held = await lockShift(tx, user, input.shiftId, {
-    workDate: input.workDate,
-    userId: input.userId,
+    workDate: input.workDate === input.seen?.workDate ? undefined : input.workDate,
+    userId: input.userId === input.seen?.userId ? undefined : input.userId,
   });
-  // Missing, removed meanwhile, or another tenant's: one answer.
-  if (held.state === "gone") throw forbidden();
-  if (held.state === "stale") return { result: "rejected", code: "stale" };
-  const { row, toPerson } = held;
-  const userId = toPerson.id;
-  const jobId = job?.id ?? row.jobId;
-  const given = userId !== row.userId;
-  const moved = given || row.workDate !== input.workDate;
-  if (
-    !moved &&
-    jobId === row.jobId &&
-    toWallTime(row.expectedStart) === input.expectedStart &&
-    toWallTime(row.expectedEnd) === input.expectedEnd
-  ) {
-    return { result: "unchanged" };
+  // Missing, removed meanwhile, or another tenant's: one answer, and to a caller that says
+  // what it saw, a `stale` with nothing stored.
+  if (held.state === "gone") {
+    if (input.seen === undefined) throw forbidden();
+    return { result: "rejected", code: "stale" };
   }
+  if (held.state === "stale") return stale(tx, input.shiftId);
+  const { row, toPerson } = held;
+  const stored = planOfRow(row);
+  const saw = input.seen ?? stored;
+  const { plan, conflicts } = editedShift(
+    saw,
+    {
+      userId: input.userId ?? saw.userId,
+      jobId: input.jobId ?? saw.jobId,
+      workDate: input.workDate,
+      expectedStart: input.expectedStart,
+      expectedEnd: input.expectedEnd,
+    },
+    stored,
+  );
+  if (samePlan(plan, stored)) return { result: "unchanged" };
   if (held.personIsAdmin) return { result: "rejected", code: "user_admin" };
   if (row.lockedAt !== null) return { result: "rejected", code: "locked" };
+  if (conflicts.length > 0) return stale(tx, row.id);
+  const given = plan.userId !== row.userId;
   if (given) {
     if (toPerson.deactivatedAt !== null)
       return { result: "rejected", code: "user_inactive" };
     if (toPerson.role === "admin") return { result: "rejected", code: "user_admin" };
   }
-  if (jobId !== row.jobId && job!.status === "archived") {
+  if (plan.jobId !== row.jobId && job!.status === "archived") {
     return { result: "rejected", code: "job_archived" };
   }
 
   const from = await loadDay(tx, row.userId, row.workDate);
   const shift: DayShift = {
     id: row.id,
-    jobId,
-    start: input.expectedStart,
-    end: input.expectedEnd,
+    jobId: plan.jobId,
+    start: plan.expectedStart,
+    end: plan.expectedEnd,
     lockedStart: null,
   };
   const others = from.shifts.filter((s) => s.id !== row.id);
-  if (moved) {
-    const left = judgeDay({ shifts: others });
-    if (!left.ok) return refused(left.refusal);
-    const to = await loadDay(tx, userId, input.workDate);
-    const judged = judgeDay({ shifts: [...to.shifts, shift] });
-    if (!judged.ok) return refused(judged.refusal);
-  } else {
-    const judged = judgeDay({ shifts: [...others, shift] });
-    if (!judged.ok) return refused(judged.refusal);
+  const moved = given || plan.workDate !== row.workDate;
+  // The day it leaves, then the one it goes to.
+  let judged = judgeDay({ shifts: moved ? others : [...others, shift] });
+  if (moved && judged.ok) {
+    const to = await loadDay(tx, plan.userId, plan.workDate);
+    judged = judgeDay({ shifts: [...to.shifts, shift] });
+  }
+  if (!judged.ok) {
+    return samePlan(saw, stored) ? refused(judged.refusal) : stale(tx, row.id);
   }
 
-  await tx
-    .update(shifts)
-    .set({
-      userId,
-      jobId,
-      workDate: input.workDate,
-      expectedStart: input.expectedStart,
-      expectedEnd: input.expectedEnd,
-    })
-    .where(eq(shifts.id, row.id));
+  await tx.update(shifts).set(plan).where(eq(shifts.id, row.id));
   return { result: "updated" };
 }
 
@@ -399,9 +437,12 @@ export async function removeShift(
 ): Promise<z.infer<typeof removeOutput>> {
   const held = await lockShift(tx, user, input.shiftId);
   if (held.state === "gone") return { result: "unchanged" };
-  if (held.state === "stale") return { result: "rejected", code: "stale" };
+  if (held.state === "stale") return stale(tx, input.shiftId);
   const { row } = held;
   if (row.lockedAt !== null) return { result: "rejected", code: "locked" };
+  if (input.seen !== undefined && !samePlan(input.seen, planOfRow(row))) {
+    return stale(tx, row.id);
+  }
 
   const day = await loadDay(tx, row.userId, row.workDate);
   const judged = judgeDay({ shifts: day.shifts.filter((s) => s.id !== row.id) });

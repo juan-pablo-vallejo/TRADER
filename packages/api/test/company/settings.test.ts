@@ -1,9 +1,9 @@
 // company.get and company.update: the caller's own company, admin only; a key given is
-// written and a key left out is left alone; blank text is NULL; the zone is never written;
-// another company's row is never touched; a caller deactivated or demoted mid-call is
-// refused and writes nothing.
+// written and a key left out is left alone; one that changed since the caller's form opened
+// stops the save; blank text is NULL; the zone is never written; another company's row is
+// never touched; a caller deactivated or demoted mid-call is refused and writes nothing.
 import { companies, users } from "@trader/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { appRouter } from "../../src/router";
@@ -15,6 +15,7 @@ import {
   member,
   outcome,
   ownerDb,
+  waitForLockWait,
   world,
   type World,
 } from "../helpers";
@@ -179,5 +180,111 @@ describe("company.update", () => {
       "FORBIDDEN",
     );
     expect(await row(w.a.companyId)).toStrictEqual(before);
+  });
+});
+
+// Two admins with Settings open: `seen` is what a detail held when the form opened.
+describe("company.update, with what its form opened on", () => {
+  it("writes nothing where a detail changed meanwhile, and answers the company as it is stored", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const other = await member(owner, w, "a", "admin", { label: "other" });
+    await company(admin.who).update({ phone: "401-555-0100", address: "1 Main St" });
+    const opened = await company(admin.who).get();
+    // The other clears the phone and sets the terms; the address stays.
+    await company(other.who).update({
+      phone: "",
+      invoiceTermsDays: 15,
+      seen: { phone: opened.phone, invoiceTermsDays: opened.invoiceTermsDays },
+    });
+    const before = await row(w.a.companyId);
+    const sent = { address: "9 Elm St", phone: "401-555-0199", invoiceTermsDays: 30 };
+    const stopped = await company(admin.who).update({
+      ...sent,
+      seen: { address: "1 Main St", phone: "401-555-0100", invoiceTermsDays: 0 },
+    });
+    expect(stopped).toEqual({
+      result: "rejected",
+      code: "stale",
+      fields: ["phone", "invoiceTermsDays"],
+      company: { ...opened, phone: null, invoiceTermsDays: 15 },
+    });
+    // Not the address either, which nobody else had changed.
+    expect(await row(w.a.companyId)).toStrictEqual(before);
+    // What is stored is now what was seen: a second press goes through, and so does the
+    // same press again when its answer was lost.
+    const again = {
+      ...sent,
+      seen: { address: "1 Main St", phone: null, invoiceTermsDays: 15 },
+    };
+    for (const _press of [1, 2]) {
+      expect(await company(admin.who).update(again)).toMatchObject(sent);
+    }
+  });
+
+  it("lets two admins change different details, and both stand", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const other = await member(owner, w, "a", "admin", { label: "other" });
+    await Promise.all([
+      company(admin.who).update({ email: "a@bluebird.test", seen: { email: null } }),
+      company(other.who).update({ invoiceTermsDays: 30, seen: { invoiceTermsDays: 0 } }),
+    ]);
+    expect(await row(w.a.companyId)).toMatchObject({
+      email: "a@bluebird.test",
+      invoiceTermsDays: 30,
+    });
+  });
+
+  // A switch has two values, so what is stored is always the one seen or the one asked for.
+  it("never stops a switch, whoever turned it meanwhile", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    for (const stored of [true, false]) {
+      for (const seen of [true, false]) {
+        await company(admin.who).update({ scheduleEnforced: stored });
+        expect(
+          await company(admin.who).update({
+            scheduleEnforced: !seen,
+            seen: { scheduleEnforced: seen },
+          }),
+        ).toMatchObject({ scheduleEnforced: !seen });
+      }
+    }
+  });
+
+  it("judges under the row's lock, and answers the company to nobody deactivated meanwhile", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const waiting = async (meanwhile: ReturnType<typeof sql> | null) => {
+      let answer!: Promise<unknown>;
+      await owner.transaction(async (tx) => {
+        await tx
+          .update(companies)
+          .set({ phone: "401-555-0100" })
+          .where(eq(companies.id, w.a.companyId));
+        answer = company(admin.who)
+          .update({ phone: "401-555-0199", seen: { phone: null } })
+          .catch((error: { code: string }) => error.code);
+        await waitForLockWait(owner, '%from "companies"%for no key update%');
+        if (meanwhile !== null) await tx.execute(meanwhile);
+      });
+      return answer;
+    };
+    expect(await waiting(null)).toMatchObject({
+      code: "stale",
+      company: { phone: "401-555-0100" },
+    });
+    expect(
+      await waiting(sql`update users set deactivated_at = now() where id = ${admin.id}`),
+    ).toBe("UNAUTHORIZED");
+  });
+
+  it("refuses `seen` with nothing to change, and with a key it never changes", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    for (const input of [
+      { seen: { phone: null } },
+      { phone: "1", seen: { timezone: "America/New_York" } },
+    ]) {
+      expect(await outcome(company(admin.who).update(input as never))).toBe(
+        "BAD_REQUEST",
+      );
+    }
   });
 });

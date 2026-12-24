@@ -133,6 +133,8 @@ export const en: Catalog = {
     undoneChange: "Undone: the shift is as it was.",
     undoneAdd: "Undone: nothing was added.",
     notUndone: (why) => `It could not be undone. ${why}`,
+    notSaved: (why) => `Nothing was saved. ${why}`,
+    changedTo: (value) => `Changed on another screen to: ${value}`,
   },
   invoices: {
     title: "Invoices",
@@ -558,6 +560,8 @@ export const en: Catalog = {
       locked:
         "Someone has clocked in on this shift, so it cannot change. Correct its hours in the office's Hours.",
       stale: "This shift changed meanwhile. Close this and try again.",
+      changed: "This shift was changed on another screen.",
+      gone: "This shift was removed on another screen.",
       not_earlier: "Choose a time before the end the shift has now.",
       failed: "That did not go through. Check your connection and try again.",
     },

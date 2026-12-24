@@ -232,7 +232,8 @@ export const es: Catalog = {
     undo: "Deshacer",
     undoneChange: "Deshecho: el turno quedó como estaba.",
     undoneAdd: "Deshecho: no se agregó nada.",
-    notDone: (why) => `No se cambió nada y la semana quedó como estaba. ${why}`,
+    notDone: (why) => `No se guardó nada. ${why}`,
+    openAgain: "Abrirlo de nuevo",
     notUndone: (why) => `No se pudo deshacer. ${why}`,
     added: (n) => (n === 1 ? "1 turno agregado." : `${n} turnos agregados.`),
     alreadyThere: (n) => (n === 1 ? " 1 ya estaba." : ` ${n} ya estaban.`),
@@ -256,6 +257,8 @@ export const es: Catalog = {
       locked:
         "Alguien marcó entrada en este turno, así que no puede cambiar. Corrige sus horas en Horas.",
       stale: "Este turno cambió mientras tanto. Cierra esto e inténtalo de nuevo.",
+      changed: "Este turno cambió en otra pantalla.",
+      gone: "Este turno se quitó en otra pantalla.",
       userInactive: "Esa persona está desactivada.",
       userAdmin: "Esa persona es administrador, y un administrador no tiene turnos.",
       jobArchived: "Esa obra está archivada.",
@@ -523,6 +526,9 @@ export const es: Catalog = {
       "No pudimos saber si eso se hizo. La factura se volvió a leer: revísala; intentarlo de nuevo es seguro.",
     changedMeanwhile:
       "Este borrador cambió en otra pantalla y no se emitió. Revísalo otra vez y emítelo.",
+    changedNotSaved: "Este borrador cambió en otra pantalla y no se guardó.",
+    loadSaved: "Cargar el borrador guardado",
+    loadSavedEffect: "Los cambios que no has guardado aquí se perderán.",
     firstTryStands:
       "El primer intento ya había llegado y aparece aquí. Lo que cambiaste después no se tomó en cuenta.",
     reversed: "Pago revertido.",
@@ -628,6 +634,12 @@ export const es: Catalog = {
     missing: "Completa este campo.",
     email: "Escribe un correo electrónico.",
     other: "Este campo no acepta ese valor.",
+  },
+  changedElsewhere: {
+    nothingSaved:
+      "No se guardó nada. Lo que está marcado arriba cambió en otra pantalla. Revísalo y guarda de nuevo para que quede tu cambio.",
+    now: (value) => `En otra pantalla se cambió a: ${value}`,
+    cleared: "Se borró en otra pantalla.",
   },
   loadFailed: "Esta página no cargó.",
   refreshFailed: (time: string) =>

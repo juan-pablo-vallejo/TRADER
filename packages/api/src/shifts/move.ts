@@ -35,8 +35,10 @@ import {
   lockPersonDays,
   refusalSchema,
   refused,
+  toWallTime,
+  wallTime,
 } from "./day";
-import { lockShift, personAdmin, toWallTime, wallTime } from "./write";
+import { lockShift, personAdmin } from "./write";
 
 export const endEarlyInput = z.strictObject({
   shiftId: z.uuid(),

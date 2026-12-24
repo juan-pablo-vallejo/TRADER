@@ -6,7 +6,8 @@
 // placed on days by it. Admin only, at the gate.
 //
 // `update` writes the keys it is given and no others, so one switch is saved without
-// resending the rest. The company's row is held FOR NO KEY UPDATE, then the caller
+// resending the rest, and stops where one changed since the caller's form opened
+// (core/seen.ts). The company's row is held FOR NO KEY UPDATE, then the caller
 // (lockActiveSelf): companies before users, as everywhere. A push reads the switches with
 // no lock, in its own record's transaction: a change counts for the records after it.
 import { companies } from "@trader/db/schema";
@@ -16,6 +17,7 @@ import { z } from "zod";
 import type { Tx } from "../core/context";
 import { lockActiveSelf } from "../core/locks";
 import type { AppUser } from "../core/resolve-user";
+import { staleFields } from "../core/seen";
 
 export const company = z.strictObject({
   name: z.string(),
@@ -34,7 +36,6 @@ export const company = z.strictObject({
 export type Company = z.infer<typeof company>;
 
 // Optional text is NULL at the boundary: blank, whitespace included, never reaches a column.
-// No default, unlike customers' optionalText: a key left out here is a column left alone.
 const text = (max: number) =>
   z
     .string()
@@ -45,24 +46,41 @@ const text = (max: number) =>
 
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 
-export const updateInput = z
-  .strictObject({
-    name: z.string().trim().min(1).max(200),
-    address: text(500),
-    phone: text(32),
-    // Contact data, not identity: no uniqueness, no verification.
-    email: z.preprocess(blankToNull, z.email().max(254).nullable()),
-    paymentInstructions: text(2000),
-    invoiceTermsDays: z.number().int().min(0).max(365),
-    scheduleEnforced: z.boolean(),
-    locationStamps: z.boolean(),
-  })
+const settings = z.strictObject({
+  name: z.string().trim().min(1).max(200),
+  address: text(500),
+  phone: text(32),
+  // Contact data, not identity: no uniqueness, no verification.
+  email: z.preprocess(blankToNull, z.email().max(254).nullable()),
+  paymentInstructions: text(2000),
+  invoiceTermsDays: z.number().int().min(0).max(365),
+  scheduleEnforced: z.boolean(),
+  locationStamps: z.boolean(),
+});
+const SETTINGS = settings.keyof();
+
+// The keys to change, each left alone when it is not sent; `seen` is what they held when the
+// caller's form opened, as company.get served them.
+export const updateInput = settings
   .partial()
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+  .extend({ seen: company.omit({ timezone: true }).partial().optional() })
+  .refine((v) => SETTINGS.options.some((f) => v[f] !== undefined), {
     message: "Nothing to change.",
   });
 
 export type UpdateInput = z.infer<typeof updateInput>;
+
+export const updateOutput = z.union([
+  company,
+  // These keys changed since the caller's form opened (core/seen.ts). Nothing is written, and
+  // the company is answered as stored.
+  z.strictObject({
+    result: z.literal("rejected"),
+    code: z.literal("stale"),
+    fields: z.array(SETTINGS),
+    company,
+  }),
+]);
 
 const columns = {
   name: companies.name,
@@ -88,28 +106,20 @@ export async function readCompany(tx: Tx, user: AppUser): Promise<Company> {
 export async function updateCompany(
   tx: Tx,
   user: AppUser,
-  input: UpdateInput,
-): Promise<Company> {
+  { seen, ...change }: UpdateInput,
+): Promise<z.infer<typeof updateOutput>> {
   const [held] = await tx
-    .select({ id: companies.id })
+    .select(columns)
     .from(companies)
     .where(eq(companies.id, user.companyId))
     .for("no key update");
   if (held === undefined) throw new Error("the caller's company is not visible");
   await lockActiveSelf(tx, user, "admin");
+  const fields = staleFields(SETTINGS.options, change, seen, held);
+  if (fields.length > 0) {
+    return { result: "rejected", code: "stale", fields, company: held };
+  }
   // Only the keys given: `undefined` is a column drizzle leaves out of the SET.
-  await tx
-    .update(companies)
-    .set({
-      name: input.name,
-      address: input.address,
-      phone: input.phone,
-      email: input.email,
-      paymentInstructions: input.paymentInstructions,
-      invoiceTermsDays: input.invoiceTermsDays,
-      scheduleEnforced: input.scheduleEnforced,
-      locationStamps: input.locationStamps,
-    })
-    .where(eq(companies.id, held.id));
+  await tx.update(companies).set(change).where(eq(companies.id, user.companyId));
   return readCompany(tx, user);
 }

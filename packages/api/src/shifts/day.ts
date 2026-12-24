@@ -18,6 +18,20 @@ import { z } from "zod";
 import type { Tx } from "../core/context";
 import { admitStart, type Issue, type ResolvedDay, resolveDay } from "./eligibility";
 
+// A wall-clock time to the minute, 24-hour, as `<input type="time">` writes it.
+export const wallTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+// A calendar day a plan can be on. This century: `z.iso.date()` alone admits year 0000, which
+// Postgres has no date for, and a typed year of 0206 is a slip, not a plan.
+export const workDay = z.iso
+  .date()
+  .refine((day) => day >= "2000-01-01" && day <= "2099-12-31", {
+    message: "A day between 2000 and 2099.",
+  });
+
+// Postgres writes a `time` back with seconds.
+export const toWallTime = (stored: string) => stored.slice(0, 5);
+
 export type DayShift = {
   id: string;
   jobId: string;

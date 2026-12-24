@@ -10,6 +10,10 @@ export const MAX_BATCH_CALLS = 10;
 // time.
 export const MAX_PUSH_RECORDS = 100;
 
+// Versions of a draft invoice one save may name as seen (invoices/draft.ts): the one its
+// page opened, then each one the page sent since whose answer never came.
+export const MAX_SEEN_DRAFTS = 10;
+
 // How long the phone waits for an answer before giving a call up, as it does one the
 // network failed: one that never answered would hold every sync cycle behind it.
 export const CALL_DEADLINE_MS = 25_000;

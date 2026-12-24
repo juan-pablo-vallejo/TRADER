@@ -98,6 +98,9 @@ Anything else waits until `TRADER_MIN_BUILD_*` has passed every build that relie
 old shape. `packages/api/test/contract` holds the snapshot, and each kept build's calls and
 the shape of the answers it reads.
 
+**Two screens, one record.** An admin's save says what its form saw. What another screen has
+changed since stops it: nothing is written, and the form shows what is stored (`core/seen.ts`).
+
 **Measured.** Every call writes one timing line (`trader_call`: path, milliseconds,
 statements) to the server's log, and answers it as `Server-Timing` with an `x-request-id`
 everywhere but production. Each phone procedure and hot office read has an exact statement

@@ -2,8 +2,9 @@
 
 // The customers screen, on the shared table. The list is one query; every mutation
 // invalidates it. The page header's action opens the create form. A customer's name opens
-// them in the side panel, and which customer is in the address: the fields with Save and,
-// last, the deactivation. A `rejected` answer reads beneath the control it came from.
+// them in the side panel, and which customer is in the address: the fields with Save, which
+// sends the changed ones and stops where another screen changed one too, and, last, the
+// deactivation. A `rejected` answer reads beneath the control it came from.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
 
@@ -20,8 +21,10 @@ import { JobsTabs } from "../../jobs-tabs";
 import { PageHeader, CREATE_FORM_ID, focusCreateAction } from "../../page-header";
 import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
+import { pick } from "../../record-form";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
+import { useRecordForm } from "../../use-record-form";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import styles from "./customers.module.css";
 import { WriteButton } from "../../write-button";
@@ -148,10 +151,13 @@ function CustomerFields({
   id,
   value,
   onChange,
+  errors = {},
 }: {
   id: string;
   value: Fields;
   onChange: (next: Fields) => void;
+  // What is said under each field.
+  errors?: Partial<Fields>;
 }) {
   const { t } = useStrings();
   const field = (
@@ -160,7 +166,7 @@ function CustomerFields({
     props: React.InputHTMLAttributes<HTMLInputElement>,
     className = "",
   ) => (
-    <Field id={`${id}-${key}`} label={label} className={className}>
+    <Field id={`${id}-${key}`} label={label} className={className} error={errors[key]}>
       <input
         id={`${id}-${key}`}
         className={controls.input}
@@ -182,7 +188,12 @@ function CustomerFields({
       {field("address", t.address, { type: "text", maxLength: 500 })}
       {field("phone", t.phone, { type: "tel", maxLength: 32 })}
       {field("email", t.email, { type: "email", maxLength: 254 })}
-      <Field id={`${id}-notes`} label={t.notes} className={styles.wide}>
+      <Field
+        id={`${id}-notes`}
+        label={t.notes}
+        className={styles.wide}
+        error={errors.notes}
+      >
         <textarea
           id={`${id}-notes`}
           className={`${controls.input} ${styles.notes}`}
@@ -307,13 +318,17 @@ function Editor({ row }: { row: Row }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
-  const [value, setValue] = useState<Fields>(fieldsOf(row));
+  const form = useRecordForm(row, fieldsOf);
   const [note, setNote] = useState<string | null>(null);
   const [stateNote, setStateNote] = useState<string | null>(null);
   const save = useMutation(
     trpc.customer.update.mutationOptions({
-      onSuccess: async () => {
-        setNote(t.saved);
+      onSuccess: async (answer) => {
+        if (answer.result === "rejected") form.answer(answer.customer, answer.fields);
+        else {
+          form.answer(answer.customer);
+          setNote(t.saved);
+        }
         await refresh();
       },
       onError: () => setNote(t.requestFailed),
@@ -339,19 +354,31 @@ function Editor({ row }: { row: Row }) {
   const busy = save.isPending || deactivate.isPending || reactivate.isPending;
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const changed = form.press(e.currentTarget as HTMLFormElement);
+    // Nothing to save: nothing is asked.
+    if (changed.length === 0) return setNote(t.unchanged);
     setNote(null);
-    save.mutate({ customerId: row.id, ...value });
+    save.mutate({
+      customerId: row.id,
+      ...pick(form.typed, changed),
+      seen: pick(form.opened, changed),
+    });
   };
   return (
     <>
       <EditorSection>
         <form onSubmit={submit}>
-          <CustomerFields id={`customer-${row.id}`} value={value} onChange={setValue} />
+          <CustomerFields
+            id={`customer-${row.id}`}
+            value={form.typed}
+            onChange={form.type}
+            errors={form.errors}
+          />
           {/* The panel's one main button, as the add form's is. */}
           <WriteButton type="submit" className={controls.primary} pending={busy}>
             {t.save}
           </WriteButton>
-          <Note text={note} />
+          <Note text={form.stopped ?? note} />
         </form>
       </EditorSection>
       <EditorFooter>

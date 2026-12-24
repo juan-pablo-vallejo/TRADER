@@ -107,7 +107,9 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
 **Across the office.** The screens are tabs in the header, with no sidebar; below 768 px
 they fold into the menu. A screen arrives with its rows. One table, one set of status
 badges, a side panel for a row's detail, filters kept in the address, Undo on schedule
-edits, keyboard row movement, a command menu.
+edits, keyboard row movement, a command menu. A save over what another screen changed
+meanwhile stops and shows it, except a worker's sign-in email or number, which asks first
+and then saves.
 Compact on a laptop, large targets on a phone. A table shows rows where its own column is
 720 px or wider and stacks them into cards below that, whatever the window.
 
@@ -522,9 +524,6 @@ In the order it would come back. The owner reorders at will.
 - Passkeys in the phone app.
 - A developer console.
 - Crews and foremen.
-- Undo checks the shift before it writes the opposite change.
-- A job's form left open does not write its older address or radius over a location set from
-  the phone meanwhile.
 - A mail the provider accepted is not recorded "failed" when the call times out.
 - A development build's error report carries no file path.
 - TypeScript 6.

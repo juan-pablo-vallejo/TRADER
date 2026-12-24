@@ -490,6 +490,19 @@ describe("a typed address, looked up", () => {
     });
   });
 
+  it("asks nothing for an update by a caller who is not an admin, or of another company's job", async () => {
+    const id = await jobAt("google");
+    const worker = await member(owner, w, "a", "worker");
+    const other = await member(owner, w, "b", "admin");
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    for (const who of [worker.who, other.who]) {
+      expect(
+        await outcome(jobApi(who, geocoder).update({ jobId: id, address: "2 Elm St" })),
+      ).toBe("FORBIDDEN");
+    }
+    expect(asked).toEqual([]);
+  });
+
   it("records a location set from the phone as the phone's", async () => {
     const admin = await member(owner, w, "a", "admin");
     const made = await jobApi(admin.who, noGeocoder).create({
@@ -503,6 +516,274 @@ describe("a typed address, looked up", () => {
       location: { lat: 41.8, lng: -71.4, radiusM: JOBSITE_RADIUS_M },
     });
     expect(await stored(made.job.id)).toMatchObject({ source: "phone", placeId: null });
+  });
+});
+
+// A job already placed, as its row holds it.
+async function jobAt(
+  source: "google" | "pasted" | "phone" | null,
+  o: { address?: string | null; daysAgo?: number } = {},
+) {
+  const located = {
+    locationLat: 41.8,
+    locationLng: -71.4,
+    locationRadiusM: 150,
+    locationSource: source,
+    locatedAt: new Date(Date.now() - (o.daysAgo ?? 1) * 24 * 60 * 60_000),
+    placeId: source === "google" ? "ChIJ-stored" : null,
+  };
+  const [row] = await owner
+    .insert(jobs)
+    .values({
+      companyId: w.a.companyId,
+      customerId: w.a.customerId,
+      name: "Placed",
+      address: o.address === undefined ? "1 Main St" : o.address,
+      ...(source === null ? {} : located),
+    })
+    .returning({ id: jobs.id });
+  return row!.id;
+}
+const PIN = { lat: 41.83, lng: -71.39, radiusM: 250 };
+
+// What an update leaves of a job's place: the office sends what a person changed and nothing
+// else, and the server keeps the rest as it is stored.
+describe("a job's place, on an update that names what changed", () => {
+  const admin = async (geocoder: Geocoder = noGeocoder) =>
+    jobApi((await member(owner, w, "a", "admin")).who, geocoder);
+
+  it("goes with its address where Google found it or none was stored, in the circle it had", async () => {
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    const api = await admin(geocoder);
+    const found = await jobAt("google");
+    expect(
+      await api.update({
+        jobId: found,
+        address: "2 Elm St",
+        seen: { address: "1 Main St" },
+      }),
+    ).toMatchObject({
+      lookup: { outcome: "found", address: FOUND.address },
+      job: { address: "2 Elm St", location: { lat: FOUND.lat, radiusM: 150 } },
+    });
+    expect(await stored(found)).toMatchObject({
+      source: "google",
+      placeId: "ChIJ-found",
+    });
+    const none = await jobAt(null, { address: null });
+    expect(await api.update({ jobId: none, address: "3 Oak St" })).toMatchObject({
+      lookup: { outcome: "found" },
+      job: { location: { lat: FOUND.lat, radiusM: JOBSITE_RADIUS_M } },
+    });
+    expect(asked).toEqual(["2 Elm St", "3 Oak St"]);
+  });
+
+  it("is none once its address is another that is not found, or is blanked", async () => {
+    const { geocoder, asked } = stubGeocoder(null);
+    const api = await admin(geocoder);
+    const nowhere = {
+      lat: null,
+      lng: null,
+      radiusM: null,
+      source: null,
+      placeId: null,
+      locatedAt: null,
+    };
+    const lost = await jobAt("google");
+    expect(await api.update({ jobId: lost, address: "Nowhere" })).toMatchObject({
+      lookup: { outcome: "not_found" },
+      job: { address: "Nowhere", location: null },
+    });
+    expect(await stored(lost)).toEqual(nowhere);
+    const blanked = await jobAt("google");
+    expect(await api.update({ jobId: blanked, address: "" })).toMatchObject({
+      lookup: null,
+      job: { address: null, location: null },
+    });
+    expect(await stored(blanked)).toEqual(nowhere);
+    expect(asked).toEqual(["Nowhere"]);
+  });
+
+  it("stays where the office pasted it or the phone set it, whatever the address says", async () => {
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    const api = await admin(geocoder);
+    for (const source of ["pasted", "phone"] as const) {
+      const id = await jobAt(source);
+      const before = await stored(id);
+      expect(await api.update({ jobId: id, address: "2 Elm St" })).toMatchObject({
+        lookup: null,
+        job: { address: "2 Elm St", locationSource: source },
+      });
+      expect(await stored(id)).toEqual(before);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("takes a circle on its own, and keeps where it came from", async () => {
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    const api = await admin(geocoder);
+    const id = await jobAt("google");
+    const before = await stored(id);
+    expect(
+      await api.update({ jobId: id, radiusM: 400, seen: { radiusM: 150 } }),
+    ).toMatchObject({ lookup: null, job: { location: { lat: 41.8, radiusM: 400 } } });
+    expect(await stored(id)).toEqual({ ...before, radiusM: 400 });
+    // Beside a new address, it is the circle of the place found there.
+    expect(
+      await api.update({ jobId: id, address: "2 Elm St", radiusM: 300 }),
+    ).toMatchObject({ job: { location: { lat: FOUND.lat, radiusM: 300 } } });
+    expect(asked).toEqual(["2 Elm St"]);
+  });
+
+  it("takes a pair on its own, in the circle stored, and is looked up again by its address when it is emptied", async () => {
+    const { geocoder, asked } = stubGeocoder(FOUND);
+    const api = await admin(geocoder);
+    const id = await jobAt("google");
+    const seen = { location: { lat: 41.8, lng: -71.4 } };
+    expect(
+      await api.update({ jobId: id, location: { lat: 41.9, lng: -71.5 }, seen }),
+    ).toMatchObject({
+      lookup: null,
+      job: {
+        location: { lat: 41.9, lng: -71.5, radiusM: 150 },
+        locationSource: "pasted",
+      },
+    });
+    expect(
+      await api.update({
+        jobId: id,
+        location: null,
+        seen: { location: { lat: 41.9, lng: -71.5 } },
+      }),
+    ).toMatchObject({
+      lookup: { outcome: "found" },
+      job: { location: { lat: FOUND.lat, radiusM: 150 }, locationSource: "google" },
+    });
+    expect(asked).toEqual(["1 Main St"]);
+  });
+});
+
+// A job's form left open in the office while the phone marks the jobsite.
+describe("a place set from the phone while the office's form was open", () => {
+  // The form opened on `source`; then the phone set its pin.
+  const pinned = async (source: "google" | null, geocoder: Geocoder) => {
+    const label = crypto.randomUUID();
+    const api = jobApi((await member(owner, w, "a", "admin", { label })).who, geocoder);
+    const id = await jobAt(source);
+    await api.setLocation({ jobId: id, location: PIN });
+    return { api, id, pin: await stored(id) };
+  };
+
+  it("is not written over by a changed address", async () => {
+    for (const source of ["google", null] as const) {
+      const { geocoder, asked } = stubGeocoder(FOUND);
+      const { api, id, pin } = await pinned(source, geocoder);
+      expect(
+        await api.update({
+          jobId: id,
+          address: "2 Elm St",
+          seen: { address: "1 Main St" },
+        }),
+      ).toMatchObject({
+        result: "updated",
+        lookup: null,
+        job: { address: "2 Elm St", location: PIN, locationSource: "phone" },
+      });
+      expect(await stored(id)).toEqual(pin);
+      expect(asked).toEqual([]);
+    }
+  });
+
+  it("stops a circle, a pair or an emptied field typed over the place before it", async () => {
+    const { geocoder } = stubGeocoder(FOUND);
+    const was = { lat: 41.8, lng: -71.4 };
+    for (const [change, seen, field] of [
+      [{ radiusM: 400 }, { radiusM: 150 }, "radiusM"],
+      [{ location: { lat: 41.9, lng: -71.5 } }, { location: was }, "location"],
+      [{ location: null }, { location: was }, "location"],
+    ] as const) {
+      const { api, id, pin } = await pinned("google", geocoder);
+      expect(
+        await api.update({
+          jobId: id,
+          notes: "Dog",
+          ...change,
+          seen: { notes: null, ...seen },
+        }),
+      ).toMatchObject({
+        result: "rejected",
+        code: "stale",
+        fields: [field],
+        job: { notes: null, location: PIN, locationSource: "phone" },
+      });
+      expect(await stored(id)).toEqual(pin);
+      // Shown the pin, a second press goes through.
+      const now =
+        field === "radiusM"
+          ? { radiusM: 250 }
+          : { location: { lat: PIN.lat, lng: PIN.lng } };
+      expect(await api.update({ jobId: id, ...change, seen: now })).toMatchObject({
+        result: "updated",
+      });
+      expect(await stored(id)).not.toEqual(pin);
+    }
+    // Opened on a job with no place, its circle is none, not the one the field starts at.
+    const { api, id } = await pinned(null, geocoder);
+    expect(
+      await api.update({ jobId: id, radiusM: 400, seen: { radiusM: null } }),
+    ).toMatchObject({ code: "stale", fields: ["radiusM"] });
+  });
+
+  it("stands when it is set while Google is asked about a new address", async () => {
+    const api = jobApi((await member(owner, w, "a", "admin")).who, noGeocoder);
+    const id = await jobAt("google");
+    const slow: Geocoder = {
+      configured: true,
+      byAddress: async () => {
+        await api.setLocation({ jobId: id, location: PIN });
+        return FOUND;
+      },
+      byPlaceId: () => Promise.resolve(null),
+    };
+    const other = jobApi(
+      (await member(owner, w, "a", "admin", { label: "two" })).who,
+      slow,
+    );
+    expect(await other.update({ jobId: id, address: "2 Elm St" })).toMatchObject({
+      lookup: null,
+      job: { address: "2 Elm St", location: PIN, locationSource: "phone" },
+    });
+  });
+
+  it("is judged by the place as it is served: one past Google's 30 days is none", async () => {
+    const api = jobApi((await member(owner, w, "a", "admin")).who, noGeocoder);
+    const id = await jobAt("google", { daysAgo: 31 });
+    expect(
+      await api.update({
+        jobId: id,
+        location: { lat: 41.9, lng: -71.5 },
+        seen: { location: null },
+      }),
+    ).toMatchObject({ result: "updated", job: { locationSource: "pasted" } });
+  });
+});
+
+it("writes what Google found only under the address it was asked about", async () => {
+  const id = await jobAt("google");
+  const slow: Geocoder = {
+    configured: true,
+    // Another admin's address lands while Google answers for the one before.
+    byAddress: async () => {
+      await owner.update(jobs).set({ address: "9 Oak St" }).where(eq(jobs.id, id));
+      return FOUND;
+    },
+    byPlaceId: () => Promise.resolve(null),
+  };
+  const api = jobApi((await member(owner, w, "a", "admin")).who, slow);
+  expect(await api.update({ jobId: id, location: null })).toMatchObject({
+    result: "updated",
+    lookup: null,
+    job: { address: "9 Oak St", location: null },
   });
 });
 

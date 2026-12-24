@@ -158,6 +158,77 @@ describe("two admins at once", () => {
     ]);
   });
 
+  it("an edit that says what it saw, queued behind one of the same field, is `stale` and leaves the first", async () => {
+    const d = await world();
+    const id = await planned(d);
+    const seen = { userId: d.w1, jobId: d.J, workDate: DAY, ...HOURS };
+    let later!: Promise<unknown>;
+    await D.owner.transaction(async (tx) => {
+      await tx.execute(sql`update shifts set expected_end = '12:00' where id = ${id}`);
+      later = plan(d.second.who).update({
+        shiftId: id,
+        workDate: DAY,
+        expectedStart: "07:00",
+        expectedEnd: "16:00",
+        seen,
+      });
+      await waitForLockWait(D.owner, '%from "shifts"%for no key update%');
+    });
+    expect(await later).toMatchObject({
+      result: "rejected",
+      code: "stale",
+      stored: { workDate: DAY, expectedStart: "07:00", expectedEnd: "12:00" },
+    });
+    expect(await plansOf(d.companyId)).toEqual([
+      { id, workDate: DAY, expectedStart: "07:00:00", expectedEnd: "12:00:00" },
+    ]);
+  });
+
+  it("an edit that waited while the shift went to another day is `stale`, with the day it is on", async () => {
+    const d = await world();
+    const id = await planned(d);
+    let later!: Promise<unknown>;
+    await D.owner.transaction(async (tx) => {
+      await tx.execute(sql`update shifts set work_date = '2026-11-20' where id = ${id}`);
+      later = plan(d.second.who).update({
+        shiftId: id,
+        workDate: DAY,
+        expectedStart: "07:00",
+        expectedEnd: "12:00",
+      });
+      await waitForLockWait(D.owner, '%from "shifts"%for no key update%');
+    });
+    expect(await later).toMatchObject({
+      result: "rejected",
+      code: "stale",
+      stored: { workDate: "2026-11-20", expectedEnd: "15:30", worker: { id: d.w1 } },
+    });
+    expect(await plansOf(d.companyId)).toMatchObject([{ id, workDate: "2026-11-20" }]);
+  });
+
+  it("an edit that gives away a shift moved since it was seen waits for that person's day, where the shift is now", async () => {
+    const d = await world();
+    const id = await planned(d);
+    const TUESDAY = "2026-11-17";
+    await plan(d.admin.who).update({ shiftId: id, workDate: TUESDAY, ...HOURS });
+    let given!: Promise<unknown>;
+    await D.owner.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`shift-day:${d.w2}:${TUESDAY}`}, 0))`,
+      );
+      given = plan(d.second.who).update({
+        shiftId: id,
+        workDate: DAY,
+        ...HOURS,
+        userId: d.w2,
+        seen: { userId: d.w1, jobId: d.J, workDate: DAY, ...HOURS },
+      });
+      await waitForLockWait(D.owner, "%pg_advisory_xact_lock%");
+    });
+    expect(await given).toEqual({ result: "updated" });
+    expect(await plansOf(d.companyId)).toMatchObject([{ id, workDate: TUESDAY }]);
+  });
+
   it("an edit queued behind a removal finds nothing and brings nothing back", async () => {
     const d = await world();
     const id = await planned(d);

@@ -7,7 +7,9 @@
 // person's own name, sign-in addresses and language (me-form.tsx), and, where Clerk signs
 // people in, their passkeys (clerk-passkeys.tsx). Company and Time clock are an admin's
 // alone (`company.get`, `company.update`, which writes the keys it is given and no others,
-// so a switch is saved without resending the details); anyone else sees Me.
+// so a switch is saved without resending the details); anyone else sees Me. The details
+// stop where another screen changed one of them too (use-record-form.ts); a switch has two
+// values, so it never has to: whoever turned it, it is as it was asked to be.
 import { whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -22,9 +24,11 @@ import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { useClerkOn } from "../../providers";
+import { pick } from "../../record-form";
 import { DestructiveAction } from "../../row-editor";
 import { StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useRecordForm } from "../../use-record-form";
 import { useRole } from "../../use-role";
 import { MeForm } from "./me-form";
 import styles from "./settings.module.css";
@@ -109,7 +113,7 @@ type Draft = {
   phone: string;
   email: string;
   paymentInstructions: string;
-  terms: string;
+  invoiceTermsDays: string;
 };
 
 const draftOf = (c: Company): Draft => ({
@@ -120,30 +124,32 @@ const draftOf = (c: Company): Draft => ({
   phone: shownPhone(c.phone ?? ""),
   email: c.email ?? "",
   paymentInstructions: c.paymentInstructions ?? "",
-  terms: String(c.invoiceTermsDays),
+  invoiceTermsDays: String(c.invoiceTermsDays),
 });
 
 function Details({ company }: { company: Company }) {
   const { t, language } = useStrings();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  // What was typed, or null: then the fields show the record as fetched.
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const form = useRecordForm(company, draftOf);
+  const { typed: fields, errors } = form;
   const [note, setNote] = useState<string | null>(null);
   const [badTerms, setBadTerms] = useState(false);
   const [badPhone, setBadPhone] = useState(false);
-  const fields = draft ?? draftOf(company);
   const change = (patch: Partial<Draft>) => {
     setNote(null);
     setBadTerms(false);
     setBadPhone(false);
-    setDraft({ ...fields, ...patch });
+    form.type({ ...fields, ...patch });
   };
   const save = useMutation(
     trpc.company.update.mutationOptions({
-      onSuccess: async () => {
-        setDraft(null);
-        setNote(t.saved);
+      onSuccess: async (answer) => {
+        if ("result" in answer) form.answer(answer.company, answer.fields);
+        else {
+          form.answer(answer);
+          setNote(t.saved);
+        }
         // The header shows the company's name too.
         await queryClient.invalidateQueries(trpc.company.pathFilter());
       },
@@ -153,27 +159,27 @@ function Details({ company }: { company: Company }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setNote(null);
-    const days = /^\d{1,3}$/.test(fields.terms.trim()) ? Number(fields.terms) : NaN;
+    const terms = fields.invoiceTermsDays.trim();
+    const days = /^\d{1,3}$/.test(terms) ? Number(terms) : NaN;
     // Every refused field on one press, each under its field, the first with the focus:
     // the browser's own (an empty name) beside these two. The crew's WhatsApp button is
     // built from the phone, so one it cannot open is refused here. Blank is no phone.
-    const form = e.currentTarget as HTMLFormElement;
+    const element = e.currentTarget as HTMLFormElement;
     const phoneRefused =
       fields.phone.trim() !== "" && whatsAppLink(fields.phone) === null;
     const termsRefused = !(days >= 0 && days <= 365);
     setBadPhone(phoneRefused);
     setBadTerms(termsRefused);
-    if (!form.checkValidity() || phoneRefused || termsRefused) {
-      focusFirstRefused(form);
+    if (!element.checkValidity() || phoneRefused || termsRefused) {
+      focusFirstRefused(element);
       return;
     }
+    const changed = form.press(element);
+    // Nothing to save: nothing is asked.
+    if (changed.length === 0) return setNote(t.unchanged);
     save.mutate({
-      name: fields.name,
-      address: fields.address,
-      phone: fields.phone,
-      email: fields.email,
-      paymentInstructions: fields.paymentInstructions,
-      invoiceTermsDays: days,
+      ...pick({ ...fields, invoiceTermsDays: days }, changed),
+      seen: pick(form.opened, changed),
     });
   };
   return (
@@ -183,7 +189,7 @@ function Details({ company }: { company: Company }) {
       </h2>
       <p className={`secondary ${styles.explain}`}>{t.settings.companyExplain}</p>
       <form className={`${controls.card} ${styles.card}`} noValidate onSubmit={submit}>
-        <Field id="company-name" label={t.settings.companyName}>
+        <Field id="company-name" label={t.settings.companyName} error={errors.name}>
           <input
             id="company-name"
             className={controls.input}
@@ -195,7 +201,7 @@ function Details({ company }: { company: Company }) {
             onChange={(e) => change({ name: e.target.value })}
           />
         </Field>
-        <Field id="company-address" label={t.address}>
+        <Field id="company-address" label={t.address} error={errors.address}>
           <textarea
             id="company-address"
             className={controls.input}
@@ -209,7 +215,7 @@ function Details({ company }: { company: Company }) {
         <Field
           id="company-phone"
           label={t.phone}
-          error={badPhone ? t.settings.badPhone : null}
+          error={badPhone ? t.settings.badPhone : errors.phone}
           hint={t.companyPhoneHelp}
         >
           <input
@@ -222,7 +228,7 @@ function Details({ company }: { company: Company }) {
             onChange={(e) => change({ phone: e.target.value })}
           />
         </Field>
-        <Field id="company-email" label={t.settings.companyEmail}>
+        <Field id="company-email" label={t.settings.companyEmail} error={errors.email}>
           <input
             id="company-email"
             className={controls.input}
@@ -233,24 +239,25 @@ function Details({ company }: { company: Company }) {
             onChange={(e) => change({ email: e.target.value })}
           />
         </Field>
-        <Field id="company-pay" label={t.settings.howToPay}>
+        <Field
+          id="company-pay"
+          label={t.settings.howToPay}
+          error={errors.paymentInstructions}
+          hint={t.settings.howToPayHint}
+        >
           <textarea
             id="company-pay"
             className={controls.input}
             rows={4}
             maxLength={2000}
-            aria-describedby="company-pay-hint"
             value={fields.paymentInstructions}
             onChange={(e) => change({ paymentInstructions: e.target.value })}
           />
-          <p id="company-pay-hint" className={`secondary ${controls.caption}`}>
-            {t.settings.howToPayHint}
-          </p>
         </Field>
         <Field
           id="company-terms"
           label={t.settings.terms}
-          error={badTerms ? t.settings.badTerms : null}
+          error={badTerms ? t.settings.badTerms : errors.invoiceTermsDays}
           hint={t.settings.termsHint}
         >
           <input
@@ -259,8 +266,8 @@ function Details({ company }: { company: Company }) {
             type="text"
             inputMode="numeric"
             maxLength={3}
-            value={fields.terms}
-            onChange={(e) => change({ terms: e.target.value })}
+            value={fields.invoiceTermsDays}
+            onChange={(e) => change({ invoiceTermsDays: e.target.value })}
           />
         </Field>
         <Field id="company-zone" label={t.settings.timezone}>
@@ -281,7 +288,7 @@ function Details({ company }: { company: Company }) {
         <WriteButton type="submit" className={controls.primary} pending={save.isPending}>
           {t.settings.saveCompany}
         </WriteButton>
-        <Note text={note} />
+        <Note text={form.stopped ?? note} />
       </form>
     </section>
   );

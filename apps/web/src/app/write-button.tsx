@@ -1,7 +1,8 @@
 // A button that writes (save, send, issue, invite): while its write is pending it keeps
 // the act's own words with an ellipsis ("Save…"), is marked busy for a screen reader, and
-// takes no second press. The outcome is said beside it, on the server's answer, by the
-// screen that asked. The one rule for every office button that writes.
+// takes no second press; nor is the second click of a double click one, which may land after
+// a quick answer and before it is read. The outcome is said beside it, on the server's
+// answer, by the screen that asked. The one rule for every office button that writes.
 //
 // Busy, it refuses the press itself rather than being disabled: a disabled button loses
 // the focus, which would leave a keyboard user on the page, or outside an open panel.
@@ -25,7 +26,7 @@ export function WriteButton({
       aria-busy={pending || undefined}
       aria-disabled={pending || undefined}
       onClick={(e) => {
-        if (pending) {
+        if (pending || e.detail > 1) {
           e.preventDefault();
           return;
         }

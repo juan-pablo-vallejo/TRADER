@@ -9,7 +9,7 @@
 // A shift someone has clocked in on is started: its day and start are fixed, and it is
 // not read-only. It can end early, and the person can be moved to another jobsite from
 // the time now (api shifts/move.ts); each says what it will do before it does it.
-import { addDays } from "@trader/api/contract";
+import { addDays, type ShiftPlan } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
@@ -36,7 +36,7 @@ import {
   type Week,
   type WeekShift,
 } from "./schedule-view";
-import { sameAs, type Change } from "./optimistic";
+import { askedOf, type Change, type Removal, type Reopened } from "./optimistic";
 import { WriteButton } from "../../write-button";
 import { jobOption, type Formatters } from "../../format";
 
@@ -299,15 +299,29 @@ function Overlaps({ overlaps }: { overlaps: Overlap[] }) {
   );
 }
 
+// A change that was not made, opened again: what was chosen, and why it was not made.
+export type Again = Omit<Reopened, "shift"> & { id: number; note: string };
+
+// A list to choose from, with what the form already holds in it whatever has become of that
+// since.
+const holding = <T extends { id: string }>(list: T[], ...held: T[]): T[] =>
+  held.reduce(
+    (all, own) => (all.some((x) => x.id === own.id) ? all : [own, ...all]),
+    list,
+  );
+
 export function EditShift({
   shift,
+  again,
   week,
   people,
   jobs,
   onClose,
   onChange,
 }: {
+  // As it was when the panel opened: what is saved is worked out from it.
   shift: WeekShift;
+  again?: Again;
   week: Week;
   // Whom a shift nobody has started can be given to: the active workers.
   people: { id: string; name: string }[];
@@ -326,18 +340,24 @@ export function EditShift({
   const { t, f } = useStrings();
   const s = t.schedule;
   const formId = useId();
-  const [workDate, setWorkDate] = useState(shift.workDate);
-  const [start, setStart] = useState(shift.expectedStart);
-  const [end, setEnd] = useState(shift.expectedEnd);
-  const [userId, setUserId] = useState(shift.worker.id);
-  const [jobId, setJobId] = useState(shift.job.id);
-  const [note, setNote] = useState<string | null>(null);
-  // The shift's own person and jobsite stay in their lists whatever has become of them
-  // since: keeping them is always allowed (api shifts/write.ts).
-  const whom = people.some((p) => p.id === shift.worker.id)
-    ? people
-    : [shift.worker, ...people];
-  const where = jobs.some((j) => j.id === shift.job.id) ? jobs : [shift.job, ...jobs];
+  const from = again?.form ?? shift;
+  const [workDate, setWorkDate] = useState(from.workDate);
+  const [start, setStart] = useState(from.expectedStart);
+  const [end, setEnd] = useState(from.expectedEnd);
+  const [userId, setUserId] = useState(from.worker.id);
+  const [jobId, setJobId] = useState(from.job.id);
+  const [note, setNote] = useState<string | null>(again?.note ?? null);
+  // The fields somebody else changed too: each says what it is stored as now, until it is
+  // changed here again.
+  const [conflicts, setConflicts] = useState(again?.conflicts ?? []);
+  const theirs = (field: keyof ShiftPlan, stored: string) =>
+    conflicts.includes(field) ? t.changedElsewhere.now(stored) : null;
+  const first = (field: keyof ShiftPlan) => (conflicts[0] === field ? "" : undefined);
+  const settle = (field: keyof ShiftPlan) =>
+    setConflicts((now) => now.filter((x) => x !== field));
+  // Keeping the shift's own person and jobsite is always allowed (api shifts/write.ts).
+  const whom = holding(people, shift.worker, from.worker);
+  const where = holding(jobs, shift.job, from.job);
   const person = whom.find((p) => p.id === userId) ?? shift.worker;
 
   const dayShifts = week.shifts.filter(
@@ -353,21 +373,15 @@ export function EditShift({
       setNote(s.endAfterStart);
       return;
     }
-    const job = where.find((j) => j.id === jobId);
-    const to = {
+    const job = where.find((j) => j.id === jobId) ?? shift.job;
+    const to = askedOf(shift, {
       workDate,
       expectedStart: start,
       expectedEnd: end,
-      ...(userId === shift.worker.id
-        ? {}
-        : { worker: { id: person.id, name: person.name, active: true } }),
-      ...(job === undefined || job.id === shift.job.id
-        ? {}
-        : {
-            job: { id: job.id, name: job.name, status: job.status, located: job.located },
-          }),
-    };
-    if (sameAs(shift, to)) return onClose(t.unchanged);
+      worker: { id: person.id, name: person.name, active: true },
+      job: { id: job.id, name: job.name, status: job.status, located: job.located },
+    });
+    if (Object.keys(to).length === 0) return onClose(t.unchanged);
     onChange({ kind: "update", shift, to });
   };
   const title = s.shiftOf(shift.worker.name);
@@ -408,12 +422,20 @@ export function EditShift({
             </Link>
           </p>
           <form onSubmit={submit} className={styles.form}>
-            <Field id={`${formId}-person`} label={s.person}>
+            <Field
+              id={`${formId}-person`}
+              label={s.person}
+              error={theirs("userId", shift.worker.name)}
+            >
               <select
                 id={`${formId}-person`}
                 className={controls.select}
+                data-autofocus={first("userId")}
                 value={userId}
-                onChange={(e) => setUserId(e.target.value)}
+                onChange={(e) => {
+                  settle("userId");
+                  setUserId(e.target.value);
+                }}
               >
                 {whom.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -422,12 +444,20 @@ export function EditShift({
                 ))}
               </select>
             </Field>
-            <Field id={`${formId}-job`} label={s.jobsite}>
+            <Field
+              id={`${formId}-job`}
+              label={s.jobsite}
+              error={theirs("jobId", shift.job.name)}
+            >
               <select
                 id={`${formId}-job`}
                 className={controls.select}
+                data-autofocus={first("jobId")}
                 value={jobId}
-                onChange={(e) => setJobId(e.target.value)}
+                onChange={(e) => {
+                  settle("jobId");
+                  setJobId(e.target.value);
+                }}
               >
                 {where.map((j) => (
                   <option key={j.id} value={j.id}>
@@ -436,12 +466,20 @@ export function EditShift({
                 ))}
               </select>
             </Field>
-            <Field id={`${formId}-day`} label={s.day}>
+            <Field
+              id={`${formId}-day`}
+              label={s.day}
+              error={theirs("workDate", f.weekDay(shift.workDate))}
+            >
               <select
                 id={`${formId}-day`}
                 className={controls.select}
+                data-autofocus={first("workDate")}
                 value={workDate}
-                onChange={(e) => setWorkDate(e.target.value)}
+                onChange={(e) => {
+                  settle("workDate");
+                  setWorkDate(e.target.value);
+                }}
               >
                 {week.days.map((day) => (
                   <option key={day} value={day}>
@@ -451,24 +489,40 @@ export function EditShift({
               </select>
             </Field>
             <div className={styles.times}>
-              <Field id={`${formId}-start`} label={s.start}>
+              <Field
+                id={`${formId}-start`}
+                label={s.start}
+                error={theirs("expectedStart", f.wall(shift.expectedStart))}
+              >
                 <input
                   id={`${formId}-start`}
                   className={controls.input}
                   type="time"
                   required
+                  data-autofocus={first("expectedStart")}
                   value={start}
-                  onChange={(e) => setStart(e.target.value)}
+                  onChange={(e) => {
+                    settle("expectedStart");
+                    setStart(e.target.value);
+                  }}
                 />
               </Field>
-              <Field id={`${formId}-end`} label={s.end}>
+              <Field
+                id={`${formId}-end`}
+                label={s.end}
+                error={theirs("expectedEnd", f.wall(shift.expectedEnd))}
+              >
                 <input
                   id={`${formId}-end`}
                   className={controls.input}
                   type="time"
                   required
+                  data-autofocus={first("expectedEnd")}
                   value={end}
-                  onChange={(e) => setEnd(e.target.value)}
+                  onChange={(e) => {
+                    settle("expectedEnd");
+                    setEnd(e.target.value);
+                  }}
                 />
               </Field>
             </div>
@@ -524,9 +578,9 @@ export function AddShift({
   // The employee and the day the form opens on, when a cell's own button opened it.
   first: { userId?: string; day?: string };
   onClose: (note: string | null) => void;
-  // Every day asked for was added: what to say, and the new shifts' ids, so the screen
-  // can offer to take them back.
-  onAdded: (note: string, shiftIds: string[]) => void;
+  // Every day asked for was added: what to say, and what takes the new shifts back as they
+  // were made, which the screen offers.
+  onAdded: (note: string, made: Removal[]) => void;
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
@@ -615,7 +669,7 @@ export function AddShift({
 
   const create = useMutation(
     trpc.shift.create.mutationOptions({
-      onSuccess: async (answer) => {
+      onSuccess: async (answer, { userId, jobId, expectedStart, expectedEnd }) => {
         if (answer.result === "rejected") {
           setNote(refusalText(s, answer, label, f));
           return;
@@ -638,7 +692,10 @@ export function AddShift({
             done,
             answer.days
               .filter((d) => d.result === "created")
-              .map((d) => idFor(d.workDate)),
+              .map(({ id, workDate }) => ({
+                shiftId: id,
+                seen: { userId, jobId, workDate, expectedStart, expectedEnd },
+              })),
           );
           return;
         }

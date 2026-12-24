@@ -145,6 +145,8 @@ export const es: Catalog = {
     undoneChange: "Deshecho: el turno quedó como estaba.",
     undoneAdd: "Deshecho: no se agregó nada.",
     notUndone: (why) => `No se pudo deshacer. ${why}`,
+    notSaved: (why) => `No se guardó nada. ${why}`,
+    changedTo: (value) => `En otra pantalla se cambió a: ${value}`,
   },
   invoices: {
     title: "Facturas",
@@ -584,6 +586,8 @@ export const es: Catalog = {
       locked:
         "Alguien marcó entrada en este turno, así que no puede cambiar. Corrige sus horas en Horas, en la oficina.",
       stale: "Este turno cambió mientras tanto. Cierra esto e inténtalo de nuevo.",
+      changed: "Este turno cambió en otra pantalla.",
+      gone: "Este turno se quitó en otra pantalla.",
       not_earlier: "Elige una hora anterior al final que el turno tiene ahora.",
       failed: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo.",
     },

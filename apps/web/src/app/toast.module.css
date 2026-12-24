@@ -22,6 +22,12 @@
      places it; nothing moves under reduced motion (theme.css). */
   animation: toast-in var(--enter) var(--ease);
 }
+/* Its buttons keep together, whether beside the words or under them. */
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 @keyframes toast-in {
   from {
     opacity: 0;

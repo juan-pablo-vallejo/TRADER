@@ -1,22 +1,25 @@
 // The two pieces every editor is built from — a section, and the footer where a destructive
 // button stands last and alone — and the destructive action itself, which says what it will do
 // before it does it.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import table from "./table.module.css";
 
-// A section of an editor; the heading is for a section holding more than one field.
+// A section of an editor; the heading is for a section holding more than one field. `ref`
+// is for one saved by itself, whose refused field takes the focus.
 export function EditorSection({
   heading,
   children,
+  ref,
 }: {
   heading?: string;
   children: ReactNode;
+  ref?: Ref<HTMLElement>;
 }) {
   return (
-    <section className={table.section}>
+    <section ref={ref} className={table.section}>
       {heading !== undefined && <h3 className="body-strong">{heading}</h3>}
       {children}
     </section>

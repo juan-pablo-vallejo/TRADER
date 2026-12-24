@@ -14,7 +14,12 @@ import { StyleSheet, View } from "react-native";
 
 import { READS } from "../admin/kept";
 import { useAdminApi, useKept, useKeptAll, useWrote } from "../admin/kept-provider";
-import { offeredShift, writeRefusal, type Week } from "../admin/schedule";
+import {
+  offeredShift,
+  type RemoveInput,
+  type Week,
+  writeRefusal,
+} from "../admin/schedule";
 import { announce, felt } from "../feedback";
 import { useStrings } from "../i18n";
 import { createMinter } from "../ids";
@@ -38,7 +43,8 @@ const isWeek = (key: string) => key.startsWith("shift.week:");
 type Problem = Refusal | "pickPerson" | "pickJob";
 
 export type Added = {
-  shiftId: string;
+  // Takes the new shift back, only as it was made.
+  undo: RemoveInput;
   personName: string;
   workDate: string;
 };
@@ -146,12 +152,10 @@ export function AddShiftForm({
     held.current = send;
     setSaving(true);
     setProblem(null);
+    const plan = { userId: personId, jobId, expectedStart: start, expectedEnd: end };
     try {
       const answer = await api.shift.create.mutate({
-        userId: personId,
-        jobId,
-        expectedStart: start,
-        expectedEnd: end,
+        ...plan,
         days: [{ id: send.id, workDate: day }],
       });
       const refusal = writeRefusal(answer);
@@ -160,7 +164,11 @@ export function AddShiftForm({
         return refuse(refusal);
       }
       void wrote("add");
-      onAdded({ shiftId: send.id, personName: name, workDate: day });
+      onAdded({
+        undo: { shiftId: send.id, seen: { ...plan, workDate: day } },
+        personName: name,
+        workDate: day,
+      });
     } catch {
       refuse("failed");
     } finally {

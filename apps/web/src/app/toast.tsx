@@ -1,9 +1,9 @@
 "use client";
 
-// A toast: one line that says what was just done, with at most one action (Undo). It
-// waits while the pointer or the focus is on it, so nobody loses the action while
-// reaching for it. Once pressed, the action keeps it up until the screen gives it the
-// outcome, said in the same place; a refusal stays until closed.
+// A toast: one line that says what was just done, with at most one action (Undo, or a
+// refused change opened again). It waits while the pointer or the focus is on it, so nobody
+// loses the action while reaching for it. Once pressed, the action keeps it up until the
+// screen gives it the outcome, said in the same place; a refusal stays until closed.
 //
 // Ctrl or Cmd+Z runs the action while the toast shows, unless the focus is in a field
 // where those keys undo typing. When the focus has fallen to the page (the shift it was on
@@ -20,6 +20,7 @@ import {
 import { createPortal } from "react-dom";
 
 import controls from "./controls.module.css";
+import { useStrings } from "./i18n";
 import styles from "./toast.module.css";
 
 const TOAST_MS = 7000;
@@ -82,10 +83,11 @@ export function Toast({
   onAction?: () => void;
   // The action was pressed and its answer has not come: the toast waits, saying so.
   busy?: boolean;
-  // A refusal: it waits to be closed rather than going by itself.
+  // A refusal: it waits to be closed, by its own Close, rather than going by itself.
   stays?: boolean;
   onDone: () => void;
 }) {
+  const { t } = useStrings();
   const [held, setHeld] = useState(false);
   // Read again as the toast is put on the page: a screen that closes its panel in the same
   // render as it raises the toast still had the panel when the toast first chose, and React
@@ -140,15 +142,21 @@ export function Toast({
     return () => cancelAnimationFrame(frame);
   }, [where]);
 
-  // The action gone while it held the focus: the heading takes it, until the screen puts
-  // it somewhere better (the shift that came back).
-  const hasAction = action !== undefined;
+  // The action, then Close on one that stays. The first is one button through every word it
+  // says, so the focus on it is kept when Undo gives way to a refusal.
+  const buttons = [
+    ...(action === undefined ? [] : [{ name: action, press: onAction, waits: busy }]),
+    ...(stays ? [{ name: t.close, press: onDone, waits: false }] : []),
+  ];
+  // The last button gone while it held the focus: the heading takes it, until the screen
+  // puts it somewhere better (the shift that came back).
+  const hasButton = buttons.length > 0;
   useLayoutEffect(() => {
-    if (!hasAction && focused.current) {
+    if (!hasButton && focused.current) {
       focused.current = false;
       toHeading();
     }
-  }, [hasAction]);
+  }, [hasButton]);
   useLayoutEffect(
     () => () => {
       if (focused.current) toHeading();
@@ -176,20 +184,25 @@ export function Toast({
       }}
     >
       <span className="body">{text}</span>
-      {action !== undefined && (
-        <button
-          ref={button}
-          type="button"
-          className={controls.secondary}
-          aria-busy={busy || undefined}
-          aria-disabled={busy || undefined}
-          onClick={() => {
-            if (!busy) onAction?.();
-          }}
-        >
-          {action}
-          {busy ? "…" : null}
-        </button>
+      {hasButton && (
+        <span className={styles.buttons}>
+          {buttons.map(({ name, press, waits }, i) => (
+            <button
+              key={i}
+              ref={i === 0 ? button : undefined}
+              type="button"
+              className={controls.secondary}
+              aria-busy={waits || undefined}
+              aria-disabled={waits || undefined}
+              onClick={() => {
+                if (!waits) press?.();
+              }}
+            >
+              {name}
+              {waits ? "…" : null}
+            </button>
+          ))}
+        </span>
       )}
     </div>,
     where,

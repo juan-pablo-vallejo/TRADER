@@ -6,14 +6,20 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ useWindowDimensions: () => ({}) }));
 
 import {
+  carriedOn,
   editOf,
+  editProblem,
   endEarlyOffered,
   endEarlyProblem,
   offeredJob,
   offeredShift,
   offeredTimes,
+  removalOf,
   restoreOf,
+  seenRefusal,
+  sheetShift,
   shiftsOn,
+  steppedEnd,
   stripColumns,
   weekDays,
   writeRefusal,
@@ -195,37 +201,99 @@ describe("a shift changed in its sheet", () => {
     expect(editOf(x, kept).same).toBe(true);
   });
 
+  it("is no change in a sheet not touched, whatever the week has read since it opened", () => {
+    const newest = { ...x, expectedEnd: "14:00", worker: { ...luis, active: true } };
+    const on = sheetShift(x, week("2026-12-14", [newest]));
+    expect(editOf(on, kept).same).toBe(true);
+    // Moved to another week, or removed: the sheet still works from what it opened on.
+    expect(sheetShift(x, week("2026-12-14", []))).toBe(x);
+    expect(sheetShift(x, null)).toBe(x);
+  });
+
+  it("is shown as it is now once someone has clocked in on it", () => {
+    const started = { ...x, expectedEnd: "14:00", locked: true };
+    expect(sheetShift(x, week("2026-12-14", [started]))).toBe(started);
+  });
+
   it("names neither the person nor the job when only the day or the hours change", () => {
     const edit = editOf(x, { ...kept, workDate: "2026-12-17", expectedEnd: "13:00" });
     expect(edit.same).toBe(false);
-    expect(edit.to).toEqual({
+    expect(edit.to).toMatchObject({
       shiftId: x.id,
       workDate: "2026-12-17",
       expectedStart: "08:00",
       expectedEnd: "13:00",
     });
-    expect(edit.back).toEqual({
+    expect(edit.back).toMatchObject({
       shiftId: x.id,
       workDate: "2026-12-16",
       expectedStart: "08:00",
       expectedEnd: "12:00",
     });
+    for (const write of [edit.to, edit.back]) {
+      expect(write).not.toHaveProperty("userId");
+      expect(write).not.toHaveProperty("jobId");
+    }
+  });
+
+  it("says what it saw, and its Undo what it undoes", () => {
+    const form = { ...kept, workDate: "2026-12-17", userId: LUIS };
+    const edit = editOf(x, form);
+    expect(edit.to.seen).toEqual(kept);
+    expect(edit.back.seen).toEqual(form);
+    expect(removalOf(x)).toEqual({ shiftId: x.id, seen: kept });
+  });
+
+  it("goes on over what somebody else stored, with what was chosen, and is then saved", () => {
+    const form = { ...kept, expectedEnd: "13:00", userId: LUIS };
+    const { locked: _l, copyId: _c, ...row } = x;
+    const stored = { ...row, expectedStart: "09:00", expectedEnd: "11:00" };
+    const on = carriedOn(x, form, stored);
+    expect(on.shift).toEqual({ ...x, expectedStart: "09:00", expectedEnd: "11:00" });
+    // Theirs where only they changed it; what was chosen where both did.
+    expect(on.form).toEqual({ ...form, expectedStart: "09:00" });
+    expect(on.conflicts).toEqual(["expectedEnd"]);
+    const again = editOf(on.shift, on.form);
+    expect(again.to).toEqual({
+      shiftId: x.id,
+      workDate: "2026-12-16",
+      expectedStart: "09:00",
+      expectedEnd: "13:00",
+      userId: LUIS,
+      seen: { ...kept, expectedStart: "09:00", expectedEnd: "11:00" },
+    });
+  });
+
+  // The failure: the start chosen here and the end stored there crossed, every save was
+  // refused as one that could not be told, and the end could not be moved past the start.
+  it("says so when its start and the end stored meanwhile cross, and End steps past it", () => {
+    const { locked: _l, copyId: _c, ...row } = x;
+    const form = { ...kept, expectedStart: "11:30" };
+    expect(editProblem(form)).toBeNull();
+    const on = carriedOn(x, form, { ...row, expectedEnd: "11:00" });
+    expect(on.conflicts).toEqual([]);
+    expect(on.form).toEqual({ ...kept, expectedStart: "11:30", expectedEnd: "11:00" });
+    expect(editProblem(on.form)).toBe("not_after_start");
+    expect(editProblem({ ...form, expectedEnd: "11:30" })).toBe("not_after_start");
+    let end = on.form.expectedEnd;
+    for (const next of ["11:15", "11:30", "11:45"]) {
+      end = steppedEnd("11:30", end, next);
+      expect(end).toBe(next);
+    }
+    // From there never back to the start, and never over midnight.
+    expect(steppedEnd("11:30", "11:45", "11:30")).toBe("11:45");
+    expect(steppedEnd("11:30", "23:45", "00:00")).toBe("23:45");
   });
 
   it("names the person and the job that change, and Undo names the ones it had", () => {
     const edit = editOf(x, { ...kept, userId: LUIS, jobId: K });
     expect(edit.same).toBe(false);
-    expect(edit.to).toEqual({ shiftId: x.id, ...kept, userId: LUIS, jobId: K });
-    expect(edit.back).toEqual({ shiftId: x.id, ...kept });
+    expect(edit.to).toMatchObject({ shiftId: x.id, ...kept, userId: LUIS, jobId: K });
+    expect(edit.back).toMatchObject({ shiftId: x.id, ...kept });
     // One of the two alone.
     const person = editOf(x, { ...kept, userId: LUIS });
-    expect(person.to).toEqual({
-      shiftId: x.id,
-      workDate: "2026-12-16",
-      expectedStart: "08:00",
-      expectedEnd: "12:00",
-      userId: LUIS,
-    });
+    expect(person.to).toHaveProperty("userId", LUIS);
+    expect(person.to).not.toHaveProperty("jobId");
     expect(person.back).not.toHaveProperty("jobId");
     expect(person.back).toHaveProperty("userId", ANA);
   });
@@ -245,6 +313,15 @@ describe("a schedule write's refusal", () => {
     // The id taken meanwhile: the week changed, read it again.
     expect(writeRefusal({ result: "rejected", code: "id_conflict" })).toBe("stale");
     expect(writeRefusal({ result: "rejected", code: "new_code" })).toBe("failed");
+  });
+
+  it("tells somebody else's change from their removal, in a write that says what it saw", () => {
+    const stored = { id: "one" };
+    expect(seenRefusal({ result: "updated" })).toBeNull();
+    expect(seenRefusal({ result: "rejected", code: "stale", stored })).toBe("changed");
+    expect(seenRefusal({ result: "rejected", code: "stale" })).toBe("gone");
+    expect(seenRefusal({ result: "rejected", code: "locked" })).toBe("locked");
+    expect(seenRefusal({ result: "rejected", code: "started" })).toBe("clocked");
   });
 
   it("reads a planned day's own answer", () => {

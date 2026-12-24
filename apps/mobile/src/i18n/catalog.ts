@@ -142,6 +142,10 @@ export type Catalog = {
     undoneChange: string;
     undoneAdd: string;
     notUndone: (why: string) => string;
+    // A save stopped by what somebody else changed meanwhile, and at each field both
+    // changed, what it is stored as now.
+    notSaved: (why: string) => string;
+    changedTo: (value: string) => string;
   };
   // Invoices, admins only: the list, one invoice, Email to customer and Record a payment
   // (app/(tabs)/invoices/index.tsx and [id].tsx), in the office's words (apps/web's
@@ -593,6 +597,8 @@ export type Catalog = {
       clocked: string;
       locked: string;
       stale: string;
+      changed: string;
+      gone: string;
       not_earlier: string;
       failed: string;
     };

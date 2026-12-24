@@ -4,23 +4,26 @@
 // (read.ts, suggest) holds that figure as it was then, never follows the hours, and keeps
 // the day it was copied from.
 // `save` replaces the draft's lines whole, in the order sent, and sets its tax: what is
-// stored is what the admin saw. An issued invoice is not changed here at all — the database
-// refuses it as well.
+// stored is what the admin saw. A draft is one thing, so a save that names the one it
+// started from (`seen`) writes nothing over one stored since: it answers that one instead.
+// An issued invoice is not changed here at all — the database refuses it as well.
 //
 // Ids are the browser's: a `create` sent again answers `duplicate`. Lock order: the caller
 // re-read, then the invoice's row FOR UPDATE, which is what an issue takes, so a save and an
 // issue of one draft never interleave. Who
 // issued and who voided an invoice are on its row.
 import { invoiceLineItems, invoices, jobs } from "@trader/db/schema";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { MAX_SEEN_DRAFTS } from "../contract/limits";
 import { workDay } from "../shifts/write";
 import type { Tx } from "../core/context";
 import { lockActiveSelf } from "../core/locks";
 import type { AppUser } from "../core/resolve-user";
 import { forbidden } from "../core/trpc";
 import { amountCents, lineInput, MAX_CENTS, MAX_LINES, taxInput } from "./lines";
+import { readInvoice, readOutput } from "./read";
 
 export const createInput = z.strictObject({
   id: z.uuid({ version: "v7" }),
@@ -32,8 +35,8 @@ export const createOutput = z.discriminatedUnion("result", [
   z.strictObject({ result: z.literal("rejected"), code: z.literal("id_conflict") }),
 ]);
 
-export const updateInput = z.strictObject({
-  invoiceId: z.uuid(),
+// Everything of a draft that a save writes.
+const draftInput = z.strictObject({
   taxCents: taxInput,
   // The day it is due, when the draft names one; null leaves it to the company's terms,
   // which issuing fills it from.
@@ -45,12 +48,30 @@ export const updateInput = z.strictObject({
       message: "A line id is used once.",
     }),
 });
-export const updateOutput = z.discriminatedUnion("result", [
+type Draft = z.output<typeof draftInput>;
+// The draft a save or an issue starts from: the one its page was shown and, since an answer
+// can be lost, each one that page sent afterwards without learning whether it was stored.
+// Left out, nothing is compared.
+export const seenDrafts = z.array(draftInput).min(1).max(MAX_SEEN_DRAFTS).optional();
+
+export const updateInput = z.strictObject({
+  invoiceId: z.uuid(),
+  ...draftInput.shape,
+  seen: seenDrafts,
+});
+export const updateOutput = z.union([
   z.strictObject({ result: z.literal("saved") }),
   z.strictObject({
     result: z.literal("rejected"),
     // `issued`: no longer a draft. `too_large`: a line's amount or the total would not fit.
     code: z.enum(["issued", "too_large"]),
+  }),
+  // Stored again since it was seen, by another screen or another admin: nothing is written,
+  // and this is the invoice as it is now.
+  z.strictObject({
+    result: z.literal("rejected"),
+    code: z.literal("stale"),
+    stored: readOutput,
   }),
 ]);
 
@@ -107,6 +128,43 @@ export async function lockInvoice(tx: Tx, invoiceId: string) {
   return invoice;
 }
 
+// By what a draft holds, never by when it was stored: two saves can share a millisecond.
+const contentOf = (draft: Draft): string =>
+  JSON.stringify([
+    draft.taxCents,
+    draft.dueOn,
+    draft.lines.map((l) => [
+      l.id,
+      l.description,
+      l.quantity,
+      l.unit,
+      l.unitPriceCents,
+      l.workDate,
+    ]),
+  ]);
+
+// Whether the draft stored is one of `drafts`. The caller holds its row (lockInvoice).
+export async function isStored(
+  tx: Tx,
+  invoice: { id: string; taxCents: number; dueOn: string | null },
+  drafts: readonly Draft[],
+): Promise<boolean> {
+  const lines = await tx
+    .select({
+      id: invoiceLineItems.id,
+      description: invoiceLineItems.description,
+      quantity: invoiceLineItems.quantity,
+      unit: invoiceLineItems.unit,
+      unitPriceCents: invoiceLineItems.unitPriceCents,
+      workDate: invoiceLineItems.workDate,
+    })
+    .from(invoiceLineItems)
+    .where(eq(invoiceLineItems.invoiceId, invoice.id))
+    .orderBy(asc(invoiceLineItems.position), asc(invoiceLineItems.id));
+  const stored = contentOf({ taxCents: invoice.taxCents, dueOn: invoice.dueOn, lines });
+  return drafts.some((draft) => contentOf(draft) === stored);
+}
+
 export async function updateInvoice(
   tx: Tx,
   user: AppUser,
@@ -116,6 +174,14 @@ export async function updateInvoice(
   const invoice = await lockInvoice(tx, input.invoiceId);
   if (invoice === undefined) throw forbidden();
   if (invoice.issuedAt !== null) return { result: "rejected", code: "issued" };
+  // What is stored may also be this very draft: the save sent again.
+  if (
+    input.seen !== undefined &&
+    !(await isStored(tx, invoice, [...input.seen, input]))
+  ) {
+    const stored = await readInvoice(tx, { invoiceId: invoice.id });
+    return { result: "rejected", code: "stale", stored };
+  }
 
   const lines = [];
   let subtotal = 0;

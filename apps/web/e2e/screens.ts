@@ -8,6 +8,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { en, type Catalog } from "../src/app/i18n/en";
+import { elsewhere } from "./elsewhere";
 import { go } from "./go";
 import { es } from "../src/app/i18n/es";
 
@@ -55,6 +56,19 @@ const main = (page: Page) => page.getByRole("main");
 const firstRowButton = async (page: Page) => {
   await main(page).getByRole("table").getByRole("button").first().click();
   await page.getByRole("dialog").waitFor();
+};
+
+// Settings, saved with its invoice terms moved by so many days. A cell of the sweep beside
+// this one saves them too, and stops it as another admin would: pressed again, it is kept.
+const savedTerms = async (page: Page, t: Catalog, by: number) => {
+  const terms = page.locator("#company-terms");
+  await terms.fill(String(Number(await terms.inputValue()) + by));
+  for (let stopped = true, tries = 0; stopped && tries < 5; tries++) {
+    const answer = page.waitForResponse("**/api/trpc/**company.update**");
+    await page.getByRole("button", { name: t.settings.saveCompany }).click();
+    stopped = (await (await answer).text()).includes('"stale"');
+  }
+  await page.getByRole("main").getByText(t.saved, { exact: true }).waitFor();
 };
 
 const firstLink = async (page: Page, prefix: string) => {
@@ -112,6 +126,33 @@ async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
   await page.getByRole("button", { name: s.issue }).last().click();
   await page.getByRole("button", { name: s.recordPayment }).waitFor();
   issued.set(page, new URL(page.url()).pathname);
+}
+
+// The first job's details, saved over what another screen changed since they were opened. A
+// cell of the sweep beside this one can put them back under it, and the save then goes
+// through: typed anew and saved again, until it is stopped.
+const jobBefore = new WeakMap<Page, Record<string, unknown>>();
+async function stoppedDetails(page: Page, t: Catalog): Promise<void> {
+  await firstRowButton(page);
+  const panel = page.getByRole("dialog");
+  const notes = panel.locator('[id$="-notes"]');
+  const address = panel.locator('[id$="-address"]');
+  const jobId = new URL(page.url()).searchParams.get("job");
+  const was = { notes: await notes.inputValue(), address: await address.inputValue() };
+  jobBefore.set(page, { jobId, ...was });
+  for (let stopped = false, tries = 0; !stopped && tries < 5; tries++) {
+    await notes.fill(tries === 0 ? "Ring twice" : `Ring ${tries + 2} times`);
+    await address.fill(`${tries + 9} Elm St`);
+    await elsewhere(page, "job.update", {
+      jobId,
+      notes: "Gate code 4411\nLeave the key",
+      address: "",
+    });
+    const answer = page.waitForResponse("**/api/trpc/**job.update**");
+    await panel.getByRole("button", { name: t.saveDetails }).click();
+    stopped = (await (await answer).text()).includes('"stale"');
+  }
+  await panel.getByText(t.changedElsewhere.nothingSaved).waitFor();
 }
 
 const OFFICE = ["today", "schedule", "hours", "jobs", "customers", "invoices", "people"];
@@ -284,6 +325,18 @@ export const SCREENS: readonly Entry[] = [
     open: firstRowButton,
   },
   {
+    name: "jobs-panel-stopped",
+    area: "office",
+    path: "/jobs",
+    as: "admin",
+    writes: true,
+    open: stoppedDetails,
+    after: async (page) => {
+      const was = jobBefore.get(page);
+      if (was !== undefined) await elsewhere(page, "job.update", was);
+    },
+  },
+  {
     name: "jobs-add",
     area: "office",
     path: "/jobs",
@@ -368,10 +421,9 @@ export const SCREENS: readonly Entry[] = [
     path: "/settings",
     as: "admin",
     writes: true,
-    open: async (page, t) => {
-      await page.getByRole("button", { name: t.settings.saveCompany }).click();
-      await page.getByRole("status").filter({ hasText: /\S/ }).first().waitFor();
-    },
+    // A day more on the terms: a save with nothing changed asks nothing.
+    open: (page, t) => savedTerms(page, t, 1),
+    after: (page, t) => savedTerms(page, t, -1),
   },
   {
     name: "people-invite-refused",

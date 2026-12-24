@@ -1,7 +1,15 @@
 // What the Schedule tab works out from `shift.week`'s answers and the minute, on the
 // company's clock. Pure: the screen draws what these answer, and the server judges every
 // write (the office's own procedures, as apps/web's schedule-view.ts reads them).
-import { addDays, compareNames, lastShift } from "@trader/api/contract";
+import {
+  addDays,
+  compareNames,
+  editedShift,
+  lastShift,
+  planOf,
+  samePlan,
+  type ShiftPlan,
+} from "@trader/api/contract";
 
 import type { Api } from "../api";
 import { textClass } from "../layout";
@@ -10,8 +18,11 @@ import { size, space } from "../theme";
 
 export type Week = Awaited<ReturnType<Api["shift"]["week"]["query"]>>;
 export type WeekShift = Week["shifts"][number];
+// A shift as a `stale` answer says it is stored now.
+export type Stored = Omit<WeekShift, "locked" | "copyId">;
 type CreateInput = Parameters<Api["shift"]["create"]["mutate"]>[0];
 type UpdateInput = Parameters<Api["shift"]["update"]["mutate"]>[0];
+export type RemoveInput = Parameters<Api["shift"]["remove"]["mutate"]>[0];
 type Now = { day: string; minute: string };
 
 const USUAL = { start: "07:00", end: "15:30" };
@@ -128,51 +139,67 @@ export function restoreOf(shift: WeekShift, mint: () => string): CreateInput {
   };
 }
 
-// A shift's sheet, saved: what is sent, and what Undo sends to put it back. The person
-// and the job are named only when they change, there and back: named, the server holds
-// them to a new shift's rules, and keeping them is always allowed.
+// The shift a sheet works from: as it was when the sheet opened, whatever the week has read
+// since, but for one someone has clocked in on meanwhile, shown as it is now.
+export const sheetShift = (held: WeekShift, week: Week | null): WeekShift =>
+  week?.shifts.find((s) => s.id === held.id && s.locked) ?? held;
+
+// A shift's sheet, saved: what is sent, and what Undo sends to put it back. Each says what
+// it saw, so neither writes over what somebody else changed meanwhile. The person and the
+// job are named only when they change, there and back: named, the server holds them to a new
+// shift's rules, and keeping them is always allowed.
 export function editOf(
   shift: WeekShift,
-  form: {
-    workDate: string;
-    expectedStart: string;
-    expectedEnd: string;
-    userId: string;
-    jobId: string;
-  },
+  form: ShiftPlan,
 ): { same: boolean; to: UpdateInput; back: UpdateInput } {
-  const person = form.userId !== shift.worker.id;
-  const job = form.jobId !== shift.job.id;
-  return {
-    same:
-      !person &&
-      !job &&
-      form.workDate === shift.workDate &&
-      form.expectedStart === shift.expectedStart &&
-      form.expectedEnd === shift.expectedEnd,
-    to: {
-      shiftId: shift.id,
-      workDate: form.workDate,
-      expectedStart: form.expectedStart,
-      expectedEnd: form.expectedEnd,
-      ...(person ? { userId: form.userId } : {}),
-      ...(job ? { jobId: form.jobId } : {}),
-    },
-    back: {
-      shiftId: shift.id,
-      workDate: shift.workDate,
-      expectedStart: shift.expectedStart,
-      expectedEnd: shift.expectedEnd,
-      ...(person ? { userId: shift.worker.id } : {}),
-      ...(job ? { jobId: shift.job.id } : {}),
-    },
-  };
+  const was = planOf(shift);
+  const write = (
+    seen: ShiftPlan,
+    { userId, jobId, ...when }: ShiftPlan,
+  ): UpdateInput => ({
+    shiftId: shift.id,
+    ...when,
+    ...(userId === seen.userId ? {} : { userId }),
+    ...(jobId === seen.jobId ? {} : { jobId }),
+    seen,
+  });
+  return { same: samePlan(form, was), to: write(was, form), back: write(form, was) };
+}
+
+// Hours the server would refuse, said before they are sent. Only a sheet that went on over
+// what somebody else stored (carriedOn) holds such: a start chosen here, and their end.
+export const editProblem = (form: ShiftPlan): "not_after_start" | null =>
+  form.expectedEnd <= form.expectedStart ? "not_after_start" : null;
+
+// A shift's end as its arrows move it: never back to its start, and always later, which is
+// the way out of such hours.
+export const steppedEnd = (start: string, end: string, next: string): string =>
+  next > start || next > end ? next : end;
+
+// A shift taken away, only as the sheet showed it.
+export const removalOf = (shift: WeekShift): RemoveInput => ({
+  shiftId: shift.id,
+  seen: planOf(shift),
+});
+
+// A save or a removal stopped because somebody else changed the shift: the sheet goes on
+// over the shift as it is stored now, with what was chosen in it, and a second press goes
+// through. `conflicts` are the fields both changed.
+export function carriedOn(
+  shift: WeekShift,
+  form: ShiftPlan,
+  stored: Stored,
+): { shift: WeekShift; form: ShiftPlan; conflicts: (keyof ShiftPlan)[] } {
+  const now = { ...shift, ...stored };
+  const { plan, conflicts } = editedShift(planOf(shift), form, planOf(now));
+  return { shift: now, form: plan, conflicts };
 }
 
 type Answer = {
   result: string;
   code?: string;
   days?: readonly { id?: string; workDate?: string; result: string; code?: string }[];
+  stored?: unknown;
 };
 
 // Why a write of the week was not made, or null when it was. A `create`'s answer is its one
@@ -183,4 +210,14 @@ export function writeRefusal(answer: Answer): Refusal | null {
   if (one?.result === "rejected" && one.code === "started") return "clocked";
   if (one?.result === "rejected" && one.code === "id_conflict") return "stale";
   return refusalOf(one);
+}
+
+// The same of a write that says what it saw: its `stale` is somebody else's change, or their
+// removal of the shift when nothing is stored any more.
+export type SeenRefusal = Refusal | "changed" | "gone";
+export function seenRefusal(answer: Answer): SeenRefusal | null {
+  if (answer.result === "rejected" && answer.code === "stale") {
+    return answer.stored === undefined ? "gone" : "changed";
+  }
+  return writeRefusal(answer);
 }

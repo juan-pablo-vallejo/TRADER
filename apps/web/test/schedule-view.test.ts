@@ -209,6 +209,14 @@ describe("a refusal in words", () => {
     expect(refusalText(S, { code: "user_admin" }, label, F)).toBe(
       "That person is an admin, and an admin has no shifts.",
     );
+    // Changed since, with what is stored now; or no longer there, with nothing.
+    const stored = shift(1, ana, kitchen, "2026-11-16", "07:00", "15:30");
+    expect(refusalText(S, { code: "stale", stored }, label, F)).toBe(
+      "This shift was changed on another screen.",
+    );
+    expect(refusalText(S, { code: "stale" }, label, F)).toBe(
+      "This shift was removed on another screen.",
+    );
     expect(
       refusalText(
         S,

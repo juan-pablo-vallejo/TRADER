@@ -35,6 +35,7 @@ import { StatusBadge, type Tone } from "../../status-badge";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
+import { useRecordForm } from "../../use-record-form";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { uuidv7 } from "../../uuidv7";
 import { holderOf, sameAddress } from "./address-holder";
@@ -1016,34 +1017,55 @@ type LocationChoice = (typeof LOCATION)[number];
 const choiceOf = (stamps: boolean | null): LocationChoice =>
   stamps === null ? "company" : stamps ? "on" : "off";
 
-// Whether this person's taps are stamped with a location: as the company, on, or off.
+// Whether this person's taps are stamped with a location: as the company, on, or off. What is
+// sent is a change, never what the panel happened to show, and it stops where another screen
+// set it meanwhile.
 function Location({ row }: { row: Row }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
-  const [choice, setChoice] = useState<LocationChoice>(choiceOf(row.locationStamps));
+  const section = useRef<HTMLElement>(null);
+  const form = useRecordForm<Pick<Row, "locationStamps">, { stamps: string }>(
+    row,
+    (r) => ({ stamps: choiceOf(r.locationStamps) }),
+    (r) => ({ stamps: t.personPanel.locationAs[choiceOf(r.locationStamps)] }),
+  );
+  const { opened, typed } = form;
   const [note, setNote] = useState<string | null>(null);
   const save = useMutation(
     trpc.people.setLocationStamps.mutationOptions({
       onSuccess: async (answer) => {
-        setNote(answer.result === "unchanged" ? t.unchanged : t.saved);
+        if (answer.result === "rejected") form.answer(answer.user, ["stamps"]);
+        else {
+          form.answer(answer.user);
+          setNote(t.saved);
+        }
         await refresh();
       },
       onError: () => setNote(t.requestFailed),
     }),
   );
+  const send = () => {
+    setNote(null);
+    if (form.press(section.current).length === 0) return setNote(t.unchanged);
+    save.mutate({
+      userId: row.id,
+      locationStamps: typed.stamps === "company" ? null : typed.stamps === "on",
+      seen: { locationStamps: opened.locationStamps },
+    });
+  };
   const id = `location-${row.id}`;
   return (
-    <EditorSection heading={t.personPanel.location}>
+    <EditorSection ref={section} heading={t.personPanel.location}>
       <p className="secondary">{t.personPanel.locationExplain}</p>
-      <Field id={id} label={t.personPanel.location}>
+      <Field id={id} label={t.personPanel.location} error={form.errors.stamps}>
         <select
           id={id}
           className={controls.select}
-          value={choice}
+          value={typed.stamps}
           onChange={(e) => {
             setNote(null);
-            setChoice(e.target.value as LocationChoice);
+            form.type({ stamps: e.target.value });
           }}
         >
           {LOCATION.map((c) => (
@@ -1057,16 +1079,11 @@ function Location({ row }: { row: Row }) {
         type="button"
         className={controls.secondary}
         pending={save.isPending}
-        onClick={() =>
-          save.mutate({
-            userId: row.id,
-            locationStamps: choice === "company" ? null : choice === "on",
-          })
-        }
+        onClick={send}
       >
         {t.personPanel.saveLocation}
       </WriteButton>
-      <Note text={note} />
+      <Note text={form.stopped ?? note} />
     </EditorSection>
   );
 }
@@ -1074,27 +1091,35 @@ function Location({ row }: { row: Row }) {
 // Whether the clock by notification is on for this worker: off until an admin turns it on.
 // Their phone asks them before it starts, and nothing tells the office what it answered. An
 // admin never clocks, so the section is a worker's alone and the server refuses it for one.
+// Untouched, it sends nothing. With only two answers, a change made meanwhile on another
+// screen is the one asked for here or the one shown, so there is nothing to stop at.
 function Arrival({ row }: { row: Row }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
-  const [on, setOn] = useState(row.arrivalOffer);
+  const form = useRecordForm<Pick<Row, "arrivalOffer">, { offer: string }>(row, (r) => ({
+    offer: r.arrivalOffer ? "on" : "off",
+  }));
+  const { offer } = form.typed;
   const [note, setNote] = useState<string | null>(null);
   const save = useMutation(
     trpc.people.setArrival.mutationOptions({
       onSuccess: async (answer) => {
-        setNote(
-          answer.result === "updated"
-            ? t.saved
-            : answer.result === "unchanged"
-              ? t.unchanged
-              : t.requestFailed,
-        );
+        if (answer.result === "rejected") setNote(t.requestFailed);
+        else {
+          form.answer(answer.user);
+          setNote(t.saved);
+        }
         await refresh();
       },
       onError: () => setNote(t.requestFailed),
     }),
   );
+  const send = () => {
+    setNote(null);
+    if (form.press(null).length === 0) return setNote(t.unchanged);
+    save.mutate({ userId: row.id, arrivalOffer: offer === "on" });
+  };
   const id = `arrival-${row.id}`;
   return (
     <EditorSection heading={t.personPanel.arrival}>
@@ -1103,10 +1128,10 @@ function Arrival({ row }: { row: Row }) {
         <select
           id={id}
           className={controls.select}
-          value={on ? "on" : "off"}
+          value={offer}
           onChange={(e) => {
             setNote(null);
-            setOn(e.target.value === "on");
+            form.type({ offer: e.target.value });
           }}
         >
           {(["on", "off"] as const).map((c) => (
@@ -1120,7 +1145,7 @@ function Arrival({ row }: { row: Row }) {
         type="button"
         className={controls.secondary}
         pending={save.isPending}
-        onClick={() => save.mutate({ userId: row.id, arrivalOffer: on })}
+        onClick={send}
       >
         {t.save}
       </WriteButton>

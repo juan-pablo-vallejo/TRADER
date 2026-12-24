@@ -19,6 +19,8 @@ import {
 type Outputs = inferRouterOutputs<AppRouter>["shift"];
 export type Week = Outputs["week"];
 export type WeekShift = Week["shifts"][number];
+// A shift as a `stale` answer says it is stored now.
+export type Stored = Omit<WeekShift, "locked" | "copyId">;
 export type CopyPreview = Outputs["copyPreview"];
 export type { Issue };
 
@@ -254,14 +256,10 @@ export function issueText(
 export type Refusal =
   | { code: "schedule"; issues: Issue[] }
   | { code: "started"; shiftId: string }
+  // Changed since it was seen, or no longer there when nothing is stored.
+  | { code: "stale"; stored?: Stored }
   | {
-      code:
-        | "locked"
-        | "stale"
-        | "id_conflict"
-        | "user_inactive"
-        | "user_admin"
-        | "job_archived";
+      code: "locked" | "id_conflict" | "user_inactive" | "user_admin" | "job_archived";
     };
 
 export function refusalText(
@@ -278,6 +276,7 @@ export function refusalText(
     case "locked":
       return s.refused.locked;
     case "stale":
+      return refusal.stored === undefined ? s.refused.gone : s.refused.changed;
     case "id_conflict":
       return s.refused.stale;
     case "user_inactive":

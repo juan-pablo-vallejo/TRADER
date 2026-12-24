@@ -1,8 +1,7 @@
 // Jobs. Admin only, at the gate; the customer and invoice rules
 // and the target's visibility are judged inside each writer under its locks. create and
-// update first ask Google for a typed address, before their transaction opens
-// (jobs/write.ts lookUp); list refreshes Google's places after it answers
-// (jobs/refresh.ts).
+// update first ask Google for an address, before their transaction opens (jobs/write.ts
+// lookUp, lookUpAgain); list refreshes Google's places after it answers (jobs/refresh.ts).
 import { listJobsWithHours, listWithHoursOutput } from "../jobs/hours";
 import { readInput, readJobPage, readOutput } from "../jobs/read";
 import { refreshAfter } from "../jobs/refresh";
@@ -11,6 +10,7 @@ import {
   createJob,
   createOutput,
   lookUp,
+  lookUpAgain,
   setJobStatus,
   setStatusInput,
   setStatusOutput,
@@ -41,7 +41,7 @@ export const jobRouter = router({
     .mutation(({ ctx, input }) =>
       createJob(ctx.tx, ctx.user, input, ctx.prepared ?? undefined),
     ),
-  update: preparedRoleProcedure(updateInput, lookUp, "admin")
+  update: preparedRoleProcedure(updateInput, lookUpAgain, "admin")
     .output(updateOutput)
     .mutation(({ ctx, input }) =>
       updateJob(ctx.tx, ctx.user, input, ctx.prepared ?? undefined),

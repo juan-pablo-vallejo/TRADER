@@ -52,6 +52,7 @@ import {
   billedOn,
   draftMain,
   draftOf,
+  maybeStored,
   newWrite,
   nothingTaken,
   memoOf,
@@ -60,6 +61,7 @@ import {
   type PaymentTyped,
   sameAddress,
   samePayment,
+  seenOf,
   paymentOpened,
   reopened,
   sending,
@@ -197,20 +199,30 @@ function DraftEditor({
   // until that line (or the tax) is edited again.
   const [refused, setRefused] = useState<Record<string, LineField[]>>({});
   const [taxRefused, setTaxRefused] = useState(false);
+  // The drafts that may be stored, as far as this page knows: the one it took or saved last,
+  // then each one it sent since whose answer never came. Save and Issue name them, and the
+  // server lets neither go over any other.
+  const [known, setKnown] = useState(() => [seenOf(invoice)]);
+  // Whether the last save was refused because another draft is stored by now: said, with the
+  // way to load that one, while more is typed too.
+  const [stale, setStale] = useState(false);
+  const takeStored = () => {
+    setLines(stored.lines);
+    setTax(stored.tax);
+    setDueOn(stored.dueOn);
+    setRefused({});
+    setTaxRefused(false);
+    setKnown([seenOf(invoice)]);
+    setStale(false);
+  };
   // The draft stored again meanwhile, on another screen or by another admin, takes the
   // editor's place, so what is on screen is what Issue is asked about. Never over an unsaved
-  // edit: saving that one stores it whole.
+  // edit: that one stays, and a save of it is refused until the stored draft is loaded.
   const storedKey = JSON.stringify(stored);
   const [seen, setSeen] = useState(storedKey);
   if (storedKey !== seen) {
     setSeen(storedKey);
-    if (takesStored(seen, storedKey, dirty)) {
-      setLines(stored.lines);
-      setTax(stored.tax);
-      setDueOn(stored.dueOn);
-      setRefused({});
-      setTaxRefused(false);
-    }
+    if (takesStored(seen, storedKey, dirty)) takeStored();
   }
   const edit = (id: string, patch: Partial<DraftLine>) => {
     if (id in refused) {
@@ -259,6 +271,14 @@ function DraftEditor({
     const rest = lines.filter((l) => l.id !== id);
     change(rest);
     focusLine((rest[at] ?? rest[at - 1])?.id);
+  };
+
+  // The stored draft in place of what was typed, asked for once a save was refused.
+  const loadStored = () => {
+    takeStored();
+    setDirty(false);
+    setNote(null);
+    focusLine(stored.lines[0]?.id);
   };
 
   // A line that arrives fades in, the person's own or one stored elsewhere meanwhile: no
@@ -324,12 +344,24 @@ function DraftEditor({
   const save = useMutation(
     trpc.invoice.update.mutationOptions({
       onMutate: () => ({ sent: key }),
-      onSuccess: async (answer, _asked, context) => {
+      onSuccess: async (answer, asked, context) => {
         if (answer.result === "rejected") {
-          fail(answer.code === "too_large" ? s.tooLarge : s.isIssued);
+          if (answer.code === "stale") {
+            // The stored draft came with the refusal, so it is here to load, and shown at
+            // once when nothing is unsaved, though no read of it follows.
+            queryClient.setQueryData(
+              trpc.invoice.read.queryKey({ invoiceId: invoice.id }),
+              answer.stored,
+            );
+            setStale(true);
+            fail(s.changedNotSaved);
+          } else {
+            fail(answer.code === "too_large" ? s.tooLarge : s.isIssued);
+          }
           await refresh();
           return;
         }
+        setKnown([seenOf(asked)]);
         if (context?.sent === key) {
           setDirty(false);
           setTone("saved");
@@ -337,7 +369,10 @@ function DraftEditor({
         }
         await refresh();
       },
-      onError: () => {
+      onError: (error, asked) => {
+        if (!nothingTaken(codeOf(error))) {
+          setKnown((drafts) => maybeStored(drafts, seenOf(asked)));
+        }
         fail(s.unknownOutcome);
         void refresh();
       },
@@ -406,11 +441,13 @@ function DraftEditor({
       // The editor is the page's only form while the invoice is a draft.
       return focusFirstRefused(document.querySelector("main"));
     }
+    setStale(false);
     save.mutate({
       invoiceId: invoice.id,
       taxCents,
       dueOn: dueOn === "" ? null : dueOn,
       lines: sent,
+      seen: known,
     });
   };
 
@@ -610,7 +647,15 @@ function DraftEditor({
             {dirty ? s.notSaved : ""}
           </span>
         </div>
-        <Note text={note} tone={tone} />
+        <Note text={note ?? (stale ? s.changedNotSaved : null)} tone={tone} />
+        {stale && (
+          <DestructiveAction
+            label={s.loadSaved}
+            effect={s.loadSavedEffect}
+            disabled={busy}
+            onConfirm={loadStored}
+          />
+        )}
       </section>
 
       <div className={styles.danger}>
@@ -623,7 +668,11 @@ function DraftEditor({
             effect={s.issueEffect(f.money(invoice.totalCents, invoice.currency))}
             disabled={busy}
             onConfirm={() =>
-              issue.mutate({ invoiceId: invoice.id, totalCents: invoice.totalCents })
+              issue.mutate({
+                invoiceId: invoice.id,
+                totalCents: invoice.totalCents,
+                seen: known,
+              })
             }
           />
         )}

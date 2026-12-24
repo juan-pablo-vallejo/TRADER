@@ -12,6 +12,7 @@ import { shifts, users, entries } from "@trader/db/schema";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { planOf } from "../../src/contract";
 import type { Tx } from "../../src/core/context";
 import {
   appCallerIn,
@@ -661,6 +662,224 @@ describe("shift.update: the person and the job", () => {
         { id, userId: day.w1, jobId: day.J },
         { id: free.id, userId: day.w1, jobId: day.J },
       ]);
+    });
+  });
+});
+
+describe("shift.update and remove: a call that says what it saw", () => {
+  // One shift, w1 on J on Monday 7:00 to 15:30, opened by two admins at once: `seen` is the
+  // copy each of them holds, and `edit` one of them saving with it.
+  async function opened(tx: Tx) {
+    const at = await office(tx);
+    const { id } = await shift(at.plan, at.day, "07:00", "15:30");
+    const seen = { userId: at.day.w1, jobId: at.day.J, workDate: MON, ...HOURS };
+    const edit = (to: Partial<typeof seen>, saw = seen) =>
+      at.plan.update({
+        shiftId: id,
+        workDate: saw.workDate,
+        expectedStart: saw.expectedStart,
+        expectedEnd: saw.expectedEnd,
+        ...to,
+        seen: saw,
+      });
+    // Another admin's change, made on the shift as it stands.
+    const theirs = (to: Partial<typeof seen>) =>
+      at.plan.update({ shiftId: id, workDate: MON, ...HOURS, ...to });
+    // The shift as the week lists it, which is how a `stale` answer says it.
+    const listed = async () => {
+      const { shifts: week } = await at.plan.week({ weekStart: MON });
+      const { locked: _locked, copyId: _copyId, ...row } = week.find((x) => x.id === id)!;
+      return row;
+    };
+    return { ...at, id, seen, edit, theirs, listed };
+  }
+
+  it("changes only what differs from it: two admins changing different fields both succeed", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, id, edit } = await opened(tx);
+      expect(await edit({ userId: day.w2, workDate: TUE, expectedEnd: "14:00" })).toEqual(
+        { result: "updated" },
+      );
+      const second = { jobId: day.K, expectedStart: "08:00" };
+      expect(await edit(second)).toEqual({ result: "updated" });
+      const both = [
+        {
+          id,
+          userId: day.w2,
+          jobId: day.K,
+          workDate: TUE,
+          expectedStart: "08:00:00",
+          expectedEnd: "14:00:00",
+        },
+      ];
+      expect(await plansOf(tx, day.companyId)).toEqual(both);
+      // Its answer lost and the save pressed again; and a form opened and not touched.
+      expect(await edit(second)).toEqual({ result: "unchanged" });
+      expect(await edit({})).toEqual({ result: "unchanged" });
+      expect(await plansOf(tx, day.companyId)).toEqual(both);
+    });
+  });
+
+  it.each(["userId", "jobId", "workDate", "expectedStart", "expectedEnd"] as const)(
+    "is `stale` where somebody else changed %s too: the shift as stored, nothing written, and saved once that is seen",
+    async (field) => {
+      await rolledBack(owner, async (tx) => {
+        const { day, admin, worker, id, seen, edit, theirs, listed } = await opened(tx);
+        const L = uuidv7();
+        await appCallerIn(tx, admin.who).job.create({
+          id: L,
+          customerId: day.customerId,
+          name: "L",
+        });
+        const other = {
+          userId: day.w2,
+          jobId: day.K,
+          workDate: TUE,
+          expectedStart: "08:00",
+          expectedEnd: "14:00",
+        };
+        const mine = {
+          userId: worker.id,
+          jobId: L,
+          workDate: WED,
+          expectedStart: "09:00",
+          expectedEnd: "12:00",
+        };
+        expect(await theirs({ [field]: other[field] })).toEqual({ result: "updated" });
+        const now = { ...seen, [field]: other[field] };
+        const before = await plansOf(tx, day.companyId);
+        expect(planOf(await listed())).toEqual(now);
+        expect(await edit({ [field]: mine[field] })).toEqual({
+          result: "rejected",
+          code: "stale",
+          stored: await listed(),
+        });
+        expect(await plansOf(tx, day.companyId)).toEqual(before);
+        // The second press says it saw what is stored, and goes through.
+        expect(await edit({ [field]: mine[field] }, now)).toEqual({ result: "updated" });
+        const [row] = await plansOf(tx, day.companyId);
+        expect(row).toMatchObject({ id });
+        expect(String(row![field]).startsWith(mine[field])).toBe(true);
+      });
+    },
+  );
+
+  it("has no conflict in a field both changed to the same", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, edit, theirs } = await opened(tx);
+      await theirs({ expectedEnd: "14:00" });
+      expect(await edit({ expectedStart: "08:00", expectedEnd: "14:00" })).toEqual({
+        result: "updated",
+      });
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        { expectedStart: "08:00:00", expectedEnd: "14:00:00" },
+      ]);
+    });
+  });
+
+  it("undoes only what it says it undoes: a later change of the same field stands, one of another field is kept", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, seen, edit, theirs } = await opened(tx);
+      const did = { workDate: TUE, expectedStart: "08:00" };
+      expect(await edit(did)).toEqual({ result: "updated" });
+      const left = { ...seen, ...did };
+      const undo = () => edit({ workDate: MON, expectedStart: "07:00" }, left);
+      // Somebody ends it earlier meanwhile: what Undo takes back is another matter.
+      await theirs({ ...did, expectedEnd: "14:00" });
+      expect(await undo()).toEqual({ result: "updated" });
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        { workDate: MON, expectedStart: "07:00:00", expectedEnd: "14:00:00" },
+      ]);
+      // Somebody moves the very start it changed: that is theirs, and it stands.
+      await theirs({ ...did, expectedStart: "09:00" });
+      expect(await undo()).toMatchObject({ code: "stale" });
+      expect(await plansOf(tx, day.companyId)).toMatchObject([
+        { workDate: TUE, expectedStart: "09:00:00", expectedEnd: "15:30:00" },
+      ]);
+    });
+  });
+
+  it("is `stale` where two changes legal apart cannot stand together, and refused in its own words once seen", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, seen, edit, theirs, plan } = await opened(tx);
+      // They end it at noon; this form still shows an end of 15:30 and starts it at 13:00.
+      await theirs({ expectedEnd: "12:00" });
+      expect(await edit({ expectedStart: "13:00" })).toMatchObject({
+        code: "stale",
+        stored: { expectedStart: "07:00", expectedEnd: "12:00" },
+      });
+      // They push it to the evening; this form moves its morning to a Tuesday whose evening
+      // is taken.
+      const evening = { expectedStart: "16:00", expectedEnd: "20:00" };
+      await theirs(evening);
+      const taken = await shift(plan, day, "17:00", "19:00", { workDate: TUE });
+      const before = await plansOf(tx, day.companyId);
+      expect(await edit({ workDate: TUE })).toMatchObject({
+        code: "stale",
+        stored: evening,
+      });
+      expect(await edit({ workDate: TUE }, { ...seen, ...evening })).toMatchObject({
+        code: "schedule",
+        issues: [{ code: "overlap", start: "17:00", end: "19:00" }],
+      });
+      expect(taken.day).toMatchObject({ result: "created" });
+      expect(await plansOf(tx, day.companyId)).toEqual(before);
+    });
+  });
+
+  it("removes only the shift that was seen; without it, whatever stands", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, id, seen, theirs, listed, plan } = await opened(tx);
+      await theirs({ userId: day.w2, workDate: TUE });
+      expect(await plan.remove({ shiftId: id, seen })).toEqual({
+        result: "rejected",
+        code: "stale",
+        stored: await listed(),
+      });
+      expect(await plansOf(tx, day.companyId)).toHaveLength(1);
+      const now = { ...seen, userId: day.w2, workDate: TUE };
+      expect(await plan.remove({ shiftId: id, seen: now })).toEqual({
+        result: "removed",
+      });
+      expect(await plan.remove({ shiftId: id, seen: now })).toEqual({
+        result: "unchanged",
+      });
+      const again = await shift(plan, day, "07:00", "15:30");
+      await plan.update({
+        shiftId: again.id,
+        workDate: WED,
+        ...HOURS,
+      });
+      expect(await plan.remove({ shiftId: again.id })).toEqual({ result: "removed" });
+    });
+  });
+
+  it("is `stale` with nothing stored where the shift was removed since; without it, FORBIDDEN", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, id, edit, theirs, plan } = await opened(tx);
+      await plan.remove({ shiftId: id });
+      expect(await edit({ expectedEnd: "14:00" })).toEqual({
+        result: "rejected",
+        code: "stale",
+      });
+      expect(await plansOf(tx, day.companyId)).toEqual([]);
+      expect(await outcome(theirs({ expectedEnd: "14:00" }))).toBe("FORBIDDEN");
+    });
+  });
+
+  it("leaves a started shift `locked`, whatever was seen", async () => {
+    await rolledBack(owner, async (tx) => {
+      const { day, id, seen, edit, theirs, plan } = await opened(tx);
+      await theirs({ expectedEnd: "14:00" });
+      await punched(tx, day, id, "2026-11-16T12:05:00Z");
+      expect(await edit({ expectedEnd: "12:00" })).toEqual({
+        result: "rejected",
+        code: "locked",
+      });
+      expect(await plan.remove({ shiftId: id, seen })).toEqual({
+        result: "rejected",
+        code: "locked",
+      });
     });
   });
 });

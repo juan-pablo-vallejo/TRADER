@@ -1,5 +1,6 @@
 // job.list, create, update, setStatus — a job under an active customer, judged
-// under FOR SHARE; its customer immutable once invoiced; any status writable, archived
+// under FOR SHARE; its customer immutable once invoiced; an update that writes the facts it is
+// given and stops where one changed since its form opened; any status writable, archived
 // reversible, and leaving archived re-judging the customer so a deactivated one never regains
 // a live job; admin only, a missing or foreign id one FORBIDDEN; a caller deactivated mid-call
 // UNAUTHORIZED.
@@ -274,7 +275,11 @@ describe("a job's notes", () => {
     expect(
       await job(admin.who).update({ ...facts, notes: "Dog in the yard." }),
     ).toMatchObject({ result: "updated", job: { notes: "Dog in the yard." } });
-    // A whole-record replace, as the address is: left out, the notes go.
+    // Left out, they stay; sent blank, they go.
+    expect(await job(admin.who).update(facts)).toMatchObject({
+      result: "updated",
+      job: { notes: "Dog in the yard." },
+    });
     expect(await job(admin.who).update({ ...facts, notes: "  " })).toMatchObject({
       result: "updated",
       job: { notes: null },
@@ -286,7 +291,7 @@ describe("a job's notes", () => {
 });
 
 describe("job.update", () => {
-  it("replaces the facts and moves the job to another active customer", async () => {
+  it("writes the facts it is given and moves the job to another active customer", async () => {
     const admin = await member(owner, w, "a", "admin");
     const id = await jobIn("a", { name: "Old" });
     const [other] = await owner
@@ -310,6 +315,26 @@ describe("job.update", () => {
       },
     });
     expect(await jobRow(id)).toMatchObject({ customerId: other!.id, lat: 1 });
+  });
+
+  it("leaves alone every fact it is not given, down to none at all", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const id = await jobIn("a", { name: "Porch" });
+    const facts = {
+      address: "1 Main St",
+      notes: "Gate code 4411",
+      location: { lat: 41.8, lng: -71.4, radiusM: 150 },
+    };
+    await job(admin.who).update({ jobId: id, ...facts });
+    const kept = { result: "updated", lookup: null, job: { name: "Porch", ...facts } };
+    expect(await job(admin.who).update({ jobId: id })).toMatchObject(kept);
+    expect(await job(admin.who).update({ jobId: id, name: "Deck" })).toMatchObject({
+      ...kept,
+      job: { ...kept.job, name: "Deck", customer: { id: w.a.customerId } },
+    });
+    expect(await outcome(job(admin.who).update({ jobId: id, name: " " }))).toBe(
+      "BAD_REQUEST",
+    );
   });
 
   it("refuses a deactivated customer, and a customer change once an invoice exists", async () => {
@@ -358,9 +383,140 @@ describe("job.update", () => {
   });
 });
 
-// The failure: a phone that sets a location through job.update, a whole-record replace,
-// writes back whatever facts it last read. Its own procedure writes the location and
-// nothing else.
+// Two admins with one job open: `seen` is what a fact held when the form opened. The place has
+// its own cases in places.test.ts.
+describe("job.update, with what its form opened on", () => {
+  const facts = async (id: string) =>
+    (
+      await owner
+        .select({
+          customerId: jobs.customerId,
+          name: jobs.name,
+          address: jobs.address,
+          notes: jobs.notes,
+        })
+        .from(jobs)
+        .where(eq(jobs.id, id))
+    )[0]!;
+
+  it("writes nothing where a fact changed meanwhile, and answers the job as it is stored", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const other = await member(owner, w, "a", "admin", { label: "other" });
+    const id = await jobIn("a", { name: "Porch" });
+    await job(other.who).update({ jobId: id, notes: "Dog", seen: { notes: null } });
+    const sent = { jobId: id, name: "Deck", notes: "Gate code 4411" };
+    expect(
+      await job(admin.who).update({ ...sent, seen: { name: "Porch", notes: null } }),
+    ).toEqual({
+      result: "rejected",
+      code: "stale",
+      fields: ["notes"],
+      job: {
+        id,
+        name: "Porch",
+        address: null,
+        notes: "Dog",
+        location: null,
+        locationSource: null,
+        status: "open",
+        customer: { id: w.a.customerId, name: "Customer a" },
+      },
+    });
+    // Not the name either, which nobody else had changed.
+    expect(await facts(id)).toMatchObject({ name: "Porch", notes: "Dog" });
+    // What is stored is now what was seen: a second press goes through.
+    expect(
+      await job(admin.who).update({ ...sent, seen: { name: "Porch", notes: "Dog" } }),
+    ).toMatchObject({
+      result: "updated",
+      job: { name: "Deck", notes: "Gate code 4411" },
+    });
+  });
+
+  it("stops where the job was moved to another customer, and names that customer", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const id = await jobIn("a");
+    const [theirs, mine] = await owner
+      .insert(customers)
+      .values([
+        { companyId: w.a.companyId, name: "Theirs" },
+        // Deactivated since the form opened: what changed is said first.
+        { companyId: w.a.companyId, name: "Mine", deactivatedAt: new Date() },
+      ])
+      .returning({ id: customers.id });
+    await job(admin.who).update({ jobId: id, customerId: theirs!.id });
+    expect(
+      await job(admin.who).update({
+        jobId: id,
+        customerId: mine!.id,
+        seen: { customerId: w.a.customerId },
+      }),
+    ).toMatchObject({
+      result: "rejected",
+      code: "stale",
+      fields: ["customerId"],
+      job: { customer: { id: theirs!.id, name: "Theirs" } },
+    });
+    expect(await facts(id)).toMatchObject({ customerId: theirs!.id });
+  });
+
+  it("lets two admins change different facts, and both stand", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const other = await member(owner, w, "a", "admin", { label: "other" });
+    const id = await jobIn("a", { name: "Porch" });
+    const answers = await Promise.all([
+      job(admin.who).update({ jobId: id, notes: "Dog", seen: { notes: null } }),
+      job(other.who).update({ jobId: id, name: "Deck", seen: { name: "Porch" } }),
+    ]);
+    expect(answers.map((a) => a.result)).toEqual(["updated", "updated"]);
+    expect(await facts(id)).toMatchObject({ name: "Deck", notes: "Dog" });
+  });
+
+  it("takes a resend after a lost answer, and judges nothing without `seen`", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const id = await jobIn("a");
+    const sent = {
+      jobId: id,
+      notes: " Dog ",
+      address: "",
+      seen: { notes: null, address: null },
+    };
+    expect((await job(admin.who).update(sent)).result).toBe("updated");
+    // The answer was dropped; the office sends the same thing again.
+    expect(await job(admin.who).update(sent)).toMatchObject({
+      result: "updated",
+      job: { notes: "Dog", address: null },
+    });
+    expect(await job(admin.who).update({ jobId: id, notes: "No dog" })).toMatchObject({
+      result: "updated",
+      job: { notes: "No dog" },
+    });
+  });
+
+  it("judges under the row's lock, and answers the job to nobody deactivated meanwhile", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const id = await jobIn("a");
+    // The change it waits on commits first, so it is seen.
+    const waiting = async (meanwhile: ReturnType<typeof sql> | null) => {
+      let answer!: Promise<unknown>;
+      await owner.transaction(async (tx) => {
+        await tx.update(jobs).set({ notes: "Dog" }).where(eq(jobs.id, id));
+        answer = job(admin.who)
+          .update({ jobId: id, notes: "Gate code 4411", seen: { notes: null } })
+          .catch((error: { code: string }) => error.code);
+        await waitForLockWait(owner, '%from "jobs"%for update%');
+        if (meanwhile !== null) await tx.execute(meanwhile);
+      });
+      return answer;
+    };
+    expect(await waiting(null)).toMatchObject({ code: "stale", job: { notes: "Dog" } });
+    expect(
+      await waiting(sql`update users set deactivated_at = now() where id = ${admin.id}`),
+    ).toBe("UNAUTHORIZED");
+  });
+});
+
+// The place alone, from the phone, where the admin stands.
 describe("job.setLocation", () => {
   it("writes the location alone, leaving every fact the office wrote meanwhile", async () => {
     const admin = await member(owner, w, "a", "admin");
@@ -429,6 +585,31 @@ describe("job.setStatus", () => {
       job: { status: "open" },
     });
     expect(await jobRow(id)).toMatchObject({ status: "open" });
+  });
+
+  // The failure: a panel left open on Open put an archived job back on every phone.
+  it("goes over no status set since the one seen, judged under the job's lock", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const id = await jobIn("a");
+    type Status = "open" | "complete" | "archived";
+    const set = (seen: Status, status: Status) =>
+      job(admin.who).setStatus({ jobId: id, status, seen: { status: seen } });
+    let late!: ReturnType<typeof set>;
+    await owner.transaction(async (tx) => {
+      await tx.execute(sql`update jobs set status = 'archived' where id = ${id}`);
+      late = set("open", "complete");
+      await waitForLockWait(owner, '%from "jobs"%for no key update%');
+    });
+    expect(await late).toMatchObject({
+      result: "rejected",
+      code: "stale",
+      job: { id, status: "archived" },
+    });
+    expect(await jobRow(id)).toMatchObject({ status: "archived" });
+    // Already what is asked for is no conflict, and a press that saw it goes through.
+    expect(await set("open", "archived")).toMatchObject({ result: "unchanged" });
+    expect(await set("archived", "complete")).toMatchObject({ result: "updated" });
+    expect(await jobRow(id)).toMatchObject({ status: "complete" });
   });
 
   it("refuses to un-archive a job of a customer deactivated while it held only archived jobs", async () => {

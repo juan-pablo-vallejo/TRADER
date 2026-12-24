@@ -6,52 +6,73 @@
 // was (its person and job with it, where they changed), or the removed shift planned again
 // under its own id.
 //
+// A change is worked out from the shift as its panel was opened on it, and says so to the
+// server: it names what its form changed and nothing else, so what somebody else changed
+// meanwhile is kept, and where both changed the same thing the server refuses it, `stale`.
+//
 // Only these three. A started shift, Copy last week, adding a shift, and everything
 // outside Schedule wait for the server; nothing append-only is ever drawn before it is
 // written. Pure but for the cache it is handed.
-import type { Week, WeekShift } from "./schedule-view";
+import { editedShift, planOf, type ShiftPlan } from "@trader/api/contract";
 
-// Where a shift is put. Its person and its job are named only when they change.
-export type Plan = {
-  workDate: string;
-  expectedStart: string;
-  expectedEnd: string;
-  worker?: WeekShift["worker"];
-  job?: WeekShift["job"];
-};
+import type { Stored, Week, WeekShift } from "./schedule-view";
 
-// The shift as it reads once it is put there.
-const put = (shift: WeekShift, to: Plan): WeekShift => ({
-  ...shift,
-  workDate: to.workDate,
-  expectedStart: to.expectedStart,
-  expectedEnd: to.expectedEnd,
-  worker: to.worker ?? shift.worker,
-  job: to.job ?? shift.job,
-});
+// What a shift's form holds: its day, its hours, its person and its job.
+export type Form = Pick<
+  WeekShift,
+  "workDate" | "expectedStart" | "expectedEnd" | "worker" | "job"
+>;
+
+// `shift` is the shift as the panel was opened on it, and `to` what the form changed of it.
+type Edit = { kind: "update"; shift: WeekShift; to: Partial<Form> };
 export type Change =
-  | { kind: "update"; shift: WeekShift; to: Plan }
+  | Edit
   | { kind: "remove"; shift: WeekShift }
   // Only ever an undo: the removed shift, planned again.
   | { kind: "restore"; shift: WeekShift };
+
+// What a form asks of the shift it was opened on: what differs, and nothing when it was not
+// touched.
+export const askedOf = (shift: Form, form: Form): Partial<Form> => ({
+  ...(form.workDate === shift.workDate ? {} : { workDate: form.workDate }),
+  ...(form.expectedStart === shift.expectedStart
+    ? {}
+    : { expectedStart: form.expectedStart }),
+  ...(form.expectedEnd === shift.expectedEnd ? {} : { expectedEnd: form.expectedEnd }),
+  ...(form.worker.id === shift.worker.id ? {} : { worker: form.worker }),
+  ...(form.job.id === shift.job.id ? {} : { job: form.job }),
+});
+
+// What an edit and a removal send: each says what it saw.
+export const updateOf = ({ shift, to }: Edit) => {
+  const { workDate, expectedStart, expectedEnd } = { ...shift, ...to };
+  return {
+    shiftId: shift.id,
+    workDate,
+    expectedStart,
+    expectedEnd,
+    // Named only when they change: the server then holds them to a new shift's rules.
+    userId: to.worker?.id,
+    jobId: to.job?.id,
+    seen: planOf(shift),
+  };
+};
+export type Removal = { shiftId: string; seen: ShiftPlan };
+export const removalOf = (shift: WeekShift): Removal => ({
+  shiftId: shift.id,
+  seen: planOf(shift),
+});
 
 // What the office did, in its own words: a shift on another day was moved; the same day
 // at other hours was changed.
 export const said = (change: Change): "moved" | "changed" | "removed" | "restored" =>
   change.kind === "update"
-    ? change.to.workDate !== change.shift.workDate
+    ? change.to.workDate !== undefined
       ? "moved"
       : "changed"
     : change.kind === "remove"
       ? "removed"
       : "restored";
-
-export const sameAs = (shift: WeekShift, to: Plan) =>
-  shift.workDate === to.workDate &&
-  shift.expectedStart === to.expectedStart &&
-  shift.expectedEnd === to.expectedEnd &&
-  (to.worker ?? shift.worker).id === shift.worker.id &&
-  (to.job ?? shift.job).id === shift.job.id;
 
 // The week as it reads once the change is made.
 export function applied(week: Week, change: Change): Week {
@@ -60,7 +81,7 @@ export function applied(week: Week, change: Change): Week {
       return {
         ...week,
         shifts: week.shifts.map((s) =>
-          s.id === change.shift.id ? put(s, change.to) : s,
+          s.id === change.shift.id ? { ...s, ...change.to } : s,
         ),
       };
     case "remove":
@@ -75,23 +96,35 @@ export function applied(week: Week, change: Change): Week {
 // The change that undoes one.
 export function inverse(change: Change): Change {
   switch (change.kind) {
-    case "update":
-      return {
-        kind: "update",
-        shift: put(change.shift, change.to),
-        to: {
-          workDate: change.shift.workDate,
-          expectedStart: change.shift.expectedStart,
-          expectedEnd: change.shift.expectedEnd,
-          ...(change.to.worker === undefined ? {} : { worker: change.shift.worker }),
-          ...(change.to.job === undefined ? {} : { job: change.shift.job }),
-        },
-      };
+    case "update": {
+      const left = { ...change.shift, ...change.to };
+      return { kind: "update", shift: left, to: askedOf(left, change.shift) };
+    }
     case "remove":
       return { kind: "restore", shift: change.shift };
     case "restore":
       return { kind: "remove", shift: change.shift };
   }
+}
+
+// The panel of a change that was not made, opened again: what was chosen, over the shift as
+// it is stored where the answer says so. From then on that is the shift it was opened on:
+// saved once more, it goes over what the panel shows. `conflicts` are the fields somebody
+// else changed too.
+export type Reopened = {
+  shift: WeekShift;
+  form: Form;
+  conflicts: (keyof ShiftPlan)[];
+};
+export function reopened(change: Change, stored?: Stored): Reopened {
+  const shift = { ...change.shift, ...stored };
+  if (change.kind !== "update") return { shift, form: shift, conflicts: [] };
+  const { conflicts } = editedShift(
+    planOf(change.shift),
+    planOf({ ...change.shift, ...change.to }),
+    planOf(shift),
+  );
+  return { shift, form: { ...shift, ...change.to }, conflicts };
 }
 
 // One week in the query cache.

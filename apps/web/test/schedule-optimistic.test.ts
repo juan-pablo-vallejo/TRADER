@@ -1,16 +1,21 @@
 // Schedule edits that show at once (optimistic.ts), against a real query cache: a move, an
 // edit and a removal are each drawn before the server answers, and each is put back
 // exactly as it was when the answer is a refusal or never comes. Undo is the opposite
-// change, and a removed shift comes back under its own id.
+// change, and a removed shift comes back under its own id. Each is worked out from the
+// shift as its panel was opened on it, so none goes over what somebody else changed since.
+import { planOf } from "@trader/api/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import {
   applied,
+  askedOf,
   attempt,
   inverse,
+  removalOf,
+  reopened,
   said,
-  sameAs,
+  updateOf,
   type Change,
   type WeekCache,
 } from "../src/app/(office)/schedule/optimistic";
@@ -31,6 +36,8 @@ const shift = (n: number, workDate: string, start: string, end: string): WeekShi
 });
 const MONDAY = shift(1, "2026-11-16", "08:00", "16:00");
 const TUESDAY = shift(2, "2026-11-17", "08:00", "12:00");
+const PAT = { id: id(2), name: "Pat", active: true };
+const PORCH = { id: id(12), name: "Porch", status: "open", located: false } as const;
 const week = (shifts: WeekShift[]): Week =>
   ({
     weekStart: "2026-11-16",
@@ -73,11 +80,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const CHANGES: [string, Change, (w: Week) => void][] = [
   [
     "a move",
-    {
-      kind: "update",
-      shift: MONDAY,
-      to: { workDate: "2026-11-19", expectedStart: "08:00", expectedEnd: "16:00" },
-    },
+    { kind: "update", shift: MONDAY, to: { workDate: "2026-11-19" } },
     (w) => expect(w.shifts.find((s) => s.id === MONDAY.id)?.workDate).toBe("2026-11-19"),
   ],
   [
@@ -85,7 +88,7 @@ const CHANGES: [string, Change, (w: Week) => void][] = [
     {
       kind: "update",
       shift: MONDAY,
-      to: { workDate: "2026-11-16", expectedStart: "09:30", expectedEnd: "17:00" },
+      to: { expectedStart: "09:30", expectedEnd: "17:00" },
     },
     (w) =>
       expect(w.shifts.find((s) => s.id === MONDAY.id)).toMatchObject({
@@ -182,51 +185,107 @@ describe("a schedule change shown at once", () => {
     expect(said(move)).toBe("moved");
     expect(said(edit)).toBe("changed");
     expect(said({ kind: "remove", shift: MONDAY })).toBe("removed");
-    expect(
-      sameAs(MONDAY, {
-        workDate: "2026-11-16",
-        expectedStart: "08:00",
-        expectedEnd: "16:00",
-      }),
-    ).toBe(true);
-    expect(
-      sameAs(MONDAY, {
-        workDate: "2026-11-16",
-        expectedStart: "08:00",
-        expectedEnd: "16:30",
-      }),
-    ).toBe(false);
   });
 
   it("gives a shift to another person and job, and Undo gives it back", () => {
-    const pat = { id: id(2), name: "Pat", active: true };
-    const porch = { id: id(12), name: "Porch", status: "open", located: false } as const;
-    const hours = {
-      workDate: MONDAY.workDate,
-      expectedStart: MONDAY.expectedStart,
-      expectedEnd: MONDAY.expectedEnd,
-    };
     const give: Change = {
       kind: "update",
       shift: MONDAY,
-      to: { ...hours, worker: pat, job: porch },
+      to: { worker: PAT, job: PORCH },
     };
     const after = applied(week([MONDAY, TUESDAY]), give);
-    expect(after.shifts[0]).toEqual({ ...MONDAY, worker: pat, job: porch });
+    expect(after.shifts[0]).toEqual({ ...MONDAY, worker: PAT, job: PORCH });
     expect(after.shifts[1]).toEqual(TUESDAY);
-    // The same hours for another person or another job is a change.
-    expect(sameAs(MONDAY, { ...hours, worker: pat })).toBe(false);
-    expect(sameAs(MONDAY, { ...hours, job: porch })).toBe(false);
-    expect(sameAs(MONDAY, { ...hours, worker: MONDAY.worker, job: MONDAY.job })).toBe(
-      true,
-    );
     const back = inverse(give);
     expect(back).toMatchObject({ to: { worker: MONDAY.worker, job: MONDAY.job } });
     expect(applied(after, back)).toEqual(week([MONDAY, TUESDAY]));
-    // A change of hours alone names neither, there and back.
+    // A move alone names nothing else, there and back.
     const [, move] = CHANGES[0]!;
-    expect(inverse(move)).not.toHaveProperty("to.worker");
-    expect(inverse(move)).not.toHaveProperty("to.job");
+    expect(inverse(move)).toHaveProperty("to", { workDate: MONDAY.workDate });
+  });
+
+  it("asks only for what its form changed, and for nothing when it was not touched", () => {
+    expect(askedOf(MONDAY, { ...MONDAY })).toEqual({});
+    expect(askedOf(MONDAY, { ...MONDAY, expectedEnd: "16:30" })).toEqual({
+      expectedEnd: "16:30",
+    });
+    expect(askedOf(MONDAY, { ...TUESDAY, worker: PAT, job: PORCH })).toEqual({
+      workDate: "2026-11-17",
+      expectedEnd: "12:00",
+      worker: PAT,
+      job: PORCH,
+    });
+  });
+
+  it("keeps what somebody else changed since its panel opened, field by field", () => {
+    const theirs = { ...MONDAY, job: PORCH, expectedEnd: "15:00" };
+    const mine: Change = {
+      kind: "update",
+      shift: MONDAY,
+      to: { expectedStart: "09:00" },
+    };
+    const drawn = applied(week([theirs, TUESDAY]), mine);
+    expect(drawn.shifts[0]).toEqual({ ...theirs, expectedStart: "09:00" });
+    expect(applied(drawn, inverse(mine)).shifts[0]).toEqual(theirs);
+  });
+
+  it("says what it saw, and its Undo what it undoes", () => {
+    const mine: Change = {
+      kind: "update",
+      shift: MONDAY,
+      to: { worker: PAT, expectedEnd: "15:00" },
+    };
+    const day = { shiftId: MONDAY.id, workDate: "2026-11-16", expectedStart: "08:00" };
+    expect(updateOf(mine)).toEqual({
+      ...day,
+      expectedEnd: "15:00",
+      userId: PAT.id,
+      jobId: undefined,
+      seen: planOf(MONDAY),
+    });
+    const back = inverse(mine);
+    if (back.kind !== "update") throw new Error("an edit is undone by an edit");
+    expect(updateOf(back)).toEqual({
+      ...day,
+      expectedEnd: "16:00",
+      userId: MONDAY.worker.id,
+      jobId: undefined,
+      seen: { ...planOf(MONDAY), userId: PAT.id, expectedEnd: "15:00" },
+    });
+    expect(removalOf(MONDAY)).toEqual({ shiftId: MONDAY.id, seen: planOf(MONDAY) });
+  });
+
+  it("comes back with what was chosen over the shift as it is stored, the fields in conflict named", () => {
+    const give: Change = {
+      kind: "update",
+      shift: MONDAY,
+      to: { worker: PAT, expectedEnd: "17:00" },
+    };
+    const stored = { ...MONDAY, expectedStart: "09:00", expectedEnd: "14:00" };
+    const again = reopened(give, stored);
+    expect(again).toEqual({
+      shift: stored,
+      form: { ...stored, worker: PAT, expectedEnd: "17:00" },
+      conflicts: ["expectedEnd"],
+    });
+    // Saved again, it changes the same two fields, and over what it showed.
+    const next = askedOf(again.shift, again.form);
+    expect(next).toEqual(give.to);
+    expect(updateOf({ kind: "update", shift: again.shift, to: next }).seen).toEqual(
+      planOf(stored),
+    );
+    // An answer that says nothing of what is stored leaves the shift as it was seen.
+    expect(reopened(give)).toEqual({
+      shift: MONDAY,
+      form: { ...MONDAY, worker: PAT, expectedEnd: "17:00" },
+      conflicts: [],
+    });
+    // A removal chose nothing: its panel shows the shift.
+    expect(reopened({ kind: "remove", shift: MONDAY }, stored)).toEqual({
+      shift: stored,
+      form: stored,
+      conflicts: [],
+    });
   });
 
   it("sends even when the week is not in the cache, and draws nothing", async () => {

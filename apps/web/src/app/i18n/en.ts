@@ -256,7 +256,9 @@ export const en = {
     undo: "Undo",
     undoneChange: "Undone: the shift is as it was.",
     undoneAdd: "Undone: nothing was added.",
-    notDone: (why: string) => `Nothing was changed, and the week is as it was. ${why}`,
+    notDone: (why: string) => `Nothing was saved. ${why}`,
+    // Beside the reason a change was refused: its panel, with what was chosen in it.
+    openAgain: "Open it again",
     notUndone: (why: string) => `It could not be undone. ${why}`,
     added: (n: number) => (n === 1 ? "1 shift added." : `${n} shifts added.`),
     alreadyThere: (n: number) =>
@@ -281,6 +283,8 @@ export const en = {
       locked:
         "Someone has clocked in on this shift, so it cannot change. Correct its hours in Hours.",
       stale: "This shift changed meanwhile. Close this and try again.",
+      changed: "This shift was changed on another screen.",
+      gone: "This shift was removed on another screen.",
       userInactive: "That person is deactivated.",
       userAdmin: "That person is an admin, and an admin has no shifts.",
       jobArchived: "That job is archived.",
@@ -567,6 +571,10 @@ export const en = {
       "We could not tell whether that went through. The invoice was read again: look at it, and trying again is safe.",
     changedMeanwhile:
       "This draft was changed on another screen, and was not issued. Look at it again, then issue it.",
+    // The same, of a save: what was typed stays until the saved draft is loaded over it.
+    changedNotSaved: "This draft was changed on another screen, and was not saved.",
+    loadSaved: "Load the saved draft",
+    loadSavedEffect: "The changes you have not saved here will be lost.",
     // A payment or an email sent again with something changed, after the first try's answer
     // was lost.
     firstTryStands:
@@ -680,6 +688,14 @@ export const en = {
     missing: "Fill this in.",
     email: "Enter an email address.",
     other: "This is not a value this field takes.",
+  },
+  // A form over a stored record, where another screen changed the same field meanwhile
+  // (use-record-form.ts): under Save, then under each such field, which keeps what was typed.
+  changedElsewhere: {
+    nothingSaved:
+      "Nothing was saved. What is marked above was changed on another screen. Look at it, then save again to keep your change.",
+    now: (value: string) => `Changed on another screen to: ${value}`,
+    cleared: "Cleared on another screen.",
   },
   loadFailed: "This page did not load.",
   refreshFailed: (time: string) => `Could not refresh: this is as of ${time}.`,

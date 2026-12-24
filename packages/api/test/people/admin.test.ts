@@ -121,6 +121,36 @@ describe("people.setLocationStamps", () => {
     }
   });
 
+  // The failure: a panel left open on "as the company" put that back over another admin's
+  // Off, and said Saved.
+  it("goes over no setting made since the one seen: it answers what is stored, and a second press goes through", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const second = await member(owner, w, "a", "admin", { label: "second" });
+    const worker = await member(owner, w, "a", "worker");
+    const set = (
+      by: typeof admin,
+      seen: boolean | null,
+      locationStamps: boolean | null,
+    ) =>
+      people(by.who).setLocationStamps({
+        userId: worker.id,
+        locationStamps,
+        seen: { locationStamps: seen },
+      });
+    expect(await set(second, null, false)).toMatchObject({ result: "updated" });
+    expect(await set(admin, null, true)).toMatchObject({
+      result: "rejected",
+      code: "stale",
+      user: { id: worker.id, locationStamps: false },
+    });
+    expect(await userRow(owner, worker.id)).toMatchObject({ location_stamps: false });
+    // Another admin's, already what is asked for, is no conflict; nor is a resend.
+    expect(await set(admin, null, false)).toMatchObject({ result: "unchanged" });
+    expect(await set(admin, false, true)).toMatchObject({ result: "updated" });
+    expect(await set(admin, false, true)).toMatchObject({ result: "unchanged" });
+    expect(await userRow(owner, worker.id)).toMatchObject({ location_stamps: true });
+  });
+
   it("is the admin's alone, and never reaches another company's person", async () => {
     const admin = await member(owner, w, "a", "admin");
     const worker = await member(owner, w, "a", "worker");

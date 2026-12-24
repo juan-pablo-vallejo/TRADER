@@ -18,6 +18,7 @@ export * from "./places";
 export * from "./protocol";
 export * from "./pull";
 export * from "./rejections";
+export * from "./shifts";
 export * from "./sign-in";
 export * from "./status";
 export * from "./whatsapp";

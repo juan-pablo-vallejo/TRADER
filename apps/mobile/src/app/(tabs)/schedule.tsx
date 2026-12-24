@@ -4,8 +4,18 @@
 // sends the opposite change, the removed shift planned again under its own id
 // (admin/schedule.ts, restoreOf). The week is a kept read (admin/kept.ts). Every write is
 // the office's own procedure, made with a connection; the server's refusal is said in the
-// sheet from its own code.
-import { addDays, compareNames, mondayOf, wallClock } from "@trader/api/contract";
+// sheet from its own code. A save over what somebody else changed since the sheet opened
+// stops: the sheet stays, with what was chosen and, at each field both changed, what is
+// stored now.
+import {
+  addDays,
+  compareNames,
+  editedShift,
+  mondayOf,
+  planOf,
+  type ShiftPlan,
+  wallClock,
+} from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,11 +24,19 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import { READS } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import {
+  carriedOn,
   editOf,
+  editProblem,
   endEarlyOffered,
   endEarlyProblem,
+  removalOf,
   restoreOf,
+  seenRefusal,
+  type SeenRefusal,
+  sheetShift,
   shiftsOn,
+  steppedEnd,
+  type Stored,
   stripColumns,
   weekDays,
   writeRefusal,
@@ -31,7 +49,7 @@ import { useSpeech, useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
 import { CYCLE_MS } from "../../sync/clock";
-import { offeredEnd, schedulable, type Refusal } from "../../sync/crew";
+import { offeredEnd, schedulable } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
 import { border, color, icon, size, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
@@ -47,13 +65,13 @@ import * as Crypto from "expo-crypto";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
 
-type Open = null | { kind: "add" } | { kind: "shift"; id: string };
-type Problem = Refusal | "not_after_start";
-type Answer = {
-  result: string;
-  code?: string;
-  days?: { result: string; code?: string }[];
-};
+type Field = keyof ShiftPlan;
+type Open =
+  | null
+  | { kind: "add" }
+  // The shift as the sheet was opened on it, and the fields somebody else changed too.
+  | { kind: "shift"; shift: WeekShift; conflicts: Field[] };
+type Problem = SeenRefusal | "not_after_start";
 
 export default function Schedule() {
   const { t, language } = useStrings();
@@ -104,7 +122,7 @@ export default function Schedule() {
   const [userId, setUserId] = useState("");
   const [jobId, setJobId] = useState("");
   const [endAt, setEndAt] = useState("15:30");
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toasts = useRef(0);
@@ -129,8 +147,18 @@ export default function Schedule() {
       wallTime(x.expectedStart, language),
       wallTime(x.expectedEnd, language),
     );
-  const opened =
-    open?.kind === "shift" ? (week?.shifts.find((x) => x.id === open.id) ?? null) : null;
+  const opened = open?.kind === "shift" ? sheetShift(open.shift, week) : null;
+  // What a shift is stored as, field by field, under the sheet's own labels.
+  const stored = (x: WeekShift): Record<Field, { label: string; value: string }> => ({
+    userId: { label: t.crew.form.who, value: x.worker.name },
+    jobId: { label: t.crew.form.job, value: x.job.name },
+    workDate: { label: s.day, value: dayName(x.workDate, language) },
+    expectedStart: {
+      label: t.crew.form.start,
+      value: wallTime(x.expectedStart, language),
+    },
+    expectedEnd: { label: t.crew.form.end, value: wallTime(x.expectedEnd, language) },
+  });
 
   const close = () => {
     setOpen(null);
@@ -138,11 +166,12 @@ export default function Schedule() {
   };
   const problemText = (p: Problem) =>
     p === "not_after_start" ? s.notAfterStart : t.crew.refusal[p];
-  const refuse = (p: Problem) => {
-    setProblem(p);
+  const stop = (why: string) => {
+    setProblem(why);
     felt("error");
-    announce(problemText(p));
+    announce(why);
   };
+  const refuse = (p: Problem) => stop(problemText(p));
   // A verdict the server gave: seen in the toast, felt and said. Nothing written (no
   // change to send) is seen and said, and not felt: the success haptic is a write's.
   const say = (next: Omit<ToastState, "id">, verdict: "success" | null) => {
@@ -156,24 +185,25 @@ export default function Schedule() {
   const undoing =
     (
       id: number,
-      back: () => Promise<Answer>,
+      back: () => Promise<Parameters<typeof seenRefusal>[0]>,
       done: string,
       write: "add" | "edit" | "remove",
     ) =>
     () => {
       setToast((was) => (was?.id === id ? { ...was, busy: true } : was));
       void back()
-        .then((answer) => writeRefusal(answer))
-        .catch((): Refusal => "failed")
+        .then((answer) => seenRefusal(answer))
+        .catch((): SeenRefusal => "failed")
         .then((refusal) => {
           // Said where its toast was, unless a newer one has taken its place.
           const put = (next: ToastState) =>
             setToast((was) => (was?.id === id ? next : was));
+          // Refused, the week this phone has read is not the newest either.
+          void wrote(write);
           if (refusal === null) {
             put({ id, text: done });
             felt("success");
             announce(done);
-            void wrote(write);
           } else {
             const text = s.notUndone(t.crew.refusal[refusal]);
             put({ id, text, stays: true });
@@ -183,46 +213,72 @@ export default function Schedule() {
         });
     };
 
-  const openShift = (x: WeekShift) => {
-    setWorkDate(x.workDate);
-    setStart(x.expectedStart);
-    setEnd(x.expectedEnd);
-    setUserId(x.worker.id);
-    setJobId(x.job.id);
+  const form: ShiftPlan = {
+    userId,
+    jobId,
+    workDate,
+    expectedStart: start,
+    expectedEnd: end,
+  };
+  const openShift = (x: WeekShift, chosen = planOf(x), conflicts: Field[] = []) => {
+    setWorkDate(chosen.workDate);
+    setStart(chosen.expectedStart);
+    setEnd(chosen.expectedEnd);
+    setUserId(chosen.userId);
+    setJobId(chosen.jobId);
     setEndAt(endEarlyOffered(x, wall));
     setProblem(null);
-    setOpen({ kind: "shift", id: x.id });
+    setOpen({ kind: "shift", shift: x, conflicts });
+  };
+  // Stopped: somebody else changed the shift since the sheet opened, or removed it (nothing
+  // is stored). The sheet stays, over what is stored now.
+  const meanwhile = (x: WeekShift, now: Stored | undefined) => {
+    void wrote("edit");
+    if (now === undefined) return stop(s.notSaved(t.crew.refusal.gone));
+    const on = carriedOn(x, form, now);
+    openShift(on.shift, on.form, on.conflicts);
+    const fields = stored(on.shift);
+    // Beside the button too: the field itself may be up the sheet, out of sight.
+    stop(
+      [
+        s.notSaved(t.crew.refusal.changed),
+        ...on.conflicts.map((field) => `${fields[field].label}: ${fields[field].value}`),
+      ].join("\n"),
+    );
   };
 
   const saveEdit = async (x: WeekShift) => {
     if (api === null) return refuse("failed");
-    const { same, to, back } = editOf(x, {
-      workDate,
-      expectedStart: start,
-      expectedEnd: end,
-      userId,
-      jobId,
-    });
-    // The person the shift is for once it is saved.
-    const name = whom(x).find((p) => p.id === userId)?.name ?? x.worker.name;
+    const { same, to, back } = editOf(x, form);
     if (same) {
       close();
       say({ text: s.unchanged }, null);
       return;
     }
+    const before = editProblem(form);
+    if (before !== null) return refuse(before);
     setSaving(true);
     try {
-      const refusal = writeRefusal(await api.shift.update.mutate(to));
+      const answer = await api.shift.update.mutate(to);
+      if (answer.result === "rejected" && answer.code === "stale") {
+        return meanwhile(x, answer.stored);
+      }
+      const refusal = writeRefusal(answer);
       if (refusal !== null) return refuse(refusal);
       close();
       void wrote("edit");
+      // The shift as it then stands: what was changed here, on the newest copy read.
+      const newest = week?.shifts.find((y) => y.id === x.id) ?? x;
+      const { plan } = editedShift(planOf(x), form, planOf(newest));
+      const name =
+        whom(newest).find((p) => p.id === plan.userId)?.name ?? newest.worker.name;
       const id = toasts.current + 1;
       say(
         {
           text:
             to.workDate !== x.workDate
-              ? s.did.moved(name, dayName(to.workDate, language))
-              : s.did.changed(name, hours(to)),
+              ? s.did.moved(name, dayName(plan.workDate, language))
+              : s.did.changed(name, hours(plan)),
           undo: undoing(id, () => api.shift.update.mutate(back), s.undoneChange, "edit"),
         },
         "success",
@@ -239,7 +295,11 @@ export default function Schedule() {
     if (api === null) return refuse("failed");
     setSaving(true);
     try {
-      const refusal = writeRefusal(await api.shift.remove.mutate({ shiftId: x.id }));
+      const answer = await api.shift.remove.mutate(removalOf(x));
+      if (answer.result === "rejected" && answer.code === "stale") {
+        return meanwhile(x, answer.stored);
+      }
+      const refusal = writeRefusal(answer);
       if (refusal !== null) return refuse(refusal);
       close();
       void wrote("remove");
@@ -295,9 +355,17 @@ export default function Schedule() {
 
   const said = problem !== null && (
     <Text testID="schedule-problem" style={text.attention} accessibilityRole="alert">
-      {problemText(problem)}
+      {problem}
     </Text>
   );
+  // At a field somebody else changed too: what it is stored as now.
+  const theirs = (field: Field) =>
+    open?.kind === "shift" &&
+    open.conflicts.includes(field) && (
+      <Text testID={`shift-changed-${field}`} style={text.attention}>
+        {s.changedTo(stored(open.shift)[field].value)}
+      </Text>
+    );
   const sheetTitle =
     open?.kind === "add"
       ? day === today
@@ -525,7 +593,7 @@ export default function Schedule() {
                       ? undefined
                       : undoing(
                           id,
-                          () => api.shift.remove.mutate({ shiftId: added.shiftId }),
+                          () => api.shift.remove.mutate(added.undo),
                           s.undoneAdd,
                           "remove",
                         ),
@@ -582,6 +650,7 @@ export default function Schedule() {
             ) : (
               <>
                 <Text style={text.label}>{t.crew.form.who}</Text>
+                {theirs("userId")}
                 <View accessibilityRole="radiogroup" style={styles.choices}>
                   {whom(opened).map((p, i) => (
                     <Choice
@@ -594,6 +663,7 @@ export default function Schedule() {
                   ))}
                 </View>
                 <Text style={text.label}>{t.crew.form.job}</Text>
+                {theirs("jobId")}
                 <View accessibilityRole="radiogroup" style={styles.choices}>
                   {where(opened).map((j, i) => (
                     <Choice
@@ -606,6 +676,7 @@ export default function Schedule() {
                   ))}
                 </View>
                 <Text style={text.label}>{s.day}</Text>
+                {theirs("workDate")}
                 <View accessibilityRole="radiogroup" style={styles.choices}>
                   {days.map((d, i) => (
                     <Choice
@@ -629,6 +700,7 @@ export default function Schedule() {
                     if (end <= next) setEnd(offeredEnd(next));
                   }}
                 />
+                {theirs("expectedStart")}
                 <TimeStepper
                   testID="shift-end"
                   label={t.crew.form.end}
@@ -636,8 +708,9 @@ export default function Schedule() {
                   language={language}
                   earlier={t.crew.form.earlier(t.crew.form.end)}
                   later={t.crew.form.later(t.crew.form.end)}
-                  onChange={(next) => setEnd(next > start ? next : end)}
+                  onChange={(next) => setEnd(steppedEnd(start, end, next))}
                 />
+                {theirs("expectedEnd")}
                 {said}
                 <Button
                   testID="shift-save"

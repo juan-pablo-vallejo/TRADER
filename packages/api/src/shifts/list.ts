@@ -5,11 +5,11 @@
 // is true of the moment of the read. It never blocks a write (write.ts). Plain reads under
 // RLS.
 import { companies, shifts, jobs, jobStatus, users } from "@trader/db/schema";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Tx } from "../core/context";
-import { toWallTime, wallTime, workDay } from "./write";
+import { toWallTime, wallTime, workDay } from "./day";
 import { byName } from "../core/order";
 import { addDays, isMonday } from "../contract/calendar";
 import { servedPlace } from "../contract/places";
@@ -21,7 +21,7 @@ const LIST_LIMIT = 2000;
 // one a clock-in had started).
 const BLOCKED_BY = ["user_inactive", "user_admin", "job_archived"] as const;
 
-const planned = z.strictObject({
+export const planned = z.strictObject({
   id: z.uuid(),
   workDate: z.iso.date(),
   expectedStart: wallTime,
@@ -41,12 +41,11 @@ const planned = z.strictObject({
   blockedBy: z.enum(BLOCKED_BY).nullable(),
 });
 
-// Every shift of the days from `from` to `to`, inclusive, as the week shows them; a
-// jobsite's location as it may be used at `now` (servedPlace, contract/places.ts).
-async function plannedShifts(
+// Every shift `where` picks, as the week shows it; a jobsite's location as it may be used at
+// `now` (servedPlace, contract/places.ts).
+export async function plannedShifts(
   tx: Tx,
-  from: string,
-  to: string,
+  where: SQL | undefined,
   now: Date,
 ): Promise<z.infer<typeof planned>[]> {
   const rows = await tx
@@ -71,7 +70,7 @@ async function plannedShifts(
     .from(shifts)
     .innerJoin(users, eq(users.id, shifts.userId))
     .innerJoin(jobs, eq(jobs.id, shifts.jobId))
-    .where(and(gte(shifts.workDate, from), lte(shifts.workDate, to)))
+    .where(where)
     .orderBy(
       asc(shifts.workDate),
       asc(shifts.expectedStart),
@@ -130,9 +129,8 @@ export async function weekShifts(
   now: Date = new Date(),
 ): Promise<z.infer<typeof weekOutput>> {
   const days = Array.from({ length: 7 }, (_, n) => addDays(input.weekStart, n));
-  const from = days[0]!;
-  const to = days[6]!;
-  const rows = await plannedShifts(tx, from, to, now);
+  const inWeek = and(gte(shifts.workDate, days[0]!), lte(shifts.workDate, days[6]!));
+  const rows = await plannedShifts(tx, inWeek, now);
   const marks = await tx
     .select({
       id: shifts.id,
@@ -140,7 +138,7 @@ export async function weekShifts(
       copyId: shifts.copyId,
     })
     .from(shifts)
-    .where(and(gte(shifts.workDate, from), lte(shifts.workDate, to)));
+    .where(inWeek);
   const markOf = new Map(marks.map((m) => [m.id, m]));
   const [company] = await tx.select({ timezone: companies.timezone }).from(companies);
   if (company === undefined) throw new Error("the caller's company is not visible");

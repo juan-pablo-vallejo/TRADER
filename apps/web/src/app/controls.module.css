@@ -165,8 +165,11 @@ a.secondary {
   color: var(--ink-secondary);
   background: var(--canvas);
 }
+/* It may quote what is stored: a note or an address, on its own lines. */
 .error {
   color: var(--problem-ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 /* A checkbox with its sentence: the whole line is the 48 pt target, the box sits on the
    sentence's first line. */

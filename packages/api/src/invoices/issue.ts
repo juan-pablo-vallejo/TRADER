@@ -16,13 +16,14 @@ import { lockActiveSelf } from "../core/locks";
 import { pgFailure } from "../core/pg-error";
 import type { AppUser } from "../core/resolve-user";
 import { forbidden } from "../core/trpc";
-import { lockInvoice } from "./draft";
+import { isStored, lockInvoice, seenDrafts } from "./draft";
 
 export const issueInput = z.strictObject({
   invoiceId: z.uuid(),
-  // The total the person was asked about: another admin may have saved the draft since, and
-  // an issue cannot be taken back.
+  // The total the person was asked about, and the draft they saw: another admin may have
+  // saved it since, and an issue cannot be taken back.
   totalCents: z.number().int().optional(),
+  seen: seenDrafts,
 });
 export const issueOutput = z.discriminatedUnion("result", [
   z.strictObject({
@@ -33,7 +34,7 @@ export const issueOutput = z.discriminatedUnion("result", [
   z.strictObject({
     result: z.literal("rejected"),
     // `no_number_series`: the company's counter was never created (onboarding makes it).
-    // `changed`: the draft no longer comes to the total that was named.
+    // `changed`: the draft is no longer the one that was named, or comes to another total.
     code: z.enum(["no_lines", "no_number_series", "changed"]),
   }),
 ]);
@@ -68,8 +69,9 @@ export async function issueInvoice(
     return { result: "rejected", code: "no_lines" };
   }
   if (
-    input.totalCents !== undefined &&
-    input.totalCents !== lines.cents + invoice.taxCents
+    (input.totalCents !== undefined &&
+      input.totalCents !== lines.cents + invoice.taxCents) ||
+    (input.seen !== undefined && !(await isStored(tx, invoice, input.seen)))
   ) {
     return { result: "rejected", code: "changed" };
   }

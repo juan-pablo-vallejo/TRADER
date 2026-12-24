@@ -1,6 +1,7 @@
 // On real commits: fifty invoices issued at once take fifty consecutive numbers
-// with no gap and no duplicate, and one invoice issued twice at once takes one. In a
-// disposable database (helpers.ts): an issued invoice can never be deleted.
+// with no gap and no duplicate, and one invoice issued twice at once takes one; of one draft
+// saved from several screens at once, one save is stored. In a disposable database
+// (helpers.ts): an issued invoice can never be deleted.
 import { invoiceCounters, invoiceLineItems, invoices } from "@trader/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -108,6 +109,32 @@ describe("invoice.issue at once", () => {
     ]);
     expect(new Set(answers.map((a) => ("number" in a ? a.number : 0)))).toEqual(
       new Set([1042]),
+    );
+  });
+});
+
+describe("invoice.update at once", () => {
+  it("stores one of five saves of the draft they all opened, and answers it to the other four", async () => {
+    const d = await world(1);
+    const invoiceId = d.ids[0]!;
+    const { taxCents, dueOn, lines } = await bill(d.admin.who).read({ invoiceId });
+    const opened = lines.map(({ amountCents: _amount, ...l }) => l);
+    const answers = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        bill(d.admin.who).update({
+          invoiceId,
+          taxCents,
+          dueOn,
+          lines: opened.map((l) => ({ ...l, description: `Screen ${i}` })),
+          seen: [{ taxCents, dueOn, lines: opened }],
+        }),
+      ),
+    );
+    const first = answers.findIndex((a) => a.result === "saved");
+    const stored = await bill(d.admin.who).read({ invoiceId });
+    expect(stored.lines.map((l) => l.description)).toEqual([`Screen ${first}`]);
+    expect(answers.filter((_, i) => i !== first)).toEqual(
+      Array.from({ length: 4 }, () => ({ result: "rejected", code: "stale", stored })),
     );
   });
 });

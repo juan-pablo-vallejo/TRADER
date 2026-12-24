@@ -3,7 +3,16 @@
 // deploy: every office screen opens for an admin with nothing thrown and nothing refused;
 // a change made in a form is read back from the server; a worker is refused the office.
 // The demo database is rebuilt before every run, so what a test writes does not outlive it.
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
+
+import { elsewhere } from "./elsewhere";
 
 const ADMIN = "office@demo.invalid";
 const WORKER = "luis.herrera@demo.invalid";
@@ -44,6 +53,10 @@ function watch(page: Page): string[] {
   });
   return wrong;
 }
+
+// What a form says when a field it changes was changed on another screen meanwhile.
+const STOPPED =
+  "Nothing was saved. What is marked above was changed on another screen. Look at it, then save again to keep your change.";
 
 test.describe.configure({ mode: "serial" });
 
@@ -146,6 +159,88 @@ test("an admin adds a customer, rewrites their notes, and reads them back", asyn
   expect(wrong, "nothing went wrong").toEqual([]);
 });
 
+test("a customer open on two screens: other fields both stand, the same one stops and shows what is stored", async ({
+  page,
+  context,
+}) => {
+  const wrong = watch(page);
+  await signIn(page, ADMIN);
+  await page.goto("/customers");
+  await page.getByRole("button", { name: "Add customer" }).click();
+  const form = page.getByRole("form", { name: "Add customer" });
+  await form.getByLabel("Name").fill("Two Screens Customer");
+  await form.getByLabel("Phone").fill("401-555-0131");
+  await form.getByRole("button", { name: "Add customer" }).click();
+  await page.getByRole("button", { name: "Open Two Screens Customer" }).click();
+  const mine = page.getByRole("dialog");
+  await expect(mine.getByLabel("Phone")).toHaveValue("401-555-0131");
+  const second = await context.newPage();
+  await second.goto(page.url());
+  const theirs = second.getByRole("dialog");
+  const save = (panel: typeof mine) =>
+    panel.getByRole("button", { name: "Save", exact: true });
+
+  // Each changes what the other does not.
+  await theirs.getByLabel("Address").fill("9 Elm St");
+  await theirs.getByLabel("Notes").fill("Gate code 4411\nLeave the key");
+  await save(theirs).click();
+  await expect(theirs.getByText("Saved.", { exact: true })).toBeVisible();
+  await mine.getByLabel("Email").fill("two@screens.invalid");
+  await save(mine).click();
+  await expect(mine.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(mine.getByLabel("Address")).toHaveValue("9 Elm St");
+  await expect(mine.getByLabel("Notes")).toHaveValue("Gate code 4411\nLeave the key");
+
+  // The same two, and one nobody else touches.
+  await mine.getByLabel("Notes").fill("No dog\nRing twice");
+  await mine.getByLabel("Phone").fill("");
+  await save(mine).click();
+  await expect(mine.getByText("Saved.", { exact: true })).toBeVisible();
+  await theirs.getByLabel("Notes").fill("Call first");
+  await theirs.getByLabel("Phone").fill("401-555-0142");
+  await theirs.getByLabel("Address").fill("10 Elm St");
+  await save(theirs).click();
+  await expect(theirs.getByText(STOPPED)).toBeVisible();
+  const under = (field: string) => theirs.locator(`[id$="-${field}-refusal"]`);
+  await expect(under("notes")).toHaveText(
+    "Changed on another screen to: No dog\nRing twice",
+    { useInnerText: true },
+  );
+  await expect(under("phone")).toHaveText("Cleared on another screen.");
+  await expect(under("address")).toHaveCount(0);
+  await expect(theirs.getByLabel("Phone")).toBeFocused();
+  // What was typed is still there, and none of it is stored.
+  await expect(theirs.getByLabel("Notes")).toHaveValue("Call first");
+  await expect(theirs.getByLabel("Address")).toHaveValue("10 Elm St");
+  await page.reload();
+  await expect(mine.getByLabel("Notes")).toHaveValue("No dog\nRing twice");
+  await expect(mine.getByLabel("Address")).toHaveValue("9 Elm St");
+
+  // The second click of a double click, after a quick answer, is no second press.
+  await save(theirs).hover();
+  await second.mouse.down({ clickCount: 2 });
+  await second.mouse.up({ clickCount: 2 });
+  await expect(theirs.getByText(STOPPED)).toBeVisible();
+  await save(theirs).click();
+  await expect(theirs.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(theirs.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await second.close();
+  await page.reload();
+  await expect(mine.getByLabel("Notes")).toHaveValue("Call first");
+  await expect(mine.getByLabel("Address")).toHaveValue("10 Elm St");
+  await expect(mine.getByLabel("Email")).toHaveValue("two@screens.invalid");
+
+  // Nothing changed: nothing is asked, and it says so.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("customer.update")) asked.push(r.url());
+  });
+  await save(mine).click();
+  await expect(mine.getByText("No change.")).toBeVisible();
+  expect(asked).toEqual([]);
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
 test("Ctrl or Cmd+Z brings back a removed shift while another shift's panel is open", async ({
   page,
 }) => {
@@ -214,11 +309,52 @@ test("Undo by keyboard leaves the focus on the shift that came back", async ({
 test("a write button keeps the focus through its write", async ({ page }) => {
   await signIn(page, ADMIN);
   await page.goto("/settings");
+  await page.locator("#company-pay").fill(`browser suite ${new Date().toISOString()}`);
   const save = page.getByRole("button", { name: "Save company" });
   await save.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Saved.").first()).toBeVisible();
   await expect(save).toBeFocused();
+});
+
+test("Settings stops where another screen changed the same detail, and keeps what was typed", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, ADMIN);
+  await page.goto("/settings");
+  const terms = page.locator("#company-terms");
+  const was = await terms.inputValue();
+  const second = await context.newPage();
+  await second.goto("/settings");
+  await second.locator("#company-terms").fill("45");
+  await second.locator("#company-address").fill("1 Main St\nProvidence, RI");
+  await second.getByRole("button", { name: "Save company" }).click();
+  await expect(second.getByText("Saved.", { exact: true })).toBeVisible();
+  await second.close();
+
+  const save = page.getByRole("button", { name: "Save company" });
+  await terms.fill("30");
+  await page.locator("#company-pay").fill("Checks to the office.");
+  await save.click();
+  await expect(page.getByText(STOPPED)).toBeVisible();
+  await expect(page.locator("#company-terms-refusal")).toHaveText(
+    "Changed on another screen to: 45",
+  );
+  await expect(terms).toBeFocused();
+  await expect(terms).toHaveValue("30");
+  await expect(page.locator("#company-pay")).toHaveValue("Checks to the office.");
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(terms).toHaveValue("30");
+  // What this screen never touched is the other's.
+  await expect(page.locator("#company-address")).toHaveValue("1 Main St\nProvidence, RI");
+
+  await terms.fill(was);
+  await page.locator("#company-address").fill("");
+  await save.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 });
 
 test("a shift's new hours, saved in its panel, are said with Undo and the focus on it", async ({
@@ -1511,6 +1647,161 @@ test("a deactivated person's shifts stay on Schedule marked, by person and by jo
   await expect(marked).toContainText("Priya Shah");
 });
 
+// One shift planned through the office's own form, for the first person on the first job, on
+// the Monday of a week nobody is planned in; its id.
+async function planOne(
+  page: Page,
+  monday: string,
+  start: string,
+  end: string,
+): Promise<string> {
+  await page.goto(`/schedule?week=${monday}`);
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Person").selectOption({ index: 1 });
+  await add.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+  await add.getByRole("checkbox").first().check();
+  await add.getByLabel("Start").fill(start);
+  await add.getByLabel("End").fill(end);
+  await add.getByRole("button", { name: "Add 1 shift" }).click();
+  await expect(page.locator("[data-toast]")).toContainText("1 shift added.");
+  const card = page.getByRole("main").locator("[data-shift]").first();
+  await expect(card).toBeVisible();
+  return (await card.getAttribute("data-shift")) ?? "";
+}
+
+// The tab another admin works in, on the schedule before the first tab opens anything there:
+// `next dev` reloads a page once, when another first loads its route.
+async function secondTab(context: BrowserContext): Promise<Page> {
+  const other = await context.newPage();
+  await other.goto("/schedule");
+  await other.waitForLoadState("networkidle");
+  return other;
+}
+
+// A shift's new hours, saved through its panel in the other tab and taken by the server.
+async function inOtherTab(
+  other: Page,
+  monday: string,
+  id: string,
+  hours: { start?: string; end?: string },
+): Promise<void> {
+  await other.goto(`/schedule?week=${monday}`);
+  await other.locator(`[data-shift="${id}"]`).click();
+  const panel = other.getByRole("dialog");
+  if (hours.start !== undefined) await panel.getByLabel("Start").fill(hours.start);
+  if (hours.end !== undefined) await panel.getByLabel("End").fill(hours.end);
+  const answer = other.waitForResponse((r) => r.url().includes("shift.update"));
+  await panel.getByRole("button", { name: "Save shift" }).click();
+  expect(await (await answer).text()).toContain('"updated"');
+}
+
+test("Schedule: what somebody else changed while a panel was open is kept, and the same field stops, is shown, and is saved on a second press", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const other = await secondTab(context);
+  const monday = "2027-03-08";
+  const id = await planOne(page, monday, "08:00", "16:00");
+  const card = page.locator(`[data-shift="${id}"]`);
+  const dialog = page.getByRole("dialog");
+  const toast = page.locator("[data-toast]");
+
+  // Two fields: both are kept.
+  await card.click();
+  await inOtherTab(other, monday, id, { end: "15:00" });
+  await dialog.getByLabel("Start").fill("09:00");
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  await expect(card).toContainText(/9:00\sAM–3:00\sPM/);
+
+  // One field: nothing is saved, and what was typed waits beside what is stored.
+  await card.click();
+  await inOtherTab(other, monday, id, { end: "14:00" });
+  await dialog.getByLabel("End").fill("17:00");
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  await expect(toast).toContainText(
+    "Nothing was saved. This shift was changed on another screen.",
+  );
+  await expect(card).toContainText(/9:00\sAM–2:00\sPM/);
+  await toast.getByRole("button", { name: "Open it again" }).click();
+  await expect(dialog.getByLabel("Start")).toHaveValue("09:00");
+  await expect(dialog.getByLabel("End")).toHaveValue("17:00");
+  await expect(dialog.getByLabel("End")).toBeFocused();
+  await expect(
+    dialog.getByText(/^Changed on another screen to: 2:00\sPM$/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  await expect(toast.getByText(/changed to 9:00\sAM–5:00\sPM/)).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(card).toContainText(/9:00\sAM–5:00\sPM/);
+  await other.close();
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("Schedule: a panel opened on an older copy and not touched sends nothing, and Undo never goes over a later change", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const other = await secondTab(context);
+  const monday = "2027-03-15";
+  const id = await planOne(page, monday, "08:00", "16:00");
+  const card = page.locator(`[data-shift="${id}"]`);
+  const dialog = page.getByRole("dialog");
+  const toast = page.locator("[data-toast]");
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("shift.update")) sent.push(r.url());
+  });
+  const refused = "It could not be undone. This shift was changed on another screen.";
+
+  // Undo of the add itself, once somebody has given the shift other hours: it stays.
+  await toast.hover();
+  await inOtherTab(other, monday, id, { end: "15:30" });
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toContainText(refused);
+  await expect(card).toContainText(/8:00\sAM–3:30\sPM/);
+  await toast.getByRole("button", { name: "Close" }).click();
+  await expect(toast).toHaveCount(0);
+
+  // The week behind the open panel is read again, with somebody else's hours in it.
+  await card.click();
+  await inOtherTab(other, monday, id, { start: "10:00", end: "15:00" });
+  await page.clock.fastForward("01:00");
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(card).toContainText(/10:00\sAM–3:00\sPM/);
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  await expect(toast).toContainText("No change.");
+  expect(sent, "an untouched form sends nothing").toEqual([]);
+  await expect(card).toContainText(/10:00\sAM–3:00\sPM/);
+
+  // Undo of a change somebody else has changed since: refused, and theirs stands.
+  await card.click();
+  await dialog.getByLabel("End").fill("17:00");
+  const answer = page.waitForResponse((r) => r.url().includes("shift.update"));
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  await answer;
+  await toast.hover();
+  await inOtherTab(other, monday, id, { end: "13:00" });
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toContainText(refused);
+  await expect(card).toContainText(/10:00\sAM–1:00\sPM/);
+  await other.close();
+});
+
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
   page,
 }) => {
@@ -2483,11 +2774,11 @@ test("a job's hours by day say where a day is billed already, and who is still o
   expect(wrong, "nothing went wrong").toEqual([]);
 });
 
-test("a draft changed elsewhere is read into a page with nothing unsaved, and never over an edit", async ({
+test("a draft changed elsewhere is read into a page with nothing unsaved, never over an edit, and nothing goes over it", async ({
   page,
   context,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
@@ -2523,7 +2814,112 @@ test("a draft changed elsewhere is read into a page with nothing unsaved, and ne
   await rewrite("Third words");
   await shownAgain();
   await expect(words).toHaveValue("My own words");
+
+  // Saving would lose the third words: nothing is written, and both are still there. So it
+  // is at every press, and said while more is typed.
+  const save = page.getByRole("button", { name: "Save draft" });
+  const pressSave = async () => {
+    const answer = page.waitForResponse((r) => r.url().includes("invoice.update"));
+    await save.click();
+    await answer;
+  };
+  const refused = page.getByText(
+    "This draft was changed on another screen, and was not saved.",
+  );
+  await pressSave();
+  await expect(refused).toBeVisible();
+  await words.fill("My own words, and more");
+  await expect(refused).toBeVisible();
+  await pressSave();
+  await expect(refused).toBeVisible();
+  await expect(words).toHaveValue("My own words, and more");
+  await other.goto(draft);
+  await expect(other.getByLabel("Description")).toHaveValue("Third words");
+
+  // The saved draft takes their place once it is asked for, and not before.
+  const load = page.getByRole("button", { name: "Load the saved draft" });
+  await load.click();
+  await expect(
+    page.getByText("The changes you have not saved here will be lost."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(words).toHaveValue("My own words, and more");
+  await load.click();
+  await load.click();
+  await expect(words).toHaveValue("Third words");
+  await expect(words).toBeFocused();
+  await expect(refused).toHaveCount(0);
+  await expect(load).toHaveCount(0);
+  await words.fill("Fourth words");
+  await pressSave();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+
+  // With nothing typed there is nothing to lose: the saved draft is shown at once.
+  await rewrite("Fifth words");
+  await pressSave();
+  await expect(refused).toBeVisible();
+  await expect(words).toHaveValue("Fifth words");
+  await expect(load).toHaveCount(0);
+
+  // Nor is it issued as it was read, though the other words come to the same total.
+  await rewrite("Sixth words");
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await page.getByRole("button", { name: "Issue invoice" }).last().click();
+  await expect(
+    page.getByText(
+      "This draft was changed on another screen, and was not issued. Look at it again, then issue it.",
+    ),
+  ).toBeVisible();
+  await expect(words).toHaveValue("Sixth words");
   await other.close();
+
+  await deleteDraft(page);
+});
+
+test("a draft's own saves follow one another, with answers lost among them", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page);
+  await addLine(page, "First words");
+  const words = page.getByLabel("Description");
+  const save = page.getByRole("button", { name: "Save draft" });
+  const saved = page.getByText("Draft saved.");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await words.fill("Second words");
+  await save.click();
+  await expect(saved).toBeVisible();
+
+  // One is stored and its answer dropped, the next never arrives, and the draft cannot be
+  // read either: which of them is stored, the page cannot know.
+  const reads = "**/api/trpc/**invoice.read**";
+  const writes = "**/api/trpc/**invoice.update**";
+  await page.route(reads, (route) => route.abort());
+  const lost = async (text: string, arrives: boolean) => {
+    await page.route(writes, async (route) => {
+      if (arrives) await route.fetch();
+      await route.abort();
+    });
+    await words.fill(text);
+    await save.click();
+    await expect(
+      page.getByText(
+        "We could not tell whether that went through. The invoice was read again: look at it, and trying again is safe.",
+      ),
+    ).toBeVisible({ timeout: 30_000 });
+    await page.unroute(writes);
+  };
+  await lost("Third words", true);
+  await lost("Fourth words", false);
+  await words.fill("Fifth words");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await page.unroute(reads);
+  await page.reload();
+  await expect(words).toHaveValue("Fifth words");
 
   await deleteDraft(page);
 });
@@ -2728,6 +3124,150 @@ test("a job's notes are saved without a word of its place", async ({ page }) => 
   // Put back where it was.
   await place.fill(was);
   expect(await saved()).toHaveProperty("location");
+});
+
+test("a job's form left open never writes over the place set from the phone meanwhile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  // A job of its own: one with an invoice keeps its customer, and other tests leave
+  // invoices on the demo's.
+  await page.getByRole("button", { name: "Add job" }).click();
+  const add = page.getByRole("form", { name: "Add job" });
+  await add.getByLabel("Customer").selectOption({ label: "Greenfield Elementary" });
+  await add.getByLabel("Job", { exact: true }).fill("Left Open Job");
+  await add.locator('button[type="submit"]').click();
+  const job = page.getByRole("row").filter({ hasText: "Left Open Job" });
+  await job.locator("[data-open]").click();
+  const panel = page.getByRole("dialog");
+  const jobId = new URL(page.url()).searchParams.get("job")!;
+  const customer = panel.getByLabel("Customer");
+  const address = panel.getByLabel("Address");
+  const place = panel.getByLabel("Location (optional)");
+  const radius = panel.getByLabel("Radius (m)");
+  const save = panel.getByRole("button", { name: "Save details", exact: true });
+
+  await elsewhere(page, "job.setLocation", {
+    jobId,
+    location: { lat: 41.8301, lng: -71.4101, radiusM: 300 },
+  });
+  await address.fill("9 Elm St, Cranston, RI");
+  await save.click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(place).toHaveValue("41.8301, -71.4101");
+  await expect(radius).toHaveValue("300");
+
+  // Typed over a place and a customer that have changed since.
+  await elsewhere(page, "job.setLocation", {
+    jobId,
+    location: { lat: 41.8302, lng: -71.4102, radiusM: 350 },
+  });
+  const [harbor] = await customer
+    .locator("option", { hasText: "Harbor View Condos" })
+    .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+  await elsewhere(page, "job.update", { jobId, customerId: harbor });
+  await customer.selectOption({ label: "Whitmore Residence" });
+  await place.fill("41.9, -71.5");
+  await radius.fill("500");
+  await save.click();
+  await expect(panel.getByText(STOPPED)).toBeVisible();
+  for (const [field, stored] of [
+    ["customerId", "Harbor View Condos"],
+    ["location", "41.8302, -71.4102"],
+    ["radiusM", "350"],
+  ]) {
+    await expect(panel.locator(`#job-${jobId}-${field}-refusal`)).toHaveText(
+      `Changed on another screen to: ${stored}`,
+    );
+  }
+  await expect(customer).toBeFocused();
+  await expect(place).toHaveValue("41.9, -71.5");
+  await save.click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(place).toHaveValue("41.9, -71.5");
+  await expect(customer.locator("option:checked")).toHaveText("Whitmore Residence");
+
+  // Out of the lists the other tests choose from.
+  await elsewhere(page, "job.setStatus", { jobId, status: "archived" });
+});
+
+// The failure: these panels sent their one setting touched or not, so a page left open undid
+// what another admin had chosen since, and said Saved.
+test("a worker's location and a job's status stop where another screen set them meanwhile, and an untouched press sends nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (/setLocationStamps|setArrival|setStatus/.test(r.url())) sent.push(r.url());
+  });
+  await page.goto("/people");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Open Luis Herrera", exact: true })
+    .click();
+  const panel = page.getByRole("dialog");
+  const userId = new URL(page.url()).searchParams.get("person")!;
+  const stamps = panel.locator(`#location-${userId}`);
+  const saveLocation = panel.getByRole("button", { name: "Save location" });
+  const same = panel.getByText("No change.", { exact: true });
+  await expect(stamps).toHaveValue("company");
+  await elsewhere(page, "people.setLocationStamps", { userId, locationStamps: false });
+  await elsewhere(page, "people.setArrival", { userId, arrivalOffer: true });
+  sent.length = 0;
+  await saveLocation.click();
+  await expect(same).toHaveCount(1);
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(same).toHaveCount(2);
+  expect(sent, "nothing is sent by an untouched press").toEqual([]);
+
+  await stamps.selectOption("on");
+  await saveLocation.click();
+  await expect(panel.getByText(STOPPED)).toBeVisible();
+  await expect(panel.locator(`#location-${userId}-refusal`)).toHaveText(
+    "Changed on another screen to: Off",
+  );
+  await expect(stamps).toBeFocused();
+  await expect(stamps).toHaveValue("on");
+  await saveLocation.click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(stamps).toHaveValue("on");
+  await elsewhere(page, "people.setLocationStamps", { userId, locationStamps: null });
+  await elsewhere(page, "people.setArrival", { userId, arrivalOffer: false });
+
+  await page.goto("/jobs");
+  const job = page.getByRole("row").filter({ hasText: "Greenfield hallway repaint" });
+  await job.locator("[data-open]").click();
+  const jobId = new URL(page.url()).searchParams.get("job")!;
+  const status = panel.getByLabel("Status");
+  const set = panel.getByRole("button", { name: "Set status" });
+  await expect(status).toHaveValue("open");
+  await elsewhere(page, "job.setStatus", { jobId, status: "complete" });
+  sent.length = 0;
+  await set.click();
+  await expect(same).toBeVisible();
+  expect(sent, "nothing is sent by an untouched press").toEqual([]);
+  // Archiving asks first, and stops all the same.
+  await status.selectOption("archived");
+  await set.click();
+  const question = panel.getByRole("group", { name: "Set status" });
+  await question.getByRole("button", { name: "Set status" }).click();
+  await expect(panel.getByText(STOPPED)).toBeVisible();
+  await expect(panel.locator(`#job-status-${jobId}-refusal`)).toHaveText(
+    "Changed on another screen to: Complete",
+  );
+  await expect(status).toBeFocused();
+  await expect(status).toHaveValue("archived");
+  await status.selectOption("open");
+  await set.click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(status).toHaveValue("open");
 });
 
 test("two filters changed in one breath both stand, on the screen and in the address", async ({

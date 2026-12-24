@@ -4,12 +4,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { MAX_SEEN_DRAFTS } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import {
   billedOn,
   draftMain,
   draftOf,
+  maybeStored,
   newWrite,
   nothingTaken,
   notSent,
@@ -18,6 +20,7 @@ import {
   reopened,
   sameAddress,
   samePayment,
+  seenOf,
   sending,
   settled,
   takesStored,
@@ -179,6 +182,33 @@ describe("a draft on screen", () => {
     expect(takesStored(was, was, false)).toBe(false);
     expect(takesStored(was, now, false)).toBe(true);
     expect(takesStored(was, now, true)).toBe(false);
+  });
+
+  it("is named to a save by what a save writes, and nothing the server works out", () => {
+    const read = {
+      ...stored,
+      id: "i1",
+      totalCents: 52600,
+      lines: stored.lines.map((l) => ({ ...l, amountCents: 100 })),
+    };
+    expect(seenOf(read)).toEqual(stored);
+  });
+
+  it("is named beside each one sent since without an answer: any of them may be stored", () => {
+    const sent = (taxCents: number) => ({ ...stored, taxCents });
+    const lost = maybeStored(maybeStored([stored], sent(1)), sent(2));
+    expect(lost).toEqual([stored, sent(1), sent(2)]);
+    // Sent again as it stands and lost again: still those three, so the first is kept
+    // however often Save is pressed with no signal.
+    expect(maybeStored(maybeStored(lost, sent(2)), sent(2))).toEqual(lost);
+    // Never more than the server takes. With no signal at all it is the first that is
+    // stored, and with one that comes and goes it is one of the latest.
+    const many = Array.from({ length: 30 }, (_, i) => sent(i + 1)).reduce(maybeStored, [
+      stored,
+    ]);
+    expect(many).toHaveLength(MAX_SEEN_DRAFTS);
+    expect(many.slice(0, 2)).toEqual([stored, sent(22)]);
+    expect(many.at(-1)).toEqual(sent(30));
   });
 
   it("has Issue as its main button once it is saved and has a line, and Save until then", () => {

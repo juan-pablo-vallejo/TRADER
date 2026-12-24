@@ -53,7 +53,8 @@ export function Field({
   const [refusal, setRefusal] = useState<string | null>(null);
   const refusalId = `${id}-refusal`;
   const hintId = `${id}-hint`;
-  const said = error ?? refusal;
+  // What the browser holds the form back for comes first: it is what stops the next press.
+  const said = refusal ?? error;
   const hinted = hint !== undefined && hint !== null && hint !== false;
   const marked = useRef(false);
   // The control's own ties to the sentence and the hint, set on the element: the control

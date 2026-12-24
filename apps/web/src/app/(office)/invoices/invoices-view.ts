@@ -1,9 +1,13 @@
-// What the invoice list and Record a payment work out from the server's answers. Pure.
+// What the invoice list, a draft's editor and Record a payment work out from the server's
+// answers. Pure.
+import type { AppRouter } from "@trader/api";
 import {
+  MAX_SEEN_DRAFTS,
   OUTSTANDING,
   type InvoiceStatus,
   type PaymentMethod,
 } from "@trader/api/contract";
+import type { inferRouterInputs } from "@trpc/server";
 
 import { amount, cents } from "../../format";
 import type { Catalog } from "../../i18n/en";
@@ -141,6 +145,33 @@ export const draftOf = (invoice: {
   tax: amount(invoice.taxCents),
   dueOn: invoice.dueOn ?? "",
 });
+
+// A draft as Save and Issue name it to the server: all that a save writes. Taken from the
+// invoice as it was read, or from a save as it was sent.
+type SeenDraft = NonNullable<
+  inferRouterInputs<AppRouter>["invoice"]["update"]["seen"]
+>[number];
+export const seenOf = ({ taxCents, dueOn, lines }: SeenDraft): SeenDraft => ({
+  taxCents,
+  dueOn,
+  lines: lines.map(({ id, description, quantity, unit, unitPriceCents, workDate }) => ({
+    id,
+    description,
+    quantity,
+    unit,
+    unitPriceCents,
+    workDate,
+  })),
+});
+
+// The drafts that may be the stored one as far as a page can tell, once a save's answer
+// never came: those it knew of, and the one it sent. One sent again is named once. Past what
+// the server takes, the first and the latest are kept: with no signal at all, the first is
+// the one still stored.
+export const maybeStored = (known: SeenDraft[], sent: SeenDraft): SeenDraft[] =>
+  known.some((draft) => JSON.stringify(draft) === JSON.stringify(sent))
+    ? known
+    : [...known.slice(0, 1), ...[...known.slice(1), sent].slice(1 - MAX_SEEN_DRAFTS)];
 
 // Where a day of the job's hours is billed already, each place in the office's words: the
 // lines on screen, so a day just copied is marked before it is saved; the job's other

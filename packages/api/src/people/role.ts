@@ -98,7 +98,7 @@ async function removeComingShifts(
 }
 
 // The row after the locks, as People shows it. Consumed here and by deactivation.ts.
-export async function answerWith<R extends "updated" | "unchanged">(
+export async function answerWith<R extends "updated" | "unchanged" | "rejected">(
   tx: Tx,
   result: R,
   id: string,

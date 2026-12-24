@@ -276,19 +276,17 @@ export const roleProcedureThen = (
 // A role gate whose call first asks something slow outside the database (Google, for
 // job.create and job.update), so no transaction is open and no lock is held while it
 // waits. `prepare` gets the parsed input, the context, and `admitted`: a caller transaction
-// of its own that resolves the caller, refuses one outside `allowed` and answers the one
-// it admitted, for a question that costs money and must not be asked for anyone else (nor
-// for the Demo company: jobs/write.ts). What `prepare` answers is the
+// of its own that resolves the caller, refuses one outside `allowed` and answers what `read`
+// reads as the one it admitted, for a question that costs money and must not be asked for
+// anyone else (nor for the Demo company: jobs/write.ts). What `prepare` answers is the
 // procedure's `prepared`; then the call runs as roleProcedure's would. The gates still
 // answer before the input is judged: `prepare` sees the input only when it parses (it is
 // skipped, with `null`, otherwise), and the procedure's own parse follows the gates.
+export type Admitted = <T>(read: (tx: Tx, user: AppUser) => Promise<T>) => Promise<T>;
+
 export const preparedRoleProcedure = <S extends z.ZodType, P>(
   input: S,
-  prepare: (
-    input: z.output<S>,
-    ctx: Context,
-    admitted: () => Promise<AppUser>,
-  ) => Promise<P>,
+  prepare: (input: z.output<S>, ctx: Context, admitted: Admitted) => Promise<P>,
   ...allowed: Roles
 ) => {
   const admitted = new Set(allowed);
@@ -298,13 +296,13 @@ export const preparedRoleProcedure = <S extends z.ZodType, P>(
       if (identity === null) throw unauthorized();
       const parsed = input.safeParse(await getRawInput());
       if (!parsed.success) return next({ ctx: { prepared: null } });
-      const check = () =>
+      const check: Admitted = (read) =>
         inCallerTransaction(
           db,
           identity,
-          async (_tx, user) => {
+          async (tx, user) => {
             if (!admitted.has(user.role)) throw forbidden();
-            return user;
+            return read(tx, user);
           },
           waits ?? PROTECTED_TIMEOUTS,
         );

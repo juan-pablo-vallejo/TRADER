@@ -47,16 +47,22 @@ import {
 import {
   attempt,
   inverse,
+  removalOf,
+  reopened,
   said,
+  updateOf,
   type Change,
   type Outcome,
+  type Removal,
   type WeekCache,
 } from "./optimistic";
-import { AddShift, EditShift } from "./shift-dialog";
+import { AddShift, EditShift, type Again } from "./shift-dialog";
 
 type Panel =
   | { kind: "add"; userId?: string; day?: string }
-  | { kind: "edit"; shiftId: string }
+  // The shift as the panel was opened on it: what its form asks is worked out from this
+  // copy, whatever the week behind it reads meanwhile. `again` is a change that was not made.
+  | { kind: "edit"; shift: WeekShift; again?: Again }
   | { kind: "copy" }
   | null;
 
@@ -127,7 +133,7 @@ function Grid({
   today: string;
   // The week before, shown while the one asked for loads: nothing in it opens or adds.
   busy: boolean;
-  onOpen: (shiftId: string) => void;
+  onOpen: (shift: WeekShift) => void;
   onAdd: (userId: string, day: string) => void;
 }) {
   const { t, f } = useStrings();
@@ -203,7 +209,7 @@ function Grid({
                       view={view}
                       busy={busy}
                       chosen={shift.id === editing}
-                      onOpen={() => onOpen(shift.id)}
+                      onOpen={() => onOpen(shift)}
                     />
                   ))}
                   {view === "employee" && row.active !== false && (
@@ -272,9 +278,11 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     text: string;
     // None once the undo has its answer: the toast then says what came of it.
     undo?: () => void;
+    // A change that was not made: its panel, as it was sent.
+    again?: () => void;
     // Undo pressed, its answer not yet come.
     busy?: boolean;
-    // The undo was refused: said where the toast was, until closed.
+    // The change or its undo was refused: said where the toast was, until closed.
     refused?: boolean;
   } | null>(null);
   const toasts = useRef(0);
@@ -283,17 +291,8 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   // One change, sent: every answer in one shape, a refusal carrying the server's code.
   type Sent = { result: string } & Partial<Refusal>;
   const send = async (change: Change): Promise<Sent> => {
-    if (change.kind === "update")
-      return update.mutateAsync({
-        shiftId: change.shift.id,
-        workDate: change.to.workDate,
-        expectedStart: change.to.expectedStart,
-        expectedEnd: change.to.expectedEnd,
-        // Named only when they change: the server then holds them to a new shift's rules.
-        userId: change.to.worker?.id,
-        jobId: change.to.job?.id,
-      });
-    if (change.kind === "remove") return remove.mutateAsync({ shiftId: change.shift.id });
+    if (change.kind === "update") return update.mutateAsync(updateOf(change));
+    if (change.kind === "remove") return remove.mutateAsync(removalOf(change.shift));
     // Planned again under its own id: the same shift, not a new one.
     const { shift } = change;
     const answer = await create.mutateAsync({
@@ -327,10 +326,10 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       result.outcome === "refused"
         ? refusalText(s, result.answer as Refusal, label, f)
         : t.requestFailed;
-    // The person the shift is for once the change is made.
-    const name =
-      (asked.kind === "update" ? asked.to.worker : undefined)?.name ??
-      asked.shift.worker.name;
+    // The shift once the change is made, as the week now draws it.
+    const now = shown.shifts.find((x) => x.id === asked.shift.id) ?? asked.shift;
+    const after = asked.kind === "update" ? { ...now, ...asked.to } : now;
+    const name = after.worker.name;
     const what = said(asked);
     const id = (toasts.current += 1);
     setPanel(null);
@@ -340,9 +339,9 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       text:
         asked.kind === "update"
           ? what === "moved"
-            ? s.did.moved(name, f.weekDay(asked.to.workDate))
-            : s.did.changed(name, f.span(asked.to.expectedStart, asked.to.expectedEnd))
-          : s.did.removed(name, f.weekDay(asked.shift.workDate)),
+            ? s.did.moved(name, f.weekDay(after.workDate))
+            : s.did.changed(name, hoursOf(after, f))
+          : s.did.removed(name, f.weekDay(after.workDate)),
       // Undo waits for the first answer: a change the server refused has nothing to undo.
       // The toast stays, busy, until the undo's answer, and then says it where it was.
       undo: () => {
@@ -368,8 +367,28 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     void sent.then((first) => {
       if (first.outcome === "done") return;
       // The week is already back as it was; the refusal is said where its toast was, and
-      // stays until closed.
-      setToast({ id, text: s.notDone(why(first)), refused: true });
+      // stays until closed. A shift somebody else changed opens again, on what is stored
+      // now, with what was chosen in it.
+      const refusal = first.outcome === "refused" ? (first.answer as Refusal) : null;
+      const stored = refusal?.code === "stale" ? refusal.stored : undefined;
+      const note = s.notDone(why(first));
+      setToast({
+        id,
+        text: note,
+        refused: true,
+        again:
+          stored === undefined
+            ? undefined
+            : () => {
+                const { shift, ...rest } = reopened(asked, stored);
+                dismiss();
+                // Its card is what the panel gives the focus back to.
+                document
+                  .querySelector<HTMLElement>(`[data-shift="${shift.id}"]`)
+                  ?.focus();
+                setPanel({ kind: "edit", shift, again: { id, note, ...rest } });
+              },
+      });
     });
   };
 
@@ -393,9 +412,9 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     if (result !== null) setToast({ id: (toasts.current += 1), text: result });
   };
   // Shifts added: said in the toast with Undo, as a change or a removal is. Undo removes
-  // exactly the shifts this add made; when one stays, why is said where the toast was
-  // (someone has clocked in on it since), until closed.
-  const added = (text: string, shiftIds: string[]) => {
+  // exactly the shifts this add made, as it made them; when one stays, why is said where the
+  // toast was (someone has clocked in on it since, or changed it), until closed.
+  const added = (text: string, made: Removal[]) => {
     setPanel(null);
     clearAsked();
     const id = (toasts.current += 1);
@@ -404,12 +423,12 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       id,
       text,
       undo:
-        shiftIds.length === 0
+        made.length === 0
           ? undefined
           : () => {
               setToast((now) => (now?.id === id ? { ...now, busy: true } : now));
               void Promise.allSettled(
-                shiftIds.map((shiftId) => remove.mutateAsync({ shiftId })),
+                made.map((shift) => remove.mutateAsync(shift)),
               ).then(async (answers) => {
                 await refresh();
                 const why = undoOfAdd(answers, s, t.requestFailed, () => s.thisShift, f);
@@ -607,10 +626,12 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   const person = all.some((row) => row.id === only) ? only : "";
   const rows =
     view === "employee" && person !== "" ? all.filter((row) => row.id === person) : all;
-  const editing =
-    panel?.kind === "edit"
-      ? week.data.shifts.find((shift) => shift.id === panel.shiftId)
-      : undefined;
+  const editing = panel?.kind === "edit" ? panel : undefined;
+  // Someone has clocked in on it while its panel is open: shown as it is now, since what
+  // the form asks can no longer be done.
+  const started = week.data.shifts.find(
+    (shift) => shift.id === editing?.shift.id && shift.locked,
+  );
   return (
     <>
       {header}
@@ -651,8 +672,8 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           selected={week.data.days.includes(selected) ? selected : drawn}
           today={nowIn(week.data.timezone, new Date(instant.at)).day}
           busy={stale}
-          editing={editing?.id}
-          onOpen={(shiftId) => setPanel({ kind: "edit", shiftId })}
+          editing={editing?.shift.id}
+          onOpen={(shift) => setPanel({ kind: "edit", shift })}
           onAdd={(userId, day) => setPanel({ kind: "add", userId, day })}
         />
       )}
@@ -671,8 +692,9 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       )}
       {editing !== undefined && (
         <EditShift
-          key={editing.id}
-          shift={editing}
+          key={`${editing.shift.id} ${editing.again?.id ?? ""}`}
+          shift={started ?? editing.shift}
+          again={editing.again}
           week={week.data}
           people={people.filter((p) => p.active && p.role === "worker")}
           jobs={jobs.data
@@ -686,8 +708,14 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
         <Toast
           key={toast.id}
           text={toast.text}
-          action={toast.refused ? t.close : toast.undo === undefined ? undefined : s.undo}
-          onAction={toast.refused ? dismiss : toast.undo}
+          action={
+            toast.again !== undefined
+              ? s.openAgain
+              : toast.undo !== undefined
+                ? s.undo
+                : undefined
+          }
+          onAction={toast.again ?? toast.undo}
           busy={toast.busy}
           stays={toast.refused}
           onDone={dismiss}

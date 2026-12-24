@@ -1,13 +1,15 @@
 // Invoices: invoice.create, save, remove, issue, void, list, read and suggest. A
-// draft's lines are snapshots priced by the admin alone; an issue takes the next number of
-// the company's series and freezes the invoice; a void is the one change after it; a retry
-// answers what the first call did; another company's invoice is one FORBIDDEN on every
-// procedure. Rolled-back transactions; fifty issues at once are invoice-commit.test.ts's,
-// the database's own guards the db suite's (invoices/invoice-guards.test.ts).
+// draft's lines are snapshots priced by the admin alone; a save and an issue go over no draft
+// stored since the one they name; an issue takes the next number of the company's series and
+// freezes the invoice; a void is the one change after it; a retry answers what the first call
+// did; another company's invoice is one FORBIDDEN on every procedure. Rolled-back
+// transactions; fifty issues at once are invoice-commit.test.ts's, the database's own guards
+// the db suite's (invoices/invoice-guards.test.ts).
 import { invoiceCounters, invoiceLineItems, invoices } from "@trader/db/schema";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { MAX_SEEN_DRAFTS } from "../../src/contract";
 import type { Tx } from "../../src/core/context";
 import {
   appCallerIn,
@@ -76,6 +78,15 @@ async function draft(
   await o.bill.update({ invoiceId: id, taxCents, lines });
   return id;
 }
+
+// A draft as a page holds it and names it again: what a save writes, and nothing else.
+type Read = Awaited<ReturnType<Awaited<ReturnType<typeof office>>["bill"]["read"]>>;
+type Held = ReturnType<typeof held>;
+const held = ({ taxCents, dueOn, lines }: Read) => ({
+  taxCents,
+  dueOn,
+  lines: lines.map(({ amountCents: _amount, ...l }) => l),
+});
 
 const rowsOf = async (tx: Tx, d: WorkDay) => {
   await tx.execute(sql`reset role`);
@@ -222,6 +233,137 @@ describe("invoice.update", () => {
       ).toEqual({ result: "rejected", code: "too_large" });
       expect(await saving([line()])).toEqual({ result: "saved" });
       expect((await o.bill.read({ invoiceId: id })).lines).toHaveLength(1);
+    });
+  });
+
+  it("writes nothing over a draft stored again since it was opened, and answers that one", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await draft(o);
+      const save = (draft: Held, seen: Held[]) =>
+        o.bill.update({ invoiceId: id, ...draft, seen });
+      // Two screens open it. One adds a line; the other changes a word.
+      const opened = held(await o.bill.read({ invoiceId: id }));
+      const trim = line({ description: "Trim", unitPriceCents: 40000, workDate: null });
+      const theirs = { ...opened, lines: [...opened.lines, trim as Held["lines"][0]] };
+      const mine = {
+        ...opened,
+        lines: [{ ...opened.lines[0]!, description: "My own words" }],
+      };
+      expect(await save(theirs, [opened])).toEqual({ result: "saved" });
+      const stored = await o.bill.read({ invoiceId: id });
+      expect(stored.lines.map((l) => l.description)).toEqual([
+        opened.lines[0]!.description,
+        "Trim",
+      ]);
+      // Refused each time it is pressed: a save never goes over the stored draft.
+      for (const _press of [1, 2]) {
+        expect(await save(mine, [opened])).toEqual({
+          result: "rejected",
+          code: "stale",
+          stored,
+        });
+      }
+      expect(await o.bill.read({ invoiceId: id })).toEqual(stored);
+      // The one it answered, opened in its turn, is saved.
+      expect(await save(mine, [held(stored)])).toEqual({ result: "saved" });
+      expect((await o.bill.read({ invoiceId: id })).lines).toMatchObject(mine.lines);
+    });
+  });
+
+  it("knows a draft stored again by any part of it, whatever it comes to", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await draft(o, [line(), line({ description: "Primer" })], 807);
+      const opened = held(await o.bill.read({ invoiceId: id }));
+      const [first, second] = opened.lines as [Held["lines"][0], Held["lines"][0]];
+      const typed = { ...opened, dueOn: "2027-01-15", seen: [opened] };
+      for (const since of [
+        { taxCents: 0 },
+        { dueOn: "2026-12-01" },
+        { lines: [second, first] },
+        { lines: [first] },
+        { lines: [] },
+        ...[
+          { id: uuidv7() },
+          { description: "Interior repaint" },
+          { unit: null },
+          { workDate: "2026-10-05" },
+          // The same amount, so the same total.
+          { quantity: "16", unitPriceCents: 3250 },
+        ].map((change) => ({ lines: [{ ...first, ...change }, second] })),
+      ]) {
+        await o.bill.update({ invoiceId: id, ...opened, ...since });
+        expect([since, await o.bill.update({ invoiceId: id, ...typed })]).toEqual([
+          since,
+          { result: "rejected", code: "stale", stored: expect.anything() },
+        ]);
+      }
+      // Stored again as it was opened: nothing to go over.
+      await o.bill.update({ invoiceId: id, ...opened });
+      expect(await o.bill.update({ invoiceId: id, ...typed })).toEqual({
+        result: "saved",
+      });
+    });
+  });
+
+  it("never stops a page's own saves: in a row, the same again, or after an answer that never came", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await draft(o, []);
+      const opened = held(await o.bill.read({ invoiceId: id }));
+      const lineId = uuidv7();
+      const typed = (description: string): Held => ({
+        ...opened,
+        // As it is typed; it is stored as 2.500.
+        lines: [
+          {
+            id: lineId,
+            description,
+            quantity: "2.5",
+            unit: "h",
+            unitPriceCents: 6500,
+            workDate: null,
+          },
+        ],
+      });
+      const save = (words: string, seen: Held[]) =>
+        o.bill.update({ invoiceId: id, ...typed(words), seen });
+      const saved = { result: "saved" };
+      expect(await save("One", [opened])).toEqual(saved);
+      expect(await save("Two", [typed("One")])).toEqual(saved);
+      // Sent again: what is stored is what it asks for.
+      expect(await save("Two", [typed("One")])).toEqual(saved);
+      // "Three" is stored and its answer lost, so the page names it beside the one before.
+      expect(await save("Three", [typed("Two")])).toEqual(saved);
+      expect(await save("Four", [typed("Two"), typed("Three")])).toEqual(saved);
+      // "Five" is lost on its way there; the page cannot tell the two apart.
+      expect(await save("Six", [typed("Four"), typed("Five")])).toEqual(saved);
+      // "Five" arrives after all, and goes over nothing.
+      expect(await save("Five", [typed("Four")])).toMatchObject({ code: "stale" });
+      expect((await o.bill.read({ invoiceId: id })).lines).toMatchObject([
+        { description: "Six" },
+      ]);
+    });
+  });
+
+  it("takes as seen no fewer than one draft, and no more than a page keeps", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await draft(o, []);
+      const opened = held(await o.bill.read({ invoiceId: id }));
+      const naming = (n: number) =>
+        outcome(
+          o.bill.update({
+            invoiceId: id,
+            ...opened,
+            seen: Array.from({ length: n }, () => opened),
+          }),
+        );
+      expect(await naming(0)).toBe("BAD_REQUEST");
+      expect(await naming(1)).toBe("OK");
+      expect(await naming(MAX_SEEN_DRAFTS)).toBe("OK");
+      expect(await naming(MAX_SEEN_DRAFTS + 1)).toBe("BAD_REQUEST");
     });
   });
 });
@@ -552,18 +694,46 @@ describe("invoice.issue", () => {
     });
   });
 
+  it("issues the draft as the person saw it, or nothing, though the total is the same", async () => {
+    await rolledBack(owner, async (tx) => {
+      const o = await office(tx);
+      const id = await draft(o);
+      const shown = await o.bill.read({ invoiceId: id });
+      const { totalCents } = shown;
+      // Another admin changed its words after this one read it.
+      const words = { ...held(shown).lines[0]!, description: "Exterior repaint" };
+      await o.bill.update({ invoiceId: id, ...held(shown), lines: [words] });
+      expect(
+        await o.bill.issue({ invoiceId: id, totalCents, seen: [held(shown)] }),
+      ).toEqual({ result: "rejected", code: "changed" });
+      const now = await o.bill.read({ invoiceId: id });
+      expect(now).toMatchObject({ state: "draft", totalCents });
+      // Its number was not spent.
+      expect(
+        await o.bill.issue({ invoiceId: id, totalCents, seen: [held(now)] }),
+      ).toEqual({ result: "issued", number: 1042 });
+    });
+  });
+
   it("freezes the invoice: no save, no removal, and its lines as issued", async () => {
     await rolledBack(owner, async (tx) => {
       const o = await office(tx);
       const id = await draft(o);
       await o.bill.issue({ invoiceId: id });
       const issued = await o.bill.read({ invoiceId: id });
-      expect(
-        await o.bill.update({ invoiceId: id, taxCents: 100, lines: [line()] }),
-      ).toEqual({
-        result: "rejected",
-        code: "issued",
-      });
+      // Named as it stands, as it never was, or not at all: issued is what it is.
+      for (const seen of [
+        undefined,
+        [held(issued)],
+        [{ ...held(issued), taxCents: 1 }],
+      ]) {
+        expect(
+          await o.bill.update({ invoiceId: id, taxCents: 100, lines: [line()], seen }),
+        ).toEqual({
+          result: "rejected",
+          code: "issued",
+        });
+      }
       expect(await o.bill.remove({ invoiceId: id })).toEqual({
         result: "rejected",
         code: "issued",
@@ -661,6 +831,14 @@ describe("another company's invoice", () => {
         () => o.bill.suggest({ invoiceId }),
         () => o.bill.pdf({ invoiceId }),
         () => o.bill.update({ invoiceId, taxCents: 0, lines: [line()] }),
+        // Nor is it shown as the draft stored meanwhile.
+        () =>
+          o.bill.update({
+            invoiceId,
+            taxCents: 0,
+            lines: [],
+            seen: [{ taxCents: 1, dueOn: null, lines: [] }],
+          }),
         () => o.bill.issue({ invoiceId }),
         () => o.bill.void({ invoiceId }),
       ]) {

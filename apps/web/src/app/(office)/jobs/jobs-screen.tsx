@@ -3,6 +3,8 @@
 // The Jobs screen: jobs belong to a customer. The hours on each come from `job.list`, the
 // one labor derivation; nothing is added here. The status presets and the job open in the
 // side panel are in the address. Details and status are two procedures and two answers.
+// Details sends the facts that were changed, and stops where one of them was changed on
+// another screen meanwhile, or from the phone at the jobsite (use-record-form.ts).
 //
 // A customer added in place on the create form is made first, then the job under it. A
 // location left empty is found from the address by the server when the job is saved, and
@@ -30,19 +32,16 @@ import {
   focusCreateAction,
   focusCreateForm,
 } from "../../page-header";
+import { pick } from "../../record-form";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, ToneIcon, type Tone } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useRecordForm } from "../../use-record-form";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
+import { type Facts, factsOf, factsSaid, factsSeen } from "./facts";
 import styles from "./jobs.module.css";
-import {
-  locationOf,
-  type LocationProblem,
-  locationText,
-  placeSent,
-  radiusText,
-} from "./location";
+import { locationOf, type LocationProblem } from "./location";
 import { WriteButton } from "../../write-button";
 import table from "../../table.module.css";
 import { uuidv7 } from "../../uuidv7";
@@ -65,17 +64,9 @@ const JOBS_FILTERS = { status: "open", job: "", from: "" };
 // The customer select's own value for "add one here".
 const NEW_CUSTOMER = "new";
 
-// What the facts form holds: text throughout, blank meaning none.
-type Facts = {
-  customerId: string;
-  newCustomer: string;
-  name: string;
-  address: string;
-  notes: string;
-  location: string;
-  radiusM: string;
-};
-const EMPTY: Facts = {
+// The create form's facts, and the name of a customer added in place.
+type NewFacts = Facts & { newCustomer: string };
+const EMPTY: NewFacts = {
   customerId: "",
   newCustomer: "",
   name: "",
@@ -84,15 +75,6 @@ const EMPTY: Facts = {
   location: "",
   radiusM: String(JOBSITE_RADIUS_M),
 };
-const factsOf = (row: Omit<Row, "hours">): Facts => ({
-  customerId: row.customer.id,
-  newCustomer: "",
-  name: row.name,
-  address: row.address ?? "",
-  notes: row.notes ?? "",
-  location: locationText(row.location),
-  radiusM: radiusText(row.location),
-});
 
 // What a save says of its lookup (api jobs/write.ts): null when none was asked.
 type Lookup =
@@ -139,8 +121,13 @@ function LookupResult({ lookup }: { lookup: Lookup }) {
   );
 }
 
-const locationProblem = (t: Catalog, problem: LocationProblem): string =>
-  problem === "radius" ? t.jobForm.badRadius : t.jobForm.locationProblem[problem];
+// What is wrong with the location or its radius, under that field.
+const problemAt = (t: Catalog, problem: LocationProblem | null): Partial<Facts> =>
+  problem === null
+    ? {}
+    : problem === "radius"
+      ? { radiusM: t.jobForm.badRadius }
+      : { location: t.jobForm.locationProblem[problem] };
 
 function useJobs() {
   const trpc = useTRPC();
@@ -383,35 +370,40 @@ function JobsTable({
   );
 }
 
-function FactsFields({
+function FactsFields<F extends Facts & { newCustomer?: string }>({
   id,
   customers,
+  own,
   value,
   onChange,
   mayAddCustomer,
-  refused,
+  errors,
 }: {
   id: string;
   customers: Customers;
-  value: Facts;
-  onChange: (next: Facts) => void;
-  // What is wrong with the location or its radius: said under that field.
-  refused: LocationProblem | null;
+  // The customer a stored job is under.
+  own?: { id: string; name: string };
+  value: F;
+  onChange: (next: F) => void;
+  // What is said under each field.
+  errors: Partial<Facts>;
   // The create form adds a customer in place; a job's editor only moves it between them.
   mayAddCustomer: boolean;
 }) {
   const { t } = useStrings();
   const set =
-    (key: keyof Facts) =>
+    (key: keyof Facts | "newCustomer") =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       onChange({ ...value, [key]: e.target.value });
-  // Active customers, plus the job's own even if deactivated, so the select shows the truth.
-  const options = customers.filter(
+  // Active customers, plus the job's own, so the select shows the truth: one deactivated, or
+  // one added on another screen since the customers were read.
+  const options: { id: string; name: string }[] = customers.filter(
     (c) => c.deactivatedAt === null || c.id === value.customerId,
   );
+  if (own !== undefined && !options.some((c) => c.id === own.id)) options.push(own);
   return (
     <div className={styles.formGrid}>
-      <Field id={`${id}-customerId`} label={t.customer}>
+      <Field id={`${id}-customerId`} label={t.customer} error={errors.customerId}>
         <select
           id={`${id}-customerId`}
           data-autofocus={mayAddCustomer ? "" : undefined}
@@ -440,12 +432,12 @@ function FactsFields({
             required
             maxLength={200}
             autoComplete="off"
-            value={value.newCustomer}
+            value={value.newCustomer ?? ""}
             onChange={set("newCustomer")}
           />
         </Field>
       )}
-      <Field id={`${id}-name`} label={t.job}>
+      <Field id={`${id}-name`} label={t.job} error={errors.name}>
         <input
           id={`${id}-name`}
           className={controls.input}
@@ -458,7 +450,7 @@ function FactsFields({
         />
       </Field>
       <div className={styles.wide}>
-        <Field id={`${id}-address`} label={t.address}>
+        <Field id={`${id}-address`} label={t.address} error={errors.address}>
           <input
             id={`${id}-address`}
             className={controls.input}
@@ -471,32 +463,25 @@ function FactsFields({
         </Field>
       </div>
       <div className={styles.wide}>
-        <Field id={`${id}-notes`} label={t.jobForm.notes}>
+        <Field
+          id={`${id}-notes`}
+          label={t.jobForm.notes}
+          error={errors.notes}
+          hint={t.jobForm.notesHint}
+        >
           <textarea
             id={`${id}-notes`}
             className={controls.input}
             rows={3}
             maxLength={2000}
-            aria-describedby={`${id}-notes-hint`}
             value={value.notes}
             onChange={set("notes")}
           />
-          <p id={`${id}-notes-hint`} className={`secondary ${controls.caption}`}>
-            {t.jobForm.notesHint}
-          </p>
         </Field>
       </div>
       <div className={styles.wide}>
         <div className={styles.locationGrid}>
-          <Field
-            id={`${id}-location`}
-            label={t.jobForm.location}
-            error={
-              refused !== null && refused !== "radius"
-                ? locationProblem(t, refused)
-                : null
-            }
-          >
+          <Field id={`${id}-location`} label={t.jobForm.location} error={errors.location}>
             <input
               id={`${id}-location`}
               className={controls.input}
@@ -511,7 +496,7 @@ function FactsFields({
             id={`${id}-radiusM`}
             label={t.radiusM}
             className={styles.radius}
-            error={refused === "radius" ? locationProblem(t, refused) : null}
+            error={errors.radiusM}
           >
             <input
               id={`${id}-radiusM`}
@@ -553,7 +538,7 @@ function CreateForm({
   const { t } = useStrings();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const [facts, setFacts] = useState<Facts>(EMPTY);
+  const [facts, setFacts] = useState<NewFacts>(EMPTY);
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
   // Opened by the address (the command menu's New job), the form takes the focus itself.
@@ -644,7 +629,7 @@ function CreateForm({
           setFacts(next);
         }}
         mayAddCustomer
-        refused={refused}
+        errors={problemAt(t, refused)}
       />
       <WriteButton type="submit" className={controls.primary} pending={busy}>
         {t.addJob}
@@ -658,25 +643,20 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
-  // The job as the form opened on it, or as it last saved it: what a change is measured
-  // against, whatever the list has read since.
-  const [opened, setOpened] = useState<Omit<Row, "hours">>(row);
-  const [facts, setFacts] = useState<Facts>(factsOf(row));
+  const form = useRecordForm<Omit<Row, "hours">, Facts>(row, factsOf, factsSaid);
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
   const [found, setFound] = useState<Lookup>(null);
   const save = useMutation(
     trpc.job.update.mutationOptions({
       onSuccess: async (answer) => {
-        if (answer.result === "rejected") {
-          setNote(reason(t, answer.code, "facts"));
-          return;
-        }
-        setNote(t.saved);
-        setFound(answer.lookup);
-        // The form shows what was saved: a location Google found is now the field's.
-        setOpened(answer.job);
-        setFacts(factsOf(answer.job));
+        if (answer.result === "updated") {
+          // The form shows what was saved: a location Google found is now the field's.
+          form.answer(answer.job);
+          setNote(t.saved);
+          setFound(answer.lookup);
+        } else if (answer.code === "stale") form.answer(answer.job, answer.fields);
+        else return setNote(reason(t, answer.code, "facts"));
         await refresh();
       },
       onError: () => setNote(t.requestFailed),
@@ -684,22 +664,29 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const form = e.currentTarget as HTMLFormElement;
-    const located = locationOf(facts);
-    setRefused(located.ok ? null : located.problem);
-    if (!form.checkValidity() || !located.ok) return focusFirstRefused(form);
+    const element = e.currentTarget as HTMLFormElement;
     setNote(null);
     setFound(null);
+    const located = locationOf(form.typed);
+    setRefused(located.ok ? null : located.problem);
+    if (!element.checkValidity() || !located.ok) return focusFirstRefused(element);
+    const changed = form.press(element);
+    // Nothing to save: nothing is asked.
+    if (changed.length === 0) return setNote(t.unchanged);
+    const { location, radiusM } = located;
     save.mutate({
       jobId: row.id,
-      customerId: facts.customerId,
-      name: facts.name,
-      address: facts.address,
-      // Sent with every save: `job.update` replaces the record whole, and a save without
-      // them would clear what the crew reads on their phones.
-      notes: facts.notes,
-      // The place only when it was changed here (location.ts).
-      ...placeSent(opened, facts),
+      // Each fact by itself, the place's pair and its circle apart: a new address says
+      // nothing of the place, and the server looks it up again where that is due.
+      ...pick(
+        {
+          ...form.typed,
+          location: location && { lat: location.lat, lng: location.lng },
+          radiusM,
+        },
+        changed,
+      ),
+      seen: pick(factsSeen(form.opened), changed),
     });
   };
   return (
@@ -707,56 +694,73 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
       <FactsFields
         id={`job-${row.id}`}
         customers={customers}
-        value={facts}
+        own={form.opened.customer}
+        value={form.typed}
         onChange={(next) => {
           setRefused(null);
-          setFacts(next);
+          form.type(next);
         }}
         mayAddCustomer={false}
-        refused={refused}
+        errors={{ ...form.errors, ...problemAt(t, refused) }}
       />
       {/* The panel's one main button, as the add form's is. */}
       <WriteButton type="submit" className={controls.primary} pending={save.isPending}>
         {t.saveDetails}
       </WriteButton>
-      <Note text={note} />
+      <Note text={form.stopped ?? note} />
       <LookupResult lookup={found} />
     </form>
   );
 }
 
+// The status, by itself: what is sent is a change, never what the panel happened to show, and
+// it stops where another screen set the status meanwhile.
 function StatusEditor({ row }: { row: Row }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
-  const [status, setStatus] = useState<Status>(row.status);
+  const section = useRef<HTMLElement>(null);
+  const form = useRecordForm<Pick<Row, "status">, { status: string }>(
+    row,
+    (r) => ({ status: r.status }),
+    (r) => ({ status: t.jobStatus[r.status] }),
+  );
+  const { opened, typed } = form;
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const setStatusCall = useMutation(
     trpc.job.setStatus.mutationOptions({
       onSuccess: async (answer) => {
-        setStatusNote(
-          answer.result === "rejected"
-            ? reason(t, answer.code, "status")
-            : answer.result === "unchanged"
-              ? t.unchanged
-              : answer.job.status === "archived"
-                ? t.archivedNote
-                : t.saved,
-        );
+        if (answer.result !== "rejected") {
+          form.answer(answer.job);
+          setStatusNote(answer.job.status === "archived" ? t.archivedNote : t.saved);
+        } else if (answer.code === "stale") form.answer(answer.job, ["status"]);
+        else setStatusNote(reason(t, answer.code, "status"));
         await refresh();
       },
       onError: () => setStatusNote(t.requestFailed),
     }),
   );
+  const send = () => {
+    setStatusNote(null);
+    if (form.press(section.current).length === 0) return setStatusNote(t.unchanged);
+    setStatusCall.mutate({
+      jobId: row.id,
+      status: typed.status as Status,
+      seen: { status: opened.status },
+    });
+  };
   const statusId = `job-status-${row.id}`;
   return (
-    <EditorSection>
-      <Field id={statusId} label={t.status}>
+    <EditorSection ref={section}>
+      <Field id={statusId} label={t.status} error={form.errors.status}>
         <select
           id={statusId}
           className={controls.select}
-          value={status}
-          onChange={(e) => setStatus(e.target.value as Status)}
+          value={typed.status}
+          onChange={(e) => {
+            setStatusNote(null);
+            form.type({ status: e.target.value });
+          }}
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -765,7 +769,7 @@ function StatusEditor({ row }: { row: Row }) {
           ))}
         </select>
       </Field>
-      {status === "archived" && row.status !== "archived" ? (
+      {typed.status === "archived" && opened.status !== "archived" ? (
         // Archiving takes the job off every phone: asked first, as deactivating a
         // customer is.
         <DestructiveAction
@@ -773,19 +777,22 @@ function StatusEditor({ row }: { row: Row }) {
           label={t.setStatus}
           effect={t.archiveJobEffect}
           disabled={setStatusCall.isPending}
-          onConfirm={() => setStatusCall.mutate({ jobId: row.id, status })}
+          onConfirm={send}
         />
       ) : (
         <WriteButton
           type="button"
           className={controls.secondary}
           pending={setStatusCall.isPending}
-          onClick={() => setStatusCall.mutate({ jobId: row.id, status })}
+          onClick={send}
         >
           {t.setStatus}
         </WriteButton>
       )}
-      <Note text={statusNote} tone={statusNote === t.archivedNote ? "info" : undefined} />
+      <Note
+        text={form.stopped ?? statusNote}
+        tone={statusNote === t.archivedNote ? "info" : undefined}
+      />
     </EditorSection>
   );
 }

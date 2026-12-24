@@ -1,5 +1,6 @@
 // customer.list, create, update, deactivate, reactivate — every customer of the
-// caller's company with its unarchived-job count; blank optional text stored NULL; a customer
+// caller's company with its unarchived-job count; blank optional text stored NULL; an update
+// writes the fields it is given, and stops where one changed since its form opened; a customer
 // with a job not yet archived is never deactivated, judged under its row lock; admin only, a
 // missing or foreign id one FORBIDDEN; a caller deactivated mid-call UNAUTHORIZED.
 import { customers, jobs } from "@trader/db/schema";
@@ -193,23 +194,212 @@ describe("customer.create and customer.update", () => {
     }
   });
 
-  it("replaces the record whole, on a deactivated customer too", async () => {
+  it("writes the fields it is given and leaves the rest, on a deactivated customer too", async () => {
     const admin = await member(owner, w, "a", "admin");
     await owner
       .update(customers)
-      .set({ deactivatedAt: new Date(), notes: "old" })
+      .set({ deactivatedAt: new Date(), address: "1 Main St", notes: "old" })
       .where(eq(customers.id, w.a.customerId));
     const answer = await customer(admin.who).update({
       customerId: w.a.customerId,
-      name: "Renamed",
       email: "a@example.test",
-      phone: "401-555-0100",
+      phone: " 401-555-0100 ",
+      address: "  ",
     });
     expect(answer).toMatchObject({
       result: "updated",
-      customer: { name: "Renamed", email: "a@example.test", address: null, notes: null },
+      customer: {
+        name: "Customer a",
+        email: "a@example.test",
+        phone: "401-555-0100",
+        // Sent blank: cleared. The notes were not sent: they stay.
+        address: null,
+        notes: "old",
+      },
     });
+    if (answer.result !== "updated") throw new Error("unreachable");
     expect(answer.customer.deactivatedAt).toBeInstanceOf(Date);
+    for (const input of [{}, { seen: { name: "Customer a" } }, { name: " " }]) {
+      expect(
+        await outcome(
+          customer(admin.who).update({ customerId: w.a.customerId, ...input }),
+        ),
+        JSON.stringify(input),
+      ).toBe("BAD_REQUEST");
+    }
+  });
+});
+
+// Two admins with one customer open: `seen` is what a field held when the form opened.
+describe("customer.update, with what its form opened on", () => {
+  const mine = () => ({ customerId: w.a.customerId });
+  const row = async () =>
+    (
+      await owner
+        .select({
+          name: customers.name,
+          address: customers.address,
+          phone: customers.phone,
+          email: customers.email,
+          notes: customers.notes,
+        })
+        .from(customers)
+        .where(eq(customers.id, w.a.customerId))
+    )[0]!;
+
+  it("writes nothing where a field changed meanwhile, and answers the record as it is stored", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const other = await member(owner, w, "a", "admin", { label: "other" });
+    // Both open the form on empty notes and an empty phone; the other saves first.
+    await customer(other.who).update({
+      ...mine(),
+      notes: "Call first",
+      seen: { notes: null },
+    });
+    const before = await row();
+    expect(
+      await customer(admin.who).update({
+        ...mine(),
+        name: "Renamed",
+        notes: "Side door",
+        phone: "401-555-0100",
+        seen: { name: "Customer a", notes: null, phone: null },
+      }),
+    ).toEqual({
+      result: "rejected",
+      code: "stale",
+      fields: ["notes"],
+      customer: {
+        id: w.a.customerId,
+        ...before,
+        notes: "Call first",
+        deactivatedAt: null,
+        unarchivedJobs: 0,
+      },
+    });
+    // Not the name or the phone either, which nobody else had changed.
+    expect(await row()).toEqual(before);
+    // What is stored is now what was seen: a second press goes through.
+    expect(
+      await customer(admin.who).update({
+        ...mine(),
+        name: "Renamed",
+        notes: "Side door",
+        phone: "401-555-0100",
+        seen: { name: "Customer a", notes: "Call first", phone: null },
+      }),
+    ).toMatchObject({ result: "updated", customer: { notes: "Side door" } });
+    expect(await row()).toMatchObject({ name: "Renamed", phone: "401-555-0100" });
+  });
+
+  it("names every field in conflict, one cleared meanwhile included", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    await customer(admin.who).update({ ...mine(), address: "1 Main St", phone: "1" });
+    await customer(admin.who).update({ ...mine(), address: "", phone: "2" });
+    expect(
+      await customer(admin.who).update({
+        ...mine(),
+        address: "9 Elm St",
+        phone: "3",
+        seen: { address: "1 Main St", phone: "1" },
+      }),
+    ).toMatchObject({
+      code: "stale",
+      fields: ["address", "phone"],
+      customer: { address: null, phone: "2" },
+    });
+  });
+
+  it("lets two admins change different fields, and both stand", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const other = await member(owner, w, "a", "admin", { label: "other" });
+    const answers = await Promise.all([
+      customer(admin.who).update({
+        ...mine(),
+        notes: "Side door",
+        seen: { notes: null },
+      }),
+      customer(other.who).update({ ...mine(), phone: "5550100", seen: { phone: null } }),
+    ]);
+    expect(answers.map((a) => a.result)).toEqual(["updated", "updated"]);
+    expect(await row()).toMatchObject({ notes: "Side door", phone: "5550100" });
+  });
+
+  it("takes a resend after a lost answer: what is stored is what it asks for", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    const sent = {
+      ...mine(),
+      notes: " Side door ",
+      email: "",
+      seen: { notes: null, email: null },
+    };
+    expect((await customer(admin.who).update(sent)).result).toBe("updated");
+    // The answer was dropped; the office sends the same thing again.
+    expect(await customer(admin.who).update(sent)).toMatchObject({
+      result: "updated",
+      customer: { notes: "Side door", email: null },
+    });
+  });
+
+  it("judges nothing it is not told: a call without `seen` writes as it asks", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    await customer(admin.who).update({ ...mine(), notes: "Call first" });
+    expect(
+      await customer(admin.who).update({
+        ...mine(),
+        name: "Whole",
+        address: null,
+        phone: null,
+        email: null,
+        notes: "Side door",
+      }),
+    ).toMatchObject({
+      result: "updated",
+      customer: { name: "Whole", notes: "Side door" },
+    });
+  });
+
+  it("judges under the row's lock: a change that commits while it waited stops it", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    let answer!: Promise<unknown>;
+    await owner.transaction(async (tx) => {
+      await tx
+        .update(customers)
+        .set({ notes: "Call first" })
+        .where(eq(customers.id, w.a.customerId));
+      answer = customer(admin.who).update({
+        ...mine(),
+        notes: "Side door",
+        seen: { notes: null },
+      });
+      await waitForLockWait(owner, '%from "customers"%for no key update%');
+    });
+    expect(await answer).toMatchObject({
+      code: "stale",
+      customer: { notes: "Call first" },
+    });
+    expect(await row()).toMatchObject({ notes: "Call first" });
+  });
+
+  it("answers the record to nobody deactivated while it waited", async () => {
+    const admin = await member(owner, w, "a", "admin");
+    await owner
+      .update(customers)
+      .set({ notes: "Call first" })
+      .where(eq(customers.id, w.a.customerId));
+    expect(
+      await deactivatedMidCall(
+        admin.id,
+        sql`select 1 from customers where id = ${w.a.customerId} for update`,
+        '%from "customers"%for no key update%',
+        () =>
+          customer(admin.who).update({
+            ...mine(),
+            notes: "Side door",
+            seen: { notes: null },
+          }),
+      ),
+    ).toBe("UNAUTHORIZED");
   });
 });
 
