@@ -146,6 +146,7 @@ const record = (type: "started" | "ended", jobId: string, time: number): OutboxR
     standing: "pending",
     syncingSince: null,
     code: null,
+    refusedAt: null,
     flags: [],
   }) as unknown as OutboxRecord;
 const did = (notices: ReturnType<typeof decide>["notices"]) =>

@@ -40,6 +40,7 @@ const kept = (
   standing,
   syncingSince: null,
   code: null,
+  refusedAt: null,
   flags: [],
 });
 const snapshot = (over: Partial<PullOutput> = {}): PullOutput => ({

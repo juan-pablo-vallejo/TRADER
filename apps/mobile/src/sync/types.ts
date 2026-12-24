@@ -21,8 +21,10 @@ export type OutboxRecord = {
   // When the push that holds it began. One left `syncing` is reclaimed as the next cycle
   // begins (engine.ts).
   syncingSince: number | null;
-  // The server's refusal, for a rejected record.
+  // The server's refusal, for a rejected record; and when, by the server's own clock: the
+  // time its push's answer carries. Null too for one refused by a build that kept no time.
   code: string | null;
+  refusedAt: number | null;
   // What the server flagged it for, for a settled one; empty when it has no flag.
   flags: string[];
 };
@@ -39,7 +41,8 @@ export interface Store {
   // Every record left `syncing`, whoever's: no cycle is sending when one begins.
   reclaim(): Promise<void>;
   settle(id: string, flags: string[]): Promise<void>;
-  reject(id: string, code: string): Promise<void>;
+  // `at` is the server's time, never this phone's.
+  reject(id: string, code: string, at: number): Promise<void>;
   // Every record of one person, oldest first.
   records(ownerId: string): Promise<OutboxRecord[]>;
   // Every settled record of one person: once a pull has succeeded, none is needed here.
@@ -63,7 +66,7 @@ export type Transport = {
       schemaVersion: number;
       payload: LaborPayload;
     }[];
-  }): Promise<{ clockSkewMs: number; results: PushAnswer[] }>;
+  }): Promise<{ serverNow: Date; clockSkewMs: number; results: PushAnswer[] }>;
   pull(): Promise<PullOutput>;
 };
 

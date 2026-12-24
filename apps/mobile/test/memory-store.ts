@@ -22,6 +22,7 @@ export function memoryStore(): Store & { rows: OutboxRecord[]; kv: Map<string, s
           standing: "pending",
           syncingSince: null,
           code: null,
+          refusedAt: null,
           flags: [],
         });
       }
@@ -63,10 +64,15 @@ export function memoryStore(): Store & { rows: OutboxRecord[]; kv: Map<string, s
         Object.assign(r, { standing: "settled", syncingSince: null, flags });
       return Promise.resolve();
     },
-    reject(id, code) {
+    reject(id, code, at) {
       const r = byId(id);
       if (r !== undefined)
-        Object.assign(r, { standing: "rejected", syncingSince: null, code });
+        Object.assign(r, {
+          standing: "rejected",
+          syncingSince: null,
+          code,
+          refusedAt: at,
+        });
       return Promise.resolve();
     },
     records: (ownerId) => Promise.resolve(sorted().filter((r) => r.ownerId === ownerId)),

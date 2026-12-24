@@ -334,15 +334,38 @@ export const es: Catalog = {
     refusals: {
       not_scheduled:
         "No tenías turno en esa obra a esa hora. Escribe a la oficina por WhatsApp para que agregue tus horas.",
-      time_in_future:
-        "El reloj de este teléfono estaba adelantado. Pon la hora en automático y pide a la oficina que agregue tus horas.",
+      time_in_future: {
+        started:
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a marcar entrada. Escribe a la oficina por WhatsApp para que revise tus horas.",
+        paused:
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a empezar el descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
+        resumed:
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a terminar el descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
+        ended:
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a marcar salida. Escribe a la oficina por WhatsApp para que revise tus horas.",
+        since:
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático. Escribe a la oficina por WhatsApp para que revise tus horas.",
+      },
       session_already_open:
-        "Ya habías marcado entrada. Pide a la oficina que revise tus horas.",
+        "Ya habías marcado entrada. Escribe a la oficina por WhatsApp para que revise tus horas.",
       no_open_session:
-        "No habías marcado entrada. Pide a la oficina que revise tus horas.",
+        "No habías marcado entrada. Escribe a la oficina por WhatsApp para que revise tus horas.",
+      already_paused:
+        "Ya estabas en descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
+      not_paused:
+        "No estabas en descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
+      breaks_following_event:
+        "La oficina ya tenía un registro posterior. Escribe a la oficina por WhatsApp para que revise tus horas.",
+      job_id_mismatch:
+        "Habías marcado entrada en otra obra. Escribe a la oficina por WhatsApp para que revise tus horas.",
+      id_conflict:
+        "La oficina ya tenía otro registro en su lugar. Escribe a la oficina por WhatsApp para que revise tus horas.",
       not_permitted:
         "Esa obra está cerrada. Escribe a la oficina por WhatsApp para que agregue tus horas.",
-      other: (code) => `Pide a la oficina que agregue tus horas. Diles: ${code}.`,
+      invalid_record:
+        "No se pudo leer. Escribe a la oficina por WhatsApp para que agregue tus horas.",
+      other: (code) =>
+        `Escribe a la oficina por WhatsApp para que agregue tus horas. Diles: ${code}.`,
     },
   },
   sync: {

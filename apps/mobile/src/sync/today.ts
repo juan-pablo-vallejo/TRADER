@@ -3,6 +3,7 @@
 // The server alone decides what counts; these say what to expect and what is waiting.
 import {
   addDays,
+  CALL_DEADLINE_MS,
   CLOCK_SKEW_TOLERANCE_MS,
   clockAfter,
   PULL_WINDOW_DAYS,
@@ -222,43 +223,84 @@ export type Waiting = {
   // not).
   unsent: number;
   refused: number;
-  // One of the refused is not answered yet (corrected, below).
-  unanswered: boolean;
+  // The newest of the refused that is not answered yet (unanswered, below), or null.
+  unanswered: OutboxRecord | null;
   // Why sending is held, when it is: said in the sheet the chip opens.
   held: "sign_in" | "paused" | "update" | "read_only" | "offline" | null;
   wrongClock: boolean;
 };
 
-// Whether a refused entry has been answered: an entry for the same day of the company's
-// calendar, made after it, was accepted, a later one of this phone's or one the pull shows
-// (the office's correction among them). "Made after" is read from the ids, which are
-// time-ordered by their making: when the server took an entry says nothing of that, since a
-// day captured offline arrives at once. A refusal for a day the pull no longer carries is
-// past anything the phone can see or do: taken as answered. Until then the chip stays on
-// Needs attention; after, the refusal is still listed in the sheet. The ids of the phone and
-// of the office's browser come from two clocks: a phone running ahead can leave a day on
-// Needs attention after the office corrected it, until the day leaves the window.
-function corrected(
+// Whether a refused entry has been answered: the office wrote an entry for its day (hours it
+// added, a new time, a void: the ones the server marks `corrected`) that the server received
+// after it refused this one. Both times are the server's, so no phone's or browser's clock
+// enters it. What the office wrote before is no answer: it is often why the entry was
+// refused. Nor is a later entry of the person's own, which leaves the refused one's time
+// uncounted all the same.
+//
+// The push reads its time before it judges a record, so an office entry that made the server
+// refuse this one can be received a moment after that time. The phone takes no answer later
+// than a call's deadline, and the office hears of a refusal from the person alone: what the
+// server received before that deadline had passed is no answer either.
+//
+// Nothing is made after it was refused, so an entry stamped later, by a phone's clock that ran
+// ahead, is of the day it was refused.
+//
+// A refusal stands for the days of the pull's window, counted from the day it was refused:
+// past them it is beyond what the phone can see or do, and is taken as answered. Answered, it
+// is still listed in the sheet.
+//
+// One refused by a build that kept no time is read by the ids, which are time-ordered by
+// their making: a later entry for its day that was accepted answers it, the person's own or
+// the office's, and its days are counted from its own. The ids come from two clocks: a phone
+// running ahead can leave it standing after the office corrected it, until its day leaves the
+// window.
+function answered(
   refusal: OutboxRecord,
   data: PullOutput | null,
   records: readonly OutboxRecord[],
 ): boolean {
   const zone = data?.company.timezone ?? "UTC";
-  const day = wallClock(refusal.payload.clientTimestamp, zone).day;
-  if (data !== null) {
-    const today = wallClock(data.serverNow, zone).day;
-    if (day < addDays(today, 1 - PULL_WINDOW_DAYS)) return true;
+  const events = data?.events ?? [];
+  const dayOf = (at: Date) => wallClock(at, zone).day;
+  const { refusedAt } = refusal;
+  const stamped = dayOf(refusal.payload.clientTimestamp);
+  const refusedOn = refusedAt === null ? stamped : dayOf(new Date(refusedAt));
+  if (data !== null && refusedOn < addDays(dayOf(data.serverNow), 1 - PULL_WINDOW_DAYS)) {
+    return true;
   }
-  const sameDay = (at: Date) => wallClock(at, zone).day === day;
-  return (
-    records.some(
-      (r) =>
-        r.standing === "settled" &&
-        r.id > refusal.id &&
-        sameDay(r.payload.clientTimestamp),
-    ) || (data?.events ?? []).some((e) => e.id > refusal.id && sameDay(e.clientTimestamp))
-  );
+  if (refusedAt === null) {
+    return (
+      records.some(
+        (r) =>
+          r.standing === "settled" &&
+          r.id > refusal.id &&
+          dayOf(r.payload.clientTimestamp) === stamped,
+      ) || events.some((e) => e.id > refusal.id && dayOf(e.clientTimestamp) === stamped)
+    );
+  }
+  const day = stamped < refusedOn ? stamped : refusedOn;
+  return events.some((e) => {
+    if (!e.flags.includes("corrected")) return false;
+    if (e.serverTimestamp.getTime() <= refusedAt + CALL_DEADLINE_MS) return false;
+    // A void's own time is its receipt: its day is the one of the clock-in it takes off. A
+    // new time for an entry is of that entry's day too.
+    const named = events.find((x) => x.id === (e.voidsEventId ?? e.correctsEventId));
+    return (
+      (e.type !== "voided" && dayOf(e.clientTimestamp) === day) ||
+      (named !== undefined && dayOf(named.clientTimestamp) === day)
+    );
+  });
 }
+
+// The newest refused entry that nobody has answered: the chip is Not accepted while there is
+// one, and Today says why.
+export const unanswered = (
+  data: PullOutput | null,
+  records: readonly OutboxRecord[],
+): OutboxRecord | null =>
+  records
+    .filter((r) => r.standing === "rejected" && !answered(r, data, records))
+    .at(-1) ?? null;
 
 // How far this phone's clock is off, carried from cycle to cycle. Only a push's answer says
 // it: a cycle that sent nothing, or reached no server, leaves the last one standing.
@@ -280,9 +322,7 @@ export function waiting(input: {
   const unsent = records.filter(
     (r) => r.standing === "pending" || r.standing === "syncing",
   ).length;
-  const refusals = records.filter((r) => r.standing === "rejected");
-  const rejected = refusals.length;
-  const unanswered = refusals.filter((r) => !corrected(r, input.data, records)).length;
+  const refusal = unanswered(input.data, records);
   const held: Waiting["held"] = input.refused
     ? "sign_in"
     : last?.outcome === "held"
@@ -298,7 +338,7 @@ export function waiting(input: {
   // Something a person must do, or must know went wrong: attention. No connection is not
   // that: the entries are safe on the phone, which is what "Saved on phone" says.
   const attention =
-    unanswered > 0 ||
+    refusal !== null ||
     wrongClock ||
     held === "sign_in" ||
     held === "paused" ||
@@ -313,8 +353,8 @@ export function waiting(input: {
   return {
     state,
     unsent,
-    refused: rejected,
-    unanswered: unanswered > 0,
+    refused: records.filter((r) => r.standing === "rejected").length,
+    unanswered: refusal,
     held,
     wrongClock,
   };
@@ -323,7 +363,7 @@ export function waiting(input: {
 // The chip's word. Attention is "Not accepted" only where the server refused an entry:
 // with sending held or a wrong clock, nothing was refused and what waits is safe here.
 export const chipWord = (where: Waiting): ChipState | "refused" =>
-  where.state === "attention" && where.unanswered ? "refused" : where.state;
+  where.state === "attention" && where.unanswered !== null ? "refused" : where.state;
 
 // How many entries a cycle just heard refused: what is felt and said at once (provider.tsx).
 // Only the cycle that read the refusal counts it; a refused record is never sent again, so

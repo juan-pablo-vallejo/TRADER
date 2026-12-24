@@ -39,6 +39,10 @@ export type ClockState =
 const stepOf = (state: ClockState): ClockStep =>
   state.status === "off" ? "idle" : state.status;
 
+// Whether the clock, where it stands, takes this entry: the server's rule.
+export const takes = (state: ClockState, entry: LaborPayload["type"]): boolean =>
+  clockAfter(stepOf(state), entry) !== undefined;
+
 // The open session the server knows of, then every record of this phone the snapshot does
 // not show yet, in the order they were captured. A record the server refused changes nothing;
 // one it accepted moves the clock as it moved the server's; one not answered yet moves it only
@@ -62,8 +66,7 @@ export function clockState(
     // A settled record is the server's own verdict: it moved the server's clock, whatever this
     // phone's last snapshot still shows. One not answered yet moves it only as the server's
     // rule would.
-    if (r.standing !== "settled" && clockAfter(stepOf(state), type) === undefined)
-      continue;
+    if (r.standing !== "settled" && !takes(state, type)) continue;
     if (type === "started") state = { status: "working", jobId, since: clientTimestamp };
     else if (type === "ended") state = { status: "off" };
     else if (state.status !== "off") {
@@ -107,8 +110,7 @@ export function recordsFor(tap: Tap, state: ClockState, c: Capture): NewRecord[]
     },
   });
   // The server's rule decides what a tap may write from where the clock stands.
-  const may = (entry: LaborPayload["type"]) =>
-    clockAfter(stepOf(state), entry) !== undefined;
+  const may = (entry: LaborPayload["type"]) => takes(state, entry);
   switch (tap.action) {
     case "start":
       return may("started") ? [event("started", tap.jobId, c.now)] : [];

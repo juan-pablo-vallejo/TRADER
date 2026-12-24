@@ -49,6 +49,8 @@ function server() {
     failBefore: false,
     answerOnly: null as number | null,
     refuse: new Map<string, string>(),
+    // The server's own clock, as a push's answer gives it.
+    now: T0,
     // Ids the pull no longer shows: older than its window.
     beyondWindow: new Set<string>(),
     // An answer this build does not know, for these ids.
@@ -118,7 +120,7 @@ function server() {
         s.dropResponse = false;
         return Promise.reject(new Error("response lost"));
       }
-      return Promise.resolve({ clockSkewMs: 0, results });
+      return Promise.resolve({ serverNow: new Date(s.now), clockSkewMs: 0, results });
     },
     pull: () =>
       s.hang === "pull"
@@ -235,6 +237,43 @@ describe("a cycle", () => {
     await p.cycle();
     expect(p.srv.pushes).toEqual([ids]);
     expect(p.store.rows.map((r) => r.id)).toEqual([ids[0]]);
+  });
+
+  // An office entry answers a refusal only when the server received it after: the two times
+  // are compared, so both are the server's (today.ts).
+  it("keeps the server's own time with a refusal, whatever the phone's clock says", async () => {
+    const p = await phone();
+    const [refused, taken] = await p.capture(2);
+    p.srv.refuse.set(refused!, "no_open_session");
+    p.srv.pullDown = true;
+    p.srv.now = T0 + 90_000;
+    // The phone's clock runs an hour ahead.
+    p.advance(60 * 60_000);
+    await p.cycle();
+    const kept = (id: string) => p.store.rows.find((r) => r.id === id)?.refusedAt;
+    expect(kept(refused!)).toBe(T0 + 90_000);
+    expect(kept(taken!)).toBeNull();
+    // Never sent again, so never moved by a later push.
+    await p.capture(1);
+    p.srv.now = T0 + 600_000;
+    await p.cycle();
+    expect(kept(refused!)).toBe(T0 + 90_000);
+  });
+
+  it("keeps the later time when the first refusal's answer was lost", async () => {
+    const p = await phone();
+    const [id] = await p.capture(1);
+    p.srv.refuse.set(id!, "no_open_session");
+    p.srv.now = T0 + 90_000;
+    p.srv.dropResponse = true;
+    await p.cycle();
+    expect(p.standing(id!)).toBe("pending");
+    // Judged again when it is sent again: what the office wrote in between came before.
+    p.srv.now = T0 + 600_000;
+    await p.cycle();
+    expect(p.store.rows).toMatchObject([
+      { id, standing: "rejected", refusedAt: T0 + 600_000 },
+    ]);
   });
 
   it("tells of a refusal once, on the cycle that heard it, through a lost answer and a resend", async () => {

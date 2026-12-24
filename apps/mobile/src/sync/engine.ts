@@ -262,7 +262,7 @@ async function cycle(
       answered.add(result.id);
       if (over()) return gone;
       if (result.result === "rejected") {
-        await store.reject(result.id, result.code);
+        await store.reject(result.id, result.code, answer.serverNow.getTime());
         rejected += 1;
       } else if (result.result === "accepted" || result.result === "duplicate") {
         await store.settle(result.id, result.flags);

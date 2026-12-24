@@ -313,15 +313,38 @@ export const en: Catalog = {
     refusals: {
       not_scheduled:
         "You had no shift on that job then. Message the office on WhatsApp to add your hours.",
-      time_in_future:
-        "This phone's clock was ahead. Set the time automatically and ask the office to add your hours.",
+      time_in_future: {
+        started:
+          "This phone's clock was ahead. Set the time automatically, then clock in again. Message the office on WhatsApp to check your hours.",
+        paused:
+          "This phone's clock was ahead. Set the time automatically, then start the break again. Message the office on WhatsApp to check your hours.",
+        resumed:
+          "This phone's clock was ahead. Set the time automatically, then end the break again. Message the office on WhatsApp to check your hours.",
+        ended:
+          "This phone's clock was ahead. Set the time automatically, then clock out again. Message the office on WhatsApp to check your hours.",
+        since:
+          "This phone's clock was ahead. Set the time automatically. Message the office on WhatsApp to check your hours.",
+      },
       session_already_open:
-        "You were already on the clock. Ask the office to check your hours.",
+        "You were already on the clock. Message the office on WhatsApp to check your hours.",
       no_open_session:
-        "You were not on the clock then. Ask the office to check your hours.",
+        "You were not on the clock then. Message the office on WhatsApp to check your hours.",
+      already_paused:
+        "You were already on a break. Message the office on WhatsApp to check your hours.",
+      not_paused:
+        "You were not on a break then. Message the office on WhatsApp to check your hours.",
+      breaks_following_event:
+        "The office already had a later entry. Message the office on WhatsApp to check your hours.",
+      job_id_mismatch:
+        "You were on the clock at another job then. Message the office on WhatsApp to check your hours.",
+      id_conflict:
+        "The office already had another entry in its place. Message the office on WhatsApp to check your hours.",
       not_permitted:
         "That job is closed. Message the office on WhatsApp to add your hours.",
-      other: (code) => `Ask the office to add your hours. Tell them: ${code}.`,
+      invalid_record:
+        "It could not be read. Message the office on WhatsApp to add your hours.",
+      other: (code) =>
+        `Message the office on WhatsApp to add your hours. Tell them: ${code}.`,
     },
   },
   sync: {

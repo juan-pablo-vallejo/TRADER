@@ -2,9 +2,7 @@
 // ours). Two tables: the outbox, a row a captured record, and a small key-value table for
 // the last pull's snapshot, the reachability reading, the language and who is signed in.
 // Capture writes here and nowhere else, so it works with no signal and no session. The
-// tables are made on open with the statements below, which only ever add: a later build
-// that needs a new column adds it the same way and reads an old row without it, so no row
-// an older build captured is lost.
+// tables are made on open by the statements of tables.ts, which only ever add.
 import type { LaborPayload } from "@trader/api/contract";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/expo-sqlite";
@@ -13,6 +11,7 @@ import { openDatabaseSync } from "expo-sqlite";
 import superjson from "superjson";
 
 import type { OutboxRecord, Standing, Store } from "../sync/types";
+import { makeTables } from "./tables";
 
 const outbox = sqliteTable("outbox", {
   id: text("id").primaryKey(),
@@ -24,6 +23,7 @@ const outbox = sqliteTable("outbox", {
   standing: text("standing").$type<Standing>().notNull(),
   syncingSince: integer("syncing_since"),
   code: text("code"),
+  refusedAt: integer("refused_at"),
   flags: text("flags").notNull(),
 });
 const kv = sqliteTable("kv", {
@@ -32,21 +32,7 @@ const kv = sqliteTable("kv", {
 });
 
 const expo = openDatabaseSync("trader.db");
-expo.execSync(`
-  create table if not exists outbox (
-    id text primary key not null,
-    owner_id text not null,
-    kind text not null,
-    schema_version integer not null,
-    payload text not null,
-    standing text not null,
-    syncing_since integer,
-    code text,
-    flags text not null
-  );
-  create index if not exists outbox_owner_standing on outbox (owner_id, standing, id);
-  create table if not exists kv (key text primary key not null, value text not null);
-`);
+makeTables(expo);
 const db = drizzle(expo);
 
 const record = (row: typeof outbox.$inferSelect): OutboxRecord => ({
@@ -59,6 +45,7 @@ const record = (row: typeof outbox.$inferSelect): OutboxRecord => ({
   standing: row.standing,
   syncingSince: row.syncingSince,
   code: row.code,
+  refusedAt: row.refusedAt,
   flags: JSON.parse(row.flags) as string[],
 });
 
@@ -135,10 +122,10 @@ export const deviceStore: Store = {
         .where(eq(outbox.id, id))
         .run();
     }),
-  reject: (id, code) =>
+  reject: (id, code, at) =>
     done(() => {
       db.update(outbox)
-        .set({ standing: "rejected", syncingSince: null, code })
+        .set({ standing: "rejected", syncingSince: null, code, refusedAt: at })
         .where(eq(outbox.id, id))
         .run();
     }),

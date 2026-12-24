@@ -157,6 +157,7 @@ describe("hours by day, the running clock counted", () => {
     standing: "pending",
     syncingSince: null,
     code: null,
+    refusedAt: null,
     flags: [],
   });
 

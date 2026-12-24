@@ -1,11 +1,16 @@
 // What Today works out (src/sync/today.ts): the running timer, an open session from an
-// earlier day, the chip's four states and what it says as it turns, why nothing is loaded,
-// whether a tap is stamped, and the two links.
+// earlier day, the chip's four states and what it says as it turns, when a refused entry is
+// answered, why nothing is loaded, whether a tap is stamped, and the two links.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PULL_WINDOW_DAYS, type PullOutput, whatsAppLink } from "@trader/api/contract";
+import {
+  CALL_DEADLINE_MS,
+  PULL_WINDOW_DAYS,
+  type PullOutput,
+  whatsAppLink,
+} from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import type { ClockState } from "../../src/sync/clock";
@@ -88,6 +93,7 @@ const record = (
   standing,
   syncingSince: null,
   code: standing === "rejected" ? "not_scheduled" : null,
+  refusedAt: null,
   flags: [],
 });
 const working: ClockState = { status: "working", jobId: J, since: new Date(T0) };
@@ -289,16 +295,6 @@ describe("the chip", () => {
     expect(waiting({ ...base, last: quiet, skewMs: told }).wrongClock).toBe(true);
   });
 
-  it("takes a refusal as answered once its day has left the pull's window", () => {
-    // A refusal the office corrected long ago: neither record is on the phone now. Two
-    // weeks on, the chip is not back on Needs attention with nothing left to do.
-    const old = record(5, "started", T0 - PULL_WINDOW_DAYS * 24 * 60 * MIN, "rejected");
-    expect(waiting({ ...base, records: [old] })).toMatchObject({
-      state: "sent",
-      refused: 1,
-    });
-  });
-
   it("stays Saved on phone with no connection, never Sending and never an alarm", () => {
     const offline = { ...base, last: { outcome: "unreachable" } as CycleResult };
     const one = [record(1, "started", T0)];
@@ -308,43 +304,6 @@ describe("the chip", () => {
     });
     expect(waiting(offline)).toMatchObject({ state: "sent", held: "offline" });
     expect(waiting({ ...base, last: null, records: one }).state).toBe("saved");
-  });
-
-  it("keeps a refused entry on Needs attention until a correcting entry for its day is accepted", () => {
-    const refusedStart = record(5, "started", T0, "rejected");
-    // Days later, nothing else sent: still attention, however many cycles pass.
-    expect(waiting({ ...base, records: [refusedStart] })).toMatchObject({
-      state: "attention",
-      refused: 1,
-    });
-    // An entry of another day, accepted: not a correction of this one.
-    const tomorrow = record(2, "started", T0 + 24 * 60 * MIN, "settled");
-    expect(waiting({ ...base, records: [refusedStart, tomorrow] }).state).toBe(
-      "attention",
-    );
-    // A clock-in later the same day, accepted: the chip clears, and the refusal is still
-    // listed in the sheet.
-    const again = record(7, "started", T0 + 20 * MIN, "settled");
-    expect(waiting({ ...base, records: [refusedStart, again] })).toMatchObject({
-      state: "sent",
-      refused: 1,
-    });
-    // Once the pull shows it and the settled copy is pruned, it still clears.
-    const shown = snapshot({ events: [pulled(7, "started", T0 + 20 * MIN)] });
-    expect(waiting({ ...base, data: shown, records: [refusedStart] }).state).toBe("sent");
-    // An entry made before the refused one corrects nothing, even when the server took it
-    // after: a day captured offline arrives at once.
-    const earlier = snapshot({
-      events: [
-        {
-          ...pulled(4, "started", T0 - 60 * MIN),
-          serverTimestamp: new Date(T0 + 600 * MIN),
-        },
-      ],
-    });
-    expect(waiting({ ...base, data: earlier, records: [refusedStart] }).state).toBe(
-      "attention",
-    );
   });
 
   it("needs attention for a refused entry, a wrong clock, or sending held for the person to act", () => {
@@ -386,6 +345,184 @@ describe("the chip", () => {
         last: { ...synced, state: "read_only" },
       }),
     ).toMatchObject({ state: "saved", held: "read_only" });
+  });
+});
+
+describe("a refused entry", () => {
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+  // Monday in New York: 7:00 AM is T0 and 4:00 PM a clock-out made with no signal. The phone
+  // sends it at 7:00 the next morning, and the server refuses it then.
+  const FOUR = T0 + 9 * HOUR;
+  const REFUSED = T0 + DAY;
+  const refused = (
+    n: number,
+    type: OutboxRecord["payload"]["type"],
+    at: number,
+    refusedAt: number | null,
+  ): OutboxRecord => ({ ...record(n, type, at, "rejected"), refusedAt });
+  // An entry the office wrote: the server marks each one `corrected` (sync/flags.ts).
+  const office = (
+    n: number,
+    type: PullOutput["events"][number]["type"],
+    at: number,
+    receivedAt: number,
+    over: Partial<PullOutput["events"][number]> = {},
+  ): PullOutput["events"][number] => ({
+    ...pulled(n, type, at),
+    serverTimestamp: new Date(receivedAt),
+    flags: ["corrected"],
+    ...over,
+  });
+  const where = (
+    records: readonly OutboxRecord[],
+    events: PullOutput["events"],
+    now = REFUSED + 2 * HOUR,
+  ) =>
+    waiting({
+      data: snapshot({ serverNow: new Date(now), events }),
+      records,
+      last: {
+        outcome: "synced",
+        state: "normal",
+        settled: 0,
+        rejected: 0,
+        drained: true,
+        pulled: true,
+        clockSkewMs: 0,
+      },
+      skewMs: null,
+      syncing: false,
+      refused: false,
+    });
+  const word = (...args: Parameters<typeof where>) => chipWord(where(...args));
+  const clockIn = pulled(1, "started", T0);
+  const clockOut = refused(5, "ended", FOUR, REFUSED);
+
+  // The failure: the office ended the day at 6:30 PM with a time it guessed, so the person's
+  // own clock-out was refused the next morning, and the chip read Sent over it.
+  it("is Not accepted when the office had already ended that day, whatever time it gave", () => {
+    for (const guess of [FOUR - 30 * MIN, FOUR, FOUR + HOUR]) {
+      const evening = office(7, "ended", guess, T0 + 11.5 * HOUR);
+      expect(word([clockOut], [clockIn, evening])).toBe("refused");
+    }
+  });
+
+  it("is answered by what the office writes for that day after it: hours, a new time or a void", () => {
+    const later = REFUSED + HOUR;
+    const evening = office(7, "ended", FOUR + HOUR, T0 + 11.5 * HOUR);
+    const answers: PullOutput["events"][number][] = [
+      office(8, "ended", FOUR, later),
+      office(8, "ended", FOUR, later, { correctsEventId: id(7) }),
+      // A void sits at its own receipt, a day later: the day is the one of what it takes off.
+      office(8, "voided", later, later, { voidsEventId: id(1) }),
+    ];
+    for (const answer of answers) {
+      expect(word([clockOut], [clockIn, evening, answer])).toBe("sent");
+    }
+    // Answered, it is still listed in the sheet.
+    expect(where([clockOut], [clockIn, answers[0]!])).toMatchObject({
+      state: "sent",
+      refused: 1,
+      unanswered: null,
+    });
+  });
+
+  it("is not answered by another day's entry, nor by one of the person's own", () => {
+    const later = REFUSED + HOUR;
+    // Tuesday's hours, added by the office.
+    expect(word([clockOut], [clockIn, office(8, "started", REFUSED, later)])).toBe(
+      "refused",
+    );
+    // A clock-in the server refused at 7:10, and the one it took at 7:20: the ten minutes
+    // between are the office's to add.
+    const first = refused(5, "started", T0 + 10 * MIN, T0 + 10 * MIN);
+    const second = { ...pulled(6, "started", T0 + 20 * MIN) };
+    expect(word([first], [second], T0 + HOUR)).toBe("refused");
+    expect(
+      word([first, record(6, "started", T0 + 20 * MIN, "settled")], [], T0 + HOUR),
+    ).toBe("refused");
+  });
+
+  // Two people at once: the push's time is read before its records are judged, so an office
+  // entry that made the server refuse one can be received a moment after that time.
+  it("is not answered by what the office wrote while the server was judging it", () => {
+    const during = (ms: number) => [clockIn, office(7, "ended", FOUR, REFUSED + ms)];
+    expect(word([clockOut], during(1))).toBe("refused");
+    expect(word([clockOut], during(CALL_DEADLINE_MS))).toBe("refused");
+    expect(word([clockOut], during(CALL_DEADLINE_MS + 1))).toBe("sent");
+  });
+
+  // The ids are made by two clocks, the phone's and the office's browser's.
+  it("is answered on a phone whose clock runs ahead, though the office's id reads as older", () => {
+    const answer = office(3, "ended", FOUR, REFUSED + HOUR);
+    expect(word([clockOut], [clockIn, answer])).toBe("sent");
+  });
+
+  it("stays for the days of the pull's window, counted from the day it was refused", () => {
+    // Made three weeks before the phone had signal again: said all the same.
+    const old = refused(5, "ended", REFUSED - 21 * DAY, REFUSED);
+    for (const kept of [clockOut, old]) {
+      expect(word([kept], [], REFUSED + MIN)).toBe("refused");
+      expect(word([kept], [], REFUSED + (PULL_WINDOW_DAYS - 1) * DAY)).toBe("refused");
+      expect(word([kept], [], REFUSED + PULL_WINDOW_DAYS * DAY)).toBe("sent");
+    }
+  });
+
+  // A phone's clock three days ahead: nothing was made after the server refused it.
+  it("stamped ahead of its refusal, belongs to the day it was refused", () => {
+    const ahead = refused(5, "started", T0 + 3 * DAY, T0);
+    expect(word([ahead], [], T0 + HOUR)).toBe("refused");
+    expect(word([ahead], [office(8, "started", T0, T0 + HOUR)], T0 + 2 * HOUR)).toBe(
+      "sent",
+    );
+    expect(word([ahead], [], T0 + PULL_WINDOW_DAYS * DAY)).toBe("sent");
+  });
+
+  it("gives the newest one not answered, and none once each is", () => {
+    const monday = refused(3, "ended", FOUR, REFUSED);
+    const tuesday = refused(6, "started", REFUSED, REFUSED);
+    expect(where([monday, tuesday], []).unanswered).toMatchObject({ id: id(6) });
+    // The office corrected Tuesday: Monday's is the newest left.
+    const answer = office(8, "started", REFUSED, REFUSED + HOUR);
+    expect(where([monday, tuesday], [answer])).toMatchObject({
+      state: "attention",
+      refused: 2,
+      unanswered: { id: id(3) },
+    });
+    expect(where([], []).unanswered).toBeNull();
+  });
+
+  // A row a build without the server's time left on the phone.
+  describe("with no time of refusal", () => {
+    it("is answered by a later entry for its day that was accepted, the person's own or the office's", () => {
+      const start = refused(5, "started", T0, null);
+      const now = T0 + HOUR;
+      expect(word([start], [], now)).toBe("refused");
+      // An entry of another day, accepted: not a correction of this one.
+      const tomorrow = record(2, "started", T0 + DAY, "settled");
+      expect(word([start, tomorrow], [], now)).toBe("refused");
+      // A clock-in later the same day, accepted: the chip clears, and the refusal is still
+      // listed in the sheet.
+      const again = record(7, "started", T0 + 20 * MIN, "settled");
+      expect(where([start, again], [], now)).toMatchObject({ state: "sent", refused: 1 });
+      // Once the pull shows it and the settled copy is pruned, it still clears.
+      expect(word([start], [pulled(7, "started", T0 + 20 * MIN)], now)).toBe("sent");
+      // An entry made before the refused one corrects nothing, even when the server took it
+      // after: a day captured offline arrives at once.
+      const earlier = {
+        ...pulled(4, "started", T0 - 60 * MIN),
+        serverTimestamp: new Date(T0 + 600 * MIN),
+      };
+      expect(word([start], [earlier], now)).toBe("refused");
+    });
+
+    it("is answered once its day has left the pull's window", () => {
+      // A refusal the office corrected long ago: neither record is on the phone now. Two
+      // weeks on, the chip is not back on Needs attention with nothing left to do.
+      const old = refused(5, "started", T0 - PULL_WINDOW_DAYS * DAY, null);
+      expect(where([old], [], T0)).toMatchObject({ state: "sent", refused: 1 });
+    });
   });
 });
 
@@ -458,7 +595,7 @@ describe("the chip turning to Needs attention", () => {
     state: "attention" as const,
     unsent: 0,
     refused: 0,
-    unanswered: false,
+    unanswered: null,
     held: null,
     wrongClock: false,
     ...over,

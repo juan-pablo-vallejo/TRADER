@@ -128,6 +128,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           api.sync.push.mutate({ protocolVersion: 1, deviceNow, records: sent }),
         );
         return {
+          serverNow: answer.serverNow,
           clockSkewMs: answer.clockSkewMs,
           // A result this build does not know is passed through, never read as accepted.
           results: answersOf(answer.results),

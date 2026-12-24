@@ -327,12 +327,29 @@ export type Catalog = {
     // The same while something else than the connection holds the sending: said above it.
     unsentHeld: string;
     refused: string;
+    // Why, and what to do, for every code a phone's own entry can get (a test holds it).
+    // Each says to message the office on WhatsApp: the button under it is the logo alone.
     refusals: {
       not_scheduled: string;
-      time_in_future: string;
+      // By what was tapped: that is what to do again. `since`: the clock has moved on, and
+      // there is no such tap to make.
+      time_in_future: {
+        started: string;
+        paused: string;
+        resumed: string;
+        ended: string;
+        since: string;
+      };
       session_already_open: string;
       no_open_session: string;
+      already_paused: string;
+      not_paused: string;
+      // What the office wrote for the day comes after it: often the day's end.
+      breaks_following_event: string;
+      job_id_mismatch: string;
+      id_conflict: string;
       not_permitted: string;
+      invalid_record: string;
       other: (code: string) => string;
     };
   };

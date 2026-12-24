@@ -29,7 +29,7 @@ apps/mobile/src/session.tsx              smoke,sign-in-codes,biometric,sign-in-e
 apps/mobile/src/token.ts                 smoke,sign-in-codes,biometric -
 apps/mobile/src/api.ts                   smoke,clock,deliver,offline-capture -
 apps/mobile/src/config.ts                smoke,sign-in-codes          -
-apps/mobile/src/store/*                  clock,deliver,offline-capture,biometric -
+apps/mobile/src/store/*                  clock,deliver,offline-capture,schedule-refused,biometric -
 apps/mobile/src/ids.ts                   clock,deliver                -
 apps/mobile/src/me.ts                    add-email,sign-in-number     11-me,18-me-admin
 apps/mobile/src/report*.ts               smoke                        -
@@ -44,14 +44,15 @@ apps/mobile/src/app/biometric-offer.tsx  biometric,biometric-key-set,biometric-l
 apps/mobile/src/biometric*.ts            biometric,biometric-key-set,biometric-key-refused,biometric-largest-text 04-key-offer,11-me
 
 # Today, the clock and the sync path.
-apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedule-none,earlier-day,location-denied,stamps-off,arrival-offer 05-today,07-today-working,09-today-break,12-today-no-shift,29-switch-job
+apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedule-none,schedule-refused,earlier-day,location-denied,stamps-off,arrival-offer 05-today,07-today-working,09-today-break,12-today-no-shift,29-switch-job
 apps/mobile/src/ui/job-sheet.tsx         clock                        06-job-sheet
 apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew           12-today-no-shift,15-crew
-apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-stale-capture,schedule-stale-review,sign-in-ended 08-sync-sheet
-apps/mobile/src/ui/sign-in-again.tsx     sign-in-ended                -
+apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-refused,schedule-stale-capture,schedule-stale-review,sign-in-ended 08-sync-sheet,32-sync-waiting,33-sync-refused,34-sync-paused
+apps/mobile/src/ui/sign-in-again.tsx     sign-in-ended,admin-sign-in-ended -
 apps/mobile/src/sync/crew.ts             crew,admin-schedule          -
 apps/mobile/src/sync/week.ts             schedule,schedule-none       -
-apps/mobile/src/sync/today.ts            clock,schedule-offered,schedule-none,earlier-day,sign-in-ended -
+apps/mobile/src/sync/today.ts            clock,schedule-offered,schedule-none,schedule-refused,earlier-day,sign-in-ended -
+apps/mobile/src/sync/entry.ts            offline-capture,schedule-refused 08-sync-sheet,32-sync-waiting,33-sync-refused
 apps/mobile/src/sync/reminders.ts        clock                        -
 apps/mobile/src/sync/arrival.ts          arrival-switch,arrival-offer,clock -
 apps/mobile/src/sync/network.ts          reconnect,offline-capture,deliver -

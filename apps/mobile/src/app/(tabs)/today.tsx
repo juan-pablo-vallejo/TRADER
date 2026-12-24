@@ -1,10 +1,11 @@
 // Today: the clock, around one button. What it shows comes from the phone's own store (the
 // last pull and the entries captured since), so it opens and works with no signal. A tap
 // writes to the store and returns; sending is the sync layer's. The server decides what
-// counts, and an entry it refused is shown behind the chip as what it is. A tap on a
-// notification's offer (arrival.tsx) lands here answered as a tap on the button is. Clock
-// out asks once; nothing else asks. The timer is spoken as hours and minutes, and its size
-// grows with the phone's text only as far as the screen's width.
+// counts: of the entries it refused, the newest nobody has answered is said here with its
+// reason, and opens the chip's list of them all. A tap on a notification's offer
+// (arrival.tsx) lands here answered as a tap on the button is. Clock out asks once; nothing
+// else asks. The timer is spoken as hours and minutes, and its size grows with the phone's
+// text only as far as the screen's width.
 import { compareNames, wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import { useSpeech, useStrings } from "../../i18n";
 import { lastReading } from "../../location";
 import type { Captured } from "../../sync/capture";
 import { offerAt, type Tap } from "../../sync/clock";
+import { entryWhen, whyRefused } from "../../sync/entry";
 import { useSync } from "../../sync/provider";
 import {
   fromEarlierDay,
@@ -27,6 +29,7 @@ import {
   sessionWorkedMs,
   spokenTimer,
   timer,
+  unanswered,
   workedOn,
 } from "../../sync/today";
 import { border, color, icon, lift, size, space, type } from "../../theme";
@@ -58,6 +61,8 @@ export default function Today() {
   const [picked, setPicked] = useState<string | null>(null);
   const [asking, setAsking] = useState<"clock-out" | "switch" | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  // The chip's sheet, which the line on a refused entry opens too.
+  const [listed, setListed] = useState(false);
   const [captured, setCaptured] = useState(false);
   // A tap the store would not write: said until the next tap.
   const [notSaved, setNotSaved] = useState(false);
@@ -235,6 +240,10 @@ export default function Today() {
   const spoken = spokenTimer(session);
   const noShift = offer !== null && offer.kind !== "eligible" && clock.status === "off";
   const sheetJob = opened === null ? null : (facts.get(opened) ?? null);
+  const refusal = unanswered(data, records);
+  // As the list writes it, less the job.
+  const refusedWhen = refusal === null ? [] : entryWhen(refusal, zone, language, t.entry);
+  const refusedWhy = refusal === null ? "" : whyRefused(refusal, clock, t.entry);
 
   // The clock's state and its timer, on the navy band.
   const clockPart = (onNavy: boolean) =>
@@ -423,14 +432,34 @@ export default function Today() {
     <Screen
       testID="today"
       band={
-        <Band title={t.today.title} beside={<SyncChip />}>
+        <Band
+          title={t.today.title}
+          beside={<SyncChip sheet={{ open: listed, setOpen: setListed }} />}
+        >
           {!huge && <View style={styles.status}>{clockPart(true)}</View>}
         </Band>
       }
     >
       <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
+        {refusal !== null && (
+          <Press
+            testID="today-refused"
+            accessibilityRole="button"
+            accessibilityLabel={`${refusedWhen.join(", ")}: ${refusedWhy}`}
+            onPress={() => setListed(true)}
+            style={[styles.said, styles.refused]}
+          >
+            <Ionicons name="alert-circle" size={icon.line} color={color.problemInk} />
+            <View style={styles.fill}>
+              <Text style={text.bodyStrong}>{refusedWhen.join(" · ")}</Text>
+              <Text style={text.attention}>{refusedWhy}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={icon.line} color={color.problemInk} />
+          </Press>
+        )}
+
         {clock.status !== "off" && earlier && (
-          <View testID="today-earlier" style={styles.earlier} accessibilityRole="alert">
+          <View testID="today-earlier" style={styles.said} accessibilityRole="alert">
             <Ionicons name="alert-circle" size={icon.line} color={color.attentionInk} />
             <Text style={[text.body, styles.earlierText]}>
               {t.today.earlier(
@@ -614,13 +643,16 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   head: { gap: space[2] },
   page: { gap: space[4], paddingBottom: space[4] },
-  earlier: {
+  // What a person must act on, at the head of the page: a session left open, in the
+  // attention tone; a refused entry, in the chip's tone for it.
+  said: {
     flexDirection: "row",
     gap: space[2],
     padding: space[3],
     borderRadius: size.radiusCard,
     backgroundColor: color.attentionTint,
   },
+  refused: { alignItems: "center", backgroundColor: color.problemTint },
   earlierText: { flex: 1, color: color.attentionInk },
   card: {
     ...lift,

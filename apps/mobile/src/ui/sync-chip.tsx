@@ -2,17 +2,16 @@
 // on phone, Sending, Not accepted, or Needs attention where nothing was refused and a person
 // still has something to do — each with its icon and tint, never a color alone. A tap opens
 // what is waiting: why sending is held, if it is; each entry still on this phone with its
-// reason in plain words, and WhatsApp under a refusal that asks the person to message the
-// office; and Send now, or Sign in again where the server refuses the sign-in. Shown on
-// every tab, so a failure is never silent.
+// day, its reason in plain words, and WhatsApp to the office under every refusal; and Send
+// now, or Sign in again where the server refuses the sign-in. Shown on every tab, so a
+// failure is never silent.
 import { whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 
-import { timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
-import type { Catalog } from "../i18n/catalog";
+import { entryNote, entryWhen } from "../sync/entry";
 import { useSync } from "../sync/provider";
 import {
   type ChipState,
@@ -21,36 +20,12 @@ import {
   sheetButton,
   waiting,
 } from "../sync/today";
-import type { OutboxRecord } from "../sync/types";
 import { color, icon, size, space } from "../theme";
 import { Button, text } from "./controls";
 import { Sheet } from "./sheet";
 import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
-
-// The refusals whose words end "Message the office on WhatsApp": the button goes under them.
-const ASKS_WHATSAPP = new Set(["not_scheduled", "not_permitted"]);
-
-// What an entry still on this phone needs said about it, or nothing when it simply counts.
-function entryNote(
-  record: OutboxRecord,
-  held: boolean,
-  t: Catalog["entry"],
-): string | null {
-  if (record.standing === "rejected") {
-    const known = t.refusals as unknown as Record<string, string | undefined>;
-    const code = record.code ?? "";
-    const why =
-      code !== "other" && typeof known[code] === "string"
-        ? known[code]
-        : t.refusals.other(code);
-    return `${t.refused} ${why}`;
-  }
-  // Sent and accepted: it counts, and goes from this list with the next pull.
-  if (record.standing === "settled") return null;
-  return held ? t.unsentHeld : t.unsent;
-}
 
 // The chip's look per state. The test id carries the three tones the flows select
 // by: `sync-synced`, `sync-pending`, `sync-attention`.
@@ -89,11 +64,19 @@ const LOOK: Record<
   },
 };
 
-export function SyncChip() {
+// The sheet is the chip's own, open or not, unless its screen opens it from somewhere else
+// too (Today's line on a refusal): that screen then holds whether it is.
+export function SyncChip({
+  sheet,
+}: {
+  sheet?: { open: boolean; setOpen: (open: boolean) => void };
+}) {
   const { t, language } = useStrings();
   const speech = useSpeech();
-  const { snapshot, records, last, skewMs, syncing, refused, online, sync } = useSync();
-  const [open, setOpen] = useState(false);
+  const { snapshot, records, clock, last, skewMs, syncing, refused, online, sync } =
+    useSync();
+  const [own, setOwn] = useState(false);
+  const { open, setOpen } = sheet ?? { open: own, setOpen: setOwn };
   const where = waiting({
     data: snapshot?.data ?? null,
     records,
@@ -132,6 +115,7 @@ export function SyncChip() {
     const note = entryNote(
       record,
       where.held !== null && where.held !== "offline",
+      clock,
       t.entry,
     );
     if (note === null) return [];
@@ -196,26 +180,25 @@ export function SyncChip() {
             {noted.map(({ record, note, testID }) => (
               <View key={record.id} testID={testID} style={styles.row}>
                 <Text style={text.bodyStrong}>
-                  {t.entry.types[record.payload.type]} ·{" "}
-                  {timeOfDay(record.payload.clientTimestamp, zone, language)} ·{" "}
-                  {names.get(record.payload.jobId) ?? "—"}
+                  {[
+                    ...entryWhen(record, zone, language, t.entry),
+                    names.get(record.payload.jobId) ?? "—",
+                  ].join(" · ")}
                 </Text>
                 <Text
                   style={record.standing === "rejected" ? text.attention : text.secondary}
                 >
                   {note}
                 </Text>
-                {record.standing === "rejected" &&
-                  ASKS_WHATSAPP.has(record.code ?? "") &&
-                  officeChat !== null && (
-                    <WhatsAppButton
-                      testID={`${testID}-whatsapp`}
-                      spoken={t.today.whatsAppSpoken}
-                      onPress={() =>
-                        void Linking.openURL(officeChat).catch(() => undefined)
-                      }
-                    />
-                  )}
+                {record.standing === "rejected" && officeChat !== null && (
+                  <WhatsAppButton
+                    testID={`${testID}-whatsapp`}
+                    spoken={t.today.whatsAppSpoken}
+                    onPress={() =>
+                      void Linking.openURL(officeChat).catch(() => undefined)
+                    }
+                  />
+                )}
               </View>
             ))}
           </View>
