@@ -3,6 +3,7 @@
 import { laborPayloadV1, type PullOutput, wallClock } from "@trader/api/contract";
 import { describe, expect, it, vi } from "vitest";
 
+import { EARLY_CASES } from "../../../../packages/api/test/shifts/early-cases";
 import { createMinter } from "../../src/ids";
 import {
   capturedOffline,
@@ -347,6 +348,22 @@ describe("the schedule's offer", () => {
       next: { shift: morning, start: "07:00" },
     });
   });
+
+  // The table the server's and the office's suites run too (early-cases.ts).
+  for (const { name, shifts, expected } of EARLY_CASES) {
+    it(`offers the shift the server admits a clock-in on, on ${name}`, () => {
+      const today = shifts.map((s) => shift(s.id, s.start, s.end));
+      const offered = expected.map(({ minute }) => {
+        const offer = offerAt(today, "2026-11-16", minute);
+        return {
+          minute,
+          on: offer.kind === "eligible" ? offer.shift.id : null,
+          next: offer.kind === "later" ? (offer.next?.start ?? null) : null,
+        };
+      });
+      expect(offered).toEqual(expected);
+    });
+  }
 
   it("offers nothing on a day with no shift", () => {
     expect(offerAt(day, "2026-11-17", "08:00")).toEqual({ kind: "none" });

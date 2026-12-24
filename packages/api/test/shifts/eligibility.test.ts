@@ -11,6 +11,7 @@ import {
   type ResolvedDay,
   type Shift,
 } from "../../src/shifts/eligibility";
+import { EARLY_CASES } from "./early-cases";
 
 const A = "018f0000-0000-7000-8000-00000000000a";
 const B = "018f0000-0000-7000-8000-00000000000b";
@@ -392,6 +393,18 @@ describe("admitStart", () => {
       minutesEarly: 1,
     });
   });
+
+  // The table the phone's and the office's suites run too (early-cases.ts).
+  for (const { name, shifts, expected } of EARLY_CASES) {
+    it(`admits what the phone and the office offer, on ${name}`, () => {
+      const planned = day(shifts.map((s) => shift(s.id, s.start, s.end)));
+      const admitted = expected.map(({ minute }) => {
+        const start = admitStart(planned, minute);
+        return { minute, on: start.result === "none" ? null : start.shiftId };
+      });
+      expect(admitted).toEqual(expected.map(({ minute, on }) => ({ minute, on })));
+    });
+  }
 
   it("admits nothing after the day's last shift, or on a day with none", () => {
     expect(admitStart(day([morning]), "10:01")).toEqual({ result: "none" });

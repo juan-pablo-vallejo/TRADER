@@ -5,42 +5,11 @@
 // phone's contract" (docs/ARCHITECTURE.md). Updating it (`vitest -u`) is a decision, never a
 // fix: the phone's procedures and the frozen payload below are held by tests `-u` cannot
 // rewrite.
-import { z } from "zod";
-import type { AnyProcedure } from "@trpc/server";
 import { describe, expect, it } from "vitest";
 
 import * as contract from "../../src/contract";
 import { PAYLOADS } from "../../src/sync/push";
-import { appRouter } from "../../src/router";
-
-// A Date travels as superjson's own type, which JSON Schema has no word for: it is named, so
-// a field that turns from a date into a string still changes the snapshot.
-// Draft 2020-12 throughout, so the `$schema` each root would repeat is left out.
-function schemaOf(schema: z.ZodType, io: "input" | "output") {
-  const { $schema: _draft, ...json } = z.toJSONSchema(schema, {
-    io,
-    unrepresentable: "any",
-    override: (ctx) => {
-      if (ctx.zodSchema._zod.def.type === "date") ctx.jsonSchema["x-type"] = "date";
-    },
-  });
-  return json;
-}
-
-const procedures = appRouter._def.procedures as unknown as Record<string, AnyProcedure>;
-
-function procedureSchemas(path: string) {
-  const def = procedures[path]!._def as unknown as {
-    type: string;
-    inputs: z.ZodType[];
-    output?: z.ZodType;
-  };
-  return {
-    type: def.type,
-    input: def.inputs.map((s) => schemaOf(s, "input")),
-    output: def.output === undefined ? null : schemaOf(def.output, "output"),
-  };
-}
+import { procedures, procedureSchemas, schemaOf } from "./schemas";
 
 // The contract's plain lists (its exported string arrays), by export name.
 const lists = Object.fromEntries(

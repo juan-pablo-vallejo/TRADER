@@ -3,6 +3,7 @@
 // that a Spanish entry is not the English one left untranslated, that a sentence built
 // from a name carries it in both, and that the language is chosen from the cookie, else
 // the browser, else English.
+import { EARLY_MINUTES } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import { formatters } from "../src/app/format";
@@ -74,6 +75,11 @@ describe("the office's catalogs", () => {
       expect(catalog.week.exportFlagged(4)).toContain("4");
       expect(catalog.jobsUnarchived(2)).toContain("2");
     }
+  });
+
+  it("say how early a clock-in is taken with the rule's own number", () => {
+    expect(en.settings.enforcementIs.on).toContain(`from ${EARLY_MINUTES} minutes`);
+    expect(es.settings.enforcementIs.on).toContain(`desde ${EARLY_MINUTES} minutos`);
   });
 
   it("carry a name through a sentence built from one", () => {

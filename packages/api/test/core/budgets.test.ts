@@ -88,6 +88,10 @@ const WRITES = {
   "invoice.send": 23,
   "invoice.recordPayment": 12,
   "sync.push": 18,
+  // A clock-in where the company enforces the schedule adds four (sync/schedule.ts): the
+  // tap on the company's wall clock, the day's lock, the day's shifts, and the lock it puts
+  // on the shift it is admitted on.
+  "sync.push, on the schedule": 22,
   // Each further record adds 16: a push is one transaction per record, by design (sync/push.ts).
   "sync.push, two records": 34,
   "demo.signIn": 0,
@@ -393,7 +397,10 @@ describe("statement budgets", () => {
           expectedEnd: "16:00",
         }),
       );
-      const event = (type: "started" | "paused" | "resumed") => ({
+      const event = (
+        type: "started" | "paused" | "resumed",
+        over: { workerId?: string; jobId?: string; clientTimestamp?: Date } = {},
+      ) => ({
         id: uuidv7(),
         kind: "labor_event" as const,
         schemaVersion: 1,
@@ -405,6 +412,7 @@ describe("statement budgets", () => {
           location: null,
           timeSetByUser: false,
           capturedOffline: false,
+          ...over,
         },
       });
       const push = (records: ReturnType<typeof event>[]) => (api: Api) =>
@@ -418,6 +426,35 @@ describe("statement budgets", () => {
         push([event("paused"), event("resumed")]),
         accepted(2),
       );
+      // A clock-in the schedule decides: enforced by the company, and admitted on the shift
+      // of that day, which it locks. The tap is on the hour, so at no minute of the day does
+      // it fall outside a shift that ends at 23:59.
+      const hour = 3_600_000;
+      const onTheHour = new Date(Math.floor(Date.now() / hour) * hour);
+      await tx.execute(sql`reset role`);
+      await tx
+        .update(companies)
+        .set({ scheduleEnforced: true })
+        .where(eq(companies.id, w.companyId));
+      const scheduled = await boundIn(tx, w.companyId, "worker");
+      await shift(tx, w.companyId, scheduled.id, w.J, workDate(onTheHour, NY));
+      await asTenant(tx, w.companyId);
+      const tap = event("started", {
+        workerId: scheduled.id,
+        jobId: w.J,
+        clientTimestamp: onTheHour,
+      });
+      out["sync.push, on the schedule"] = await counter(tx, scheduled.who)(
+        push([tap]),
+        accepted(1),
+      );
+      // Admitted, and not only stored: a start the schedule does not admit sends one less.
+      expect(
+        await tx
+          .select({ lockedBy: shifts.lockedByEventId })
+          .from(shifts)
+          .where(eq(shifts.userId, scheduled.id)),
+      ).toEqual([{ lockedBy: tap.id }]);
       // A worker invited by number adds an email: the code, then the check. The development
       // identity's one code, so no mail is sent and the path is the whole of it.
       await tx.execute(sql`reset role`);

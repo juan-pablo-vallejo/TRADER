@@ -71,7 +71,10 @@ appId: app.jpteq.trader
           id: "pay-amount"
       - eraseText: 10
       - inputText: "100"
-      - hideKeyboard
+      # The number pad goes with a tap beside the controls, as a person puts it away: on an
+      # iPhone hideKeyboard does not see it, and it stayed over the sheet's button.
+      - tapOn:
+          id: "pay-day"
       - waitForAnimationToEnd
       # A tap while the keyboard still slides away can miss: a day earlier than today is
       # the one that lets the later step press.

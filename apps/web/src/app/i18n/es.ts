@@ -2,7 +2,11 @@
 // trade's words are the phone's (apps/mobile/src/i18n/es.ts): a shift is a "turno", a
 // job an "obra", a clock-in "entrada", a break "descanso", People "Personal".
 // What a customer receives (the invoice, its PDF, its email) is not here: it is English.
-import { MAX_JOBSITE_RADIUS_M, MIN_JOBSITE_RADIUS_M } from "@trader/api/contract";
+import {
+  EARLY_MINUTES,
+  MAX_JOBSITE_RADIUS_M,
+  MIN_JOBSITE_RADIUS_M,
+} from "@trader/api/contract";
 
 import type { Catalog } from "./en";
 
@@ -363,7 +367,7 @@ export const es: Catalog = {
     off: "Desactivado",
     enforcement: "Exigir el horario",
     enforcementIs: {
-      on: "Activado: una persona marca entrada solo en un turno suyo, desde 15 minutos antes de que empiece.",
+      on: `Activado: una persona marca entrada solo en un turno suyo, desde ${EARLY_MINUTES} minutos antes de que empiece.`,
       off: "Desactivado: una persona marca entrada en cualquier obra abierta, a cualquier hora.",
     },
     enforcementTurnOn: "Exigir el horario",

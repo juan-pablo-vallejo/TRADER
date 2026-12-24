@@ -2,7 +2,11 @@
 // one's keys by the compiler, so a key missing from either fails `pnpm typecheck`. Not
 // `as const`: a sentence is a string in the shape, so another language's sentence fits it.
 // The phone app's strings are its own two catalogs (apps/mobile/src/i18n).
-import { MAX_JOBSITE_RADIUS_M, MIN_JOBSITE_RADIUS_M } from "@trader/api/contract";
+import {
+  EARLY_MINUTES,
+  MAX_JOBSITE_RADIUS_M,
+  MIN_JOBSITE_RADIUS_M,
+} from "@trader/api/contract";
 
 export const en = {
   devSignIn: "Development sign-in",
@@ -400,7 +404,7 @@ export const en = {
     off: "Off",
     enforcement: "Schedule enforcement",
     enforcementIs: {
-      on: "On: a person clocks in only on a shift of theirs, from 15 minutes before it starts.",
+      on: `On: a person clocks in only on a shift of theirs, from ${EARLY_MINUTES} minutes before it starts.`,
       off: "Off: a person clocks in on any open job, at any time.",
     },
     enforcementTurnOn: "Turn enforcement on",

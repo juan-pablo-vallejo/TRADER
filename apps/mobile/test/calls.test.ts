@@ -1,13 +1,15 @@
 // The calls this build sends, recorded through the phone's own client (src/api.ts,
-// createApi) as they go on the wire, for packages/api/test/contract/replay.test.ts to send
-// to every later server. A released build is used for weeks, so each one's calls are kept
-// beside the others under builds/<date>-<commit>/, and the server must answer every one
-// without BAD_REQUEST or `invalid_record` ("The phone's contract", docs/ARCHITECTURE.md).
+// createApi) as they go on the wire, for packages/api/test/contract to send to every later
+// server. A released build is used for weeks, so each one's calls are kept beside the others
+// under builds/<date>-<commit>/, and the server must answer every one without BAD_REQUEST or
+// `invalid_record` (replay.test.ts) and do what it asks (accepted.test.ts, whose database
+// holds what the constants below name): "The phone's contract", docs/ARCHITECTURE.md.
 // The inputs are built the way the screens and the sync engine build them. The commit in a
 // directory's name is the first whose phone source sends exactly its calls. A kept build's
 // file is never rewritten: when what the phone sends changes, BUILD_DIR names a new
 // directory, after the commit that changes it, and the old one stays for the builds still
-// installed, so `vitest -u` here is a decision.
+// installed, so `vitest -u` here is a decision. The next run of answers.test.ts there keeps
+// the shape of the new build's answers beside its calls.
 import { mondayOf } from "@trader/api/contract";
 import { keyCheck } from "../src/biometric-rules";
 import { expect, it, vi } from "vitest";
@@ -16,19 +18,25 @@ import { expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ useWindowDimensions: () => ({}) }));
 
 import { amountText, centsOf, reopenWrite, trySend } from "../src/admin/invoices";
-import { endEarlyOffered, restoreOf, type WeekShift } from "../src/admin/schedule";
+import {
+  editOf,
+  endEarlyOffered,
+  restoreOf,
+  type WeekShift,
+} from "../src/admin/schedule";
 import { createApi } from "../src/api";
 import { createMinter } from "../src/ids";
 import { recordsFor } from "../src/sync/clock";
 import { heldWrite, nextSend } from "../src/sync/crew";
 
-const BUILD_DIR = "../../../packages/api/test/contract/builds/2026-12-15-76ea229";
+const BUILD_DIR = "../../../packages/api/test/contract/builds/2026-12-16-b84e49c";
 const T = Date.UTC(2026, 10, 24, 14, 0, 0);
 // T on the company's clock (America/New_York).
 const NOW = { day: "2026-11-24", minute: "09:00" };
 const WORKER = "01900000-0000-7000-8000-000000000001";
 const OTHER = "01900000-0000-7000-8000-000000000002";
 const JOB = "01900000-0000-7000-8000-00000000000a";
+const OTHER_JOB = "01900000-0000-7000-8000-00000000000b";
 const SHIFT = "01900000-0000-7000-8000-0000000000b1";
 const INVOICE = "01900000-0000-7000-8000-0000000000c1";
 
@@ -120,8 +128,9 @@ it("records every call this build makes, as sent", async () => {
       days: [{ id: add.id, workDate: NOW.day }],
     }),
   );
-  // The Schedule tab (app/(tabs)/schedule.tsx): an edit and its Undo, a removal and its
-  // Undo (admin/schedule.ts, restoreOf), an early end, and an added shift's Undo.
+  // The Schedule tab (app/(tabs)/schedule.tsx): an edit of the hours, one that gives the
+  // shift to another person on another job and day, each with its Undo (admin/schedule.ts,
+  // editOf), a removal and its Undo (restoreOf), an early end, and an added shift's Undo.
   const shift = {
     id: SHIFT,
     workDate: NOW.day,
@@ -134,22 +143,22 @@ it("records every call this build makes, as sent", async () => {
     locked: false,
     copyId: null,
   } as WeekShift;
-  await call(
-    api.shift.update.mutate({
-      shiftId: shift.id,
-      workDate: NOW.day,
-      expectedStart: "07:00",
-      expectedEnd: "14:00",
-    }),
-  );
-  await call(
-    api.shift.update.mutate({
-      shiftId: shift.id,
-      workDate: shift.workDate,
-      expectedStart: shift.expectedStart,
-      expectedEnd: shift.expectedEnd,
-    }),
-  );
+  // The sheet as it opens on the shift, and what is chosen on it.
+  const sheet = {
+    workDate: shift.workDate,
+    expectedStart: shift.expectedStart,
+    expectedEnd: shift.expectedEnd,
+    userId: shift.worker.id,
+    jobId: shift.job.id,
+  };
+  for (const saved of [
+    { ...sheet, expectedEnd: "14:00" },
+    { ...sheet, workDate: "2026-11-25", userId: WORKER, jobId: OTHER_JOB },
+  ]) {
+    const { to, back } = editOf(shift, saved);
+    await call(api.shift.update.mutate(to));
+    await call(api.shift.update.mutate(back));
+  }
   await call(api.shift.remove.mutate({ shiftId: shift.id }));
   await call(api.shift.create.mutate(restoreOf(shift, newId)));
   await call(

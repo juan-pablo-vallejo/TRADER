@@ -6,6 +6,7 @@
 import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
+import { EARLY_CASES } from "../../../packages/api/test/shifts/early-cases";
 import {
   clockOf,
   hoursByDay,
@@ -179,6 +180,28 @@ describe("Today", () => {
     expect(next.card).toEqual({ job: OAK, shift: later });
     expect(next.line).toEqual({ kind: "later", start: "14:00" });
   });
+
+  // The table the server's and the phone's suites run too (early-cases.ts). Each minute is
+  // read in its last second: a clock-in is judged by the minute it falls in.
+  for (const { name, shifts, expected } of EARLY_CASES) {
+    it(`shows the shift the server admits a clock-in on, on ${name}`, () => {
+      const data = pull({
+        shifts: shifts.map((s) => ({
+          ...shift(0, "2026-11-17", s.start, s.end),
+          id: s.id,
+        })),
+      });
+      const shown = expected.map(({ minute }) => {
+        const { card, line } = todayOf(data, Date.parse(`2026-11-17T${minute}:59-05:00`));
+        return {
+          minute,
+          on: line === null ? (card?.shift?.id ?? null) : null,
+          next: line?.kind === "later" ? line.start : null,
+        };
+      });
+      expect(shown).toEqual(expected);
+    });
+  }
 
   it("says when there is no shift today, or none left", () => {
     expect(todayOf(pull(), NOON)).toMatchObject({ card: null, line: { kind: "none" } });

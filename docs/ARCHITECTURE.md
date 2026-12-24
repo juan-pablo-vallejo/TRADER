@@ -95,7 +95,8 @@ retype a field, add a required input, narrow an input or change a default; a new
 field is fine, a new enum value only where every supported build ignores it. A sync payload
 version is frozen once shipped; a change is a new version beside it, upcast on the server.
 Anything else waits until `TRADER_MIN_BUILD_*` has passed every build that relied on the
-old shape. `packages/api/test/contract` holds the snapshot and each released build's calls.
+old shape. `packages/api/test/contract` holds the snapshot, and each kept build's calls and
+the shape of the answers it reads.
 
 **Measured.** Every call writes one timing line (`trader_call`: path, milliseconds,
 statements) to the server's log, and answers it as `Server-Timing` with an `x-request-id`

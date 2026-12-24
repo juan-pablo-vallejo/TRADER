@@ -229,8 +229,7 @@ describe("sync.push — the day as the field sends it", () => {
       const d = await world(tx);
       const ahead = new Date(Date.now() + 600_000);
       const answer = await push(tx, d.w.who, [labor(d.w.id, d.J)], ahead);
-      expect(answer.clockSkewMs).toBeGreaterThan(599_000);
-      expect(answer.clockSkewMs).toBeLessThan(601_000);
+      expect(answer.clockSkewMs).toBe(ahead.getTime() - answer.serverNow.getTime());
       // An October entry sent in November is also a backlog: offline.
       expect(answer.results[0]).toMatchObject({
         ack: { clockSkewed: true, flags: ["offline", "clock_skewed"] },
@@ -427,7 +426,7 @@ describe("sync.push — the day as the field sends it", () => {
         labor(d.w.id, d.J, { type: "ended", clientTimestamp: t(0), ...offline }),
       ];
       const answer = await push(tx, d.w.who, batch, deviceNow);
-      expect(answer.clockSkewMs).toBeLessThan(-599_000);
+      expect(answer.clockSkewMs).toBe(deviceNow.getTime() - answer.serverNow.getTime());
       expect(answer.results).toMatchObject(
         batch.map((r) => ({
           id: r.id,

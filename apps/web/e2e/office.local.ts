@@ -1308,6 +1308,7 @@ test("the command menu reaches every screen and every new action by keyboard, in
 
   // The keyboard list names the menu's key and Undo's.
   await page.goto("/people");
+  await page.waitForLoadState("networkidle");
   await page.locator("main table tbody").locator("a, button").first().focus();
   await page.keyboard.press("?");
   const keys = page.getByRole("dialog");
@@ -1589,6 +1590,7 @@ test("a draft with no lines says why at its foot, and once deleted is not read a
   // A line with nothing in it and a tax that is no amount: each wrong field says its own
   // reason under itself on the one press, and the first takes the focus.
   await page.getByRole("button", { name: "Add a line" }).click();
+  await expect(page.getByLabel("Description")).toBeFocused();
   await page.locator("#invoice-tax").fill("x");
   await page.getByRole("button", { name: "Save draft" }).click();
   const line = page.getByRole("main").locator('input[id$="-d"]').first();

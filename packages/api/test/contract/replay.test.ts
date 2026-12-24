@@ -1,37 +1,21 @@
-// Every released build's calls, replayed. builds/<date>-<commit>/calls.json is what a
-// build sends, recorded through the phone's own client (apps/mobile test/calls.test.ts). A
-// build is used for weeks, so this server must still understand each call of every build
-// kept here: none may be refused as malformed (BAD_REQUEST) or fail (INTERNAL_SERVER_ERROR),
-// and every sync record must be answered, none as `invalid_record`: a push stops at a record
-// it cannot read without answering it, which would leave a phone's outbox unsent for good.
-// Refusals of the data itself (unknown ids, a gate) are fine: they say the call was
-// understood. A build is removed from here once TRADER_MIN_BUILD_* has passed it.
+// Every kept build's calls (kept-builds.ts), replayed in a company that holds none of what
+// they name. A build is used for weeks, so this server must still understand each call:
+// none may be refused as malformed (BAD_REQUEST) or fail (INTERNAL_SERVER_ERROR), and every
+// sync record must be answered, none as `invalid_record`: a push stops at a record it cannot
+// read without answering it, which would leave a phone's outbox unsent for good. Refusals of
+// the data itself (unknown ids, a gate) are fine here: they say the call was understood. That
+// each one also works, in a company that holds the data, is accepted.test.ts.
 // The input is decoded and sent again by the test client, unbatched: a change to
 // superjson's format or tRPC's batch wrapper is not caught here.
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
-import superjson, { type SuperJSONResult } from "superjson";
+import superjson from "superjson";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { appRouter } from "../../src/router";
 import { PHONE_PROCEDURES } from "../../src/contract";
 import { appDb, http, member, ownerDb, world, type World } from "../helpers";
-
-const BUILDS = join(import.meta.dirname, "builds");
-
-type Recorded = { path: string; type: "query" | "mutation"; input: SuperJSONResult };
-
-export const builds = () =>
-  readdirSync(BUILDS)
-    .filter((d) => /^\d{4}-\d{2}-\d{2}-[0-9a-f]{7,}$/.test(d))
-    .sort()
-    .map((dir) => ({
-      dir,
-      calls: JSON.parse(
-        readFileSync(join(BUILDS, dir, "calls.json"), "utf8"),
-      ) as Recorded[],
-    }));
+import { builds, type Recorded } from "./kept-builds";
 
 const owner = ownerDb();
 const app = appDb();
@@ -49,7 +33,7 @@ afterAll(async () => {
 });
 
 // What a replayed call came back as: its error code, or each sync record's result.
-export async function replay(call: Recorded) {
+async function replay(call: Recorded) {
   const answer = await http(
     app,
     admin.who,
@@ -80,7 +64,7 @@ export async function replay(call: Recorded) {
 
 describe("every kept build's calls", () => {
   it("keeps at least one build, each calling only the phone's procedures", () => {
-    const all = builds();
+    const all = builds(readFileSync);
     expect(all.length).toBeGreaterThan(0);
     for (const b of all) {
       for (const c of b.calls) {
@@ -94,7 +78,7 @@ describe("every kept build's calls", () => {
   });
 
   it("is understood by this server: no BAD_REQUEST or 500, every record answered", async () => {
-    for (const b of builds()) {
+    for (const b of builds(readFileSync)) {
       for (const c of b.calls) {
         const r = await replay(c);
         expect({
