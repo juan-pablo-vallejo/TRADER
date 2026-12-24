@@ -9,6 +9,7 @@
   margin: 0 0 0 auto;
   padding: var(--space-4);
   overflow-y: auto;
+  scroll-padding-top: var(--pinned);
   color: var(--ink);
   background: var(--surface);
   border: 0;
@@ -41,22 +42,38 @@
   }
 }
 /* The panel's title and Close stay in view while its body scrolls under them: a long
-   panel (a person, a day) never scrolls Close out of reach. */
+   panel (a person, a day) never scrolls Close out of reach. The line that something is not
+   saved stands with them, so it is read wherever the panel was scrolled to. What is brought
+   into view, a field that takes the focus above all, stops below them all, as tall as they
+   stand now (side-panel.tsx, `--pinned`). */
 .head {
   position: sticky;
   top: calc(-1 * var(--space-4));
   z-index: var(--z-sticky);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4);
   padding: var(--space-4);
   background: var(--surface);
   border-bottom: var(--hairline) solid var(--border);
 }
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
 .head h2 {
   margin: 0;
+}
+.head p {
+  margin-bottom: 0;
+}
+/* Pinned itself, and always in view: taking the focus, Close scrolls nothing. */
+.head button {
+  scroll-margin-top: calc(-1 * var(--pinned));
+}
+/* A field is brought into view with its label, which stands above it. */
+.panel :is(input, select, textarea) {
+  scroll-margin-top: var(--space-6);
 }
 @media (width < 768px) {
   .panel,

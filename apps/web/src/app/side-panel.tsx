@@ -13,6 +13,14 @@ import { rowOpener } from "./data-table";
 import { useStrings } from "./i18n";
 import styles from "./side-panel.module.css";
 
+// The title, and under it the line that something is not saved, stay pinned over the panel's
+// body: how tall they stand now, for what is brought into view to stop below them
+// (side-panel.module.css, `--pinned`).
+function measure(dialog: HTMLElement | null, head: HTMLElement | null): void {
+  if (dialog === null || head === null) return;
+  dialog.style.setProperty("--pinned", `${head.offsetHeight}px`);
+}
+
 export function SidePanel({
   title,
   onClose,
@@ -41,10 +49,20 @@ export function SidePanel({
   // a second discards. Close, pressed on purpose, closes.
   const unsaved = useRef(false);
   const [warned, setWarned] = useState(false);
-  // The notice is said where it can be seen: a long panel may be scrolled past its top.
-  const notice = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (warned) notice.current?.scrollIntoView({ block: "nearest" });
+    if (head.current === null) return;
+    const resized = new ResizeObserver(() => measure(ref.current, head.current));
+    resized.observe(head.current);
+    return () => resized.disconnect();
+  }, []);
+  // The line comes down over the body: the field being typed in is kept in sight.
+  useEffect(() => {
+    if (!warned) return;
+    measure(ref.current, head.current);
+    const active = document.activeElement;
+    if (head.current?.contains(active) === false)
+      active?.scrollIntoView({ block: "nearest" });
   }, [warned]);
   useEffect(() => {
     const dialog = ref.current;
@@ -146,20 +164,27 @@ export function SidePanel({
         unsaved.current = false;
       }}
     >
-      <div className={styles.head}>
-        <h2 id={titleId} className="heading">
-          {title}
-        </h2>
-        <button type="button" className={controls.secondary} onClick={onClose} data-close>
-          {t.close}
-        </button>
-      </div>
-      <div role="status" ref={notice}>
-        {warned && (
-          <p className={`secondary ${controls.note} ${controls.error}`}>
-            {t.unsavedInPanel}
-          </p>
-        )}
+      <div ref={head} className={styles.head}>
+        <div className={styles.bar}>
+          <h2 id={titleId} className="heading">
+            {title}
+          </h2>
+          <button
+            type="button"
+            className={controls.secondary}
+            onClick={onClose}
+            data-close
+          >
+            {t.close}
+          </button>
+        </div>
+        <div role="status">
+          {warned && (
+            <p className={`secondary ${controls.note} ${controls.error}`}>
+              {t.unsavedInPanel}
+            </p>
+          )}
+        </div>
       </div>
       {children}
     </dialog>

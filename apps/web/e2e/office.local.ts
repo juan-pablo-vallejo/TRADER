@@ -3,7 +3,7 @@
 // deploy: every office screen opens for an admin with nothing thrown and nothing refused;
 // a change made in a form is read back from the server; a worker is refused the office.
 // The demo database is rebuilt before every run, so what a test writes does not outlive it.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 const ADMIN = "office@demo.invalid";
 const WORKER = "luis.herrera@demo.invalid";
@@ -273,6 +273,64 @@ test("Escape with a time just changed in a shift's panel asks before it drops it
   await expect(panel).toBeHidden();
 });
 
+// Whether a person sees it: the middle of it is itself, with nothing drawn over it.
+const uncovered = (at: Locator) =>
+  at.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return top !== null && el.contains(top);
+  });
+
+test("in a scrolled panel at phone width, what is not saved is said in sight, and a refused field stands clear of the title", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  await page.getByRole("main").getByRole("table").getByRole("button").first().click();
+  const panel = page.getByRole("dialog");
+  await panel
+    .getByRole("button", { name: /^Correct / })
+    .first()
+    .click();
+  const times = panel.locator('input[type="datetime-local"]');
+  await expect(times.first()).toBeFocused();
+  // The form opens clear of the title: its first words are read, not covered.
+  await expect
+    .poll(() => uncovered(panel.getByText("Change a time or the job")))
+    .toBe(true);
+
+  // Typed low in the form, then Escape: the line that it is not saved is in sight, and so is
+  // the field, still being typed in.
+  const last = times.last();
+  await last.scrollIntoViewIfNeeded();
+  await panel.evaluate((d) => d.scrollBy(0, 200));
+  await last.fill((await last.inputValue()).replace(/T\d{2}:\d{2}$/, "T15:45"));
+  await page.keyboard.press("Escape");
+  const warning = panel.getByText(/is not saved/);
+  await expect(warning).toBeVisible();
+  const scrolled = () => panel.evaluate((d) => d.scrollTop);
+  expect(await scrolled()).toBeGreaterThan(0);
+  await expect.poll(() => uncovered(warning)).toBe(true);
+  await expect.poll(() => uncovered(last)).toBe(true);
+  await expect(last).toBeFocused();
+  // Close is pinned with the title: the focus going to it leaves the form where it was.
+  const was = await scrolled();
+  await panel.getByRole("button", { name: "Close" }).focus();
+  expect(await scrolled()).toBe(was);
+
+  // Refused from the foot of the form: the field takes the focus, and it and its label are
+  // below the title.
+  const first = times.first();
+  await first.fill((await first.inputValue()).replace(/^\d{4}/, "0206"));
+  await panel.getByRole("button", { name: "Save correction" }).click();
+  await expect(first).toHaveAttribute("aria-invalid", "true");
+  await expect(first).toBeFocused();
+  await expect.poll(() => uncovered(first)).toBe(true);
+  const label = panel.locator(`label[for="${await first.getAttribute("id")}"]`);
+  await expect.poll(() => uncovered(label)).toBe(true);
+});
+
 test("Schedule keeps its week through a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
@@ -317,6 +375,57 @@ test("nothing can be added to the week before while the next one loads", async (
     page.getByRole("button", { name: "Add shift", exact: true }),
   ).toBeDisabled();
   await expect(grid).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
+});
+
+test("Hours: the figures keep their own dates and totals until the dates asked for arrive", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours");
+  const main = page.getByRole("main");
+  const table = main.getByRole("table");
+  await expect(table).toBeVisible();
+  const band = main.getByText(/^\w{3} \d+, \d{4} – \w{3} \d+, \d{4}$/);
+  // The dates and the total on the band, and every word of the table.
+  const shown = async () => ({
+    dates: await band.innerText(),
+    total: await band.locator("..").innerText(),
+    table: await table.innerText(),
+  });
+  let release: () => void = () => undefined;
+  const hold = () =>
+    page.route("**/api/trpc/**labor.hours**", async (route) => {
+      await new Promise<void>((done) => (release = done));
+      await route.continue();
+    });
+  const thisWeek = await shown();
+  await hold();
+  await page.getByRole("button", { name: "Last week" }).click();
+  await expect(table).toHaveAttribute("aria-busy", "true");
+  expect(await shown()).toEqual(thisWeek);
+  release();
+  await expect(table).not.toHaveAttribute("aria-busy", "true");
+  const lastWeek = await shown();
+  expect(lastWeek.dates).not.toBe(thisWeek.dates);
+  expect(lastWeek.total).not.toBe(thisWeek.total);
+  expect(lastWeek.table).toContain(`${lastWeek.total.split("\n").at(-1)}`);
+
+  // A filter changes the figures as dates do: the rows stay everyone's until its own come.
+  await page.getByLabel("Flagged only").check();
+  await expect(table).toHaveAttribute("aria-busy", "true");
+  expect(await shown()).toEqual(lastWeek);
+  release();
+  await expect(table).not.toHaveAttribute("aria-busy", "true");
+  await expect(main.getByRole("row").filter({ hasText: "Sam Carter" })).toHaveCount(0);
+
+  // Dates that cannot be read say so under the dates asked for, never under the ones before.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/api/trpc/**labor.hours**", (route) => route.abort());
+  await page.getByRole("button", { name: "This week" }).click();
+  await expect(main.getByRole("alert")).toContainText("Try again");
+  await expect(main.getByText(thisWeek.dates).first()).toBeVisible();
+  await expect(main.getByText(lastWeek.dates)).toHaveCount(0);
 });
 
 // A read that fails behind rows already on screen: every later read answers 500, the
@@ -615,6 +724,10 @@ function companyDay(n: number): { iso: string; weekDay: string; long: string } {
   };
 }
 
+// Last week's Monday, in days from today.
+const lastMonday = () =>
+  -(((new Date(`${companyDay(0).iso}T12:00:00Z`).getUTCDay() + 6) % 7) + 7);
+
 test("Hours: a blank past day opens on the person's shift, and what is added there fills the week", async ({
   page,
 }) => {
@@ -622,10 +735,7 @@ test("Hours: a blank past day opens on the person's shift, and what is added the
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   // Last week's Wednesday: Sam has a shift that day and no hours anywhere.
-  const monday = -(
-    ((new Date(`${companyDay(0).iso}T12:00:00Z`).getUTCDay() + 6) % 7) +
-    7
-  );
+  const monday = lastMonday();
   const wednesday = companyDay(monday + 2);
   await page.goto(`/schedule?week=${companyDay(monday).iso}`);
   await page
@@ -713,6 +823,211 @@ test("Hours: a blank past day opens on the person's shift, and what is added the
   await expect(page.getByText("Nothing is flagged on these days.")).toBeVisible();
   await expect(page.getByText("Only Sam Carter.")).toBeVisible();
   expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("Hours: what came of a correction is seen after its panel was closed: refused, unanswered, saved", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  const said = main.getByRole("alert");
+  const day = (n: number) =>
+    main
+      .getByRole("row")
+      .filter({ hasText: "Sam Carter" })
+      .locator(`td[data-key="${companyDay(lastMonday() + n).iso}"]`);
+  const who = (n: number) => `Sam Carter, ${companyDay(lastMonday() + n).weekDay}`;
+  const panel = page.getByRole("dialog");
+  const missing = panel.getByRole("button", { name: "Add missing hours" });
+  const send = panel.getByRole("button", { name: /^Add hours/ });
+  const close = panel.getByRole("button", { name: "Close" });
+
+  // The write leaves at the press and waits; `answer` then ends it as it is told to.
+  let answer: () => void = () => undefined;
+  let sent = 0;
+  const hold = async (end: (route: Route) => Promise<void>) => {
+    await page.unroute("**/api/trpc/**labor.correct**");
+    await page.route("**/api/trpc/**labor.correct**", async (route) => {
+      sent += 1;
+      await new Promise<void>((done) => (answer = done));
+      await end(route);
+    });
+  };
+  const add = async (from: string, to: string) => {
+    const before = sent;
+    await missing.click();
+    await panel
+      .locator("#missing-job")
+      .selectOption({ label: "Whitmore exterior repaint" });
+    await panel.locator("#missing-start").fill(from);
+    await panel.locator("#missing-end").fill(to);
+    await send.press("Enter");
+    await expect.poll(() => sent).toBe(before + 1);
+  };
+  const on = (n: number, time: string) => `${companyDay(lastMonday() + n).iso}T${time}`;
+
+  // Refused: the button keeps the focus while it waits, the panel closes when asked to, and
+  // the page says whose day it was and why.
+  await hold((route) => route.continue());
+  await day(3).getByRole("button").click();
+  await add(`${companyDay(1).iso}T08:00`, `${companyDay(1).iso}T09:00`);
+  await expect(send).toHaveText("Add hours…");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await expect(send).toBeFocused();
+  await close.click();
+  await expect(panel).toBeHidden();
+  await expect(said).toHaveCount(0);
+  answer();
+  await expect(said).toHaveText(
+    `${who(3)}: Not saved. One of these times has not happened yet.`,
+  );
+  await expect(said).toBeInViewport();
+
+  // The day opened again answers for itself. Written, but the answer lost: the page says it
+  // cannot tell, and the week is read again, so the hours are there.
+  await day(3).getByRole("button").click();
+  await hold(async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await add(on(3, "09:00"), on(3, "12:00"));
+  await close.click();
+  await expect(panel).toBeHidden();
+  await expect(said).toHaveCount(0);
+  answer();
+  await expect(said).toHaveText(
+    `${who(3)}: We could not tell whether that went through. Look at the day's hours before you try again.`,
+  );
+  await expect(day(3)).toContainText("3.00 h");
+
+  // Saved: the figure changes with no further press. What another day still has to say stands.
+  await hold((route) => route.continue());
+  await day(4).getByRole("button").click();
+  await add(on(4, "07:00"), on(4, "09:30"));
+  await close.click();
+  await expect(panel).toBeHidden();
+  answer();
+  await expect(day(4)).toContainText("2.50 h");
+  await expect(said).toHaveCount(1);
+  await expect(said).toContainText(who(3));
+
+  // Saved on another day than the panel's: the page names it.
+  await day(4).getByRole("button").click();
+  await add(on(0, "06:00"), on(0, "07:00"));
+  await close.click();
+  await expect(panel).toBeHidden();
+  answer();
+  await expect(
+    main.getByText(`${who(4)}: Saved on another day: ${companyDay(lastMonday()).long}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(day(0)).toContainText("1.00 h");
+
+  // Export opened before the answer: its file is asked for once the correction is in, and
+  // holds it.
+  let files = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("labor.export")) files += 1;
+  });
+  const sum = main.getByText(/^[\d,.]+ h on these days$/);
+  const were = parseFloat((await sum.innerText()).replaceAll(",", ""));
+  const file = panel.getByRole("listitem");
+  const download = panel.getByRole("button", { name: "Download CSV" });
+  const exported = main.getByRole("button", { name: "Export for payroll" });
+  await day(4).getByRole("button").click();
+  await add(on(4, "13:00"), on(4, "14:00"));
+  await close.click();
+  await exported.click();
+  await expect(panel.getByText("Hours only: no rates and no pay.")).toBeVisible();
+  await expect(file).toHaveCount(0);
+  await expect(download).toBeDisabled();
+  expect(files).toBe(0);
+  answer();
+  await expect(file.first()).toHaveText(`${(were + 1).toFixed(2)} h in all`);
+  await expect(download).toBeEnabled();
+  expect(files).toBe(1);
+  await close.click();
+  await expect(panel).toBeHidden();
+
+  // A refusal that comes behind the open file is said once the page can be seen again.
+  await day(4).getByRole("button").click();
+  await add(`${companyDay(1).iso}T08:00`, `${companyDay(1).iso}T09:00`);
+  await close.click();
+  await exported.click();
+  answer();
+  await expect(file.first()).toHaveText(`${(were + 1).toFixed(2)} h in all`);
+  await expect(page.locator("main").getByText(`${who(4)}: Not saved.`)).toHaveCount(0);
+  await close.click();
+  await expect(
+    main.getByText(`${who(4)}: Not saved. One of these times has not happened yet.`),
+  ).toBeInViewport();
+
+  // The editor closed and the panel still open: said in the panel, under its own control,
+  // with the focus left where it is.
+  await day(4).getByRole("button").click();
+  const correct = panel.getByRole("button", { name: /^Correct / }).first();
+  await correct.click();
+  await panel
+    .locator('input[type="datetime-local"]')
+    .last()
+    .fill(`${companyDay(1).iso}T08:00`);
+  const before = sent;
+  await panel.getByRole("button", { name: "Save correction" }).click();
+  await expect.poll(() => sent).toBe(before + 1);
+  await correct.click();
+  await expect(panel.getByRole("button", { name: /^Save correction/ })).toHaveCount(0);
+  answer();
+  await expect(
+    panel.getByText("Not saved. One of these times has not happened yet."),
+  ).toBeVisible();
+  await expect(correct).toBeFocused();
+  await page.unroute("**/api/trpc/**labor.correct**");
+});
+
+test("Hours at phone width: a refusal that comes as its panel closes is still in sight", async ({
+  page,
+}) => {
+  // Frames come late, as on a slow machine: the answer is here before the closed panel has
+  // given the focus back to its day, far down the page.
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (run) =>
+      window.setTimeout(() => run(performance.now()), 700);
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  let answer: () => void = () => undefined;
+  let sent = false;
+  await page.route("**/api/trpc/**labor.correct**", async (route) => {
+    sent = true;
+    await new Promise<void>((done) => (answer = done));
+    await route.continue();
+  });
+  const main = page.getByRole("main");
+  const day = main
+    .getByRole("row")
+    .filter({ hasText: "Sam Carter" })
+    .getByRole("button")
+    .last();
+  await day.click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel
+    .locator("#missing-job")
+    .selectOption({ label: "Whitmore exterior repaint" });
+  await panel.locator("#missing-start").fill(`${companyDay(1).iso}T08:00`);
+  await panel.locator("#missing-end").fill(`${companyDay(1).iso}T09:00`);
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect.poll(() => sent).toBe(true);
+  await panel.getByRole("button", { name: "Close" }).click();
+  answer();
+  await expect(day).toBeFocused();
+  await expect(main.getByRole("alert")).toContainText("Not saved.");
+  await expect(main.getByRole("alert")).toBeInViewport();
 });
 
 test("the office for a screen reader: titles, names, row headers, quiet regions, the skip link", async ({

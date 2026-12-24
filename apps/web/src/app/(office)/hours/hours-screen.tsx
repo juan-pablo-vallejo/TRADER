@@ -13,11 +13,16 @@
 // in the day panel, where each entry says whether a stamp was recorded; in the week table a
 // day's badge reads "location", since a day's flags are a sum over entries and
 // `labor.hours` does not say which kind.
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useIsMutating,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { dayIn } from "@trader/api/contract";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -33,7 +38,7 @@ import { FlagBadges, FlagCount, StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
-import { DayPanel } from "./day-panel";
+import { DayPanel, type Told } from "./day-panel";
 import {
   DAY_FILTERS,
   csvFile,
@@ -55,6 +60,17 @@ import {
 } from "./hours-view";
 import styles from "./hours.module.css";
 
+// What a set of figures is of: which dates, which rows, and whose.
+type Question = {
+  range: Range;
+  flagged: boolean;
+  // One person's hours alone, or everyone's.
+  person: string | null;
+};
+
+// A person's day as one thing: its panel, and what the page still has to say of it.
+const dayKey = (workerId: string, day: string) => `${workerId}-${day}`;
+
 export function HoursScreen({ signInHref }: { signInHref: string }) {
   const { t, f } = useStrings();
   // Today's calendar day: the company's, as the request was answered, while the page is the
@@ -64,16 +80,13 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   const [filters, setFilters] = useUrlFilters(HOURS_FILTERS);
   const [dayFilters, setDay] = useUrlFilters(DAY_FILTERS);
   const panel = panelOf(dayFilters);
-  const [noteSlot, setNoteSlot] = useState<HTMLDivElement | null>(null);
   const range = rangeOf(filters, today());
   const flagged = filters.flagged === "1";
-  // The dates in the form: the range on screen until someone types others.
+  // The dates in the form: the range asked for until someone types others.
   const shown = range ?? weekOf(today());
   const person = /^[0-9a-f-]{36}$/.test(filters.person) ? filters.person : null;
-  // The band's main fact: the total for the dates shown. The same read the table makes
-  // (Shown, below), so one request answers both.
   const trpc = useTRPC();
-  const total = useQuery(
+  const read = useQuery(
     trpc.labor.hours.queryOptions(
       {
         ...shown,
@@ -83,6 +96,38 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
       { placeholderData: keepPreviousData, enabled: range !== null },
     ),
   );
+  // Other dates, or a filter, keep the figures on screen until their own arrive
+  // (query-client.ts), and what those figures are of is kept with them: the heading, the
+  // columns and the totals change with the rows, never before them.
+  const asking: Question = { range: shown, flagged, person };
+  const [answered, setAnswered] = useState(asking);
+  const arrived = read.data !== undefined && !read.isPlaceholderData;
+  if (arrived && JSON.stringify(answered) !== JSON.stringify(asking)) setAnswered(asking);
+  const on = read.isPlaceholderData ? answered : asking;
+  const failed = range !== null && blocking([read]) !== undefined;
+  const [exportingHere, setExporting] = useState(false);
+  // The command menu's Export hours asks for the same dialog by the address.
+  const [asked, clearAsked] = useAsked("export");
+  const exporting = exportingHere || asked;
+  // What came of a correction whose day was closed before the answer: a line for each day,
+  // until that day is opened again. Drawn once no panel covers the page, a day's or
+  // Export's, and the closing one has given the focus back, two frames on (side-panel.tsx):
+  // behind a panel a line is neither seen nor heard, and the focus going back scrolls the
+  // page away from it.
+  const [told, setTold] = useState<(Told & { key: string })[]>([]);
+  const [drawn, setDrawn] = useState(told);
+  const covered = panel !== null || exporting;
+  useEffect(() => {
+    if (covered) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setDrawn(told));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [covered, told]);
+  const openDay = (workerId: string, day: string) => {
+    setTold((lines) => lines.filter((line) => line.key !== dayKey(workerId, day)));
+    setDay({ who: workerId, day });
+  };
   const [draft, setDraft] = useState<Range | null>(null);
   const typed = draft ?? shown;
   // The two fields keep their own values, as sign-in's does: React empties a field it holds
@@ -122,10 +167,6 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
     draft === null
       ? range === null
       : rangeOf({ ...filters, range: "dates", ...draft }, today()) === null;
-  const [exportingHere, setExporting] = useState(false);
-  // The command menu's Export hours asks for the same dialog by the address.
-  const [asked, clearAsked] = useAsked("export");
-  const exporting = exportingHere || asked;
   const preset =
     filters.range === "dates" ? null : filters.range === "last" ? "last" : "this";
 
@@ -172,19 +213,30 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             </button>
           </div>
         }
-        factPending={range !== null && total.isPending}
+        factPending={range !== null && read.isPending}
         fact={
-          range === null || total.data === undefined
+          range === null || read.data === undefined
             ? undefined
             : {
-                label: said(range),
-                value: t.hoursValue(hours(total.data.totals.hundredths)),
+                label: said(on.range),
+                value: t.hoursValue(hours(read.data.totals.hundredths)),
               }
         }
       />
-      {/* Where a load that failed is said: under the band, as on every other screen, not
-          beneath the dates. The week's body, which makes the read, puts its note here. */}
-      <div ref={setNoteSlot} />
+      {/* A load that failed is said under the band, as on every other screen, not beneath
+          the dates. */}
+      {failed && (
+        <Failure
+          error={read.error}
+          signInHref={signInHref}
+          onRetry={() => void read.refetch()}
+        />
+      )}
+      {/* One place more than there are lines: it is on the page before its words are, as a
+          screen reader needs it to be (note.tsx). */}
+      {[...drawn, null].map((line, place) => (
+        <Note key={place} text={line?.text ?? null} tone={line?.tone} />
+      ))}
       {/* One row from 768 up: the dates, Show, Flagged only, and the screen's main button,
           Export for payroll, at its end. What stands beside a field starts a label's
           height down, so every control is on the inputs' line. */}
@@ -265,24 +317,26 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
       )}
       {range !== null && (
         <Shown
-          range={range}
-          said={said(range)}
-          flagged={flagged}
-          person={person}
+          read={read}
+          on={on}
+          said={said(on.range)}
+          failed={failed}
           onEveryone={() => setFilters({ person: "" })}
-          signInHref={signInHref}
-          noteSlot={noteSlot}
-          onOpen={(workerId, day) => setDay({ who: workerId, day })}
+          onOpen={openDay}
         />
       )}
       {panel !== null && (
         <DayPanel
           // Another person or day is another panel, with its own editors.
-          key={`${panel.workerId}-${panel.day}`}
+          key={dayKey(panel.workerId, panel.day)}
           workerId={panel.workerId}
           day={panel.day}
           signInHref={signInHref}
           onClose={() => setDay({ who: "", day: "" })}
+          onTold={(line) => {
+            const key = dayKey(panel.workerId, panel.day);
+            setTold((lines) => [...lines.filter((l) => l.key !== key), { ...line, key }]);
+          }}
         />
       )}
     </>
@@ -290,59 +344,30 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
 }
 
 function Shown({
-  range,
+  read,
+  on: { range, flagged, person },
   said,
-  flagged,
-  person,
+  failed,
   onEveryone,
-  signInHref,
-  noteSlot,
   onOpen,
 }: {
-  range: Range;
+  read: UseQueryResult<Hours, unknown>;
+  // What its figures are of, which may be the dates before the ones asked for.
+  on: Question;
   said: string;
-  flagged: boolean;
-  // One person's hours alone, or everyone's.
-  person: string | null;
+  // Said under the band (HoursScreen): the table then shows nothing in its place.
+  failed: boolean;
   onEveryone: () => void;
-  signInHref: string;
-  // The place under the band where a failed load is said (HoursScreen).
-  noteSlot: HTMLElement | null;
   onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f, language } = useStrings();
-  const trpc = useTRPC();
   const { at } = useInstant();
-  // Other dates keep the rows on screen until their own arrive (query-client.ts).
-  const read = useQuery(
-    trpc.labor.hours.queryOptions(
-      {
-        ...range,
-        ...(flagged && { flagged: true }),
-        ...(person !== null && { workerId: person }),
-      },
-      { placeholderData: keepPreviousData },
-    ),
-  );
   const answer = read.data;
-  const failed =
-    blocking([read]) !== undefined ? (
-      <Failure
-        error={read.error}
-        signInHref={signInHref}
-        onRetry={() => void read.refetch()}
-      />
-    ) : undefined;
-  // Said under the band once its place is there; the table then shows nothing in its own.
-  const moved = failed !== undefined && noteSlot !== null;
-  const inTable = moved ? <></> : failed;
+  const busy = read.isPlaceholderData;
+  const inTable = failed ? <></> : undefined;
   const days = daysIn(range);
-  // The company's day, by its own zone: a blank day after it is still to come. None while the
-  // figures are still other dates': a day is not blank until its own answer says so.
-  const today =
-    answer === undefined || read.isPlaceholderData
-      ? ""
-      : dayIn(new Date(at), answer.timezone);
+  // The company's day, by its own zone: a blank day after it is still to come.
+  const today = answer === undefined ? "" : dayIn(new Date(at), answer.timezone);
 
   // A day's figure: the hours, the flags as badges, and a mark for a session still open.
   const figure = (d: { hundredths: number; openSessions: number } | null) =>
@@ -427,7 +452,7 @@ function Shown({
   const named = answer?.people.find((p) => p.id === person);
 
   return (
-    <>
+    <div className={busy ? styles.stale : undefined}>
       <p className={`secondary ${styles.line}`}>
         {said}
         {" · "}
@@ -444,7 +469,6 @@ function Shown({
         </p>
       )}
       <RefreshFailed reads={[read]} />
-      {moved && createPortal(failed, noteSlot)}
       {answer !== undefined && <OpenStrip cells={stillOpen(answer)} />}
       {answer !== undefined && answer.cells.length > 0 && (
         <p className={`body-strong ${styles.total}`}>
@@ -458,6 +482,7 @@ function Shown({
           rows={week}
           rowKey={(row) => row.worker.id}
           loading={read.isPending}
+          busy={busy}
           failed={inTable}
           // A week has a row for every active worker: with no row, there is none.
           empty={flagged ? t.week.emptyFlagged : t.week.noCrew}
@@ -478,6 +503,7 @@ function Shown({
           rows={answer === undefined ? [] : listRows(answer)}
           rowKey={(c) => `${c.worker.id}-${c.workDate}-${c.job.id}`}
           loading={read.isPending}
+          busy={busy}
           failed={inTable}
           empty={
             answer !== undefined && answer.cells.length > 0
@@ -501,7 +527,7 @@ function Shown({
           })}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -528,8 +554,9 @@ function OpenStrip({ cells }: { cells: Cell[] }) {
 }
 
 // Export asks first: what the file will hold for these dates, then Download. The file is
-// built once, when the dialog opens, from the ledger as it stands (api labor/export.ts);
-// Download saves that same file, so what the dialog says is what the file adds up to.
+// built once, from the ledger as it stands (api labor/export.ts): when the dialog opens, or
+// when a correction still on its way has come back. Download saves that same file, so what
+// the dialog says is what the file adds up to.
 function ExportDialog({
   range,
   said,
@@ -550,7 +577,11 @@ function ExportDialog({
   const [file, setFile] = useState<File | null>(null);
   const [failed, setFailed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // A correction whose day was closed before its answer is on its way still: the file is
+  // asked for once it has come, or is given up, so that it never holds the hours before it.
+  const correcting = useIsMutating({ mutationKey: trpc.labor.correct.mutationKey() }) > 0;
   useEffect(() => {
+    if (correcting) return;
     let current = true;
     ask().then(
       (answer) => current && setFile(answer),
@@ -561,7 +592,7 @@ function ExportDialog({
     };
     // The range is fixed for the life of the panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [correcting]);
   const download = () => {
     if (file === null) return;
     const url = URL.createObjectURL(csvFile(file.csv));

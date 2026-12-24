@@ -10,7 +10,8 @@
 // Edit: nothing is edited. The hours shown while times are typed are a preview only
 // (correction-set.ts). Each save is one `labor.correct` set, written all or nothing; what
 // it wrote is read back from the server, so the panel never shows a correction the server
-// has not confirmed, and the week behind it is read again.
+// has not confirmed, and the week behind it is read again. An answer that comes once its
+// editor, or the whole panel, is closed is said all the same, where the person then is.
 //
 // Which person and day is the address's to say (hours-view.ts, DAY_FILTERS), so a panel
 // can be linked.
@@ -32,6 +33,7 @@ import { useStrings } from "../../i18n";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { WriteButton } from "../../write-button";
 import styles from "./day-panel.module.css";
 import {
   createMinter,
@@ -48,7 +50,6 @@ import {
   type LedgerEvent,
   type LedgerSession,
   type Preview,
-  type CorrectionInput,
   type SessionDraft,
   type Unminted,
 } from "./correction-set";
@@ -94,8 +95,26 @@ type JobOption = {
 // What a correction did, said beneath the control that opened its editor.
 type Notice = { key: string; text: string; ok: boolean };
 // Written, and on which work date when the set wrote a clock in (correction-set.ts,
-// savedDay); or not, because the ledger had moved.
-type Outcome = { result: "saved"; day: string | null } | { result: "changed" };
+// savedDay); or not, because the ledger had moved; or, for an editor closed by the time the
+// answer came, whatever else it was, in words that stand without the editor.
+type Outcome =
+  | { result: "saved"; day: string | null }
+  | { result: "changed" }
+  | { result: "failed"; text: string };
+// What came of a correction whose panel was closed first: the page says it.
+export type Told = { text: string; tone: "saved" | "error" };
+
+// Whether the piece that asked is still on screen when an answer comes.
+function useOnScreen(): () => boolean {
+  const on = useRef(false);
+  useEffect(() => {
+    on.current = true;
+    return () => {
+      on.current = false;
+    };
+  }, []);
+  return () => on.current;
+}
 
 // Two instants on the same calendar day in the company's zone.
 const sameDay = (a: string | Date, b: string | Date, zone: string): boolean =>
@@ -107,11 +126,13 @@ export function DayPanel({
   day,
   signInHref,
   onClose,
+  onTold,
 }: {
   workerId: string;
   day: string;
   signInHref: string;
   onClose: () => void;
+  onTold: (told: Told) => void;
 }) {
   const { t, f } = useStrings();
   const trpc = useTRPC();
@@ -129,7 +150,7 @@ export function DayPanel({
       : t.dayOf(ledger.data.worker.name, f.weekDay(day));
   return (
     <SidePanel title={title} onClose={onClose} wide>
-      <Ledger asked={asked} signInHref={signInHref} />
+      <Ledger asked={asked} signInHref={signInHref} onTold={onTold} />
     </SidePanel>
   );
 }
@@ -234,12 +255,20 @@ function PreviewLine({ preview }: { preview: Preview }) {
   );
 }
 
-function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
+function Ledger({
+  asked,
+  signInHref,
+  onTold,
+}: {
+  asked: Lookup;
+  signInHref: string;
+  onTold: (told: Told) => void;
+}) {
   const { t, f, language } = useStrings();
   const trpc = useTRPC();
-  // Not refetched behind an open editor, on focus or on reconnect: a new answer would
-  // remount the editor and lose what is typed, and a correction is built from what is on
-  // screen; the server refuses one built from an entry no longer in effect.
+  // Not refetched behind an open editor, on focus or on reconnect: an answer with other
+  // entries would remount the editor and lose what is typed, and a correction is built from
+  // what is on screen; the server refuses one built from an entry no longer in effect.
   const ledger = useQuery(
     trpc.labor.ledger.queryOptions(asked, {
       refetchOnWindowFocus: false,
@@ -254,6 +283,7 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const panelOpen = useOnScreen();
   if (ledger.isPending) return <LoadingRows rows={3} />;
   if (blocking([ledger]) !== undefined || ledger.data === undefined) {
     return (
@@ -284,24 +314,35 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
   // is read again: what is shown is the server's. Hours that went to another day are not in
   // this panel once it is: the note says which day, and stands with the focus at the control
   // that is always here.
-  const settle = (key: string) => (outcome: Outcome) => {
-    if (outcome.result === "changed") {
-      setNotice({ key, text: t.correctionChanged, ok: false });
-    } else {
-      const elsewhere = outcome.day === asked.from ? null : outcome.day;
-      const at = elsewhere === null ? key : MISSING;
-      setNotice({
-        key: at,
-        text:
-          elsewhere === null ? t.correctionSaved : t.correctionSavedOn(f.day(elsewhere)),
-        ok: true,
+  //
+  // With its editor closed before the answer, nothing is moved or closed: it is said under
+  // the control that opened the editor. With the panel closed too, the page says it, but for
+  // a plain save, which the week shows by itself.
+  const settle = (key: string) => (outcome: Outcome, inEditor: boolean) => {
+    const saved = outcome.result === "saved";
+    const elsewhere = saved && outcome.day !== asked.from ? outcome.day : null;
+    const text =
+      outcome.result === "failed"
+        ? outcome.text
+        : outcome.result === "changed"
+          ? t.correctionChanged
+          : elsewhere === null
+            ? t.correctionSaved
+            : t.correctionSavedOn(f.day(elsewhere));
+    void queryClient.invalidateQueries(trpc.labor.ledger.queryFilter(asked));
+    if (!panelOpen()) {
+      if (saved && elsewhere === null) return;
+      onTold({
+        text: `${t.dayOf(r.worker.name, f.weekDay(asked.from))}: ${text}`,
+        tone: saved ? "saved" : "error",
       });
-      setOpen(null);
-      document.getElementById(toggleId(at))?.focus();
+      return;
     }
-    void ledger.refetch();
-    // The week behind the panel shows the hours as they are now.
-    void queryClient.invalidateQueries(trpc.labor.hours.queryFilter());
+    const at = elsewhere === null ? key : MISSING;
+    setNotice({ key: at, text, ok: saved });
+    if (!saved || !inEditor) return;
+    setOpen(null);
+    document.getElementById(toggleId(at))?.focus();
   };
   const noteFor = (key: string) => (
     <Note
@@ -394,8 +435,9 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
             </div>
             {open === s.rootEventId && (
               <SessionCorrection
-                // A ledger read again is a new draft: the entries in effect may differ.
-                key={ledger.dataUpdatedAt}
+                // Entries written since are a new draft: the ones in effect may differ. The
+                // ledger read again as it was keeps what is typed.
+                key={[zone, ...s.events.map((e) => e.id)].join(" ")}
                 session={s}
                 workerId={r.worker.id}
                 zone={zone}
@@ -416,18 +458,23 @@ function Ledger({ asked, signInHref }: { asked: Lookup; signInHref: string }) {
 // the control it is about when the server names one operation that came from one control
 // (refusedField), else beside Save. The set keeps its ids for as long as it is unchanged
 // (correction-set.ts), so sending again after no answer cannot record it twice.
+//
+// The write hears its own answer (`mutationOptions`), so the week is read again and the
+// outcome handed on whether or not the editor is still open. A closed one took its set's
+// ids with it: what is said then never offers to send the same one again.
 function useCorrection(
   workerId: string,
   zone: string,
   // The session the editor corrects; null for the missing hours' form.
   session: LedgerSession | null,
   form: RefObject<HTMLFormElement | null>,
-  onDone: (outcome: Outcome) => void,
+  onDone: (outcome: Outcome, inEditor: boolean) => void,
 ) {
   const { t } = useStrings();
   const trpc = useTRPC();
-  const correct = useMutation(trpc.labor.correct.mutationOptions());
-  const minter = useRef(createMinter());
+  const queryClient = useQueryClient();
+  const editorOpen = useOnScreen();
+  const [mint, setMint] = useState(() => createMinter());
   const [said, setSaid] = useState<{ text: string; field: string | null } | null>(null);
   // A refusal under a control takes the focus to that control, as every form's does.
   useEffect(() => {
@@ -435,24 +482,35 @@ function useCorrection(
   }, [said, form]);
   const setRefusal = (text: string | null) =>
     setSaid(text === null ? null : { text, field: null });
+  const correct = useMutation(
+    trpc.labor.correct.mutationOptions({
+      onSuccess: (answer, input) => {
+        if (answer.result !== "rejected") {
+          const day = savedDay(input.operations, zone);
+          return onDone({ result: "saved", day }, editorOpen());
+        }
+        const why = (t.correctionRejected satisfies Rejected)[answer.code];
+        if (!editorOpen())
+          return onDone({ result: "failed", text: t.correctionNotSaved(why) }, false);
+        if (answer.code === "correction_stale")
+          return onDone({ result: "changed" }, true);
+        // The ids are taken: the same set goes again under new ones.
+        if (answer.code === "id_conflict") setMint(() => createMinter());
+        setSaid({ text: why, field: refusedField(input, answer.eventId, session) });
+      },
+      onError: (error) => {
+        const denied = codeOf(error) === "FORBIDDEN";
+        if (editorOpen()) return setRefusal(denied ? t.notPermitted : t.correctionUnsent);
+        const text = denied ? t.correctionNotSaved(t.notPermitted) : t.correctionUnknown;
+        onDone({ result: "failed", text }, false);
+      },
+      // Whatever the answer, and with none: it may have been written all the same.
+      onSettled: () => void queryClient.invalidateQueries(trpc.labor.hours.queryFilter()),
+    }),
+  );
   const send = (operations: Unminted[]) => {
     setSaid(null);
-    const input: CorrectionInput = minter.current(workerId, operations);
-    correct.mutate(input, {
-      onSuccess: (answer) => {
-        if (answer.result !== "rejected")
-          return onDone({ result: "saved", day: savedDay(operations, zone) });
-        if (answer.code === "correction_stale") return onDone({ result: "changed" });
-        // The ids are taken: the same set goes again under new ones.
-        if (answer.code === "id_conflict") minter.current = createMinter();
-        setSaid({
-          text: (t.correctionRejected satisfies Rejected)[answer.code],
-          field: refusedField(input, answer.eventId, session),
-        });
-      },
-      onError: (error) =>
-        setRefusal(codeOf(error) === "FORBIDDEN" ? t.notPermitted : t.correctionUnsent),
-    });
+    correct.mutate(mint(workerId, operations));
   };
   return {
     send,
@@ -567,7 +625,7 @@ function SessionCorrection({
   workerId: string;
   zone: string;
   jobs: JobOption[];
-  onDone: (outcome: Outcome) => void;
+  onDone: (outcome: Outcome, inEditor: boolean) => void;
 }) {
   const { t, f } = useStrings();
   const id = session.rootEventId;
@@ -606,6 +664,7 @@ function SessionCorrection({
       if (built.problem === "bad_time") {
         setRefusal(null);
         setBadField(built.field);
+        focusFirstRefused(revealed.current);
       } else setRefusal(t.correctionTooMany);
       return;
     }
@@ -705,9 +764,9 @@ function SessionCorrection({
         </button>
       </EditorSection>
       <EditorSection>
-        <button type="submit" className={controls.secondary} disabled={sending}>
+        <WriteButton type="submit" className={controls.secondary} pending={sending}>
           {t.saveCorrection}
-        </button>
+        </WriteButton>
         <Refusal text={refusal} />
       </EditorSection>
       {!voided && (
@@ -741,7 +800,7 @@ function MissingHours({
   // The shift the form starts from (hours-view.ts, missingDraft), or null: none that day,
   // or the schedule not read yet.
   from: { jobId: string; start: string; end: string } | null;
-  onDone: (outcome: Outcome) => void;
+  onDone: (outcome: Outcome, inEditor: boolean) => void;
 }) {
   const { t } = useStrings();
   const [held, setHeld] = useState(() => missingForm(null, from));
@@ -770,7 +829,8 @@ function MissingHours({
     const built = missingHours(draft, zone);
     if (!built.ok) {
       setRefusal(null);
-      return setBadField(built.problem === "bad_time" ? built.field : null);
+      setBadField(built.problem === "bad_time" ? built.field : null);
+      return focusFirstRefused(revealed.current);
     }
     send(built.operations);
   };
@@ -812,13 +872,14 @@ function MissingHours({
         />
       </div>
       <PreviewLine preview={missingPreview(draft, zone)} />
-      <button
+      <WriteButton
         type="submit"
         className={controls.secondary}
-        disabled={sending || draft.jobId === ""}
+        pending={sending}
+        disabled={draft.jobId === ""}
       >
         {t.addHours}
-      </button>
+      </WriteButton>
       <Refusal text={refusal} />
     </form>
   );

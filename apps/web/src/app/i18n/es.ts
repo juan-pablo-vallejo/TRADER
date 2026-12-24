@@ -992,6 +992,9 @@ export const es: Catalog = {
   saveCorrection: "Guardar corrección",
   correctionSaved: "Guardado.",
   correctionSavedOn: (day) => `Guardado en otro día: ${day}.`,
+  correctionNotSaved: (why) => `No se guardó. ${why}`,
+  correctionUnknown:
+    "No pudimos saber si eso se hizo. Revisa las horas de ese día antes de intentarlo de nuevo.",
   correctionBadTime:
     "Escribe una fecha, de 2000 a 2099, y una hora. Una hora que los relojes se saltaron ese día no se puede usar.",
   correctionTooMany: "Máximo 20 cambios a la vez. Guarda algunos y después haz el resto.",

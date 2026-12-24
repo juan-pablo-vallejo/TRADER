@@ -1084,6 +1084,11 @@ export const en = {
   correctionSaved: "Saved.",
   // Hours whose clock in was typed on another day than the panel's: the day, with its year.
   correctionSavedOn: (day: string) => `Saved on another day: ${day}.`,
+  // A correction whose editor was closed before the answer: refused, with the refusal's own
+  // sentence after it, and never answered at all.
+  correctionNotSaved: (why: string) => `Not saved. ${why}`,
+  correctionUnknown:
+    "We could not tell whether that went through. Look at the day's hours before you try again.",
   correctionBadTime:
     "Enter a date from 2000 to 2099 and a time. A time the clocks skipped that day cannot be used.",
   correctionTooMany: "At most 20 changes at a time. Save some, then make the rest.",

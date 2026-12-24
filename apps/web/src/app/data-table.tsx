@@ -48,6 +48,7 @@ export function DataTable<Row>({
   rows,
   rowKey,
   loading = false,
+  busy = false,
   failed,
   empty,
   emptyAction,
@@ -62,6 +63,9 @@ export function DataTable<Row>({
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   loading?: boolean;
+  // The rows drawn are the ones before, and the ones asked for are on their way: said to a
+  // screen reader, and none of them counts as just added.
+  busy?: boolean;
   // What to draw when the read failed (failure.tsx's banner).
   failed?: ReactNode;
   // The sentence for no rows, and the way on from there.
@@ -78,7 +82,7 @@ export function DataTable<Row>({
 }) {
   const list = useRef<HTMLTableElement>(null);
   // The empty state is a drawn list with no rows: the first row added to it is new.
-  useFreshRows(list, failed !== undefined || loading ? null : rows.map(rowKey));
+  useFreshRows(list, failed !== undefined || loading || busy ? null : rows.map(rowKey));
   if (failed !== undefined) return <>{failed}</>;
   if (loading) return <LoadingRows />;
   if (rows.length === 0) return <EmptyState text={empty} action={emptyAction} />;
@@ -104,6 +108,7 @@ export function DataTable<Row>({
       className={[table.table, lines ? table.lines : "", className ?? ""]
         .join(" ")
         .trim()}
+      aria-busy={busy || undefined}
       data-keys
     >
       <caption className="visually-hidden">{caption}</caption>
