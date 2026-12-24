@@ -247,28 +247,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   390 and 1280 in both languages: a draft, and an invoice sent and owed, paid, and void.
 - Done when: each state is seen.
 
-**The whole-app sweep** (interface-change)
-
-- `scripts/trader-ws sweep` on every cell of `scripts/sweep/cells.json`: every phone,
-  office, public and sign-in screen and state, the phones at three text sizes, the office
-  at six widths and two engines, both languages. It gates a release, not a push: a release
-  is opened only on a tree whose fingerprint has a clean whole run recorded, and the
-  fingerprint leaves out `.claude/` and the tests. A suite or sweep run that ends whole
-  deletes Maestro's own output. `scripts/sweep/known-faults.json`, should a whole run write
-  one, only shrinks. Its phone flows are recorded anew for the admin's five tabs, the two
-  pages and Me's line; sign-in's new-code state is pictured once Clerk's development
-  instance sends codes again.
-- Done when: a whole run is clean on `main` with no fault listed as known, and the release
-  refuses a tree without one.
-
-**The Figma file follows the code**
-
-- One pass over file `JLn0KvAnXG472OJwwblb4t`: what was built is marked "As built", the clock
-  by notification's frames follow the admin's switch, the frames where the code was right
-  are corrected, and the after pictures are placed.
-- Done when: the Index's counts are read from the file and no frame built here is marked
-  "Proposed change".
-
 **Validate the widened address check** (backend-change)
 
 - In the release after the one that ships `0001_email_claim.sql`: a migration that runs
