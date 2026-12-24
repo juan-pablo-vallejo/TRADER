@@ -260,9 +260,9 @@ expect "two entries, neither with a location, neither flagged for one" \
 section_done $? "stamps-off"
 set -e
 fi
-# The schedule, enforced: the three sections below rest on it.
+# The schedule, enforced: the four sections below rest on it.
 if want schedule schedule-none schedule-offered schedule-refused schedule-stale-capture \
-  schedule-stale-review; then
+  schedule-stale-review sign-in-ended sign-in-again admin-sign-in-ended; then
   sql "update companies set schedule_enforced = true;"
 fi
 if want schedule schedule-none; then
@@ -332,6 +332,44 @@ expect "the start is stored, flagged as unscheduled" \
 
 )
 section_done $? "schedule-offered schedule-stale-capture schedule-stale-review"
+set -e
+fi
+if want sign-in-ended sign-in-again admin-sign-in-ended; then
+set +e
+(
+set -e
+echo "— a sign-in the server refuses, and the way back in"
+# A worker for this section alone, with a shift now.
+ENDED=ended.signin@demo.invalid
+sql "insert into users (company_id, name, role, email)
+     select company_id, 'Ended Sign-in', 'worker', '$ENDED' from users
+     where email = '$OFFICE';"
+shift_now $ENDED
+flow schedule-offered fresh allow $ENDED
+# Their start waits on the phone, and they are deactivated before the server hears of it.
+api_down
+flow schedule-stale-capture resume
+sql "update users set deactivated_at = now() where email = '$ENDED';"
+api_up
+flow sign-in-ended resume
+expect "nothing is written for a sign-in the server refuses" "$(events_of $ENDED)" 0
+sql "update users set deactivated_at = null where email = '$ENDED';"
+flow sign-in-again resume allow $ENDED clock-working
+expect "the start that waited arrived, once" "$(events_of $ENDED)" 1
+# An admin's screens have no chip and say it themselves. An admin of this section's own: the
+# demo's signs in to the sections after it.
+ENDED_ADMIN=ended.admin@demo.invalid
+sql "insert into users (company_id, name, role, email)
+     select company_id, 'Ended Admin', 'admin', '$ENDED_ADMIN' from users
+     where email = '$OFFICE';"
+FLOW_ENV="-e STEP=in" "$here/run.sh" "$platform" "$device" \
+  admin-sign-in-ended fresh allow $ENDED_ADMIN admin-today
+sql "update users set deactivated_at = now() where email = '$ENDED_ADMIN';"
+FLOW_ENV="-e STEP=ended" "$here/run.sh" "$platform" "$device" \
+  admin-sign-in-ended resume allow $ENDED_ADMIN admin-today
+
+)
+section_done $? "sign-in-ended sign-in-again admin-sign-in-ended"
 set -e
 fi
 if want crew; then

@@ -3,7 +3,9 @@
 // client its reads and the admin's writes go through.
 //
 // `useKept` reads a kept answer while its screen is in front: at once on focus, which is
-// nothing inside the 30 fresh seconds, and again every `every` ms while it stays there.
+// nothing inside the 30 fresh seconds, and again every `every` ms while it stays there. A
+// read the server refuses for its sign-in says so to the whole app (sync/provider.tsx,
+// `heard`), and the card over the screen offers the way back in (ui/kept-offline.tsx).
 // `useWrote` marks what a write changed and reads it again.
 import { useFocusEffect } from "expo-router";
 import {
@@ -29,6 +31,7 @@ import {
   type KeptStore,
   type Signed,
   signedAs,
+  underSignIn,
   type Write,
 } from "./kept";
 
@@ -76,6 +79,7 @@ export function useKept<T>(
   { every }: { every?: number } = {},
 ): Kept<T> & { refresh: () => Promise<void> } {
   const { store, api } = useKeptContext();
+  const { refused, heard } = useSync();
   const view = useSyncExternalStore(store.subscribe, () => store.get<T>(key ?? NOTHING));
   const asked = useRef(fetch);
   asked.current = fetch;
@@ -87,11 +91,11 @@ export function useKept<T>(
         () =>
           api === null
             ? Promise.reject(new Error("no server for this build"))
-            : asked.current(api),
+            : heard(asked.current(api)),
         { force },
       );
     },
-    [key, store, api],
+    [key, store, api, heard],
   );
   useFocusEffect(
     useCallback(() => {
@@ -100,10 +104,12 @@ export function useKept<T>(
       if (every === undefined) return undefined;
       const timer = setInterval(() => void read(), every);
       return () => clearInterval(timer);
-    }, [key, read, every]),
+      // Read again as a refused sign-in is taken again, so the card does not go on to blame
+      // the connection.
+    }, [key, read, every, refused]),
   );
   const refresh = useCallback(() => read(true), [read]);
-  return { ...view, refresh };
+  return { ...underSignIn(view, refused), refresh };
 }
 
 // Every answer kept for the reads a match names, as they change.

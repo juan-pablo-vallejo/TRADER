@@ -1,15 +1,17 @@
-// An admin's screen that could not reach the office (admin/kept.ts): a card with the cloud
+// An admin's screen that could not be read from the office (admin/kept.ts): a card with a
 // mark in calm ink, never the error's red. With an answer kept it says how things stood and
-// when, and the screen keeps that answer under it; with none, the screen's own sentence
-// that it needs a connection.
+// when, and the screen keeps that answer under it. With none: the screen's own sentence that
+// it needs a connection. Where the server answered, and refused the sign-in, the card says
+// that in place of the connection, with the button that signs in again.
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, View } from "react-native";
 
-import { keptDay } from "../admin/kept";
-import { dayName, timeOfDay } from "../format";
+import { cardWords } from "../admin/kept";
 import { useStrings } from "../i18n";
+import { useSync } from "../sync/provider";
 import { border, color, icon, size, space } from "../theme";
 import { text } from "./controls";
+import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
 
 export function KeptOffline({
@@ -25,23 +27,18 @@ export function KeptOffline({
   nothing: string;
 }) {
   const { t, language } = useStrings();
-  let words = nothing;
-  if (at !== null) {
-    const time = timeOfDay(new Date(at), timeZone, language);
-    const day = keptDay(at, Date.now(), timeZone);
-    words =
-      day === null ? t.kept.asOf(time) : t.kept.asOfDay(dayName(day, language), time);
-  }
+  const { refused } = useSync();
   return (
     <View testID={testID} style={styles.card}>
       <Ionicons
-        name="cloud-offline-outline"
+        name={refused ? "log-in-outline" : "cloud-offline-outline"}
         size={icon.large}
         color={color.inkSecondary}
       />
       <Text testID={`${testID}-words`} style={text.body} accessibilityRole="alert">
-        {words}
+        {cardWords({ refused, at, now: Date.now(), timeZone, language, nothing }, t)}
       </Text>
+      {refused && <SignInAgain testID={`${testID}-sign-in-again`} />}
     </View>
   );
 }

@@ -1,0 +1,44 @@
+# The office deactivated the person while their start waited on this phone (suite.sh): the
+# server refuses the sign-in, and nothing goes. The app stays on Today with the clock
+# running. Me says why, never the connection, with the way back; so does the sheet behind
+# the chip, whose main button is Sign in again in place of Send now. A tap there goes to the
+# sign-in screen, and the sheet goes with it.
+appId: app.jpteq.trader
+---
+- extendedWaitUntil:
+    visible:
+      id: "sync-attention"
+    timeout: 60000
+- assertVisible:
+    id: "clock-working"
+- tapOn:
+    id: "tab-me"
+- scrollUntilVisible:
+    element:
+      id: "me-sign-in-again"
+    centerElement: true
+- assertVisible:
+    id: "me-sign-in-ended"
+- assertNotVisible:
+    id: "me-not-loaded"
+- takeScreenshot: me-sign-in-ended
+- tapOn:
+    id: "tab-today"
+- tapOn:
+    id: "sync-attention"
+- assertVisible:
+    id: "entry-unsent-0"
+- assertNotVisible:
+    id: "sync-now"
+- scrollUntilVisible:
+    element:
+      id: "sync-sign-in-again"
+- takeScreenshot: today-sign-in-ended
+- tapOn:
+    id: "sync-sign-in-again"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in"
+    timeout: 30000
+- assertNotVisible:
+    id: "sync-sheet"

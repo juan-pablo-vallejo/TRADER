@@ -96,6 +96,9 @@ export type Catalog = {
     needsConnection: string;
     asOf: (time: string) => string;
     asOfDay: (day: string, time: string) => string;
+    // The same where the server refused the sign-in, above the button that signs in again.
+    refusedAsOf: (time: string) => string;
+    refusedAsOfDay: (day: string, time: string) => string;
   };
   // Schedule, admins only: the crew's week a day at a time (app/(tabs)/schedule.tsx). A
   // change is said in a toast with Undo, in the office's words (apps/web's schedule).
@@ -342,6 +345,9 @@ export type Catalog = {
     readOnly: string;
     updateRequired: string;
     signInAgain: string;
+    // The button under it, and why it is greyed on a phone with no connection.
+    signIn: string;
+    signInNeeds: string;
     wrongClock: string;
     now: string;
     check: string;

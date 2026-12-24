@@ -4,13 +4,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   bandCounts,
+  cardWords,
   changedBy,
   createKept,
   FRESH_MS,
   keptDay,
   READS,
   signedAs,
+  underSignIn,
 } from "../../src/admin/kept";
+import { en } from "../../src/i18n/en";
+import { es } from "../../src/i18n/es";
+import { hearing } from "../../src/sync/failures";
 
 // A clock the test moves, and a read whose answers the test hands out one at a time.
 function rig() {
@@ -261,5 +266,91 @@ describe("the day's counts on an admin's band", () => {
 
   it("are nothing before the day's answer has come", () => {
     expect(bandCounts(null, labels)).toBeUndefined();
+  });
+});
+
+describe("the card over an admin's screen that could not be read", () => {
+  // The admin's reads as the screens make them (kept-provider.tsx): through `heard`.
+  it("tells a refused sign-in from no answer", async () => {
+    const { kept, calls, fetch } = rig();
+    let refused = false;
+    const heard = hearing((word) => (refused = word === "refused"));
+    const read = () => heard(fetch());
+    const first = kept.read("a", read);
+    calls[0]!.reject(new Error("offline"));
+    await first;
+    expect([kept.get("a").failed, refused]).toEqual([true, false]);
+    const second = kept.read("a", read);
+    calls[1]!.reject(Object.assign(new Error("x"), { data: { code: "UNAUTHORIZED" } }));
+    await second;
+    expect([kept.get("a").failed, refused]).toEqual([true, true]);
+    // No signal after that says nothing new of the sign-in; an answer clears both.
+    const third = kept.read("a", read);
+    calls[2]!.reject(new Error("offline"));
+    await third;
+    expect([kept.get("a").failed, refused]).toEqual([true, true]);
+    const fourth = kept.read("a", read);
+    calls[3]!.resolve("back");
+    await fourth;
+    expect([kept.get("a").failed, refused]).toEqual([false, false]);
+  });
+
+  // A cycle hears the refusal each minute; a screen with no read due for a while, as Schedule
+  // is after one, must not go on as if it could still be read and written.
+  it("stands over each screen once the sign-in is refused, whichever call heard it", () => {
+    const read = { value: "week", at: 1, reading: false, failed: false, stale: false };
+    expect(underSignIn(read, true)).toEqual({ ...read, failed: true });
+    expect(underSignIn(read, false)).toEqual(read);
+    const unreached = { ...read, failed: true };
+    expect(underSignIn(unreached, false)).toEqual(unreached);
+  });
+
+  const now = Date.UTC(2026, 11, 14, 20, 45);
+  const AN_HOUR_AGO = now - 60 * 60_000;
+  const YESTERDAY = now - 24 * 60 * 60_000;
+  // Intl writes a no-break space before "PM", and the catalogs hold a time to one line.
+  const words = (language: "en" | "es", at: number | null, refused: boolean) => {
+    const t = language === "en" ? en : es;
+    return cardWords(
+      {
+        refused,
+        at,
+        now,
+        timeZone: "America/New_York",
+        language,
+        nothing: t.adminToday.offline,
+      },
+      t,
+    ).replace(/[\u00a0\u202f]/g, " ");
+  };
+
+  it("blames the connection when there was no answer, as of when it was read", () => {
+    expect(words("en", AN_HOUR_AGO, false)).toBe(
+      "No connection. This is how it stood at 2:45 PM. It reads again when this phone reaches the office.",
+    );
+    // One period after "p. m.", as every Spanish sentence that ends in a time.
+    expect(words("es", AN_HOUR_AGO, false)).toBe(
+      "Sin conexión. Así estaba a las 2:45 p. m. Se vuelve a leer cuando este teléfono llegue a la oficina.",
+    );
+    expect(words("es", YESTERDAY, false)).toBe(
+      "Sin conexión. Así estaba el dom, 13 dic a las 3:45 p. m. Se vuelve a leer cuando este teléfono llegue a la oficina.",
+    );
+    expect(words("en", null, false)).toBe(en.adminToday.offline);
+  });
+
+  it("says the sign-in was refused, never a connection, with an answer kept or none", () => {
+    expect(words("en", AN_HOUR_AGO, true)).toBe(
+      "The office's system did not accept this sign-in. This is how it stood at 2:45 PM.",
+    );
+    expect(words("es", AN_HOUR_AGO, true)).toBe(
+      "El sistema de la oficina no aceptó este inicio de sesión. Así estaba a las 2:45 p. m.",
+    );
+    expect(words("en", YESTERDAY, true)).toContain("Sun, Dec 13");
+    for (const at of [AN_HOUR_AGO, YESTERDAY, null]) {
+      expect(words("en", at, true)).toMatch(/did not accept this sign-in/);
+      expect(words("en", at, true)).not.toMatch(/connection|reaches/);
+      expect(words("es", at, true)).toMatch(/no aceptó este inicio de sesión/);
+      expect(words("es", at, true)).not.toMatch(/conexión|llegue/);
+    }
   });
 });

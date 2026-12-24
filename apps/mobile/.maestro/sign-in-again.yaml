@@ -1,0 +1,18 @@
+# The office let the person back in (suite.sh), and ${EMAIL} signs in again on the phone that
+# kept their start: it is sent, and they are on the clock as they were.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/code.yaml
+    env:
+      ADDRESS: ${EMAIL}
+      CODE: "123456"
+- runFlow:
+    file: parts/landed.yaml
+- extendedWaitUntil:
+    visible:
+      id: "sync-synced"
+    timeout: 60000
+- assertVisible:
+    id: "clock-working"
+- takeScreenshot: today-signed-in-again

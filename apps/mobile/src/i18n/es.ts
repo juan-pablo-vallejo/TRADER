@@ -92,9 +92,17 @@ export const es: Catalog = {
   kept: {
     needsConnection: "Un cambio necesita conexión.",
     asOf: (time) =>
-      `Sin conexión. Así estaba a ${las(time)} ${nb(time)}. Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+      `${end(`Sin conexión. Así estaba a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
     asOfDay: (day, time) =>
-      `Sin conexión. Así estaba el ${day} a ${las(time)} ${nb(time)}. Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+      `${end(`Sin conexión. Así estaba el ${day} a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+    refusedAsOf: (time) =>
+      end(
+        `El sistema de la oficina no aceptó este inicio de sesión. Así estaba a ${las(time)} ${nb(time)}`,
+      ),
+    refusedAsOfDay: (day, time) =>
+      end(
+        `El sistema de la oficina no aceptó este inicio de sesión. Así estaba el ${day} a ${las(time)} ${nb(time)}`,
+      ),
   },
   schedule: {
     title: "Horario",
@@ -268,7 +276,7 @@ export const es: Catalog = {
       paused:
         "El sistema de la oficina pausó la aplicación por ahora. Inténtalo más tarde.",
       signIn:
-        "El sistema de la oficina no aceptó este inicio de sesión. Cierra sesión en Yo e inicia sesión de nuevo.",
+        "El sistema de la oficina no aceptó este inicio de sesión. Inicia sesión de nuevo.",
     },
     off: "No estás trabajando.",
     working: (job, since) => end(`Trabajando en ${job} desde ${las(since)} ${since}`),
@@ -351,6 +359,8 @@ export const es: Catalog = {
       "Actualiza la aplicación para enviar tus registros. Están guardados en este teléfono.",
     signInAgain:
       "Inicia sesión de nuevo para enviar tus registros. Están guardados en este teléfono.",
+    signIn: "Inicia sesión de nuevo",
+    signInNeeds: "Iniciar sesión necesita conexión.",
     wrongClock:
       "El reloj de este teléfono parece estar mal. Pon la hora en automático en los ajustes del teléfono.",
     now: "Enviar ahora",

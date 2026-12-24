@@ -43,7 +43,7 @@ import {
   type CycleResult,
   answersOf,
 } from "./engine";
-import { createFailureLog } from "./failures";
+import { createFailureLog, hearing } from "./failures";
 import { createReconnect, reachable } from "./network";
 import { attentionNews, newlyRefused, skewStands, stampsOn, waiting } from "./today";
 import type { OutboxRecord, Snapshot, Transport } from "./types";
@@ -66,6 +66,9 @@ type Value = {
   online: boolean | null;
   // The server has taken a call of this session since it started here.
   taken: boolean;
+  // What another call made with this sign-in says of it (failures.ts, hearing): an admin's
+  // reads and Me's go through this, so `refused` is one answer for every screen.
+  heard: <T>(call: Promise<T>) => Promise<T>;
   // What became of the tap (capture.ts): saved, nothing to write, or not saved.
   tap: (tap: Tap) => Promise<Captured>;
   sync: () => Promise<void>;
@@ -73,9 +76,6 @@ type Value = {
 const SyncContext = createContext<Value | null>(null);
 
 const inFront = () => AppState.currentState === "active";
-
-const unauthorized = (error: unknown) =>
-  (error as { data?: { code?: string } } | null)?.data?.code === "UNAUTHORIZED";
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { session, ended } = useSession();
@@ -100,20 +100,20 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return kept;
   }, []);
 
+  // The answer to a call of a session that has ended says nothing of the next one.
+  const heard = useMemo(
+    () =>
+      hearing((word) => {
+        if (ended.aborted) return;
+        setRefused(word === "refused");
+        if (word === "taken") setTaken(true);
+      }),
+    [ended],
+  );
+
   const request = useMemo(() => {
     if (!signedIn || apiUrl === null) return null;
     const api = createApi(apiUrl, () => whileSignedIn(ended, () => headersFor(session)));
-    const seen = async <T,>(call: Promise<T>): Promise<T> => {
-      try {
-        const answer = await call;
-        setRefused(false);
-        setTaken(true);
-        return answer;
-      } catch (error) {
-        if (unauthorized(error)) setRefused(true);
-        throw error;
-      }
-    };
     const transport: Transport = {
       status: async () =>
         (
@@ -124,7 +124,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           })
         ).state,
       push: async ({ deviceNow, records: sent }) => {
-        const answer = await seen(
+        const answer = await heard(
           api.sync.push.mutate({ protocolVersion: 1, deviceNow, records: sent }),
         );
         return {
@@ -133,7 +133,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           results: answersOf(answer.results),
         };
       },
-      pull: () => seen(api.sync.pull.query({ protocolVersion: 1 })),
+      pull: () => heard(api.sync.pull.query({ protocolVersion: 1 })),
     };
     const failures = createFailureLog(reportSyncFailure);
     const syncer = createSyncer<CycleResult>(
@@ -176,7 +176,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       { now: Date.now, endedWell },
     );
     return askedInFront(syncer, inFront);
-  }, [signedIn, session, ended, refresh]);
+  }, [signedIn, session, ended, heard, refresh]);
 
   // What is on the phone is shown before any network answer.
   useEffect(() => {
@@ -237,13 +237,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     waiting({ data: snapshot?.data ?? null, records, last, skewMs, syncing, refused }),
   );
   const told = useRef(news);
+  const admin = snapshot?.data.me.role === "admin";
   useEffect(() => {
     if (news !== null && news !== told.current) {
       const s = strings.current.sync;
       felt("error");
       announce(
         {
-          sign_in: s.signInAgain,
+          // An admin has no entries to send: said as their screens' card says it.
+          sign_in: admin ? strings.current.today.nothingLoaded.signIn : s.signInAgain,
           paused: s.paused,
           update: s.updateRequired,
           wrong_clock: s.wrongClock,
@@ -285,10 +287,24 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       refused,
       online,
       taken,
+      heard,
       tap,
       sync,
     }),
-    [snapshot, records, state, last, skewMs, syncing, refused, online, taken, tap, sync],
+    [
+      snapshot,
+      records,
+      state,
+      last,
+      skewMs,
+      syncing,
+      refused,
+      online,
+      taken,
+      heard,
+      tap,
+      sync,
+    ],
   );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

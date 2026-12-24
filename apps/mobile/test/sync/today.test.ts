@@ -17,6 +17,8 @@ import {
   mapsLink,
   nothingLoaded,
   sendNowHeld,
+  sheetButton,
+  signInHeld,
   updateScreen,
   skewStands,
   updateStands,
@@ -546,5 +548,58 @@ describe("Send now, greyed", () => {
 
   it("stays as Check now with nothing waiting, connection or none", () => {
     expect(sendNowHeld({ syncing: false, unsent: 0, online: false })).toBe(false);
+  });
+});
+
+describe("the main button of the chip's sheet", () => {
+  const last: CycleResult = {
+    outcome: "synced",
+    state: "normal",
+    settled: 0,
+    rejected: 0,
+    drained: true,
+    pulled: true,
+    clockSkewMs: null,
+  };
+  const button = (over: Partial<Parameters<typeof waiting>[0]>) =>
+    sheetButton(
+      waiting({
+        data: snapshot(),
+        records: [],
+        last,
+        skewMs: null,
+        syncing: false,
+        refused: false,
+        ...over,
+      }),
+    );
+  const kept = [record(1, "started", T0)];
+
+  it("is Send now with an entry waiting, and Check now with none", () => {
+    expect(button({ records: kept })).toBe("send");
+    expect(button({})).toBe("check");
+    expect(button({ records: [record(1, "started", T0, "rejected")] })).toBe("check");
+  });
+
+  // Send now and Check now get the same refusal again: neither is the way on.
+  it("is Sign in again while the server refuses the sign-in, with an entry waiting or none", () => {
+    expect(button({ refused: true, records: kept })).toBe("sign_in");
+    expect(button({ refused: true })).toBe("sign_in");
+    expect(button({ refused: true, last: { outcome: "unreachable" } })).toBe("sign_in");
+  });
+
+  it("is never Sign in again for no answer, a pause or an update", () => {
+    const update: CycleResult = { outcome: "held", state: "update_required" };
+    const paused: CycleResult = { outcome: "held", state: "paused" };
+    for (const held of [{ outcome: "unreachable" } as CycleResult, paused, update]) {
+      expect(button({ last: held, records: kept })).toBe("send");
+    }
+  });
+
+  // Signed out with no signal there is no way in, and no clock behind the sign-in screen.
+  it("greys Sign in again with no connection by the phone's own reading, and only then", () => {
+    expect(signInHeld(false)).toBe(true);
+    expect(signInHeld(true)).toBe(false);
+    expect(signInHeld(null)).toBe(false);
   });
 });

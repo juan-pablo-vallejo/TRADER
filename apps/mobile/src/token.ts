@@ -5,8 +5,9 @@
 //   - its start failed or never ends (the app opened with no signal): nothing of its own
 //     starts it again, so the call does, and is not made if that does not go through;
 //   - it has a session and cannot mint a token now (no network): the call is not made;
-//   - it has loaded and holds no session: nobody is signed in there, and the call goes with
-//     no header, so the server's 401 is the true answer and the app asks for a sign-in.
+//   - it has loaded and holds no session, or hears as it asks for the token that the one it
+//     holds was ended: nobody is signed in there, and the call goes with no header, so the
+//     server's 401 is the true answer and the app asks for a sign-in.
 // Sending no header in the first three makes the server answer 401 to a signed-in person,
 // and the app says "sign in again" on a relaunch.
 export type TokenSource = {
@@ -104,13 +105,24 @@ async function headerFrom(
   pause?: (ms: number) => Promise<void>,
 ): Promise<Record<string, string>> {
   await startedFrom(source, start, pause);
-  const { session } = source();
-  if (session === null || session === undefined) return {};
-  const token = await session.getToken();
-  if (typeof token !== "string" || token === "") {
-    throw new TokenUnavailable("no token could be made");
+  const held = () => source().session ?? null;
+  const session = held();
+  if (session === null) return {};
+  let token: string | null = null;
+  try {
+    token = await session.getToken();
+  } catch (error) {
+    // The provider answers that there is no such session, and keeps it: asked again, it
+    // would answer the same at every call.
+    if ((error as { status?: unknown } | null)?.status === 404) return {};
   }
-  return { Authorization: `Bearer ${token}` };
+  if (typeof token === "string" && token !== "") {
+    return { Authorization: `Bearer ${token}` };
+  }
+  // It was ended there, and the provider lets go of one as it hears so: this call says it,
+  // not the next.
+  if (source().loaded && held() === null) return {};
+  throw new TokenUnavailable("no token could be made");
 }
 
 export async function bearerFrom(

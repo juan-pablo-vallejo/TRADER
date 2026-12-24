@@ -1,0 +1,42 @@
+# An admin's phone once the server refuses their sign-in. Their screens are read from the
+# office and have no chip, so the card over them says it: the sign-in was not accepted,
+# never that there is no connection, with what was read kept under it and the way back in.
+#
+# STEP "in" (a fresh sign-in): the admin's Today, read. suite.sh then deactivates them.
+# STEP "ended" (resumed): the next read, within a cycle, is refused.
+# STEP comes from suite.sh, always, as in admin-invoices.yaml.
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      true: ${STEP == "in"}
+    commands:
+      - runFlow:
+          file: parts/sign-in.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "attention-clear|attention-list"
+          timeout: 30000
+      - assertNotVisible:
+          id: "admin-today-offline"
+- runFlow:
+    when:
+      true: ${STEP == "ended"}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "admin-today-offline-sign-in-again"
+          timeout: 90000
+      - assertVisible:
+          id: "admin-today-offline-words"
+          text: ".*did not accept this sign-in.*"
+      - assertNotVisible: ".*No connection.*"
+      - assertVisible:
+          id: "attention-clear|attention-list"
+      - takeScreenshot: admin-today-sign-in-ended
+      - tapOn:
+          id: "admin-today-offline-sign-in-again"
+      - extendedWaitUntil:
+          visible:
+            id: "sign-in"
+          timeout: 30000

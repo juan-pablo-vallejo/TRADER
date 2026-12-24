@@ -5,7 +5,8 @@
 // No connection is not a failure to report: it is the phone's ordinary day, and the outbox
 // exists for it. Neither is a refused session, which the app answers by asking the person
 // to sign in again. Everything else is: the API answered and the answer was an error, or
-// something answered that was not the API. Pure; consumed by sync/provider.tsx.
+// something answered that was not the API. And what a call says of the sign-in it was made
+// with (hearing). Pure; consumed by sync/provider.tsx.
 export type Stage = "status" | "push" | "pull";
 
 type Shaped = {
@@ -62,5 +63,26 @@ export function createFailureLog(
     cleared(): void {
       said.clear();
     },
+  };
+}
+
+// Whether the server refused the sign-in a call was made with: by the API's own word for it
+// alone. No answer, and an answer that failed in any other way, say nothing of the sign-in.
+export const signInRefused = (error: unknown): boolean =>
+  (error as Shaped | null)?.data?.code === "UNAUTHORIZED";
+
+// What each call says of the sign-in it was made with, told as the call ends: taken, or
+// refused. A call that cannot tell says nothing, so what was last heard stands. The answer
+// or the error goes on as it came.
+export function hearing(tell: (word: "taken" | "refused") => void) {
+  return async function heard<T>(call: Promise<T>): Promise<T> {
+    try {
+      const answer = await call;
+      tell("taken");
+      return answer;
+    } catch (error) {
+      if (signInRefused(error)) tell("refused");
+      throw error;
+    }
   };
 }

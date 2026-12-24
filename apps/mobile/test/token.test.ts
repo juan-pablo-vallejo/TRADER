@@ -70,6 +70,39 @@ describe("bearerFrom", () => {
       expect(await bearerFrom(() => holding(none), noStart, noPause)).toEqual({});
     }
   });
+
+  // The failure: signed out from the office, the phone said there was no connection until
+  // its next call, up to a minute later.
+  it("sends no header for a session the provider lets go of as its token is asked for", async () => {
+    for (const told of [
+      () => Promise.reject(Object.assign(new Error("signed out"), { status: 401 })),
+      () => Promise.resolve(null),
+    ]) {
+      let now = holding({
+        getToken: () => {
+          now = holding(null);
+          return told();
+        },
+      });
+      expect(await bearerFrom(() => now, noStart, noPause)).toEqual({});
+    }
+  });
+
+  it("sends no header for a session the provider answers is not there, though it keeps it", async () => {
+    const answered = (status: number) =>
+      bearerFrom(
+        () =>
+          holding({
+            getToken: () => Promise.reject(Object.assign(new Error("no"), { status })),
+          }),
+        noStart,
+        noPause,
+      );
+    expect(await answered(404)).toEqual({});
+    // Any other answer says nothing of the session.
+    for (const status of [401, 429, 500])
+      await expect(answered(status)).rejects.toBeInstanceOf(TokenUnavailable);
+  });
 });
 
 // The failure: the app opened with no signal, the provider gave up its one start, and

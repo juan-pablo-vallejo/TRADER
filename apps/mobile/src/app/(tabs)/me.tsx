@@ -5,11 +5,12 @@
 // the office's, shown greyed; an admin writes their own name (`me.update`). A person whose
 // login has no email may add one, proved by a code mailed to it (ui/add-email.tsx). The contact phone comes from the server alone: asked as Me comes into focus and as
 // the app comes back, until it has answered once (me.ts); not loaded, it says why and
-// offers Try again. Saving needs a connection and says so when it has none. The two pairs
-// are radio groups, each side's selected state said. A verdict is said aloud as it is
-// shown (feedback.ts). Signing out never discards an entry: what has not been sent stays in
-// the outbox under its owner and goes when they sign in again, and the screen says so
-// before the button.
+// offers Try again. A sign-in the server refuses is said as the chip's sheet says it, with
+// Sign in again, and never as the connection. Saving needs a connection and says so when it
+// has none. The two pairs are radio groups, each side's selected state said. A verdict is
+// said aloud as it is shown (feedback.ts). Signing out never discards an entry: what has not
+// been sent stays in the outbox under its owner and goes when they sign in again, and the
+// screen says so before the button.
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -38,6 +39,7 @@ import { reportOnPurpose, reportsOnPurpose } from "../../report";
 import { showsLocationRow } from "../../location";
 import { headersFor, useSession } from "../../session";
 import { deviceStore } from "../../store/device";
+import { signInRefused } from "../../sync/failures";
 import { useSync } from "../../sync/provider";
 import { stampsOn } from "../../sync/today";
 import { border, color, grows, size, space, type } from "../../theme";
@@ -45,6 +47,7 @@ import { Band } from "../../ui/band";
 import { KeptOffline } from "../../ui/kept-offline";
 import { Button, Pair, Screen, Side, text } from "../../ui/controls";
 import { AddEmail } from "../../ui/add-email";
+import { SignInAgain } from "../../ui/sign-in-again";
 import { SyncChip } from "../../ui/sync-chip";
 import { Field } from "../../ui/field";
 import { Text } from "../../ui/text";
@@ -59,7 +62,7 @@ export default function Me() {
   const { t, language, setLanguage } = useStrings();
   const speech = useSpeech();
   const { session, signOut } = useSession();
-  const { snapshot, records, sync } = useSync();
+  const { snapshot, records, refused, heard, sync } = useSync();
   const router = useRouter();
   const api = useMemo(
     () => (apiUrl === null ? null : createApi(apiUrl, () => headersFor(session))),
@@ -151,7 +154,7 @@ export default function Me() {
       api === null
         ? async () => setContact("failed")
         : contactLoader(
-            () => api.me.get.query(),
+            () => heard(api.me.get.query()),
             (state) => {
               setContact(state.phase);
               if (state.phase === "loaded") {
@@ -161,21 +164,24 @@ export default function Me() {
               }
             },
           ),
-    [api],
+    [api, heard],
   );
   // An admin's own details are a kept read (admin/kept.ts): when the server is not
-  // reached, the last answer stands in the fields under the card that says when it was
-  // read. Save still waits for the server's own answer, so nothing kept is sent back.
+  // reached, or refuses the sign-in, the last answer stands in the fields under the card
+  // that says when it was read. Save still waits for the server's own answer, so nothing
+  // kept is sent back.
   const mine = useKept(admin ? READS.me : null, (a) => a.me.get.query());
   const wrote = useWrote();
-  const keptContact = contact === "failed" ? mine.value : null;
+  const unread = contact === "failed" || (refused && !loaded);
+  const keptContact = unread ? mine.value : null;
   useEffect(() => {
     if (keptContact === null) return;
     setName((typed) => (typed === "" ? keptContact.name : typed));
     setPhone(keptContact.phone ?? "");
     setSignIn(signInRows(keptContact));
   }, [keptContact]);
-  // Asked as Me comes into focus and as the app comes back to the front.
+  // Asked as Me comes into focus, as the app comes back to the front, and as a sign-in the
+  // server refused is taken again.
   useFocusEffect(
     useCallback(() => {
       void loadContact();
@@ -183,7 +189,7 @@ export default function Me() {
         if (state === "active") void loadContact();
       });
       return () => forward.remove();
-    }, [loadContact]),
+    }, [loadContact, refused]),
   );
 
   const save = async () => {
@@ -193,10 +199,9 @@ export default function Me() {
     setNote(null);
     try {
       // The contact phone is not edited here: what the server holds goes back as it is.
-      const saved = await api.me.update.mutate({
-        name,
-        phone: phone === "" ? null : phone,
-      });
+      const saved = await heard(
+        api.me.update.mutate({ name, phone: phone === "" ? null : phone }),
+      );
       setName(saved.name);
       setPhone(saved.phone ?? "");
       setNote("saved");
@@ -205,7 +210,10 @@ export default function Me() {
       // The pull carries the name to the rest of the app, and the kept answer is read again.
       void sync();
       if (admin) void wrote("profile");
-    } catch {
+    } catch (error) {
+      // A refused sign-in is the card's to say, with the way back, and is felt and said as
+      // the app hears it (sync/provider.tsx).
+      if (signInRefused(error)) return;
       setNote("failed");
       felt("error");
       announce(t.me.saveFailed);
@@ -324,44 +332,50 @@ export default function Me() {
               api={api}
               // The loader asks only until its first answer: the added email is read here.
               onAdded={() =>
-                void api.me.get
-                  .query()
+                void heard(api.me.get.query())
                   .then((contact) => setSignIn(signInRows(contact)))
                   .catch(() => setContact("failed"))
               }
             />
           )}
-          {contact === "failed" && (
+          {/* The server refuses the sign-in, whatever was loaded before: an admin's card has
+              its own way back in; a worker gets the words and the button of the chip's
+              sheet. Trying again would be refused the same. */}
+          {(refused || contact === "failed") && (
             <>
-              {keptContact !== null ? (
+              {admin && (refused || keptContact !== null) ? (
                 <KeptOffline
                   testID="me-offline"
-                  at={mine.at}
+                  at={keptContact === null ? null : mine.at}
                   timeZone={snapshot?.data.company.timezone ?? "UTC"}
                   nothing={t.me.notLoaded}
                 />
               ) : (
                 <Text
-                  testID="me-not-loaded"
+                  testID={refused ? "me-sign-in-ended" : "me-not-loaded"}
                   accessibilityLiveRegion="polite"
                   style={text.attention}
                 >
-                  {t.me.notLoaded}
+                  {refused ? t.sync.signInAgain : t.me.notLoaded}
                 </Text>
               )}
-              <Button
-                testID="me-retry"
-                kind="secondary"
-                label={t.retry}
-                onPress={() => void loadContact()}
-              />
+              {refused ? (
+                !admin && <SignInAgain testID="me-sign-in-again" />
+              ) : (
+                <Button
+                  testID="me-retry"
+                  kind="secondary"
+                  label={t.retry}
+                  onPress={() => void loadContact()}
+                />
+              )}
             </>
           )}
           {admin && (
             <Button
               testID="me-save"
               label={busy ? t.saving : t.me.save}
-              disabled={busy || !loaded || name.trim() === ""}
+              disabled={busy || !loaded || refused || name.trim() === ""}
               onPress={() => void save()}
             />
           )}

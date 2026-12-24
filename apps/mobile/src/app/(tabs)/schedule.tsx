@@ -61,7 +61,7 @@ export default function Schedule() {
   const speech = useSpeech();
   const { width, fontScale } = useWindowDimensions();
   const huge = useLayout().text === "huge";
-  const { snapshot } = useSync();
+  const { snapshot, refused } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
   const admin = snapshot?.data.me.role === "admin";
@@ -470,7 +470,8 @@ export default function Schedule() {
             ))}
           </View>
         )}
-        {/* With no connection nothing can be changed: greyed, and said why. */}
+        {/* With no connection, or a sign-in the server refuses, nothing can be changed:
+            greyed, and said why. */}
         <Button
           testID="schedule-add"
           label={s.add}
@@ -482,7 +483,7 @@ export default function Schedule() {
         />
         {kept.failed && (
           <Text testID="schedule-needs-connection" style={text.secondary}>
-            {t.kept.needsConnection}
+            {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
           </Text>
         )}
       </ScrollView>

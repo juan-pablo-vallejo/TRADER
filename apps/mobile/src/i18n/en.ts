@@ -87,6 +87,10 @@ export const en: Catalog = {
       `No connection. This is how it stood at ${nb(time)}. It reads again when this phone reaches the office.`,
     asOfDay: (day, time) =>
       `No connection. This is how it stood on ${day} at ${nb(time)}. It reads again when this phone reaches the office.`,
+    refusedAsOf: (time) =>
+      `The office's system did not accept this sign-in. This is how it stood at ${nb(time)}.`,
+    refusedAsOfDay: (day, time) =>
+      `The office's system did not accept this sign-in. This is how it stood on ${day} at ${nb(time)}.`,
   },
   schedule: {
     title: "Schedule",
@@ -251,8 +255,7 @@ export const en: Catalog = {
         "This phone has not loaded your jobs yet. That did not go through. Try again.",
       update: "Update the app to load your jobs.",
       paused: "The office's system has paused this app for now. Try again later.",
-      signIn:
-        "The office's system did not accept this sign-in. Sign out in Me, then sign in again.",
+      signIn: "The office's system did not accept this sign-in. Sign in again.",
     },
     off: "You are off the clock.",
     working: (job, since) => `On the clock at ${job} since ${since}.`,
@@ -332,6 +335,8 @@ export const en: Catalog = {
     readOnly: "Sending is paused for now. Your entries are saved on this phone.",
     updateRequired: "Update the app to send your entries. They are saved on this phone.",
     signInAgain: "Sign in again to send your entries. They are saved on this phone.",
+    signIn: "Sign in again",
+    signInNeeds: "Signing in needs a connection.",
     wrongClock:
       "This phone's clock looks wrong. Set the time automatically in the phone's settings.",
     now: "Send now",

@@ -36,6 +36,7 @@ import { Band } from "../../ui/band";
 import { Button, Pair, Screen, Side, text } from "../../ui/controls";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
 import { Sheet } from "../../ui/sheet";
+import { SignInAgain } from "../../ui/sign-in-again";
 import { SyncChip } from "../../ui/sync-chip";
 import { Press } from "../../ui/press";
 import { Text } from "../../ui/text";
@@ -149,14 +150,18 @@ export default function Today() {
             >
               {said[reason]}
             </Text>
-            {/* Trying again cannot update the app. */}
-            {reason !== "update" && (
-              <Button
-                testID="today-retry"
-                kind="secondary"
-                label={t.retry}
-                onPress={() => void sync()}
-              />
+            {/* Trying again cannot update the app, nor have a refused sign-in taken. */}
+            {reason === "sign_in" ? (
+              <SignInAgain testID="today-sign-in-again" />
+            ) : (
+              reason !== "update" && (
+                <Button
+                  testID="today-retry"
+                  kind="secondary"
+                  label={t.retry}
+                  onPress={() => void sync()}
+                />
+              )
             )}
           </>
         )}

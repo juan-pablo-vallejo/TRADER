@@ -455,6 +455,17 @@ export const sendNowHeld = (input: {
   online: boolean | null;
 }): boolean => input.syncing || (input.unsent > 0 && input.online === false);
 
+// The main button of the sheet the chip opens. Sign in again while the server refuses the
+// sign-in: until then a send and a check are refused alike. Else Send now with an entry
+// waiting, and Check now with none.
+export type SheetButton = "sign_in" | "send" | "check";
+export const sheetButton = (where: Waiting): SheetButton =>
+  where.held === "sign_in" ? "sign_in" : where.unsent > 0 ? "send" : "check";
+
+// Whether Sign in again is greyed: on a phone with no connection by its own reading, as Send
+// now is. The sign-in screen could not let the person in, and behind it there is no clock.
+export const signInHeld = (online: boolean | null): boolean => online === false;
+
 // What is said as the chip turns to Needs attention: what the person must do. A refusal is
 // said by the cycle that heard it (newlyRefused), so it is not said twice here.
 export type AttentionNews = "sign_in" | "paused" | "update" | "wrong_clock";

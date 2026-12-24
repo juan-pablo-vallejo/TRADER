@@ -122,7 +122,7 @@ export default function CrewTab() {
   // name: the catalog's one range, which breaks only between its two times.
   const timeRange = (start: string, end: string): string =>
     t.today.shiftHours(wallTime(start, language), wallTime(end, language));
-  const { snapshot } = useSync();
+  const { snapshot, refused } = useSync();
   const [view, setView] = useState<"person" | "job">("person");
   const [open, setOpen] = useState<Open>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -553,8 +553,8 @@ export default function CrewTab() {
                 </Press>
               ))}
 
-            {/* The screen's main button. With no connection nothing can be changed:
-                greyed, and said why. */}
+            {/* The screen's main button. With no connection, or a sign-in the server
+                refuses, nothing can be changed: greyed, and said why. */}
             <Button
               testID="crew-add"
               label={t.crew.addAny}
@@ -563,7 +563,7 @@ export default function CrewTab() {
             />
             {kept.failed && (
               <Text testID="crew-needs-connection" style={text.secondary}>
-                {t.kept.needsConnection}
+                {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
               </Text>
             )}
           </>

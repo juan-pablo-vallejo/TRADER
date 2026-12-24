@@ -3,7 +3,8 @@
 // still has something to do — each with its icon and tint, never a color alone. A tap opens
 // what is waiting: why sending is held, if it is; each entry still on this phone with its
 // reason in plain words, and WhatsApp under a refusal that asks the person to message the
-// office; and Send now. Shown on every tab, so a failure is never silent.
+// office; and Send now, or Sign in again where the server refuses the sign-in. Shown on
+// every tab, so a failure is never silent.
 import { whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
@@ -13,11 +14,18 @@ import { timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import type { Catalog } from "../i18n/catalog";
 import { useSync } from "../sync/provider";
-import { type ChipState, chipWord, sendNowHeld, waiting } from "../sync/today";
+import {
+  type ChipState,
+  chipWord,
+  sendNowHeld,
+  sheetButton,
+  waiting,
+} from "../sync/today";
 import type { OutboxRecord } from "../sync/types";
 import { color, icon, size, space } from "../theme";
 import { Button, text } from "./controls";
 import { Sheet } from "./sheet";
+import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
 
@@ -96,6 +104,7 @@ export function SyncChip() {
   });
   const look = LOOK[where.state];
   const word = t.sync.chip[chipWord(where)];
+  const button = sheetButton(where);
   const zone = snapshot?.data.company.timezone ?? "UTC";
   const officeChat = whatsAppLink(snapshot?.data.company.phone ?? null);
   const names = new Map<string, string>([
@@ -213,24 +222,29 @@ export function SyncChip() {
         )}
         {/* Something waits: Send now, the sheet's action. Nothing waits (all sent, or only
             a refusal the office answers): the same call, as Check now, a quiet button, so it
-            never offers to send what is sent or what was refused. */}
-        <Button
-          testID="sync-now"
-          kind={where.unsent > 0 ? "primary" : "secondary"}
-          label={
-            where.unsent > 0
-              ? syncing
-                ? t.sync.working
-                : t.sync.now
-              : syncing
-                ? t.sync.checking
-                : t.sync.check
-          }
-          // Greyed with no connection, never after a dropped response (sync/today.ts,
-          // sendNowHeld).
-          disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
-          onPress={() => void sync()}
-        />
+            never offers to send what is sent or what was refused. The sign-in refused: Sign
+            in again, in their place (sync/today.ts, sheetButton). */}
+        {button === "sign_in" ? (
+          <SignInAgain testID="sync-sign-in-again" />
+        ) : (
+          <Button
+            testID="sync-now"
+            kind={button === "send" ? "primary" : "secondary"}
+            label={
+              button === "send"
+                ? syncing
+                  ? t.sync.working
+                  : t.sync.now
+                : syncing
+                  ? t.sync.checking
+                  : t.sync.check
+            }
+            // Greyed with no connection, never after a dropped response (sync/today.ts,
+            // sendNowHeld).
+            disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
+            onPress={() => void sync()}
+          />
+        )}
         <Button
           testID="sync-close"
           kind="secondary"

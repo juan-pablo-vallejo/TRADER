@@ -12,6 +12,9 @@
 // else's and dropped too.
 import { dayIn } from "@trader/api/contract";
 
+import { dayName, timeOfDay } from "../format";
+import type { Catalog, Language } from "../i18n/catalog";
+
 export const FRESH_MS = 30_000;
 
 // The reads kept, by name. A week is kept per Monday, an invoice per id.
@@ -84,6 +87,38 @@ export function signedAs(
 export function keptDay(at: number, now: number, timeZone: string): string | null {
   const day = dayIn(new Date(at), timeZone);
   return day === dayIn(new Date(now), timeZone) ? null : day;
+}
+
+// A kept read as a screen is given it (kept-provider.tsx). While the server refuses the
+// sign-in every read counts as failed, whichever call heard it first: the card stands over
+// the screen at once, and no write is offered under it.
+export const underSignIn = <T>(view: Kept<T>, refused: boolean): Kept<T> =>
+  refused ? { ...view, failed: true } : view;
+
+// What the card over a screen that could not be read says (ui/kept-offline.tsx): why, and as
+// of when the answer kept under it is. A sign-in the server refused is never said to be the
+// connection. With no answer kept: the screen's own sentence that it needs a connection, or
+// the one Today says of a refused sign-in with nothing loaded.
+export function cardWords(
+  card: {
+    // The server would not take this sign-in (sync/provider.tsx).
+    refused: boolean;
+    at: number | null;
+    now: number;
+    timeZone: string;
+    language: Language;
+    nothing: string;
+  },
+  t: Pick<Catalog, "kept" | "today">,
+): string {
+  const { refused, at, timeZone, language } = card;
+  if (at === null) return refused ? t.today.nothingLoaded.signIn : card.nothing;
+  const time = timeOfDay(new Date(at), timeZone, language);
+  const day = keptDay(at, card.now, timeZone);
+  const { asOf, asOfDay } = refused
+    ? { asOf: t.kept.refusedAsOf, asOfDay: t.kept.refusedAsOfDay }
+    : t.kept;
+  return day === null ? asOf(time) : asOfDay(dayName(day, language), time);
 }
 
 type Entry = {
