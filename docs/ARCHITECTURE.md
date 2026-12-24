@@ -224,10 +224,9 @@ temporary.
 **`main`**
 
 - Work lands on it by a direct push.
-- `check` runs on every push: the jobs `static`, `build` and `test` side by side, and
-  `check` green only when all three are. A push of Markdown alone runs the format check and
-  the documents' test, and nothing else. Staging deploys only a green commit. A red `main`
-  is fixed before anything else.
+- `check` runs on every push, one of Markdown alone too: the jobs `static`, `build` and
+  `test` side by side, and `check` green only when all three are. Staging deploys only a
+  green commit. A red `main` is fixed before anything else.
 - Before a push, `pnpm check:fast` checks what changed; CI's `check` is the whole check.
 - GitHub blocks force-push and deletion.
 

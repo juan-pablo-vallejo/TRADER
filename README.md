@@ -27,12 +27,11 @@ database. The screens are the MVP's, in `docs/TASKS.md`.
   a leaked secret. `preview-phone.yml` builds a preview of the phone app for a commit, when started
   by hand. `release-phone.yml` builds and submits the phone app on a release.
 - `scripts/`: `check-ci.sh` is CI's three jobs for a machine that is not CI, as three lanes;
-  `check-fast.sh` checks what changed since `origin/main`; `ci-scope.sh` tells CI when a push
-  changed Markdown alone; `staging.sh` uses staging's keys for one command; `release-facts.sh` lists
-  what a release would ship; `trader-ws` runs the check and the Android flows on a second machine,
-  named by `TRADER_WS_HOST` (an ssh name, with `TRADER_WS_ADMIN` for `trader-ws audit`) and never in
-  this repository. The skills and hooks call it as `trader-ws`, a shim on the owner's PATH that runs
-  this copy.
+  `check-fast.sh` checks what changed since `origin/main`; `staging.sh` uses staging's keys for one
+  command; `release-facts.sh` lists what a release would ship; `trader-ws` runs the check and the
+  Android flows on a second machine, named by `TRADER_WS_HOST` (an ssh name, with `TRADER_WS_ADMIN`
+  for `trader-ws audit`) and never in this repository. The skills and hooks call it as `trader-ws`,
+  a shim on the owner's PATH that runs this copy.
 - `.githooks/pre-push`, and under `.claude/` the hooks, skills and agents Claude Code works
   with here.
 - `.env.example`: the environment variables and what reads them.
@@ -143,10 +142,10 @@ A batch sweeps a few cells, as the `verify` skill's step 4 says.
 
 ## Ship to staging
 
-Land the commit on `main`. `check` runs on every push; a push to `main` of Markdown alone
-runs only the format check and the documents' test. When it is green, the deploy job
-migrates staging's database, deploys, waits until `/api/ready` answers on that commit, and
-runs the browser smoke test. A push of only `apps/mobile/` and Markdown deploys nothing.
+Land the commit on `main`. `check` runs whole on every push, one of Markdown alone too. When
+it is green, the deploy job migrates staging's database, deploys, waits until `/api/ready`
+answers on that commit, and runs the browser smoke test. A push of only `apps/mobile/` and
+Markdown deploys nothing.
 
 ```sh
 gh run list --branch main --limit 3
