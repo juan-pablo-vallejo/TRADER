@@ -98,6 +98,7 @@ apps/mobile/test/*                       -                            -
 apps/mobile/app.json                     smoke                        -
 apps/mobile/app.config.ts                smoke                        -
 apps/mobile/eas.json                     -                            -
+apps/mobile/metro.config.js              smoke                        -
 apps/mobile/src/launch.ts                smoke                        -
 apps/mobile/src/key-store.ts             biometric,biometric-key-set,biometric-key-refused,arrival-switch 04-key-offer,11-me
 apps/mobile/locales/*                    smoke                        -
