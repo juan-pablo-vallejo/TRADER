@@ -15,6 +15,7 @@ import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { age, dayName, duration, wallTime } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
 import { useSync } from "../../sync/provider";
+import { staleWords } from "../../sync/today";
 import { hoursByDay, nextShift, shiftDays } from "../../sync/week";
 import { border, color, icon, size, space } from "../../theme";
 import { Button, Screen, text } from "../../ui/controls";
@@ -26,14 +27,11 @@ import { Press } from "../../ui/press";
 import { Text } from "../../ui/text";
 import { WhatsAppButton } from "../../ui/whatsapp-button";
 
-// Older than this, the schedule on the phone is said to be possibly out of date.
-const STALE_MS = 60 * 60_000;
-
 export default function Week() {
   const { t, language } = useStrings();
   const huge = useLayout().text === "huge";
   const speech = useSpeech();
-  const { snapshot, records, sync, syncing } = useSync();
+  const { snapshot, records, refused, sync, syncing } = useSync();
   const [opened, setOpened] = useState<JobFacts | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -46,6 +44,10 @@ export default function Week() {
 
   const data = snapshot?.data ?? null;
   const old = snapshot === null ? null : now - snapshot.pulledAt;
+  const stale =
+    snapshot === null
+      ? null
+      : staleWords({ pulledAt: snapshot.pulledAt, now, refused }, t);
   const at = data === null ? null : wallClock(new Date(now), data.company.timezone);
   const today = at?.day ?? null;
   const days = data === null || today === null ? [] : shiftDays(data, today);
@@ -86,9 +88,9 @@ export default function Week() {
             <Text testID="week-age" style={text.secondary}>
               {old === null ? t.week.never : t.week.updated(age(old, t.age))}
             </Text>
-            {old !== null && old > STALE_MS && (
+            {stale !== null && (
               <Text testID="week-stale" style={text.attention} accessibilityRole="alert">
-                {t.week.stale}
+                {stale}
               </Text>
             )}
           </View>

@@ -6,7 +6,7 @@
 // (arrival.tsx) lands here answered as a tap on the button is. Clock out asks once; nothing
 // else asks. The timer is spoken as hours and minutes, and its size grows with the phone's
 // text only as far as the screen's width.
-import { compareNames, wallClock, whatsAppLink } from "@trader/api/contract";
+import { wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, StyleSheet, type TextStyle, View } from "react-native";
@@ -24,10 +24,13 @@ import { useSync } from "../../sync/provider";
 import {
   clockWords,
   jobOffered,
+  jobsToStart,
+  noShiftWords,
   nothingLoaded,
   oneTapSwitch,
   sessionWorkedMs,
   spokenTimer,
+  tapHold,
   timer,
   unanswered,
   workedOn,
@@ -67,6 +70,8 @@ export default function Today() {
   // A tap the store would not write: said until the next tap.
   const [notSaved, setNotSaved] = useState(false);
   const capturedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // For a second after a tap is saved the clock's buttons do nothing (today.ts, tapHold).
+  const [hold] = useState(() => tapHold(() => Date.now()));
   // The second moves the timer while the clock runs; the minute moves the offer and the
   // hours otherwise. Nothing else on the screen needs a clock.
   const [now, setNow] = useState(() => Date.now());
@@ -94,6 +99,7 @@ export default function Today() {
       return;
     }
     if (done !== "saved") return;
+    hold.saved();
     setCaptured(true);
     if (capturedTimer.current !== null) clearTimeout(capturedTimer.current);
     capturedTimer.current = setTimeout(() => setCaptured(false), CAPTURED_MS);
@@ -124,7 +130,7 @@ export default function Today() {
   const zone = data?.company.timezone ?? "UTC";
   const at = useMemo(() => wallClock(new Date(now), zone), [now, zone]);
 
-  if (data === null) {
+  if (snapshot === null || data === null) {
     const reason = nothingLoaded(last, refused);
     const said = {
       offline: t.today.nothingLoaded.offline,
@@ -180,10 +186,7 @@ export default function Today() {
   for (const j of data.jobs) facts.set(j.id, j);
   const nameOf = (jobId: string) => facts.get(jobId)?.name ?? "—";
 
-  // In name order, as Crew and the office list them.
-  const jobs = data.jobs
-    .filter((job) => job.status !== "archived")
-    .sort((a, b) => compareNames(a.name, b.name));
+  const jobs = jobsToStart(data);
   const offer = data.scheduleEnforced ? offerAt(data.shifts, at.day, at.minute) : null;
 
   // Where a start or a switch would go: the eligible shift's jobsite under the schedule,
@@ -238,6 +241,9 @@ export default function Today() {
     setNothingWhy(null);
     after(await tap(what));
   };
+  // A press on one of the clock's buttons, those of its two sheets included. A tap on an
+  // offer is confirmed by a face or a finger, and is never held (arrival.tsx).
+  const press = (act: () => void) => () => hold.press(act);
 
   // The card's job: the one the clock is on; else the one a start would go to.
   const cardJob = current ?? target;
@@ -257,7 +263,11 @@ export default function Today() {
       />
     );
   const spoken = spokenTimer(session);
-  const noShift = offer !== null && offer.kind !== "eligible" && clock.status === "off";
+  // What is said in place of a clock-in, where the schedule gives none.
+  const noShift =
+    offer !== null && offer.kind !== "eligible" && clock.status === "off"
+      ? noShiftWords(offer, { pulledAt: snapshot.pulledAt, now, refused }, language, t)
+      : null;
   const sheetJob = opened === null ? null : (facts.get(opened) ?? null);
   const refusal = unanswered(data, records);
   // As the list writes it, less the job.
@@ -364,19 +374,19 @@ export default function Today() {
   // The foot of the screen: the one button, and what goes beneath it.
   const foot = (
     <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, space[2]) }]}>
-      {clock.status === "off" && !noShift && (
+      {clock.status === "off" && noShift === null && (
         <Button
           testID="clock-in"
           label={target === null ? t.today.clockIn : t.today.clockInAt(nameOf(target))}
           disabled={target === null}
-          onPress={() => {
+          onPress={press(() => {
             if (target !== null) void capture({ action: "start", jobId: target });
-          }}
+          })}
         />
       )}
       {/* Chosen because the phone stands in it: said, with the way to change it. */}
       {clock.status === "off" &&
-        !noShift &&
+        noShift === null &&
         target !== null &&
         offered?.by === "place" && (
           <Text testID="clock-in-place" style={[text.secondary, styles.why]}>
@@ -384,12 +394,15 @@ export default function Today() {
           </Text>
         )}
       {/* A disabled button says why: no job is chosen yet. */}
-      {clock.status === "off" && !noShift && target === null && jobs.length > 0 && (
-        <Text testID="clock-in-why" style={[text.secondary, styles.why]}>
-          {t.today.pickToClockIn}
-        </Text>
-      )}
-      {noShift && askOffice("whatsapp-office", false)}
+      {clock.status === "off" &&
+        noShift === null &&
+        target === null &&
+        jobs.length > 0 && (
+          <Text testID="clock-in-why" style={[text.secondary, styles.why]}>
+            {t.today.pickToClockIn}
+          </Text>
+        )}
+      {noShift !== null && askOffice("whatsapp-office", false)}
       {/* On the clock or on a break, Clock out keeps its place and its look: the main
           button, last at the foot. Above it the break's button changes, Start break to End
           break, beside Switch job while working. */}
@@ -400,7 +413,7 @@ export default function Today() {
               testID="clock-pause"
               kind="secondary"
               label={t.today.pause}
-              onPress={() => void capture({ action: "pause" })}
+              onPress={press(() => void capture({ action: "pause" }))}
             />
           </Side>
           {switchTo.length > 0 && (
@@ -413,11 +426,11 @@ export default function Today() {
                     ? t.today.switchJob
                     : t.today.switchTo(nameOf(switchOne))
                 }
-                onPress={() =>
+                onPress={press(() =>
                   switchOne === null
                     ? setAsking("switch")
-                    : void capture({ action: "switch", jobId: switchOne })
-                }
+                    : void capture({ action: "switch", jobId: switchOne }),
+                )}
               />
             </Side>
           )}
@@ -428,14 +441,14 @@ export default function Today() {
           testID="clock-resume"
           kind="secondary"
           label={t.today.resume}
-          onPress={() => void capture({ action: "resume" })}
+          onPress={press(() => void capture({ action: "resume" }))}
         />
       )}
       {clock.status !== "off" && (
         <Button
           testID="clock-out"
           label={earlier === null ? t.today.clockOut : t.today.clockOutNow}
-          onPress={() => setAsking("clock-out")}
+          onPress={press(() => setAsking("clock-out"))}
         />
       )}
     </View>
@@ -532,20 +545,17 @@ export default function Today() {
 
         {!huge && statusPart}
 
-        {noShift && offer !== null && (
-          <Text
-            testID={`offer-${offer.kind === "later" && offer.next === null ? "over" : offer.kind}`}
-            style={text.body}
-          >
-            {offer.kind === "later"
-              ? offer.next === null
-                ? t.today.noMoreShifts
-                : t.today.shiftLater(
-                    offer.next.shift.job.name,
-                    wallTime(offer.next.start, language),
-                  )
-              : t.today.noShift}
-          </Text>
+        {noShift !== null && (
+          <View>
+            <Text testID={`offer-${noShift.kind}`} style={text.body}>
+              {noShift.said}
+            </Text>
+            {noShift.old !== null && (
+              <Text testID="today-stale" style={text.attention} accessibilityRole="alert">
+                {noShift.old}
+              </Text>
+            )}
+          </View>
         )}
 
         {offer === null && clock.status === "off" && (
@@ -611,10 +621,10 @@ export default function Today() {
         <Button
           testID="clock-out-confirm"
           label={t.today.clockOut}
-          onPress={() => {
+          onPress={press(() => {
             setAsking(null);
             void capture({ action: "end" });
-          }}
+          })}
         />
         {earlier !== null && askOffice("clock-out-whatsapp", true)}
         <Button
@@ -638,11 +648,11 @@ export default function Today() {
             testID={`switch-row-${index}`}
             kind="secondary"
             label={nameOf(jobId)}
-            onPress={() => {
+            onPress={press(() => {
               setAsking(null);
               setPicked(null);
               void capture({ action: "switch", jobId });
-            }}
+            })}
           />
         ))}
         <Button

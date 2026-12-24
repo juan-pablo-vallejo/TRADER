@@ -1,6 +1,9 @@
 # The clock, with a connection: clock in on a jobsite, open the job from its card, switch
 # to another, take a break, clock out (asked once), and everything sent. `suite.sh` then reads the server: six events, once
 # each, two sessions.
+#
+# For a second after a saved tap the clock's buttons do nothing (src/sync/today.ts, tapHeld).
+# Its mark outlasts that second: where another clock button comes next, gone first.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -47,15 +50,27 @@ appId: app.jpteq.trader
     id: "switch-row-0"
 - assertVisible:
     id: "clock-working"
+- extendedWaitUntil:
+    notVisible:
+      id: "capture-saved"
+    timeout: 10000
 - tapOn:
     id: "clock-pause"
 - assertVisible:
     id: "clock-paused"
+- extendedWaitUntil:
+    notVisible:
+      id: "capture-saved"
+    timeout: 10000
 - takeScreenshot: today-break
 - tapOn:
     id: "clock-resume"
 - assertVisible:
     id: "clock-working"
+- extendedWaitUntil:
+    notVisible:
+      id: "capture-saved"
+    timeout: 10000
 - tapOn:
     id: "clock-out"
 - assertVisible:

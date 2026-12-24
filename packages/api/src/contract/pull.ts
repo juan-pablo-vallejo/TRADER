@@ -63,7 +63,9 @@ export const pullOutput = z.strictObject({
       locked: z.boolean(),
     }),
   ),
-  // Every job a start may name, with its place; no customer.
+  // Every job a start may name, with its place; no customer. And the jobs of the sessions
+  // below, archived ones by that status: their name is for the person's hours, and no start
+  // may name them.
   jobs: z.array(
     z.strictObject({
       id: z.uuid(),

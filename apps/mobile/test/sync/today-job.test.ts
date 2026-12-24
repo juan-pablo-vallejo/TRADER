@@ -1,10 +1,11 @@
-// Which job Today's button names (src/sync/today.ts, jobOffered and oneTapSwitch): under the
-// schedule a switch with one place to go is one tap; with no schedule to choose by, a
-// clock-in offers the shift's job, else the jobsite the phone stands in, else as before.
+// Which job Today's button names (src/sync/today.ts, jobOffered and oneTapSwitch), of those a
+// start may name (jobsToStart): under the schedule a switch with one place to go is one tap;
+// with no schedule to choose by, a clock-in offers the shift's job, else the jobsite the
+// phone stands in, else as before.
 import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
-import { jobOffered, oneTapSwitch } from "../../src/sync/today";
+import { jobOffered, jobsToStart, oneTapSwitch } from "../../src/sync/today";
 
 // The job alone, as Today's button names it.
 const jobToStart = (input: Parameters<typeof jobOffered>[0]) =>
@@ -79,6 +80,34 @@ describe("the job a clock-in offers with no schedule to choose by", () => {
         reading: { lat: 40.7, lng: -74.0 },
       }),
     ).toBe(L);
+  });
+});
+
+// The pull carries the archived jobs of the person's own hours, for their names.
+describe("an archived job in the pull", () => {
+  const here = { lat: 40.7, lng: -74.0 };
+  const archived: Job = {
+    ...job(J, { ...here, radiusM: 250 }),
+    name: "Ash Ln",
+    status: "archived",
+  };
+  const pulled = (...jobs: Job[]) => jobsToStart({ jobs } as PullOutput);
+
+  it("is never a job to start on or to switch to, wherever the phone stands", () => {
+    const choices = pulled(job(L, null), archived, job(K, null));
+    expect(choices.map((j) => j.id)).toEqual([K, L]);
+    // Not by standing in it, by a pick made before it was archived, nor by a shift on it.
+    expect(jobOffered({ ...base, choices, reading: here })).toBeNull();
+    expect(jobOffered({ ...base, choices, picked: J })).toBeNull();
+    expect(
+      jobOffered({ ...base, choices, shifts: [shift(J, "07:00", "15:00")] }),
+    ).toBeNull();
+    // Nor by being the only one, or the one beside the only other.
+    expect(jobOffered({ ...base, choices: pulled(archived) })).toBeNull();
+    expect(jobOffered({ ...base, choices: pulled(archived, job(K, null)) })).toEqual({
+      jobId: K,
+      by: "only",
+    });
   });
 });
 

@@ -20,9 +20,14 @@ appId: app.jpteq.trader
     element:
       id: "clock-switch"
     centerElement: true
-- tapOn:
-    id: "clock-switch"
-- extendedWaitUntil:
-    visible:
-      id: "switch-sheet"
-    timeout: 10000
+# For a second after a saved tap the clock's buttons do nothing (src/sync/today.ts, tapHeld),
+# and at the largest text its mark can be off the screen: tapped until the sheet shows.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "clock-switch"
+      - extendedWaitUntil:
+          visible:
+            id: "switch-sheet"
+          timeout: 5000

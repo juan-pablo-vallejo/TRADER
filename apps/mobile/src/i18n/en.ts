@@ -404,6 +404,7 @@ export const en: Catalog = {
     updated: (age) => `Updated ${age}.`,
     never: "Not loaded on this phone yet.",
     stale: "This may be out of date. Connect to check it.",
+    staleSignIn: "This may be out of date. Sign in again to check it.",
     refresh: "Check now",
     shifts: "Your shifts, the next two weeks",
     empty: "You have no shifts. Message the office on WhatsApp.",

@@ -243,6 +243,29 @@ describe("the jobsites the phone watches", () => {
     expect(d.notices).toEqual([]);
   });
 
+  it("an archived job the pull names for the person's own hours: no region and no offer, standing in it or leaving it", () => {
+    const archived = {
+      id: K,
+      name: "Harbor",
+      address: null,
+      notes: null,
+      place: PLACE,
+      status: "archived" as const,
+    };
+    for (const scheduleEnforced of [true, false]) {
+      const data = pull([], { jobs: [archived], scheduleEnforced });
+      expect(regionsFor(data, off, at(TODAY, "07:00"))).toEqual([]);
+      for (const clock of [off, working(K)]) {
+        const said = run(data, [
+          { event: { kind: "entered", regionId: K }, now: at(TODAY, "07:05"), clock },
+          { event: { kind: "left", regionId: K }, now: at(TODAY, "07:30"), clock },
+          { event: reconcile, now: at(TODAY, "08:00"), clock },
+        ]);
+        expect(said.out).toEqual([[], [], []]);
+      }
+    }
+  });
+
   it("a restart: from nothing kept, every region comes back and the phone's own report of being inside brings the offer", () => {
     const data = pull([S1]);
     const first = decide({

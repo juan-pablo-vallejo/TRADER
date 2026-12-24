@@ -6,13 +6,14 @@ import {
   CALL_DEADLINE_MS,
   CLOCK_SKEW_TOLERANCE_MS,
   clockAfter,
+  compareNames,
   PULL_WINDOW_DAYS,
   type LaborPayload,
   type PullOutput,
   wallClock,
 } from "@trader/api/contract";
 
-import { dayName, duration, timeOfDay } from "../format";
+import { dayName, duration, timeOfDay, wallTime } from "../format";
 import type { Catalog, Language } from "../i18n/catalog";
 import { metresBetween } from "./place";
 import { clockState, offerAt, type ClockState } from "./clock";
@@ -450,6 +451,65 @@ export const chipWord = (where: Waiting): ChipState | "refused" =>
 // one. Before the first pull nothing is known, and nothing is asked.
 export const stampsOn = (data: PullOutput | null): boolean =>
   data !== null && data.locationStamps;
+
+// Older than this, the schedule on the phone is said to be possibly out of date, on Week and
+// where Today gives no clock-in because of it, with what checks it: a connection or, while
+// the server refuses the sign-in, a new one.
+const STALE_MS = 60 * 60_000;
+type ScheduleAge = { pulledAt: number; now: number; refused: boolean };
+export function staleWords(
+  { pulledAt, now, refused }: ScheduleAge,
+  t: Pick<Catalog, "week">,
+): string | null {
+  if (now - pulledAt <= STALE_MS) return null;
+  return refused ? t.week.staleSignIn : t.week.stale;
+}
+
+// What Today says where the schedule gives no clock-in now: no shift today, none left, or
+// when the next one is. The office may have added or moved one since this phone last heard:
+// of an old schedule, Week's own words say so beside it.
+export function noShiftWords(
+  offer: Exclude<ReturnType<typeof offerAt>, { kind: "eligible" }>,
+  schedule: ScheduleAge,
+  language: Language,
+  t: Pick<Catalog, "today" | "week">,
+): { kind: "none" | "over" | "later"; said: string; old: string | null } {
+  const old = staleWords(schedule, t);
+  if (offer.kind === "none") return { kind: "none", said: t.today.noShift, old };
+  if (offer.next === null) return { kind: "over", said: t.today.noMoreShifts, old };
+  const { shift, start } = offer.next;
+  const said = t.today.shiftLater(shift.job.name, wallTime(start, language));
+  return { kind: "later", said, old };
+}
+
+// Today's clock buttons: a press does nothing for a second after a tap was saved. The button
+// under the finger has just become another one (Start break is End break, Clock out is Clock
+// in), and the second of two quick taps would undo the first. Both times are the phone's
+// clock: one set back since holds nothing, so the buttons never stay dead.
+const HOLD_MS = 1000;
+export function tapHold(now: () => number): {
+  // A tap was written.
+  saved: () => void;
+  press: (act: () => void) => void;
+} {
+  let savedAt: number | null = null;
+  return {
+    saved: () => {
+      savedAt = now();
+    },
+    press: (act) => {
+      const at = now();
+      if (savedAt === null || at < savedAt || at - savedAt >= HOLD_MS) act();
+    },
+  };
+}
+
+// The jobs a start or a switch may name, in name order, as Crew and the office list them. The
+// pull carries the archived jobs of the person's own hours as well, for their names alone.
+export const jobsToStart = (data: PullOutput): PullOutput["jobs"] =>
+  data.jobs
+    .filter((job) => job.status !== "archived")
+    .sort((a, b) => compareNames(a.name, b.name));
 
 // The job a clock-in names when no schedule chooses it: the person's own pick; else the
 // shift open now (offerAt, clock.ts), the job the schedule would name; else the jobsite whose

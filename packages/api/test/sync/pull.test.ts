@@ -211,7 +211,7 @@ describe("sync.pull — own labor only", () => {
 });
 
 describe("sync.pull — reference data", () => {
-  it("lists every job that is not archived, the same for a worker and an admin", async () => {
+  it("lists every job that is not archived, the same for a worker and an admin who worked on no other", async () => {
     await rolledBack(owner, async (tx) => {
       const d = await world(tx);
       const [j3] = await tx
@@ -247,6 +247,61 @@ describe("sync.pull — reference data", () => {
         "place",
         "status",
       ]);
+    });
+  });
+
+  // The failure: a job archived after somebody worked there left their own hours with a dash
+  // for its name, and no job at all on Today for one still on the clock there.
+  it("lists the jobs of the caller's own sessions it holds as well, archived ones by that status", async () => {
+    await rolledBack(owner, async (tx) => {
+      const d = await world(tx);
+      const archived = async (name: string) =>
+        (
+          await tx
+            .insert(jobs)
+            .values({
+              companyId: d.companyId,
+              customerId: d.customerId,
+              name,
+              status: "archived",
+            })
+            .returning({ id: jobs.id })
+        )[0]!.id;
+      const worked = await archived("worked on yesterday");
+      const stillOn = await archived("still on the clock, from 20 days ago");
+      const longAgo = await archived("worked on 20 days ago");
+      const anothers = await archived("another worker's yesterday");
+      await archived("nobody's");
+      await session(tx, d, d.w.id, worked, noonDaysAgo(1));
+      await session(tx, d, d.w.id, longAgo, noonDaysAgo(20));
+      await session(tx, d, d.w1, anothers, noonDaysAgo(1));
+      const v = await boundIn(tx, d.companyId, "worker");
+      await event(tx, d, {
+        worker: v.id,
+        job: stillOn,
+        type: "started",
+        at: noonDaysAgo(20),
+      });
+      await asTenant(tx, d.companyId);
+      const statuses = async (who: unknown) =>
+        Object.fromEntries((await pull(tx, who)).jobs.map((j) => [j.id, j.status]));
+      expect(await statuses(d.w.who)).toEqual({
+        [d.J]: "open",
+        [d.K]: "open",
+        [worked]: "archived",
+      });
+      expect(await statuses(v.who)).toEqual({
+        [d.J]: "open",
+        [d.K]: "open",
+        [stillOn]: "archived",
+      });
+      // Every session has its job beside it.
+      for (const who of [d.w.who, v.who]) {
+        const snap = await pull(tx, who);
+        const named = new Set(snap.jobs.map((j) => j.id));
+        expect(snap.sessions.length).toBeGreaterThan(0);
+        expect(snap.sessions.filter((s) => !named.has(s.jobId))).toEqual([]);
+      }
     });
   });
 

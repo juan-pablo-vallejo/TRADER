@@ -1,6 +1,7 @@
 // What Today works out (src/sync/today.ts): the running timer, an open session from an
-// earlier day, the chip's four states and what it says as it turns, when a refused entry is
-// answered, why nothing is loaded, whether a tap is stamped, and the two links.
+// earlier day, what is said of a clock that is on and where there is no clock-in, the chip's
+// four states and what it says as it turns, when a refused entry is answered, why nothing is
+// loaded, whether a tap is stamped, and the two links.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { en } from "../../src/i18n/en";
 import { es } from "../../src/i18n/es";
-import { clockState, type ClockState } from "../../src/sync/clock";
+import { clockState, offerAt, type ClockState } from "../../src/sync/clock";
 import type { CycleResult } from "../../src/sync/engine";
 import {
   attentionNews,
@@ -23,6 +24,7 @@ import {
   clockWords,
   fromEarlierDay,
   mapsLink,
+  noShiftWords,
   nothingLoaded,
   sendNowHeld,
   sheetButton,
@@ -32,6 +34,7 @@ import {
   updateStands,
   sessionWorkedMs,
   spokenTimer,
+  staleWords,
   stampsOn,
   timer,
   waiting,
@@ -444,6 +447,89 @@ describe("what Today says of a clock that is on", () => {
     );
     // The phone's clock set back past the clock-in: the time its own entry holds.
     expect(at([clockIn], [record(2, "paused", EIGHT - 10 * MIN)])).toBe("Since 7:50 AM");
+  });
+});
+
+describe("what Today says where the schedule gives no clock-in", () => {
+  // 7:00 AM in New York.
+  const NOW = T0;
+  const HOUR = 60 * MIN;
+  const shift = (start: string, end: string): PullOutput["shifts"][number] => ({
+    id: id(1),
+    workDate: "2026-11-16",
+    start,
+    end,
+    job: { id: J, name: "Elm St", address: null, notes: null, place: null },
+    locked: false,
+  });
+  // What is said then, with these shifts, of a schedule the phone last heard at `pulledAt`.
+  const said = (
+    [language, t]: readonly ["en" | "es", typeof en | typeof es],
+    shifts: PullOutput["shifts"],
+    pulledAt: number,
+    refused = false,
+  ) => {
+    const offer = offerAt(shifts, "2026-11-16", "07:00");
+    if (offer.kind === "eligible") throw new Error("there is a clock-in");
+    const words = noShiftWords(offer, { pulledAt, now: NOW, refused }, language, t);
+    return [words.kind, words.said.replace(/[\u00a0\u202f]/g, " "), words.old];
+  };
+  const EN = ["en", en] as const;
+  const ES = ["es", es] as const;
+
+  // The failure: a shift added overnight, a phone with no signal at the jobsite, and Today
+  // saying "You have no shift today" as a fact, from yesterday's schedule.
+  it("says of a schedule past Week's limit, in Week's own words, that it may be out of date", () => {
+    // Last heard at 5 PM the day before.
+    const yesterday = NOW - 14 * HOUR;
+    expect(said(EN, [], yesterday)).toEqual([
+      "none",
+      "You have no shift today. Message the office on WhatsApp.",
+      "This may be out of date. Connect to check it.",
+    ]);
+    expect(said(ES, [], yesterday)).toEqual([
+      "none",
+      "No tienes turno hoy. Escribe a la oficina por WhatsApp.",
+      "Puede estar desactualizado. Conéctate para revisarlo.",
+    ]);
+    // As much where the day's shifts are over, or the next is hours away.
+    expect(said(EN, [shift("04:00", "06:00")], yesterday)).toEqual([
+      "over",
+      "You have no more shifts today.",
+      en.week.stale,
+    ]);
+    expect(said(ES, [shift("13:00", "17:00")], yesterday)).toEqual([
+      "later",
+      "Tu próximo turno es en Elm St a la 1:00 p. m. Puedes marcar entrada 15 minutos antes.",
+      es.week.stale,
+    ]);
+  });
+
+  // The failure: signed out from the office on a phone with a good signal, a worker was told
+  // to connect.
+  it("says to sign in again while the server refuses the sign-in, as Week does", () => {
+    const old = { pulledAt: NOW - 14 * HOUR, now: NOW, refused: true };
+    expect(said(EN, [], old.pulledAt, true)[2]).toBe(
+      "This may be out of date. Sign in again to check it.",
+    );
+    expect(staleWords(old, en)).toBe(en.week.staleSignIn);
+    expect(said(ES, [], old.pulledAt, true)[2]).toBe(
+      "Puede estar desactualizado. Inicia sesión de nuevo para revisarlo.",
+    );
+    expect(staleWords(old, es)).toBe(es.week.staleSignIn);
+  });
+
+  it("says nothing of its age within the hour, nor on a clock set back since the pull", () => {
+    // As Week says it.
+    const week = (pulledAt: number, refused = false) =>
+      staleWords({ pulledAt, now: NOW, refused }, en);
+    for (const pulledAt of [NOW, NOW - HOUR, NOW + 3 * HOUR]) {
+      expect(said(EN, [], pulledAt)[2]).toBeNull();
+      expect(week(pulledAt)).toBeNull();
+      expect(week(pulledAt, true)).toBeNull();
+    }
+    expect(said(EN, [], NOW - HOUR - 1)[2]).toBe(en.week.stale);
+    expect(week(NOW - HOUR - 1)).toBe(en.week.stale);
   });
 });
 

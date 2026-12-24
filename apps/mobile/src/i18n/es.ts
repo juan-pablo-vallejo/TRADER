@@ -428,6 +428,7 @@ export const es: Catalog = {
     updated: (age) => `Actualizado ${age}.`,
     never: "Todavía no se ha cargado en este teléfono.",
     stale: "Puede estar desactualizado. Conéctate para revisarlo.",
+    staleSignIn: "Puede estar desactualizado. Inicia sesión de nuevo para revisarlo.",
     refresh: "Actualizar ahora",
     shifts: "Tus turnos, las próximas dos semanas",
     empty: "No tienes turnos. Escribe a la oficina por WhatsApp.",

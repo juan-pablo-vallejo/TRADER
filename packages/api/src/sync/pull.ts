@@ -5,7 +5,7 @@
 import { PULL_WINDOW_DAYS } from "../contract/limits";
 import { servedPlace, type StoredPlace } from "../contract/places";
 import { companies, jobs, users, entries } from "@trader/db/schema";
-import { asc, eq, inArray, ne } from "drizzle-orm";
+import { asc, eq, inArray, ne, or } from "drizzle-orm";
 
 import { loadDays } from "../shifts/day";
 import type { Tx } from "../core/context";
@@ -72,21 +72,28 @@ export async function pullSnapshot(tx: Tx, user: AppUser): Promise<PullOutput> {
   const today = workDate(serverNow, company.timezone);
   const from = addDays(today, 1 - PULL_WINDOW_DAYS);
 
-  // Every job a start may name: not archived. Under the schedule the phone offers the
-  // shift's own job; without it, the person picks from these.
-  const jobRows = (
-    await tx
-      .select({ ...JOB_COLUMNS, status: jobs.status })
-      .from(jobs)
-      .where(ne(jobs.status, "archived"))
-      .orderBy(asc(jobs.id))
-  ).map((row) => withPlace(row, serverNow));
-
   // The caller's labor, folded whole (the fold needs the whole ledger), then windowed.
   const ledger = await readWorkerEvents(tx, user.id);
   const kept = deriveSessions(ledger, company.timezone).filter(
     (s) => !s.complete || s.workDate >= from,
   );
+  // Every job a start may name: not archived. Under the schedule the phone offers the
+  // shift's own job; without it, the person picks from these. And the jobs of the sessions
+  // kept, archived since or not, so the person's own hours name where they were worked: the
+  // phone offers an archived one to nobody, and the push refuses a start on it.
+  const jobRows = (
+    await tx
+      .select({ ...JOB_COLUMNS, status: jobs.status })
+      .from(jobs)
+      .where(
+        or(
+          ne(jobs.status, "archived"),
+          inArray(jobs.id, [...new Set(kept.map((s) => s.jobId))]),
+        ),
+      )
+      .orderBy(asc(jobs.id))
+  ).map((row) => withPlace(row, serverNow));
+
   const sessionRoots = new Set(kept.map((s) => s.rootEventId));
   const { winners, sessionOf } = replay(ledger);
   const roots = new Set(

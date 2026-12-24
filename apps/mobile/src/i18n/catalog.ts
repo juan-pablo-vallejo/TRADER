@@ -409,7 +409,10 @@ export type Catalog = {
     noNext: string;
     updated: (age: string) => string;
     never: string;
+    // An old schedule: a connection checks it or, where the server refused the sign-in,
+    // signing in again.
     stale: string;
+    staleSignIn: string;
     refresh: string;
     // Each list's heading names its span, once.
     shifts: string;
