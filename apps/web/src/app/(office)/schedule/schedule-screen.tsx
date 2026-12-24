@@ -6,7 +6,7 @@
 //
 // Moving, changing or removing a shift nobody has started is drawn at once and sent at
 // once (optimistic.ts), with Undo offered in a toast for a few seconds. A refusal puts the
-// week back and is said in words from the answer's own code; no answer puts it back too, is
+// shift back and is said in words from the answer's own code; no answer puts it back too, is
 // said as one that may have been made, and the week is read again. Either way the panel
 // opens again with what was chosen in it. Everything else here waits for the server.
 import { addDays, mondayOf } from "@trader/api/contract";
@@ -374,7 +374,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     });
     void sent.then((first) => {
       if (first.outcome === "done") return;
-      // The week is already back as it was; why is said where its toast was, and stays until
+      // The shift is already back as it was; why is said where its toast was, and stays until
       // closed. The panel opens again with what was chosen in it, over the shift as it was
       // last read: in the answer, else in the week. A shift removed elsewhere has nothing to
       // open: saved again, it would only be answered the same.

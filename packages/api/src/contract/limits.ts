@@ -15,7 +15,8 @@ export const MAX_PUSH_RECORDS = 100;
 export const MAX_SEEN_DRAFTS = 10;
 
 // How long the phone waits for an answer before giving a call up, as it does one the
-// network failed: one that never answered would hold every sync cycle behind it.
+// network failed: one that never answered would hold every sync cycle behind it. The office
+// waits as long, and then says so (apps/web wire.ts).
 export const CALL_DEADLINE_MS = 25_000;
 
 // A device clock this far from the server's is skewed (sync/flags.ts); exactly this far is

@@ -3,15 +3,16 @@
 // The side panel: one thing's details, or one form, over the screen that asked. A native
 // `<dialog>` opened modal, so the page behind is inert, Tab stays inside, and Escape
 // closes it. Focus goes back to what opened it when it closes: the cell, the shift, the
-// button; for a record, its own row, the control `returnTo` names (data-table.tsx, `data-open`). Whether a
-// panel is open is the screen's to keep, in the address where a panel
-// should be linkable (use-url-filters.ts).
+// button; for a record, its own row, the control `returnTo` names (data-table.tsx,
+// `data-open`); with none of them on the page, its heading. Whether a panel is open is the
+// screen's to keep, in the address where a panel should be linkable (use-url-filters.ts).
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import controls from "./controls.module.css";
 import { rowOpener } from "./data-table";
 import { useStrings } from "./i18n";
 import styles from "./side-panel.module.css";
+import { toHeading } from "./toast";
 
 // The title, and under it the line that something is not saved, stay pinned over the panel's
 // body: how tall they stand now, for what is brought into view to stop below them
@@ -95,6 +96,7 @@ export function SidePanel({
         if (row !== null) row.focus();
         else if (was instanceof HTMLElement && was.isConnected && was !== document.body)
           was.focus();
+        else toHeading();
       };
       // Two frames after the close, and only if nothing holds the focus then: the router may
       // drop it as the address is rewritten, and what the screen focused meanwhile keeps it.

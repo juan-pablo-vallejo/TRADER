@@ -26,10 +26,12 @@
   border-bottom: var(--hairline) solid var(--border);
   vertical-align: middle;
 }
-/* A column's name stays on one line: the cells under it wrap instead. */
+/* A column's name stays on one line: the cells under it wrap instead. The names stay in
+   view, and the rows go under them. */
 .table thead th {
   position: sticky;
   top: 0;
+  z-index: var(--z-sticky);
   background: var(--surface);
   color: var(--ink-secondary);
   white-space: nowrap;
@@ -39,6 +41,12 @@
    table keeps to its column and the rows to one line. */
 .table thead th.number {
   white-space: normal;
+}
+/* A row the keyboard scrolls to stops clear of the names, its ring too, also where they
+   stand on three lines (those two columns at their narrowest). Under a pointer the list
+   stays where it is. */
+.table tbody :is(a, button):focus-visible {
+  scroll-margin-top: calc(2 * var(--row) + var(--space-2));
 }
 .number {
   text-align: right;

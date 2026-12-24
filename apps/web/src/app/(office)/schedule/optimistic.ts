@@ -1,6 +1,6 @@
 // Schedule edits that show at once. Moving, changing or removing a shift nobody has
 // clocked in on is drawn in the week's cache before the server answers, and the server
-// still decides: a refusal, or no answer at all, puts the week back exactly as it was and
+// still decides: a refusal, or no answer at all, puts the shift back exactly as it was and
 // hands the answer back so the screen can say why from its own code. Undo is the opposite
 // change sent the same way, never a write withheld: an update back to what the shift
 // was (its person and job with it, where they changed), or the removed shift planned again
@@ -149,7 +149,8 @@ export type Outcome<A> =
   // No answer came.
   | { outcome: "failed" };
 
-// Draws the change, sends it, and puts the week back as it was unless the server took it.
+// Draws the change, sends it, and puts its shift back as it was unless the server took it.
+// The others stay as they are by then: an answer can be waited for while more is changed.
 export async function attempt<A extends { result: string }>(
   cache: WeekCache,
   change: Change,
@@ -158,16 +159,25 @@ export async function attempt<A extends { result: string }>(
   await cache.hold();
   const before = cache.read();
   if (before !== undefined) cache.write(applied(before, change));
+  const putBack = () => {
+    const now = cache.read();
+    if (before === undefined || now === undefined) return;
+    const own = (s: WeekShift) => s.id === change.shift.id;
+    cache.write({
+      ...now,
+      shifts: [...before.shifts.filter(own), ...now.shifts.filter((s) => !own(s))],
+    });
+  };
   let answer: A;
   try {
     answer = await send();
   } catch {
-    cache.write(before);
+    putBack();
     void cache.refresh();
     return { outcome: "failed" };
   }
   if (answer.result === "rejected") {
-    cache.write(before);
+    putBack();
     void cache.refresh();
     return { outcome: "refused", answer };
   }

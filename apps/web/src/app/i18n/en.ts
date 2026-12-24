@@ -308,7 +308,8 @@ export const en = {
     copyDone: (n: number) => (n === 1 ? "Created 1 shift." : `Created ${n} shifts.`),
     copyStale:
       "The schedule changed since this was shown. This is the copy as it would be now.",
-    copyFailed: "Nothing was created. You can try the same copy again.",
+    copyFailed:
+      "We could not tell whether that went through. You can try the same copy again: nothing is copied twice.",
     undoCopy: (n: number) =>
       n === 1 ? "Undo copy of 1 shift" : `Undo copy of ${n} shifts`,
     undoEffect: (n: number) =>
@@ -623,6 +624,7 @@ export const en = {
     record: "Record payment",
     recorded: "Payment recorded.",
     badAmount: "Enter the amount paid, above zero.",
+    badDay: (today: string) => `That day has not come yet. Today is ${today}.`,
     overpaid: (owed: string) => `That is more than the ${owed} still owed.`,
     reverse: "Reverse",
     reverseOf: (amount: string) => `Reverse the payment of ${amount}`,
@@ -687,7 +689,8 @@ export const en = {
   notPermitted: "Not permitted.",
   // A screen the API refused the person: what it is, and where theirs is.
   adminsOnly: "This screen is for the office's admins.",
-  requestFailed: "That did not go through. Nothing was saved. Try again.",
+  // A write refused with no better word, or one that got no answer and may have been made.
+  requestFailed: "That may not have gone through. Trying again is safe.",
   // Under a field the browser finds wrong as a form is sent, in place of its own bubble.
   fieldRefusal: {
     missing: "Fill this in.",
@@ -1149,7 +1152,7 @@ export const en = {
     "Enter a date from 2000 to 2099 and a time. A time the clocks skipped that day cannot be used.",
   correctionTooMany: "At most 20 changes at a time. Save some, then make the rest.",
   correctionUnsent:
-    "That did not go through. Try again: the same correction is sent, so it cannot be recorded twice.",
+    "We could not tell whether that went through. Try again: the same correction is sent, so it cannot be recorded twice.",
   correctionChanged:
     "These hours changed since they were shown. They have been refreshed: check them, then correct them again.",
   voidSession: "Void this time",

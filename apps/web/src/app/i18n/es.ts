@@ -277,7 +277,8 @@ export const es: Catalog = {
     copyDone: (n) => (n === 1 ? "Se creó 1 turno." : `Se crearon ${n} turnos.`),
     copyStale:
       "El horario cambió desde que se mostró esto. Esta es la copia como quedaría ahora.",
-    copyFailed: "No se creó nada. Puedes intentar la misma copia de nuevo.",
+    copyFailed:
+      "No pudimos saber si eso se hizo. Puedes intentar la misma copia de nuevo: nada se copia dos veces.",
     undoCopy: (n) =>
       n === 1 ? "Deshacer la copia de 1 turno" : `Deshacer la copia de ${n} turnos`,
     undoEffect: (n) =>
@@ -570,6 +571,7 @@ export const es: Catalog = {
     record: "Anotar pago",
     recorded: "Pago anotado.",
     badAmount: "Escribe el importe pagado, mayor que cero.",
+    badDay: (today) => `Ese día todavía no ha llegado. Hoy es ${today}.`,
     overpaid: (owed) => `Eso es más que los ${owed} que quedan por cobrar.`,
     reverse: "Revertir",
     reverseOf: (amount) => `Revertir el pago de ${amount}`,
@@ -632,7 +634,7 @@ export const es: Catalog = {
   },
   notPermitted: "No tienes permiso.",
   adminsOnly: "Esta pantalla es para quienes administran la oficina.",
-  requestFailed: "No se pudo completar. No se guardó nada. Inténtalo de nuevo.",
+  requestFailed: "Puede que eso no se haya hecho. Intentarlo de nuevo es seguro.",
   fieldRefusal: {
     missing: "Completa este campo.",
     email: "Escribe un correo electrónico.",
@@ -1044,7 +1046,7 @@ export const es: Catalog = {
     "Escribe una fecha, de 2000 a 2099, y una hora. Una hora que los relojes se saltaron ese día no se puede usar.",
   correctionTooMany: "Máximo 20 cambios a la vez. Guarda algunos y después haz el resto.",
   correctionUnsent:
-    "No se pudo completar. Inténtalo de nuevo: se envía la misma corrección, así que no puede quedar anotada dos veces.",
+    "No pudimos saber si eso se hizo. Inténtalo de nuevo: se envía la misma corrección, así que no puede quedar anotada dos veces.",
   correctionChanged:
     "Estos registros cambiaron desde que se mostraron. Ya se actualizaron: revísalos y corrige de nuevo.",
   voidSession: "Anular este tiempo",

@@ -61,12 +61,16 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && TYPED.has(target.type);
 }
 
-// The page's own heading, made focusable from a script only.
-function toHeading(): void {
+// The page's own heading, made focusable from a script only: where the focus goes when what
+// held it is gone and nothing on the page is its place (a closed panel too, side-panel.tsx).
+// By keyboard, when the browser shows its ring, it is brought into sight; under a pointer the
+// page stays where it is.
+export function toHeading(): void {
   const h1 = document.querySelector<HTMLElement>("main h1");
   if (h1 === null) return;
   if (!h1.hasAttribute("tabindex")) h1.tabIndex = -1;
-  h1.focus();
+  h1.focus({ preventScroll: true });
+  if (h1.matches(":focus-visible")) h1.scrollIntoView({ block: "center" });
 }
 
 export function Toast({

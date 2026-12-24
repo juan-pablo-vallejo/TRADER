@@ -23,7 +23,7 @@ import {
 } from "@tanstack/react-query";
 import { dayIn } from "@trader/api/contract";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -36,6 +36,7 @@ import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { SidePanel } from "../../side-panel";
 import { FlagBadges, FlagCount, StatusBadge } from "../../status-badge";
+import { toHeading } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
@@ -310,6 +311,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
         <ExportDialog
           range={range}
           said={said(range)}
+          signInHref={signInHref}
           onClose={() => {
             setExporting(false);
             clearAsked();
@@ -452,8 +454,26 @@ function Shown({
     answer.workers.find((w) => w.worker.id === id)?.hundredths ?? 0;
   const named = answer?.people.find((p) => p.id === person);
 
+  // What has the focus here may go with the figures it was about: the line of a clock-out
+  // that has come, the row of a voided time, Show everyone once everyone shows. The page's
+  // heading takes it then, never nowhere (a node removed from the page fires no blur).
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (focused.current === null || focused.current.isConnected) return;
+    focused.current = null;
+    toHeading();
+  });
+
   return (
-    <div className={busy ? styles.stale : undefined}>
+    <div
+      className={busy ? styles.stale : undefined}
+      onFocus={(e) => {
+        focused.current = e.target;
+      }}
+      onBlur={() => {
+        focused.current = null;
+      }}
+    >
       <p className={`secondary ${styles.line}`}>
         {said}
         {" · "}
@@ -574,10 +594,12 @@ function OpenStrip({
 function ExportDialog({
   range,
   said,
+  signInHref,
   onClose,
 }: {
   range: Range;
   said: string;
+  signInHref: string;
   onClose: () => void;
 }) {
   const { t } = useStrings();
@@ -589,7 +611,9 @@ function ExportDialog({
       trpc.labor.export.queryOptions(range, { staleTime: 0, gcTime: 0 }),
     );
   const [file, setFile] = useState<File | null>(null);
-  const [failed, setFailed] = useState(false);
+  // Why it could not be built, and how many times that was tried again.
+  const [failed, setFailed] = useState<unknown>(null);
+  const [retries, setRetries] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   // A correction whose day was closed before its answer is on its way still: the file is
   // asked for once it has come, or is given up, so that it never holds the hours before it.
@@ -599,14 +623,14 @@ function ExportDialog({
     let current = true;
     ask().then(
       (answer) => current && setFile(answer),
-      () => current && setFailed(true),
+      (error: unknown) => current && setFailed(error),
     );
     return () => {
       current = false;
     };
     // The range is fixed for the life of the panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [correcting]);
+  }, [correcting, retries]);
   const download = () => {
     if (file === null) return;
     const url = URL.createObjectURL(csvFile(file.csv));
@@ -621,10 +645,15 @@ function ExportDialog({
   return (
     <SidePanel title={t.week.exportTitle} onClose={onClose} opensAt="top">
       <p className="body-strong">{said}</p>
-      {failed ? (
-        <p className={`secondary ${controls.error}`} role="alert">
-          {t.requestFailed}
-        </p>
+      {failed !== null ? (
+        <Failure
+          error={failed}
+          signInHref={signInHref}
+          onRetry={() => {
+            setFailed(null);
+            setRetries((n) => n + 1);
+          }}
+        />
       ) : file === null ? (
         // While it counts: the three lines' shape, never the word "Loading".
         <LoadingRows rows={3} />

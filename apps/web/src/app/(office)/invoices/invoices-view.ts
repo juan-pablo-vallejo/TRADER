@@ -2,6 +2,7 @@
 // answers. Pure.
 import type { AppRouter } from "@trader/api";
 import {
+  dayIn,
   MAX_SEEN_DRAFTS,
   OUTSTANDING,
   type InvoiceStatus,
@@ -24,30 +25,42 @@ export const payingFrom = (owedCents: number): string =>
   owedCents > 0 ? amount(owedCents) : "";
 
 // Record a payment's form as its button opens it: the amount owed, and "Paid on" the
-// browser's own day at that moment, and no rule. Taken as it opens, not when the page was
+// browser's own day at that moment, or the company's while that is still the one before,
+// since no later day is taken (`paidAhead`). Taken as it opens, not when the page was
 // drawn: a page left open overnight, or served on the company's day, would offer a day
 // that is not today, and a payment is reversed, never edited.
-export const paymentOpened = (owedCents: number, now: Date) => ({
-  paid: payingFrom(owedCents),
-  paidOn: localDay(now),
-});
+export const paymentOpened = (owedCents: number, now: Date, zone: string) => {
+  const own = localDay(now);
+  const today = dayIn(now, zone);
+  return { paid: payingFrom(owedCents), paidOn: own < today ? own : today };
+};
+
+// Whether a day typed as paid is after `today`, the company's: a payment is a note of money
+// that has arrived. The phone stops at the same day; the server takes a later one. A year
+// of five digits, which the field takes too, is later than any of four.
+export const paidAhead = (paidOn: string, today: string): boolean =>
+  paidOn.length > today.length || paidOn > today;
 
 // A payment or an email being sent from its panel. The id is the act's, not the form's: it
-// is kept, closing and opening the panel included, until the invoice holds something under
-// it. The server answers a repeat of one id as a duplicate and refuses other contents under
-// it, so whatever the form holds by then, one act is never recorded or emailed twice.
+// is kept, the panel closed and opened again or the page left included, until the invoice
+// lists something under it. The server answers a repeat of one id as a duplicate and refuses
+// other contents under it, so whatever the form holds by then, one act is never recorded or
+// emailed twice.
 export type PanelWrite<Form> = {
   id: string;
   // The form as it was last sent, while no answer to it is known; null otherwise.
   sent: Form | null;
   // Its answer never came: whether it went is not known.
   lost: boolean;
+  // Recorded, or sent: the act is over, and its panel closes.
+  taken: boolean;
 };
 
 export const newWrite = (id: string): PanelWrite<never> => ({
   id,
   sent: null,
   lost: false,
+  taken: false,
 });
 
 export const sending = <Form>(write: PanelWrite<Form>, form: Form): PanelWrite<Form> => ({
@@ -61,11 +74,20 @@ export const unanswered = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => (
 });
 
 // Refused: nothing is held under the id, which the next press uses.
-export const settled = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => ({
-  id: write.id,
-  sent: null,
-  lost: false,
+export const settled = <Form>(write: PanelWrite<Form>): PanelWrite<Form> =>
+  newWrite(write.id);
+
+export const taken = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => ({
+  ...newWrite(write.id),
+  taken: true,
 });
+
+// Whether the invoice on screen was read before the act that is over: it neither lists it
+// nor counts it in what is owed, so no other is begun from it.
+export const behind = (
+  write: PanelWrite<unknown>,
+  recorded: readonly string[],
+): boolean => write.taken && !recorded.includes(write.id);
 
 // The write a panel opens on: the one still unanswered, unless the invoice lists it by now.
 export const reopened = <Form>(

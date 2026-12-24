@@ -8,13 +8,13 @@
 // The band says what is outstanding, and a line under it what is overdue and what was paid
 // this month, the server's figures. Drafts come first, then the issued by number, newest
 // first, each one a link to its invoice. The header's action starts a draft for a jobsite —
-// its customer is the jobsite's — under an id minted here, so a start sent again is the
-// same draft, and opens it.
+// its customer is the jobsite's — under an id minted here for that jobsite, so a start sent
+// again is the same draft, and opens it.
 import { OUTSTANDING, type InvoiceStatus } from "@trader/api/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
@@ -44,17 +44,19 @@ function NewDraft({
   const s = t.invoices;
   const trpc = useTRPC();
   const router = useRouter();
-  const [id] = useState(() => uuidv7());
   const [jobId, setJobId] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // The draft's id: made for the job chosen and kept while it is the same, so a retry after
+  // a lost answer is the same draft; another job, or a conflict, takes a new one.
+  const minted = useRef<{ jobId: string; id: string } | null>(null);
   const create = useMutation(
     trpc.invoice.create.mutationOptions({
-      onSuccess: (answer) => {
+      onSuccess: (answer, asked) => {
         if (answer.result === "rejected") {
           setNote(t.requestFailed);
           return;
         }
-        router.push(`/invoices/${id}`);
+        router.push(`/invoices/${asked.id}`);
       },
       onError: () => setNote(t.requestFailed),
     }),
@@ -62,7 +64,15 @@ function NewDraft({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setNote(null);
-    create.mutate({ id, jobId, currency: "USD" });
+    if (minted.current?.jobId !== jobId) minted.current = { jobId, id: uuidv7() };
+    create.mutate(
+      { ...minted.current, currency: "USD" },
+      {
+        onSuccess: (answer) => {
+          if (answer.result === "rejected") minted.current = null;
+        },
+      },
+    );
   };
   return (
     <form

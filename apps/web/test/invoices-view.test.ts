@@ -1,13 +1,14 @@
-// The invoice list's Not sent mark, where Record a payment's amount starts, and a draft as
-// its page holds it. Pure: the list's status and the time of its last send are the server's
-// (`invoice.list`).
+// The invoice list's Not sent mark, where Record a payment's form starts and the days it
+// takes, and a draft as its page holds it. Pure: the list's status and the time of its last
+// send are the server's (`invoice.list`).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { MAX_SEEN_DRAFTS } from "@trader/api/contract";
+import { dayIn, MAX_SEEN_DRAFTS } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import {
+  behind,
   billedOn,
   draftMain,
   draftOf,
@@ -15,6 +16,7 @@ import {
   newWrite,
   nothingTaken,
   notSent,
+  paidAhead,
   paymentOpened,
   payingFrom,
   reopened,
@@ -23,6 +25,7 @@ import {
   seenOf,
   sending,
   settled,
+  taken,
   takesStored,
   unanswered,
 } from "../src/app/(office)/invoices/invoices-view";
@@ -58,13 +61,40 @@ describe("Record a payment's amount", () => {
 });
 
 describe("Record a payment's Paid on", () => {
+  // Companies on either side of wherever this runs: the one's day is never ahead of this
+  // process's, the other's never behind it.
+  const BEHIND = "Pacific/Pago_Pago";
+  const AHEAD = "Pacific/Kiritimati";
+
   it("starts on the browser's own day at the moment the form opens", () => {
-    // Built on this process's own clock, as the browser's is: the evening stays its day.
-    expect(paymentOpened(125050, new Date(2026, 11, 13, 20, 30))).toEqual({
+    // Built on this process's own clock, as the browser's is: the evening stays its day,
+    // where the company is on the next one too.
+    expect(paymentOpened(125050, new Date(2026, 11, 13, 20, 30), AHEAD)).toEqual({
       paid: "1250.50",
       paidOn: "2026-12-13",
     });
-    expect(paymentOpened(0, new Date(2026, 11, 14, 0, 5)).paidOn).toBe("2026-12-14");
+    expect(paymentOpened(0, new Date(2026, 11, 14, 0, 5), AHEAD).paidOn).toBe(
+      "2026-12-14",
+    );
+  });
+
+  it("starts on the company's day while that is still the one before", () => {
+    const now = new Date(2026, 11, 14, 0, 5);
+    const { paidOn } = paymentOpened(0, now, BEHIND);
+    expect(paidOn).toBe(dayIn(now, BEHIND));
+    // As it opens, the form is never one its own rule refuses.
+    expect(paidAhead(paidOn, dayIn(now, BEHIND))).toBe(false);
+  });
+
+  it("takes the company's today and any day before it, and none after", () => {
+    const today = "2026-12-13";
+    for (const day of ["2026-12-13", "2026-12-12", "2025-12-31"])
+      expect([day, paidAhead(day, today)]).toEqual([day, false]);
+    // The last has a digit too many in its year, which the field takes.
+    for (const day of ["2026-12-14", "2027-01-01", "12026-12-13"])
+      expect([day, paidAhead(day, today)]).toEqual([day, true]);
+    // Not filled in is the field's own refusal, never this one.
+    expect(paidAhead("", today)).toBe(false);
   });
 
   it("is set when the form opens, never kept from when the page was drawn", () => {
@@ -80,7 +110,9 @@ describe("Record a payment's Paid on", () => {
       "utf8",
     );
     expect(source).not.toMatch(/useInstant/);
-    expect(source).toMatch(/paymentOpened\(invoice\.owedCents, new Date\(\)\)/);
+    expect(source).toMatch(/paymentOpened\(invoice\.owedCents, new Date\(\), zone\)/);
+    // And judged by the company's day as it is sent, not as the form opened.
+    expect(source).toMatch(/const today = dayIn\(new Date\(\), zone\);/);
   });
 });
 
@@ -89,32 +121,41 @@ describe("a payment or an email whose answer was lost", () => {
 
   it("keeps its id, and what was typed, until the server answers", () => {
     const lost = unanswered(sending(newWrite("a"), typed));
-    expect(reopened(lost, [], () => "b")).toEqual({ id: "a", sent: typed, lost: true });
+    expect(reopened(lost, [], () => "b")).toEqual({
+      ...newWrite("a"),
+      sent: typed,
+      lost: true,
+    });
     // Closed while it is on its way: the same.
     expect(reopened(sending(newWrite("a"), typed), [], () => "b").id).toBe("a");
   });
 
   it("sends a changed form under the same id, so one act is never two", () => {
     const again = sending(unanswered(sending(newWrite("a"), typed)), { paid: "90.00" });
-    expect(again).toEqual({ id: "a", sent: { paid: "90.00" }, lost: true });
+    expect(again).toEqual({ ...newWrite("a"), sent: { paid: "90.00" }, lost: true });
   });
 
   it("starts another once the invoice lists it", () => {
     const lost = unanswered(sending(newWrite("a"), typed));
-    expect(reopened(lost, ["a"], () => "b")).toEqual({
-      id: "b",
-      sent: null,
-      lost: false,
-    });
+    expect(reopened(lost, ["a"], () => "b")).toEqual(newWrite("b"));
   });
 
   it("opens afresh after a refusal, which kept nothing", () => {
     const refused = settled(sending(newWrite("a"), typed));
-    expect(reopened(refused, [], () => "b")).toEqual({
-      id: "a",
-      sent: null,
-      lost: false,
-    });
+    expect(reopened(refused, [], () => "b")).toEqual(newWrite("a"));
+  });
+
+  // The failure: the page left while the answer was awaited, and opened again on the invoice
+  // as it was before. It offered what the payment had just paid, and one was two.
+  it("holds the next one back, once it went, until the invoice lists it", () => {
+    const went = taken(sending(newWrite("a"), typed));
+    expect(behind(went, [])).toBe(true);
+    expect(behind(went, ["a"])).toBe(false);
+    expect(reopened(went, ["a"], () => "b")).toEqual(newWrite("b"));
+    // On its way, lost or refused, it is opened again as itself.
+    for (const write of [newWrite("a"), sending(newWrite("a"), typed), settled(went)])
+      expect(behind(write, [])).toBe(false);
+    expect(behind(unanswered(sending(newWrite("a"), typed)), [])).toBe(false);
   });
 
   it("is refused outright only by an answer that names the refusal", () => {

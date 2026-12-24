@@ -77,7 +77,14 @@ export function KeyboardRows() {
         // From the page itself, with the focus on no control: J or K starts at the first
         // row of the screen's table, where there is one table to mean (the open panel's
         // when a panel is open). The arrows are left alone there: they scroll the page.
-        if (active !== null && active !== document.body && active.id !== MAIN_ID) return;
+        // Its heading, where a panel or a toast may leave the focus, is the page too.
+        if (
+          active !== null &&
+          active !== document.body &&
+          active.id !== MAIN_ID &&
+          !active.matches("main h1")
+        )
+          return;
         if (!/^[jk]$/i.test(event.key) || directionOf(event) === null) return;
         const within = dialog ?? document;
         const tables = [...within.querySelectorAll("[data-keys]")].filter(shown);

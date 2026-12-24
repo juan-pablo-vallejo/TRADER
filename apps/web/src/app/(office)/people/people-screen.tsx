@@ -515,11 +515,14 @@ function Invitation({ row }: { row: Row }) {
   const [note, setNote] = useState<{ text: string; saved: boolean } | null>(null);
   // What the admin did with the words: noted, and the list says where that leaves it. A
   // copy or an opening that is not noted costs the record and nothing else, so it fails
-  // quietly; "I sent it" is what makes the invitation sent, so its failure is said.
+  // quietly; "I sent it" is what makes the invitation sent, so its failure is said, and it
+  // keeps its id until it is answered, so a retry is the same note.
+  const [sentId, setSentId] = useState(() => uuidv7());
   const noted = useMutation(
     trpc.people.noteInvitation.mutationOptions({
       onSuccess: async (answer, input) => {
         if (input.act !== "sent") return refresh();
+        setSentId(uuidv7());
         if (answer.result === "rejected") {
           setNote({ saved: false, text: t.personPanel.refused[answer.code] });
           return refresh();
@@ -571,7 +574,7 @@ function Invitation({ row }: { row: Row }) {
           url: `${origin}/get`,
         });
   const did = (act: "copied" | "opened" | "sent") =>
-    noted.mutate({ id: uuidv7(), userId: row.id, act });
+    noted.mutate({ id: act === "sent" ? sentId : uuidv7(), userId: row.id, act });
   // The last WhatsApp note was a copy or an opening: say whether it went.
   const last = row.invitation.sends.find((send) => send.channel === "whatsapp");
   const asks =
@@ -951,7 +954,7 @@ function Role({ row }: { row: Row }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; saved: boolean } | null>(null);
   // The signed-in admin's own row: their own role is not changed from here, so nobody
   // takes away their own office by a press.
   const me = useQuery(trpc.me.get.queryOptions());
@@ -960,11 +963,13 @@ function Role({ row }: { row: Row }) {
     trpc.people.setRole.mutationOptions({
       onSuccess: async (answer) => {
         // A person made an admin loses their coming shifts: the note says how many.
-        setNote(
-          answer.result === "updated" && answer.user.role === "admin"
-            ? t.personPanel.madeAdmin(answer.shiftsRemoved)
-            : noteOf(t, answer),
-        );
+        setNote({
+          text:
+            answer.result === "updated" && answer.user.role === "admin"
+              ? t.personPanel.madeAdmin(answer.shiftsRemoved)
+              : noteOf(t, answer),
+          saved: answer.result === "updated",
+        });
         await refresh();
         // Make an admin and Make a worker take each other's place: the focus follows to
         // the one now standing there, as it does for Deactivate and Reactivate.
@@ -972,7 +977,7 @@ function Role({ row }: { row: Row }) {
           document.querySelector<HTMLElement>("[data-role-act] button")?.focus(),
         );
       },
-      onError: () => setNote(t.requestFailed),
+      onError: () => setNote({ text: t.requestFailed, saved: false }),
     }),
   );
   const other: Roles = ROLES.find((r) => r !== row.role) ?? "worker";
@@ -1007,7 +1012,7 @@ function Role({ row }: { row: Row }) {
           />
         </div>
       )}
-      <Note text={note} />
+      <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
     </EditorSection>
   );
 }

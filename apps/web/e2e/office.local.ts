@@ -735,6 +735,34 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
     "Enter the amount paid, above zero.",
   );
+  // So is a day still to come, and nothing is sent; with both wrong, one press marks both
+  // and the first takes the focus.
+  const paidOn = page.getByRole("dialog").getByLabel("Paid on");
+  const today = await paidOn.inputValue();
+  let sent = 0;
+  page.on("request", (asked) => {
+    if (asked.url().includes("invoice.recordPayment")) sent += 1;
+  });
+  const record = page.getByRole("dialog").getByRole("button", { name: "Record payment" });
+  const ahead = /^That day has not come yet\. Today is [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/;
+  await amount.fill("100.00");
+  await paidOn.fill("2099-01-01");
+  await record.click();
+  await expect(paidOn).toHaveAttribute("aria-invalid", "true");
+  await expect(paidOn).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(ahead);
+  await amount.fill("abc");
+  await record.click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText([
+    "Enter the amount paid, above zero.",
+    ahead,
+  ]);
+  await expect(amount).toBeFocused();
+  await paidOn.fill(today);
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+    "Enter the amount paid, above zero.",
+  );
+  expect(sent).toBe(0);
   await amount.fill("999999");
   await amount.press("Enter");
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(/still owed\.$/);
@@ -1433,13 +1461,13 @@ test("People: Make a worker asks first and not on one's own row; J leaves a cont
   await panel.getByRole("button", { name: "Close" }).click();
 
   // Another admin's row: Make a worker says what it takes away before it does it.
-  await page
+  const row = page
     .getByRole("main")
     .getByRole("table")
     .getByRole("button")
     .filter({ hasNotText: own })
-    .first()
-    .click();
+    .first();
+  await row.click();
   const admin = panel.getByRole("button", { name: "Make an admin" });
   const promoted = await admin.isVisible();
   if (promoted) {
@@ -1450,6 +1478,14 @@ test("People: Make a worker asks first and not on one's own row; J leaves a cont
       .click();
     // The confirmed button gave way to its opposite, which takes the focus it had.
     await expect(panel.getByRole("button", { name: "Make a worker" })).toBeFocused();
+    // Said as done, with what became of their shifts: no alert, and one Escape closes.
+    await expect(
+      panel.getByRole("status").filter({ hasText: /^Saved\. .*coming shift/ }),
+    ).toBeVisible();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await row.click();
   }
   await panel.getByRole("button", { name: "Make a worker" }).click();
   await expect(panel.getByText(/will no longer open this office/)).toBeVisible();
@@ -1535,11 +1571,25 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
   const panel = page.getByRole("dialog");
   const copy = panel.getByRole("button", { name: "Copy the message" });
   await copy.click();
-  await panel.getByRole("button", { name: "I sent it" }).click();
+  const sent = panel.getByRole("button", { name: "I sent it" });
+  // The server notes it and its answer is lost: pressed again, it is the same note.
+  const notes = "**/api/trpc/**noteInvitation**";
+  await expect(sent).toBeVisible();
+  await page.route(notes, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await sent.click();
+  await expect(
+    panel.getByText("That may not have gone through. Trying again is safe."),
+  ).toBeVisible();
+  await page.unroute(notes);
+  await sent.click();
   await expect(
     panel.getByRole("status").filter({ hasText: "Marked as sent." }),
   ).toBeVisible();
-  await expect(panel.getByRole("button", { name: "I sent it" })).toHaveCount(0);
+  await expect(panel.getByText(/^By WhatsApp from /)).toHaveCount(1);
+  await expect(sent).toHaveCount(0);
   await expect(copy).toBeFocused();
 });
 
@@ -1647,7 +1697,7 @@ test("Schedule: a shift nobody has started is given to another person, and Undo 
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   // A week nobody is planned in, so no day of the other person's can overlap.
-  await page.goto("/schedule?week=2027-03-01");
+  await page.goto(`/schedule?week=${freeDay(4).iso}`);
   await expect(page.getByRole("main").getByRole("table")).toBeVisible();
   await page.getByRole("button", { name: "Add shift", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -1775,7 +1825,7 @@ test("Schedule: what somebody else changed while a panel was open is kept, and t
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   const other = await secondTab(context);
-  const monday = "2027-03-08";
+  const monday = freeDay(5).iso;
   const id = await planOne(page, monday, "08:00", "16:00");
   const card = page.locator(`[data-shift="${id}"]`);
   const dialog = page.getByRole("dialog");
@@ -1823,7 +1873,7 @@ test("Schedule: a panel opened on an older copy and not touched sends nothing, a
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   const other = await secondTab(context);
-  const monday = "2027-03-15";
+  const monday = freeDay(6).iso;
   const id = await planOne(page, monday, "08:00", "16:00");
   const card = page.locator(`[data-shift="${id}"]`);
   const dialog = page.getByRole("dialog");
@@ -1952,14 +2002,15 @@ test("Schedule: a shift goes to another week, what stands there stops it in word
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   // The Monday it is first sent to holds another shift of the same person.
-  await planOne(page, "2027-03-29", "08:00", "12:00");
-  const id = await planOne(page, "2027-03-22", "08:00", "16:00");
+  const [monday, nextMonday, nextTuesday] = [freeDay(7), freeDay(8), freeDay(8, 1)];
+  await planOne(page, nextMonday.iso, "08:00", "12:00");
+  const id = await planOne(page, monday.iso, "08:00", "16:00");
   const card = page.locator(`[data-shift="${id}"]`);
   const dialog = page.getByRole("dialog");
   const toast = page.locator("[data-toast]");
 
   await card.click();
-  await dialog.getByLabel("Day").fill("2027-03-29");
+  await dialog.getByLabel("Day").fill(nextMonday.iso);
   await dialog.getByRole("button", { name: "Save shift" }).click();
   await expect(toast).toContainText(
     /Nothing was saved\. This shift and another shift overlap during 8:00\sAM–12:00\sPM\./,
@@ -1968,20 +2019,20 @@ test("Schedule: a shift goes to another week, what stands there stops it in word
 
   // Opened again on the day chosen; another day of that week is free.
   await toast.getByRole("button", { name: "Open it again" }).click();
-  await expect(dialog.getByLabel("Day")).toHaveValue("2027-03-29");
-  await dialog.getByLabel("Day").fill("2027-03-30");
+  await expect(dialog.getByLabel("Day")).toHaveValue(nextMonday.iso);
+  await dialog.getByLabel("Day").fill(nextTuesday.iso);
   await dialog.getByRole("button", { name: "Save shift" }).click();
-  await expect(toast).toContainText("shift moved to Tue, Mar 30.");
+  await expect(toast).toContainText(`shift moved to ${nextTuesday.weekDay}`);
   await expect(card).toHaveCount(0);
   await toast.hover();
   await page.getByRole("button", { name: "Next week" }).click();
-  await expect(page).toHaveURL(/week=2027-03-29/);
+  await expect(page).toHaveURL(new RegExp(`week=${nextMonday.iso}`));
   await expect(card).toContainText(/8:00\sAM–4:00\sPM/);
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(toast.getByText("Undone: the shift is as it was.")).toBeVisible();
   await expect(card).toHaveCount(0);
   await page.getByRole("button", { name: "Previous week" }).click();
-  await expect(page).toHaveURL(/week=2027-03-22/);
+  await expect(page).toHaveURL(new RegExp(`week=${monday.iso}`));
   await expect(card).toContainText(/8:00\sAM–4:00\sPM/);
   await page.reload();
   await expect(card).toBeVisible();
@@ -1995,8 +2046,9 @@ test("Schedule: a change that is refused or gets no answer opens again with ever
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   // Whom the shift is given to is on a job of their own, that day at that hour.
-  await planOne(page, "2027-04-12", "08:00", "12:00", 2);
-  const id = await planOne(page, "2027-04-05", "08:00", "16:00");
+  const nextMonday = freeDay(10);
+  await planOne(page, nextMonday.iso, "08:00", "12:00", 2);
+  const id = await planOne(page, freeDay(9).iso, "08:00", "16:00");
   const card = page.locator(`[data-shift="${id}"]`);
   const dialog = page.getByRole("dialog");
   const toast = page.locator("[data-toast]");
@@ -2010,7 +2062,7 @@ test("Schedule: a change that is refused or gets no answer opens again with ever
 
   await card.click();
   // The form lists the shift's own person and job too: whoever is not the one it has.
-  const chosen = { Day: "2027-04-12", Start: "09:00", End: "11:00" };
+  const chosen = { Day: nextMonday.iso, Start: "09:00", End: "11:00" };
   const others = async (name: "Person" | "Job") => {
     const own = await field(name).inputValue();
     const [a, b] = [await value(name, 0), await value(name, 1)];
@@ -2072,8 +2124,11 @@ test("Schedule: a change that is refused or gets no answer opens again with ever
   await openAgain();
   await holds(free);
   await page.unroute(/shift\.update/);
+  // The toast says so before the answer, and it is the Undo's request that is to be lost.
+  const answered = page.waitForResponse(/shift\.update/);
   await save();
-  await expect(toast).toContainText("shift moved to Mon, Apr 12.");
+  await expect(toast).toContainText(`shift moved to ${nextMonday.weekDay}`);
+  await answered;
 
   // An Undo that gets no answer says the same, and is offered again.
   await page.route(/shift\.update/, (route) => route.abort());
@@ -2125,6 +2180,72 @@ test("Schedule: Correct in Hours, on a started shift of last week, opens that pe
   expect(new Date(`${to}T00:00:00Z`).getUTCDay(), "to a Sunday").toBe(0);
   expect(from! <= day! && day! <= to!, "the day is in it").toBe(true);
   expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("a call that never gets an answer is given up: Schedule puts the shift back, Settings keeps what was typed, a list offers Try again", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const id = await planOne(page, freeDay(11).iso, "08:00", "16:00");
+  const card = page.locator(`[data-shift="${id}"]`);
+  const dialog = page.getByRole("dialog");
+  // A connection that went quiet: the request is neither answered nor cut.
+  const quiet = /shift\.update|company\.update|people\.list/;
+  await page.route(quiet, () => undefined);
+
+  await card.click();
+  await dialog.getByLabel("End").fill("15:00");
+  let asked = page.waitForRequest(/shift\.update/);
+  await dialog.getByRole("button", { name: "Save shift" }).click();
+  await asked;
+  await expect(card).toContainText(/8:00\sAM–3:00\sPM/);
+  await page.clock.fastForward("00:25");
+  await expect(page.locator("[data-toast]")).toContainText(
+    "We could not tell whether that went through.",
+  );
+  await expect(card).toContainText(/8:00\sAM–4:00\sPM/);
+
+  await page.goto("/settings");
+  const address = page.locator("#company-address");
+  const was = await address.inputValue();
+  const typed = `${was}, Suite 2`;
+  const save = page.getByRole("button", { name: "Save company" });
+  const said = page.getByText("That may not have gone through. Trying again is safe.");
+  await address.fill(typed);
+  asked = page.waitForRequest(/company\.update/);
+  await save.click();
+  await asked;
+  await expect(save).toHaveAttribute("aria-busy", "true");
+  await page.clock.fastForward("00:25");
+  await expect(said).toBeVisible();
+  await expect(address).toHaveValue(typed);
+
+  asked = page.waitForRequest(/people\.list/);
+  await page.getByRole("link", { name: "People", exact: true }).click();
+  await asked;
+  // The tab asks for its list before its screen is there: the screen is waited for too.
+  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toHaveCount(0);
+  await page.clock.fastForward("00:25");
+  await expect(again).toBeVisible();
+
+  // The connection is back: the list is read, and the same save goes through, the demo's
+  // own address after it.
+  await page.unroute(quiet);
+  await again.click();
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.goto("/settings");
+  for (const value of [typed, was]) {
+    await address.fill(value);
+    await save.click();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(address).toHaveValue(value);
+  }
 });
 
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
@@ -2597,6 +2718,145 @@ test("a panel opened by its address gives the focus back to its row when it clos
   ).toBeVisible();
 });
 
+test("a panel that closes with nothing to go back to puts the keyboard on the page's heading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const heading = main.getByRole("heading", { level: 1 });
+  const panel = page.getByRole("dialog");
+  const close = panel.getByRole("button", { name: "Close" });
+  // Elena clocked in on last week's Saturday and never out, which Today asks about.
+  const saturday = companyDay(lastMonday() + 5);
+  await page.goto("/hours?range=last");
+  await main
+    .getByRole("row")
+    .filter({ hasText: "Elena Petrov" })
+    .locator(`td[data-key="${saturday.iso}"]`)
+    .getByRole("button")
+    .click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel
+    .locator("#missing-job")
+    .selectOption({ label: "Whitmore exterior repaint" });
+  await panel.locator("#missing-start").fill(`${saturday.iso}T13:00`);
+  await panel.locator("#missing-end").fill("");
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.getByText("Still on the clock", { exact: true })).toBeVisible();
+
+  // The day opened from Today: what was pressed went with that page.
+  await page.goto("/today");
+  await main
+    .getByRole("link", { name: "Correct Elena Petrov's time in Hours" })
+    .press("Enter");
+  await expect(
+    panel.getByRole("heading", { name: `Elena Petrov, ${saturday.weekDay}` }),
+  ).toBeVisible();
+  await close.press("Enter");
+  await expect(heading).toHaveText("Hours");
+  await expect(heading).toBeFocused();
+
+  // The line that opened the day goes when its clock-out is written. The heading is no
+  // control, so J starts the list from there as it does from the page.
+  await page.goto(
+    `/hours?range=dates&from=${companyDay(lastMonday()).iso}&to=${companyDay(lastMonday() + 13).iso}`,
+  );
+  const line = main
+    .getByRole("region", { name: "Still on the clock" })
+    .getByRole("button", { name: /^Elena Petrov / });
+  await line.press("Enter");
+  await panel.getByRole("button", { name: /^Correct / }).click();
+  await panel.getByRole("button", { name: "Add an entry" }).click();
+  await panel.getByLabel("Entry 1 time").fill(`${saturday.iso}T14:00`);
+  await panel.getByRole("button", { name: "Save correction" }).click();
+  await expect(line).toHaveCount(0);
+  await close.press("Enter");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await page.keyboard.press("j");
+  const stops = main.getByRole("table").locator("tbody :is(a, button)");
+  await expect(stops.first()).toBeFocused();
+
+  // With the mouse, far down the list: the row goes with the time it held, and the page
+  // stays where it is.
+  const row = main.getByRole("row").filter({ hasText: saturday.weekDay });
+  const held = row.filter({ hasText: "1.00 h" });
+  await held.getByRole("button").click();
+  await panel.getByRole("button", { name: /^Correct / }).click();
+  await panel.getByRole("button", { name: "Void this time" }).click();
+  await panel
+    .getByRole("group", { name: "Void this time" })
+    .getByRole("button", { name: "Void this time" })
+    .click();
+  await expect(held).toHaveCount(0);
+  const at = () => page.evaluate(() => window.scrollY);
+  const before = await at();
+  expect(before).toBeGreaterThan(200);
+  await close.click();
+  await expect(heading).toBeFocused();
+  expect(await at()).toBe(before);
+});
+
+test("Hours: what holds the focus and goes with the figures leaves it on the page's heading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const heading = main.getByRole("heading", { level: 1 });
+  const panel = page.getByRole("dialog");
+  const close = panel.getByRole("button", { name: "Close" });
+  // Omar is on the clock since last week's Sunday.
+  const sunday = companyDay(lastMonday() + 6);
+  await page.goto("/hours?range=last");
+  const row = main.getByRole("row").filter({ hasText: "Omar Haddad" });
+  const id = (await row.getAttribute("data-row")) ?? "";
+  await row.locator(`td[data-key="${sunday.iso}"]`).getByRole("button").click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel
+    .locator("#missing-job")
+    .selectOption({ label: "Whitmore exterior repaint" });
+  await panel.locator("#missing-start").fill(`${sunday.iso}T09:00`);
+  await panel.locator("#missing-end").fill("");
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.getByText("Still on the clock", { exact: true })).toBeVisible();
+  await close.click();
+  await expect(panel).toBeHidden();
+
+  // The clock-out is sent and the day closed before the answer: the line that opened it has
+  // the focus back, and goes when the answer comes.
+  const line = main
+    .getByRole("region", { name: "Still on the clock" })
+    .getByRole("button", { name: /^Omar Haddad / });
+  await line.press("Enter");
+  await panel.getByRole("button", { name: /^Correct / }).click();
+  await panel.getByRole("button", { name: "Add an entry" }).click();
+  await panel.getByLabel("Entry 1 time").fill(`${sunday.iso}T10:00`);
+  let answer: () => void = () => undefined;
+  let sent = false;
+  await page.route("**/api/trpc/**labor.correct**", async (route) => {
+    await new Promise<void>((done) => {
+      answer = done;
+      sent = true;
+    });
+    await route.continue();
+  });
+  await panel.getByRole("button", { name: "Save correction" }).press("Enter");
+  await expect.poll(() => sent).toBe(true);
+  await close.press("Enter");
+  await expect(line).toBeFocused();
+  answer();
+  await expect(line).toHaveCount(0);
+  await expect(heading).toBeFocused();
+
+  // One person's hours, then everyone's: the button that asked for them goes.
+  await page.goto(`/hours?range=last&person=${id}`);
+  await main.getByRole("button", { name: "Show everyone" }).press("Enter");
+  await expect(main.getByText("Only Omar Haddad.")).toHaveCount(0);
+  await expect(heading).toBeFocused();
+});
+
 test("at phone width: Correct brings its form into view, Settings holds its room, rows and the header keep their lines", async ({
   page,
 }) => {
@@ -2698,6 +2958,58 @@ test("at 1280 every row of the office's lists is one row high, in both languages
     }
   }
   expect(tall).toEqual([]);
+});
+
+test("in a long list the columns' names lie over the rows, and never over the one the keyboard is on", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  const table = page.getByRole("main").getByRole("table").first();
+  const openers = table.locator("tbody tr td:first-child :is(a, button)");
+  // At 900 Jobs' names stand on three lines; People's are one row high.
+  for (const [path, width] of [
+    ["/jobs?status=all", 900],
+    ["/people", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    // Forty rows: the list's own, copied on the page alone.
+    await table.evaluate((t) => {
+      const body = t.querySelector("tbody")!;
+      const own = [...body.children];
+      for (let n = own.length; n < 40; n++)
+        body.append(own[n % own.length]!.cloneNode(true));
+    });
+    await openers.last().focus();
+    const under: number[] = [];
+    for (let row = 38; row >= 0; row--) {
+      await page.keyboard.press("k");
+      const clear = await table.evaluate(
+        (t) =>
+          document.activeElement!.getBoundingClientRect().top -
+          t.querySelector("thead th")!.getBoundingClientRect().bottom,
+      );
+      if (clear < -1) under.push(row);
+    }
+    await expect(openers.first()).toBeFocused();
+    expect([path, under]).toEqual([path, []]);
+  }
+
+  // People's rows on their way under the names: at the last one's place it is what shows.
+  const shows: boolean[] = [];
+  for (const y of [300, 313, 326]) {
+    shows.push(
+      await table.evaluate((t, to) => {
+        window.scrollTo(0, to);
+        const name = [...t.querySelectorAll("thead th")].at(-1)!;
+        const box = name.getBoundingClientRect();
+        const at = [(box.left + box.right) / 2, (box.top + box.bottom) / 2] as const;
+        return name.contains(document.elementFromPoint(...at));
+      }, y),
+    );
+  }
+  expect(shows).toEqual([true, true, true]);
 });
 
 test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fields sit level", async ({
@@ -2950,6 +3262,86 @@ async function deleteDraft(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Delete draft" }).last().click();
   await page.waitForURL((url) => url.pathname === "/invoices");
 }
+
+// The failure: the id was the form's, whatever job it held. Once a lost answer had made the
+// first draft, a start for another job was refused at every press, which said that trying
+// again is safe.
+test("a new invoice whose answer is lost is one draft for its job, and another job's is its own", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "New invoice" }).click();
+  const form = page.getByRole("form", { name: "New invoice" });
+  const job = form.locator("#invoice-job");
+  const start = form.locator('button[type="submit"]');
+  const ids: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("invoice.create"))
+      ids.push(/"id":"([0-9a-f-]{36})"/.exec(r.postData() ?? "")?.[1] ?? "none");
+  });
+  await page.route(/invoice\.create/, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await job.selectOption({ index: 1 });
+  for (const presses of [1, 2]) {
+    await start.click();
+    await expect(
+      form.getByText("That may not have gone through. Trying again is safe."),
+    ).toBeVisible();
+    expect(ids).toHaveLength(presses);
+  }
+  expect(ids[1], "the same start").toBe(ids[0]);
+  await page.unroute(/invoice\.create/);
+  await job.selectOption({ index: 2 });
+  await start.click();
+  await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname), {
+    timeout: 90_000,
+  });
+  expect(ids[2], "another draft").not.toBe(ids[0]);
+  expect(page.url()).toContain(ids[2]!);
+  await deleteDraft(page);
+  // The one whose answer was lost was made, once.
+  await page.goto(`/invoices/${ids[0]}`);
+  await deleteDraft(page);
+});
+
+// The failure: both said what is said of a write ("That may not have gone through"), and
+// nothing beside it asked again.
+test("Export's file and a job's hours that cannot be read say so, and Try again reads them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const reads = /labor\.export|invoice\.suggest/;
+  // Last week, which has hours whenever this runs.
+  await page.goto("/hours");
+  await page.getByRole("button", { name: "Last week", exact: true }).click();
+  await page.waitForLoadState("networkidle");
+  await page.route(reads, (route) => route.abort());
+  await page.getByRole("button", { name: "Export for payroll" }).click();
+  const panel = page.getByRole("dialog");
+  const download = panel.getByRole("button", { name: "Download CSV" });
+  await expect(panel.getByRole("alert")).toContainText("This page did not load.");
+  await expect(download).toBeDisabled();
+  await page.unroute(reads);
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(3);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(download).toBeEnabled();
+
+  await page.route(reads, (route) => route.abort());
+  await newDraft(page, "Whitmore exterior repaint");
+  const drawn = page.getByRole("region", { name: "This job's hours" });
+  await expect(drawn.getByRole("alert")).toContainText("This page did not load.");
+  await page.unroute(reads);
+  await drawn.getByRole("button", { name: "Try again" }).click();
+  await expect(drawn.getByRole("listitem").first()).toBeVisible();
+  await expect(drawn.getByRole("alert")).toHaveCount(0);
+  await deleteDraft(page);
+});
 
 test("a draft: Save is the main button until it is saved, then Issue; Back asks before it drops a change", async ({
   page,
@@ -3377,10 +3769,85 @@ test("a payment and an email whose answers are lost are not made twice", async (
   await expect(dialog).toBeHidden();
   refuse();
   await expect(page.getByText(/more than/i)).toBeVisible();
+  // One that comes once the panel is open again is said there: it covers the page.
+  asked = false;
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await expect(page.getByText(/more than/i)).toHaveCount(0);
+  await amount.fill("88888.00");
+  await amount.press("Enter");
+  await expect.poll(() => asked).toBe(true);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  await expect(amount).toHaveValue("88888.00");
+  refuse();
+  await expect(dialog.getByText(/more than/i)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await page.unroute(writes);
 
-  // An email that never gets an answer: every press, and the panel opened again, sends the
-  // one id.
+  // The page left before the answer, and opened again from what the browser holds: the act is
+  // where it was, as it was sent. Its answer closes the panel opened since, and is said.
+  const record = page.getByRole("button", { name: /^Record a payment/ });
+  const leaveAndReturn = async () => {
+    await page.getByRole("main").getByRole("link", { name: "All invoices" }).click();
+    await expect(record).toHaveCount(0);
+    await page.goBack();
+    await expect(record).toBeVisible();
+  };
+  let arrive: () => void = () => undefined;
+  let presses = 0;
+  await page.route(writes, async (route) => {
+    const answer = await route.fetch();
+    presses += 1;
+    await new Promise<void>((done) => (arrive = done));
+    await route.fulfill({ response: answer });
+  });
+  await record.click();
+  await amount.fill("10.00");
+  await amount.press("Enter");
+  await expect.poll(() => presses).toBe(1);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await leaveAndReturn();
+  await record.click();
+  await expect(amount).toHaveValue("10.00");
+  arrive();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Payment recorded.")).toBeVisible();
+  await expect(payment("$10.00")).toHaveCount(1);
+
+  // The answer that comes while the page is left: opened again it shows the invoice as it was
+  // before, and no payment is begun from that. Once read again it lists the one payment.
+  await record.click();
+  await amount.fill("5.00");
+  await amount.press("Enter");
+  await expect.poll(() => presses).toBe(2);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("main").getByRole("link", { name: "All invoices" }).click();
+  await expect(record).toHaveCount(0);
+  const answered = page.waitForResponse(writes);
+  arrive();
+  await answered;
+  let read: () => void = () => undefined;
+  await page.route(reads, async (route) => {
+    await new Promise<void>((done) => (read = done));
+    await route.continue();
+  });
+  await page.goBack();
+  await expect(record).toBeVisible();
+  await expect(payment("$5.00")).toHaveCount(0);
+  await expect(record).toHaveAttribute("aria-busy", "true");
+  // Forced: Playwright waits for a busy button to be enabled before it clicks one.
+  await record.click({ force: true });
+  await expect(dialog).toHaveCount(0);
+  read();
+  await expect(payment("$5.00")).toHaveCount(1);
+  await page.unroute(reads);
+  await page.unroute(writes);
+  await record.click();
+  await expect(amount).not.toHaveValue("5.00");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  // An email that never gets an answer: every press, the panel opened again and the page
+  // left and opened again included, sends the one id.
   const ids: string[] = [];
   await page.route("**/api/trpc/**invoice.send**", async (route) => {
     const body = route.request().postDataJSON() as Record<
@@ -3402,13 +3869,20 @@ test("a payment and an email whose answers are lost are not made twice", async (
   await expect(dialog.getByText(unknown)).toBeVisible();
   await to.press("Enter");
   await expect.poll(() => ids.length).toBe(2);
+  await expect(dialog.getByText(unknown)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await leaveAndReturn();
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  await expect(to).toHaveValue("lost.answer@demo.invalid");
+  await to.press("Enter");
+  await expect.poll(() => ids.length).toBe(3);
   expect(new Set(ids).size).toBe(1);
   await expect(dialog.getByText(unknown)).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   // Left as the suite's other tests leave theirs: nothing paid, and void.
-  for (const sum of ["$100.00", "$50.00", "$20.00", "$15.00"]) {
+  for (const sum of ["$100.00", "$50.00", "$20.00", "$15.00", "$10.00", "$5.00"]) {
     await payment(sum).click();
     await payment(sum).last().click();
     await expect(page.getByText("Payment reversed.")).toBeVisible();

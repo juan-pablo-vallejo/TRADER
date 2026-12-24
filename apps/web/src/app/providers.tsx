@@ -1,22 +1,13 @@
 "use client";
 
-// The query client (query-client.ts) and the tRPC client for the office. The transformer
-// must match the server's: api core/trpc.ts is the home of that fact (JSON turns Dates into
-// strings; superjson keeps them). A mismatch does not throw — it hands every screen a
-// string where a Date was sent — so if one side changes, change both. The browser calls the
-// same route handler the phone does, with its cookie. A page's first read is made on the
+// The query client (query-client.ts) and the tRPC client for the office, whose calls go to
+// the server as wire.ts says, with the browser's cookie. A page's first read is made on the
 // server and handed to this client under the same keys (server/first-read.tsx); the data
 // crosses as React's own payload, which keeps a Date a Date.
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  createTRPCClient,
-  httpBatchLink,
-  TRPCClientError,
-  type TRPCLink,
-} from "@trpc/client";
+import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import superjson from "superjson";
 
 import { ClerkSessionReset } from "./clerk-session";
 import { AppleKeys } from "./mod-key";
@@ -24,9 +15,9 @@ import type { Room } from "./name-room";
 import { makeQueryClient } from "./query-client";
 import { ROLE_COOKIE, ROLE_COOKIE_MAX_AGE, roleFrom, verdict, type Role } from "./role";
 import { TRPCProvider } from "./trpc";
+import { wireLink } from "./wire";
 
 import type { AppRouter } from "@trader/api";
-import { MAX_BATCH_CALLS } from "@trader/api/contract";
 
 // One client per browser, never at module scope on the server (it would be shared across
 // requests) and not thrown away if React suspends during the first render (the vendor's note).
@@ -153,18 +144,7 @@ export function Providers({
 }) {
   const queryClient = getQueryClient();
   const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({
-      // `maxItems` is the server's batch cap (the contract's MAX_BATCH_CALLS): a larger set
-      // of calls is split into several requests instead of being refused.
-      links: [
-        roleLink(role, known),
-        httpBatchLink({
-          url: "/api/trpc",
-          transformer: superjson,
-          maxItems: MAX_BATCH_CALLS,
-        }),
-      ],
-    }),
+    createTRPCClient<AppRouter>({ links: [roleLink(role, known), wireLink()] }),
   );
   // The server's answer is kept as the next page's hint, as a browser's own answer is.
   useEffect(() => {

@@ -76,6 +76,7 @@ function pending<A>() {
   return { promise, answer, fail };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const byId = (w: Week) => [...w.shifts].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 const CHANGES: [string, Change, (w: Week) => void][] = [
   [
@@ -155,7 +156,6 @@ describe("a schedule change shown at once", () => {
 
       const back = inverse(change);
       await attempt(cache, back, () => Promise.resolve({ result: "updated" }));
-      const byId = (w: Week) => [...w.shifts].sort((a, b) => (a.id < b.id ? -1 : 1));
       expect(byId(now())).toEqual(byId(before));
       // And an Undo the server refuses leaves the change standing, as the server has it.
       const again = cached(applied(before, change));
@@ -168,6 +168,31 @@ describe("a schedule change shown at once", () => {
       expect(again.now()).toEqual(standing);
     });
   }
+
+  it("puts back its own shift alone, where another was moved while its answer was awaited", async () => {
+    for (const [, change] of CHANGES) {
+      const { cache, now } = cached(week([MONDAY, TUESDAY]));
+      const server = pending<{ result: string }>();
+      const waiting = attempt(cache, change, () => server.promise);
+      await settled();
+      const to = { workDate: "2026-11-18" };
+      await attempt(cache, { kind: "update", shift: TUESDAY, to }, () =>
+        Promise.resolve({ result: "updated" }),
+      );
+      server.fail(new Error("given up"));
+      expect(await waiting).toEqual({ outcome: "failed" });
+      expect(byId(now())).toEqual([MONDAY, { ...TUESDAY, ...to }]);
+    }
+    // The Undo of a move to another week, given up: the shift is still not on this one.
+    const away: Change = {
+      kind: "update",
+      shift: MONDAY,
+      to: { workDate: "2026-11-24" },
+    };
+    const { cache, now } = cached(applied(week([MONDAY, TUESDAY]), away));
+    await attempt(cache, inverse(away), () => Promise.reject(new Error("given up")));
+    expect(now().shifts).toEqual([TUESDAY]);
+  });
 
   it("brings a removed shift back as itself, and never twice", () => {
     const back = inverse({ kind: "remove", shift: MONDAY });
