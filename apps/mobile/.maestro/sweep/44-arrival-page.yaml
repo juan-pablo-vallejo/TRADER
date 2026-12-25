@@ -4,19 +4,27 @@
 # owner's approved words, with what the phone will ask for.
 appId: app.jpteq.trader
 ---
-# The step before left Me at its foot, and the switch is above: from the page's top.
+# The step before left Me at its foot, and the switch is above: from the page's top, down until
+# the line under the switch starts above the tab bar, a quarter of the screen a time. Behind the
+# bar Maestro counts a button as in view, and `centerElement` took one that stood just outside
+# the screen's middle on up under the band, where the tap finds nothing (the iPhone SE at the
+# largest text).
 - runFlow:
     file: scroll-top.yaml
     env:
       SHEET: none
-- runFlow:
-    file: me-down.yaml
-    env:
-      SEEK: biometric-me-on
-- scrollUntilVisible:
-    element:
-      id: "biometric-me-on"
-    centerElement: true
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        text: "On this phone only.*|Solo en este teléfono.*"
+        above:
+          id: "tab-me"
+    commands:
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 30%
+          duration: 800
 - tapOn:
     id: "biometric-me-on"
 - extendedWaitUntil:

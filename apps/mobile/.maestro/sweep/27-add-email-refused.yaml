@@ -1,15 +1,15 @@
 # The refusal under Me's email field: the person invited by number (13-add-email, still on
-# Me) gives an email someone in the company already has. The field is dragged to as the stops
-# drag (sign-out.yaml says why), and so is the refusal. It is reached once it starts above the
-# tab bar: behind it Maestro counts it as in view, and a tenth of the screen more left it there
-# (the iPhone 17 at the largest text).
+# Me) gives an email someone in the company already has. The field is dragged to, and so is the
+# refusal. It is reached once the button under it starts above the tab bar: behind the bar
+# Maestro counts the field as in view, and a tap there lands on a tab (Week, on the iPhone SE at
+# the largest text, where one lift more, not looked at after, was once lost).
 appId: app.jpteq.trader
 ---
 - repeat:
     times: 12
     while:
       notVisible:
-        id: "add-email-address"
+        id: "add-email-send"
         above:
           id: "tab-me"
     commands:
@@ -17,26 +17,6 @@ appId: app.jpteq.trader
           start: 50%, 55%
           end: 50%, 15%
           duration: 800
-      # From another height, where the first began on a read-only field and moved nothing; not
-      # after one that reached it, which would take it on under the band.
-      - runFlow:
-          when:
-            notVisible:
-              id: "add-email-address"
-              above:
-                id: "tab-me"
-          commands:
-            - swipe:
-                start: 50%, 40%
-                end: 50%, 10%
-                duration: 800
-# Its foot can still be under the tab bar, where a tap lands on a tab (Week, on the iPhone SE):
-# a tenth of the screen more, and the tap near its top. A longer lift put it under the band on
-# the largest iPhone.
-- swipe:
-    start: 50%, 55%
-    end: 50%, 45%
-    duration: 800
 # A tap made as the page settles can leave the field without focus, and the address typed
 # goes nowhere (the iPhone 17 Pro Max at the largest text): typed again until it is there.
 - retry:
@@ -44,7 +24,6 @@ appId: app.jpteq.trader
     commands:
       - tapOn:
           id: "add-email-address"
-          point: "50%,25%"
       - eraseText: 60
       - inputText: ${LUIS}
       # On the iPhone; Android's keyboard comes up over the field, and the address typed
@@ -58,8 +37,7 @@ appId: app.jpteq.trader
 - pressKey: Enter
 # As the refusal comes Me draws again from its top, the refusal below the fold under the
 # field: dragged to, a quarter of the screen a time and slowly, so it is not passed between
-# two looks, from two heights in turn, as a drag that starts on a read-only field moves
-# nothing.
+# two looks.
 - extendedWaitUntil:
     visible:
       id: "add-email-refused.*"
@@ -75,15 +53,6 @@ appId: app.jpteq.trader
           start: 50%, 55%
           end: 50%, 30%
           duration: 1500
-      - runFlow:
-          when:
-            notVisible:
-              id: "add-email-refused.*"
-          commands:
-            - swipe:
-                start: 50%, 40%
-                end: 50%, 15%
-                duration: 1500
 # A drag that throws the page can carry the refusal past as it is looked at: back, slowly.
 - repeat:
     times: 4

@@ -71,8 +71,8 @@ export function whole(record, flowNames, steps, files) {
 
 // The scroll stops' drags, as [from, to] in percent of the screen's height, at its middle:
 // half the screen a drag (60% in a sheet, from near its foot, as a drag that starts on the
-// dimmed screen behind is a tap that closes it); the second height for a drag that started
-// on a read-only field and moved nothing; back to the top from two heights for the same.
+// dimmed screen behind is a tap that closes it); the second height for a drag that moved
+// nothing; back to the top from two heights for the same.
 export function drag(sheet, again = false) {
   if (sheet === "none") return again ? [40, 8] : [58, 8];
   return again ? [75, 25] : [90, 30];
