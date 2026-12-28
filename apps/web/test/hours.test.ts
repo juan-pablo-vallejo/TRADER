@@ -63,7 +63,7 @@ describe("hours for the reconciliation through the route handler", () => {
       cells: [],
       workers: [],
       days: [],
-      totals: { hundredths: 0, openSessions: 0, flaggedEntries: 0 },
+      totals: { hundredths: 0, openSessions: 0, flaggedEntries: 0, askingEntries: 0 },
     });
     const month = await query(GET, "labor.hours", {
       input: { from: "2026-10-01", to: "2026-10-31" },
@@ -90,6 +90,7 @@ describe("hours for the reconciliation through the route handler", () => {
       csv: "employee,employee_id,work_date,job,job_id,hours,flags\r\n",
       hundredths: 0,
       flaggedEntries: 0,
+      askingEntries: 0,
       openSessions: 0,
     });
     const backward = await query(GET, "labor.export", {

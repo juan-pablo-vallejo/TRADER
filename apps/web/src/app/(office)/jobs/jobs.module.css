@@ -36,6 +36,10 @@
 .lookup p {
   margin: var(--space-1) 0 0;
 }
+/* Its flag is attention's: the job was saved, and only its place asks for a look. */
+.lookup svg {
+  color: var(--attention-ink);
+}
 .approximate {
   display: flex;
   flex-wrap: wrap;

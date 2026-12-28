@@ -138,7 +138,11 @@ describe("labor.export", () => {
         ["w2", d.w2, DAY, "K", d.K, "22.92", "long_stretch"],
       ]);
       // What the office is asked to look at first: the two clock-outs, each once.
-      expect(file).toMatchObject({ hundredths: 400 + 2292, flaggedEntries: 2 });
+      expect(file).toMatchObject({
+        hundredths: 400 + 2292,
+        flaggedEntries: 2,
+        askingEntries: 2,
+      });
     });
   });
 
@@ -207,11 +211,15 @@ describe("labor.export", () => {
       for (const day of screen.days) {
         expect(sum(rows.filter((r) => r.day === day.workDate))).toBe(day.hundredths);
       }
-      // What the dialog says the range still holds: four flagged entries (two sessions of
-      // two), and the one session with no clock-out, which is in no row.
+      // What the range still holds: four flagged entries (two sessions of two), and the one
+      // session with no clock-out, which is in no row. The dialog names the two that ask for
+      // a look: w1's Tuesday was only sent later, and its row says so.
       expect(file.flaggedEntries).toBe(4);
+      expect(file.askingEntries).toBe(2);
       expect(file.openSessions).toBe(1);
+      expect(rowsOf(file.csv).find((r) => r[2] === "2026-10-06")?.[6]).toBe("offline");
       expect(file.flaggedEntries).toBe(screen.totals.flaggedEntries);
+      expect(file.askingEntries).toBe(screen.totals.askingEntries);
       expect(file.openSessions).toBe(screen.totals.openSessions);
       expect(rows.some((r) => r.day === "2026-10-08")).toBe(false);
     });
@@ -256,6 +264,7 @@ describe("payrollCsv", () => {
       hundredths,
       openSessions: 0,
       flaggedEntries: 0,
+      askingEntries: 0,
       flags: [],
     });
     const csv = payrollCsv([
@@ -279,6 +288,7 @@ describe("payrollCsv", () => {
       hundredths: 0,
       openSessions: 0,
       flaggedEntries: 1,
+      askingEntries: 1,
       flags,
     });
     // Ana's break, ten seconds after her clock-in and never ended, took the whole day.
@@ -307,6 +317,7 @@ describe("payrollCsv", () => {
       hundredths: 100,
       openSessions: 0,
       flaggedEntries: 0,
+      askingEntries: 0,
       flags: [],
     });
     const names = payrollCsv([cell("Zoe"), cell("Ángel"), cell("ana")])

@@ -12,6 +12,7 @@ import controls from "./controls.module.css";
 import { rowOpener } from "./data-table";
 import { useStrings } from "./i18n";
 import styles from "./side-panel.module.css";
+import { ToneIcon } from "./status-badge";
 import { toHeading } from "./toast";
 
 // The title, and under it the line that something is not saved, stay pinned over the panel's
@@ -183,6 +184,7 @@ export function SidePanel({
         <div role="status">
           {warned && (
             <p className={`secondary ${controls.note} ${controls.error}`}>
+              <ToneIcon tone="problem" />
               {t.unsavedInPanel}
             </p>
           )}

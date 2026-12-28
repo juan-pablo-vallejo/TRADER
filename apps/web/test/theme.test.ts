@@ -115,6 +115,29 @@ describe("the theme", () => {
     }
   });
 
+  // A finished state and a line of flags have no tint: their ink stands on the row, at rest
+  // and under the pointer, and a finished one on the navy of its record's page in white.
+  it("keeps a tone's ink at 4.5:1 or better where it stands with no tint", () => {
+    for (const ink of ["neutral", "active", "done", "attention", "problem"]) {
+      for (const ground of ["surface", "brandNavyTint"]) {
+        expect([
+          ink,
+          ground,
+          contrast(web.get(`${ink}Ink`)!, web.get(ground)!) >= 4.5,
+        ]).toEqual([ink, ground, true]);
+      }
+    }
+    const badge = read("../src/app/badge.module.css");
+    expect(badge).toMatch(/\.plain \{\s*padding: 0;\s*background: none;\s*\}/);
+    expect(badge).toMatch(/\[data-navy\] \.plain \{\s*color: var\(--on-action\);\s*\}/);
+    expect(read("../src/app/page-header.tsx")).toContain(
+      "className={controls.band} data-navy",
+    );
+    expect(contrast(web.get("onAction")!, web.get("brandNavy")!)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+
   it("gives a control an edge of 3:1 on the surface, and text 4.5:1 on canvas and surface", () => {
     expect(
       contrast(web.get("controlBorder")!, web.get("surface")!),
@@ -142,31 +165,59 @@ describe("the theme", () => {
     const sheet = read("../src/app/theme.css").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(sheet).toMatch(/--move: 90ms;/);
     expect(sheet).toMatch(/:active,[^{}]*\{\s*transition-duration: 0s;\s*\}/);
-    // The words of the two quiet buttons and of a word that removes, on the ground they share.
-    for (const ink of ["ink", "action", "problemInk"]) {
+    // The words of the quiet buttons, those that remove among them, on the ground they share.
+    for (const ink of ["ink", "action"]) {
       expect([ink, contrast(web.get(ink)!, web.get("border")!) >= 4.5]).toEqual([
         ink,
         true,
       ]);
     }
-    // A button that removes darkens its own tint: the share of it that stays.
-    const share = Number(
-      /\.destructive:active[^{]*\{\s*background: color-mix\(in srgb, var\(--problem-tint\) (\d+)%, var\(--problem-ink\)\);/.exec(
-        read("../src/app/controls.module.css"),
-      )?.[1],
-    );
-    const mixed = [1, 3, 5].map((i) =>
-      Math.round(
-        (parseInt(web.get("problemTint")!.slice(i, i + 2), 16) * share +
-          parseInt(web.get("problemInk")!.slice(i, i + 2), 16) * (100 - share)) /
-          100,
-      )
-        .toString(16)
-        .padStart(2, "0"),
-    );
-    expect(contrast(web.get("problemInk")!, `#${mixed.join("")}`)).toBeGreaterThanOrEqual(
-      4.5,
-    );
+    const controls = read("../src/app/controls.module.css");
+    for (const [state, ground] of [
+      ["hover", "canvas"],
+      ["active", "border"],
+    ]) {
+      expect([state, controls]).toEqual([
+        state,
+        expect.stringMatching(
+          new RegExp(
+            `\\.secondary:${state}[^{}]*\\.destructive:${state}[^{}]*\\{\\s*background: var\\(--${ground}\\);`,
+          ),
+        ),
+      ]);
+    }
+  });
+
+  // What removes is in the action's navy, and a refusal's sentence in ink: the problem's
+  // dark red is left for the mark of what is overdue or refused, a refused field's edge, and
+  // what did not load.
+  it("leaves the problem's ink to its badge, a refusal's mark and edge, and a failed load", () => {
+    const app = fileURLToPath(new URL("../src/app/", import.meta.url));
+    const uses = readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".module.css") && !/\((auth|public)\)/.test(file))
+      .flatMap((file) =>
+        [
+          ...readFileSync(app + file, "utf8")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .matchAll(/([^{}]+)\{[^{}]*var\(--problem-ink\)[^{}]*\}/g),
+        ].map((m) => [file, m[1]!.trim().replace(/\s+/g, " ")]),
+      );
+    expect(uses.sort()).toEqual([
+      ["badge.module.css", ".problem"],
+      ["controls.module.css", ".banner"],
+      ["controls.module.css", ".error svg"],
+      [
+        "controls.module.css",
+        '.input[aria-invalid="true"], .select[aria-invalid="true"]',
+      ],
+    ]);
+    // The edge is found on the field's own white and on the page it may stand on.
+    for (const ground of ["surface", "canvas"]) {
+      expect([ground, contrast(web.get("problemInk")!, web.get(ground)!) >= 3]).toEqual([
+        ground,
+        true,
+      ]);
+    }
   });
 
   // Bodoni Moda has a drawing for each size, and Inter has too. The browser picks one by

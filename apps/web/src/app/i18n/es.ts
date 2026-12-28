@@ -1008,7 +1008,7 @@ export const es: Catalog = {
   previewNone: "Escribe todas las horas, en orden, para ver cuánto dan.",
   entryVoids: "Anula este tiempo",
   reasonTags: {
-    offline: "Sin conexión",
+    offline: "Enviado después",
     corrected: "Corregido",
     user_timed: "Hora puesta a mano",
     location: "Ubicación",
@@ -1019,7 +1019,9 @@ export const es: Catalog = {
   },
   reconExplain: "Las horas de cada persona por día y obra, en los días que elijas.",
   reconRules:
-    "Todos los registros cuentan; un aviso dice por qué quizá quieras revisarlo. El tiempo de un día en una obra se suma primero y después se redondea a la centésima de hora.",
+    "El tiempo de un día en una obra se suma primero y después se redondea a la centésima de hora.",
+  reconFlags:
+    "Todos los registros cuentan; un aviso dice por qué quizá quieras revisarlo.",
   workDatesIn: (zone) => `Fechas de trabajo en ${zone}.`,
   noHoursYet: "Todavía no ha terminado ninguna hora en estos días.",
   reconTotal: (hours) => `${hours} h en estos días`,
@@ -1054,7 +1056,7 @@ export const es: Catalog = {
     "Este tiempo dejará de contar. Si sigue abierto, primero se marca la salida. Sus registros se conservan.",
   addMissingHours: "Agregar horas que faltan",
   missingHoursExplain:
-    "Horas que nadie registró: una entrada y, cuando se sabe, la salida. Cuentan de inmediato, con el aviso de hora puesta a mano.",
+    "Horas que nadie registró: una entrada y, cuando se sabe, la salida. Cuentan de inmediato, con el aviso de hora puesta a mano. No se registra ningún descanso con ellas.",
   missingFromShift: "Puesto a partir de su turno de ese día. Cambia lo que sea distinto.",
   missingClockIn: "Entrada",
   missingClockOut: "Salida (opcional)",
@@ -1113,6 +1115,13 @@ export const es: Catalog = {
       "Todavía no hay salida, así que este tiempo no está en ninguna cifra de abajo.",
     stillOpenBadge: "trabajando",
     emptyFlagged: "No hay avisos en estos días.",
+    flagsLine: (sentLater) =>
+      "Todos los registros cuentan. Un aviso con número pide revisión." +
+      (sentLater === 0
+        ? ""
+        : sentLater === 1
+          ? " Otro día solo se envió después, desde el teléfono; el día dice qué registros."
+          : ` Otros ${sentLater} días solo se enviaron después, desde el teléfono; el día dice qué registros.`),
     noCrew:
       "No hay personal activo, así que no hay horas que mostrar. Agrega a las personas que trabajan contigo.",
     export: "Exportar para nómina",
@@ -1120,10 +1129,10 @@ export const es: Catalog = {
     exportTotal: (hours) => `${hours} h en total`,
     exportFlagged: (n) =>
       n === 0
-        ? "No hay registros con avisos."
+        ? "Ningún registro pide revisión."
         : n === 1
-          ? "1 registro con aviso que quizá quieras revisar antes."
-          : `${n} registros con avisos que quizá quieras revisar antes.`,
+          ? "1 registro pide revisión."
+          : `${n} registros piden revisión.`,
     exportOpen: (n) =>
       n === 0
         ? "Nadie sigue trabajando."

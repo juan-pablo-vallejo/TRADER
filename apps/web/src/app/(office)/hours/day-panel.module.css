@@ -4,6 +4,31 @@
   margin: 0 0 var(--space-2);
   color: var(--ink-secondary);
 }
+/* The clock they left running on another day, over this one's: in its tone (hours-view.ts,
+   openTone), its mark on the first line. */
+.running {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+}
+.running p {
+  margin: 0;
+}
+.running svg {
+  flex: none;
+  margin-top: var(--space-1);
+}
+.attention {
+  background: var(--attention-tint);
+  color: var(--attention-ink);
+}
+.active {
+  background: var(--active-tint);
+  color: var(--active-ink);
+}
 .day {
   margin: var(--space-6) 0 0;
 }
@@ -88,12 +113,9 @@
   font-variant-numeric: tabular-nums;
 }
 /* A line's flags stand at its right edge, so down a session they share one. */
-.badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1);
+.said {
   margin-left: auto;
+  text-align: right;
 }
 .was {
   display: flex;

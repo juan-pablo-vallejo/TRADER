@@ -10,6 +10,7 @@
 // someone is on the clock. A voided session adds nothing anywhere. A cell carries every flag
 // of the entries its sessions are made of, and the marks of those sessions (marks.ts). Hours
 // are integer hundredths everywhere: no float is ever an hour.
+import { asksForLook } from "../contract/clock";
 import type { EntryFlag } from "../sync/flags";
 import type { sessionAccounting } from "./accounting";
 import { DAY_FLAGS, marksOf, type DayFlag } from "./marks";
@@ -37,10 +38,12 @@ export type DayCell = {
   hundredths: number;
   // Sessions with no clock-out yet.
   openSessions: number;
-  // Entries in effect behind this cell's sessions that carry a flag: what the office may
-  // want to look at before it runs payroll. A session's marks are its clock-out's. An entry
-  // is counted once, whatever it holds.
+  // Entries in effect behind this cell's sessions that carry a flag. A session's marks are
+  // its clock-out's. An entry is counted once, whatever it holds.
   flaggedEntries: number;
+  // Those of them that ask for a look (contract/clock.ts, asksForLook): what the office may
+  // want to see before it runs payroll. One that was only sent later is not among them.
+  askingEntries: number;
   // Every flag of the entries in effect behind this cell's sessions, then every mark of
   // those sessions, in DAY_FLAGS' order.
   flags: DayFlag[];
@@ -72,6 +75,7 @@ export function dayHours(
         hundredths: 0,
         openSessions: 0,
         flaggedEntries: 0,
+        askingEntries: 0,
         flags: [],
         seen: new Set(),
       };
@@ -82,6 +86,7 @@ export function dayHours(
     for (const [i, id] of s.eventSourceIds.entries()) {
       const held: DayFlag[] = [...flagsOf(id), ...(i === last ? marks : [])];
       if (held.length > 0) cell.flaggedEntries++;
+      if (held.some(asksForLook)) cell.askingEntries++;
       for (const f of held) cell.seen.add(f);
     }
     if (!counted.complete) cell.openSessions++;

@@ -171,8 +171,8 @@ export const en = {
     noHours: "No hours to show.",
     stillOpen: "On the clock",
     dayTotal: (hours: string) => `${hours} in all`,
-    // Why the office may look at an entry, in words, each led by the office's own name for
-    // the flag (reasonTags), as the phone says it.
+    // What each flag of an entry says, in words, as the phone says it: one that asks for a
+    // look is led by the office's own name for it (reasonTags).
     flags: {
       offline: "Offline: saved on the phone and sent later.",
       corrected: "Corrected: the office corrected this.",
@@ -1107,8 +1107,8 @@ export const en = {
   previewNone: "Enter every time, in order, to see the hours they give.",
   entryVoids: "Voids this time",
   reasonTags: {
-    // Badges: each starts with a capital, as every other badge does.
-    offline: "Offline",
+    // Each starts with a capital, as a badge's word does.
+    offline: "Sent later",
     corrected: "Corrected",
     user_timed: "Entered by hand",
     location: "Location",
@@ -1119,9 +1119,11 @@ export const en = {
     long_stretch: `Over ${LONG_STRETCH_HOURS} hours on the clock`,
   },
   reconExplain: "Each person's hours by day and job, for the days you choose.",
-  // Beside the hours themselves, where they are read (hours-screen.tsx).
+  // Beside the hours themselves, where they are read (hours-screen.tsx): how they add up and,
+  // over a list of days, what a flag is.
   reconRules:
-    "Every entry counts; a flag says why you may want to look at it. A day's time on a job is added up first, then rounded to the hundredth of an hour.",
+    "A day's time on a job is added up first, then rounded to the hundredth of an hour.",
+  reconFlags: "Every entry counts; a flag says why you may want to look at it.",
   workDatesIn: (zone: string) => `Work dates in ${zone}.`,
   noHoursYet: "No hours have ended on these days yet.",
   reconTotal: (hours: string) => `${hours} h on these days`,
@@ -1160,7 +1162,7 @@ export const en = {
     "This time will no longer count. If it is still on the clock, it is clocked out first. Its entries stay on record.",
   addMissingHours: "Add missing hours",
   missingHoursExplain:
-    "Hours nobody recorded: a clock in and, when it is known, the clock out. They count at once, flagged as entered by hand.",
+    "Hours nobody recorded: a clock in and, when it is known, the clock out. They count at once, flagged as entered by hand. No break is recorded with them.",
   // The form opened on the person's shift of that day.
   missingFromShift: "Filled in from their shift that day. Change what differs.",
   missingClockIn: "Clock in",
@@ -1224,6 +1226,15 @@ export const en = {
     openExplain: "No clock-out yet, so this time is in no figure below.",
     stillOpenBadge: "on the clock",
     emptyFlagged: "Nothing is flagged on these days.",
+    // Under the week: what the mark in a cell says, and how many days have none though they
+    // hold a flag, each one person's day.
+    flagsLine: (sentLater: number) =>
+      "Every entry counts. A flag with a number asks for a look." +
+      (sentLater === 0
+        ? ""
+        : sentLater === 1
+          ? " 1 more day was only sent later, from the phone; the day says which entries."
+          : ` ${sentLater} more days were only sent later, from the phone; the day says which entries.`),
     // A company with no active worker, and nobody with hours: the way on is People.
     noCrew:
       "There is no active crew, so there are no hours to show. Add the people who work for you.",
@@ -1232,10 +1243,10 @@ export const en = {
     exportTotal: (hours: string) => `${hours} h in all`,
     exportFlagged: (n: number) =>
       n === 0
-        ? "No flagged entries."
+        ? "No entries ask for a look."
         : n === 1
-          ? "1 flagged entry you may want to look at first."
-          : `${n} flagged entries you may want to look at first.`,
+          ? "1 entry asks for a look."
+          : `${n} entries ask for a look.`,
     exportOpen: (n: number) =>
       n === 0
         ? "Nobody is still on the clock."

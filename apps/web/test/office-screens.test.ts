@@ -3,7 +3,7 @@
 // bubble, where the focus goes, the stacked row's lines and targets, placeholder rows that
 // hold their room, and reads that stop. The browser suite (e2e/office.local.ts) sees the
 // same on a page.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -64,6 +64,40 @@ describe("a field the browser refuses", () => {
         ).toEqual([file, true]);
       }
     }
+  });
+});
+
+describe("a refusal", () => {
+  // Its sentence is in ink (controls.module.css, .error): the mark is what says it is one.
+  it("leads with the problem's mark, wherever the office says one", () => {
+    const app = fileURLToPath(new URL("../src/app/", import.meta.url));
+    const lines = readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .flatMap((file) =>
+        read(file)
+          .split("controls.error}")
+          .slice(1)
+          .map((after) => [
+            file,
+            after
+              .slice(0, after.search(/<\/(p|span)>/))
+              .includes('<ToneIcon tone="problem" />'),
+          ]),
+      );
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter(([, marked]) => marked !== true)).toEqual([]);
+    expect(read("note.tsx")).toContain(
+      '{shown === "error" && <ToneIcon tone="problem" />}',
+    );
+  });
+});
+
+describe("Today", () => {
+  it("flags a clock left open on an earlier day, and keeps the problem's mark for money overdue", () => {
+    const today = read("(office)/today/today-screen.tsx");
+    expect(today).toContain('<StatusBadge tone="attention" label={t.stillOpen} />');
+    expect(today.match(/tone="problem"/g)).toHaveLength(1);
+    expect(today).toContain('<StatusBadge tone="problem" label={f.money(');
   });
 });
 

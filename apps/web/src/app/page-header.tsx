@@ -97,7 +97,8 @@ export function PageHeader({
         : factPending;
   return (
     <div className={controls.pageHeader}>
-      <div className={controls.band}>
+      {/* `data-navy`: a status with no tint takes white on it (badge.module.css). */}
+      <div className={controls.band} data-navy>
         {above !== undefined && <div className={controls.whole}>{above}</div>}
         <div className={controls.titleRow}>
           <h1

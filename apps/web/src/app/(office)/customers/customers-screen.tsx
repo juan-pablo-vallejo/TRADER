@@ -17,6 +17,7 @@ import { Note } from "../../note";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge } from "../../status-badge";
+import { CUSTOMER_LOOK } from "../../status-look";
 import { JobsTabs } from "../../jobs-tabs";
 import { PageHeader, CREATE_FORM_ID, focusCreateAction } from "../../page-header";
 import { LoadingRows } from "../../loading-rows";
@@ -296,9 +297,9 @@ function CustomersTable({
       header: t.status,
       cell: (row) =>
         row.deactivatedAt === null ? (
-          <StatusBadge tone="done" label={t.customerActive} />
+          <StatusBadge {...CUSTOMER_LOOK.active} label={t.customerActive} />
         ) : (
-          <StatusBadge tone="neutral" label={t.customerDeactivated} />
+          <StatusBadge {...CUSTOMER_LOOK.deactivated} label={t.customerDeactivated} />
         ),
     },
   ];

@@ -32,9 +32,10 @@ export const exportOutput = z.strictObject({
   // What the file adds up to, for the office to check against the screen.
   hundredths: z.number().int(),
   // What the range still holds that the office may want to settle first: entries that
-  // carry a flag or a mark, and sessions with no clock-out, whose time is in no row of the
-  // file.
+  // carry a flag or a mark, those of them that ask for a look, and sessions with no
+  // clock-out, whose time is in no row of the file.
   flaggedEntries: z.number().int(),
+  askingEntries: z.number().int(),
   openSessions: z.number().int(),
 });
 
@@ -85,6 +86,7 @@ export async function exportHours(
     csv: payrollCsv(read.cells),
     hundredths: read.totals.hundredths,
     flaggedEntries: read.totals.flaggedEntries,
+    askingEntries: read.totals.askingEntries,
     openSessions: read.totals.openSessions,
   };
 }

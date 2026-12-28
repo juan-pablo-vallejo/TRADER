@@ -77,10 +77,17 @@ const figures = {
   openSessions: z.number().int(),
   // Entries that carry a flag, a stretch's marks being its clock-out's, each counted once.
   flaggedEntries: z.number().int(),
+  // Those of them that ask for a look: every one but an entry that was only sent later.
+  askingEntries: z.number().int(),
 };
 type Figures = { [K in keyof typeof figures]: number };
 
-const NOTHING: Figures = { hundredths: 0, openSessions: 0, flaggedEntries: 0 };
+const NOTHING: Figures = {
+  hundredths: 0,
+  openSessions: 0,
+  flaggedEntries: 0,
+  askingEntries: 0,
+};
 
 // The sum of cells' figures. Each cell was rounded once (hours.ts); nothing is rounded here.
 function sumOf(cells: readonly Figures[]): Figures {
@@ -89,6 +96,7 @@ function sumOf(cells: readonly Figures[]): Figures {
     sum.hundredths += c.hundredths;
     sum.openSessions += c.openSessions;
     sum.flaggedEntries += c.flaggedEntries;
+    sum.askingEntries += c.askingEntries;
   }
   if (!Object.values(sum).every(Number.isSafeInteger)) {
     throw new Error("a total of hours is a whole number of hundredths");
@@ -237,6 +245,7 @@ export async function readHours(
       hundredths: c.hundredths,
       openSessions: c.openSessions,
       flaggedEntries: c.flaggedEntries,
+      askingEntries: c.askingEntries,
       flags: c.flags,
     }));
   // The days of some cells, each with the sum of its cells and the flags any of them holds.

@@ -2,6 +2,7 @@
 // (labor/fold.ts) refuses anything else; the phone's clock reads its own records through the
 // same table, so it never shows a state the server will not reach, and never offers a tap the
 // server will refuse.
+import type { ENTRY_FLAGS } from "./enums";
 
 // Where a person's clock stands: off, on the clock, or on a break.
 export type ClockStep = "idle" | "working" | "paused";
@@ -35,6 +36,11 @@ export const LONG_STRETCH_HOURS = 12;
 // LONG_STRETCH_HOURS from clock-in to clock-out, breaks included.
 export const MARKS = ["ended_on_break", "long_stretch"] as const;
 export type Mark = (typeof MARKS)[number];
+
+// Whether a flag or a mark asks the office for a look. Every one does but `offline`, which
+// says how the entry came, kept on the phone and sent later, and nothing against its time.
+export const asksForLook = (flag: (typeof ENTRY_FLAGS)[number] | Mark): boolean =>
+  flag !== "offline";
 
 // Whether a person's day on a job has a line of its own, on Hours' list and in the payroll
 // file: one with hours, and a marked one whatever its hours round to, since a break nobody

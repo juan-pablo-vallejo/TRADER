@@ -83,10 +83,12 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
   starts. An admin can end a started shift early to move someone. Removing a shift asks
   nothing: Undo brings it back.
 - Hours: a week of every active worker by days, with hours or without. Every entry counts.
-  Flags are badges, and so are a clock-out on a break and more than 12 hours on the clock. A
-  day opens in a side panel, a blank one too, where a mistake is fixed with a correcting
-  entry and missing hours start from that day's shift. Payroll hours export as CSV for any
-  date range, with the same marks.
+  A flag stands where something asks for a look, a clock-out on a break and more than 12
+  hours on the clock among them: in the week a mark with its number, in a day one line of
+  words. A day that was only sent later has no mark; a line under the week counts such days,
+  and Flagged only still lists them. A day opens in a side panel, a blank one too, where a
+  mistake is fixed with a correcting entry and missing hours start from that day's shift.
+  Payroll hours export as CSV for any date range, with every flag.
 - Jobs, and a page per job: its people, hours, invoices, notes and location. The location
   is found from the address when it is saved, and later by itself while the job has none,
   shown with a link to check it, and corrected by a pasted link or from the phone. Its
@@ -107,19 +109,19 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
 
 **Across the office.** The screens are tabs in the header, with no sidebar; below 768 px
 they fold into the menu. A screen arrives with its rows. One table, one set of status
-badges, a side panel for a row's detail, filters kept in the address, Undo on schedule
-edits, keyboard row movement, a command menu. A save over what another screen changed
-meanwhile stops and shows it, except a worker's sign-in email or number, which asks first
-and then saves.
+marks (a badge while something is open, its word and sign alone once it is finished), a side
+panel for a row's detail, filters kept in the address, Undo on schedule edits, keyboard row
+movement, a command menu. A save over what another screen changed meanwhile stops and shows
+it, except a worker's sign-in email or number, which asks first and then saves.
 Compact on a laptop, large targets on a phone. A table shows rows where its own column is
 720 px or wider and stacks them into cards below that, whatever the window.
 
 **The look.** D'Sierra's brand. Their roller and brush is the icon. The office, the phone
 app, the homepage and the two sign-in screens are on one scheme: their red for an action,
 the one main button of a view (on the homepage the main action is WhatsApp's own button,
-drawn as WhatsApp gives it, and Email is the second); their navy for what is chosen, a
-link, an active tab and a control's edge; the office's current screen is marked in white
-on the navy header. The status tones are their own. Bodoni Moda is for display headings,
+drawn as WhatsApp gives it, and Email is the second); their navy for what is chosen, what
+removes, a link, an active tab and a control's edge; the office's current screen is marked in
+white on the navy header. The status tones are their own. Bodoni Moda is for display headings,
 their wordmark and the homepage's fact figures only; everything else is Inter. A phone
 screen opens under their navy, its title in Bodoni Moda and its main fact (Today's clock,
 the person's name) on the navy, over their navy's palest tint. An office screen opens under
@@ -218,10 +220,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-2. The office's colours, marks and states: a flag or a badge only where something asks for a
-   look; Verified, Active, Paid and Void plain words with their mark; a clock left open is
-   amber; what removes is navy; a refusal's sentence in ink; the export's count of flagged
-   entries from the server; missing hours say no break is recorded with them.
 3. The office's measures and the page's head: rows of 48 px, gaps of 32, 24 and 16, one
    height for the navy head, tables from 700 px of their own column. Beside 768 px, the
    widths 1,024 and 1,200 px and a height of 480.

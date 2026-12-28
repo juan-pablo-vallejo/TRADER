@@ -2,8 +2,8 @@
 
 // A worker's Week, read only, from their own pull (`sync.pull`), as their phone's Week reads:
 // their shifts from today on, by day, today first; then their hours by day, newest first,
-// each session with its times, its length and the flags the office may look at, in words
-// (worker-view.ts). Nothing scheduled says so and who to ask. Nothing here writes.
+// each session with its times, its length and its flags, in words (worker-view.ts). Nothing
+// scheduled says so and who to ask. Nothing here writes.
 import { dayIn } from "@trader/api/contract";
 import { useQuery } from "@tanstack/react-query";
 
@@ -15,7 +15,7 @@ import { PULL_INPUT } from "../../pull-input";
 import { ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useNow } from "./use-now";
-import { hoursByDay, shiftDays } from "./worker-view";
+import { flagTone, hoursByDay, shiftDays } from "./worker-view";
 import styles from "./worker.module.css";
 
 import type { PullOutput } from "@trader/api/contract";
@@ -121,11 +121,9 @@ function Shown({ data, now }: { data: PullOutput; now: number }) {
                     </span>
                     <span className={`secondary ${styles.figures}`}>
                       {/* Clock-in to clock-out, as a shift's times are written. */}
-                      {`${f.clock(session.startedAt, zone)}–${
-                        session.endedAt === null
-                          ? s.stillOpen
-                          : f.clock(session.endedAt, zone)
-                      }`}
+                      {session.endedAt === null
+                        ? `${f.clock(session.startedAt, zone)}–${s.stillOpen}`
+                        : f.stretch(session.startedAt, session.endedAt, zone)}
                     </span>
                     <span className={`body-strong ${styles.figures}`}>
                       {f.duration(session.workedMs)}
@@ -133,8 +131,11 @@ function Shown({ data, now }: { data: PullOutput; now: number }) {
                     {flags.length > 0 && (
                       <ul className={styles.flags}>
                         {flags.map((flag) => (
-                          <li key={flag} className="secondary">
-                            <ToneIcon tone="attention" />
+                          <li
+                            key={flag}
+                            className={`secondary ${styles[flagTone(flag)]}`}
+                          >
+                            <ToneIcon tone={flagTone(flag)} />
                             {s.flags[flag]}
                           </li>
                         ))}

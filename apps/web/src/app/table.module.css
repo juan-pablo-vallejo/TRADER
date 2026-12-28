@@ -62,9 +62,6 @@
 .status {
   color: var(--ink-secondary);
 }
-.attention {
-  color: var(--problem-ink);
-}
 
 /* A row's name as a link to that record's own page: the whole row height is its target.
    The class goes on the link, never on the cell: a cell drawn as a flex box stops being a
@@ -200,25 +197,27 @@
 .lines tr td:not(:first-child) a {
   margin: 0;
 }
-/* The week's columns. The name and the total keep room for theirs; the days share the rest,
-   each as narrow as its head and its widest cell. */
+/* The week's columns. The name keeps room for its own; each day and the total start from one
+   width, so what marks a day holds hardly moves a column. Where the page is too narrow for
+   that, each is as wide as its head and its widest cell. */
 .lines {
   table-layout: auto;
 }
 .lines thead th:first-child {
   width: var(--figure-column);
 }
-.lines thead th:last-child {
+.lines thead th:not(:first-child) {
   width: var(--action-column);
 }
 /* A day's head and the total keep the cell's edge, so a head stands over its figures and
    figures line up down a stacked row too. A day's head stays on one line however narrow
-   its day. */
+   its day, and a figure is never parted from its unit. */
 .lines th:not(:first-child),
 .lines td:not(:first-child) {
   padding: 0 var(--space-1);
 }
-.lines thead th {
+.lines thead th,
+.lines td:not(:first-child) {
   white-space: nowrap;
 }
 /* One line, the row's height: the figure at the cell's right edge, first in the markup and

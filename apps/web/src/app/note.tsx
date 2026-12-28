@@ -1,7 +1,7 @@
 // The result note: one `secondary` line beneath the control that caused
 // it, announced to a screen reader. "Saved." reads in `synced`, "No change." in
 // `ink-secondary`, an informational line in `ink`; anything else is a refusal or a failure, in
-// `attention` and announced at once.
+// `ink` after the problem's mark and announced at once.
 import { useEffect, useRef } from "react";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
@@ -14,7 +14,8 @@ type Tone = "saved" | "neutral" | "info" | "error";
 export function Note({ text, tone }: { text: string | null; tone?: Tone }) {
   const { t } = useStrings();
   // "Saved." or "No change." said before the language changed is said again in the new
-  // one, and keeps its tone: never a red "Saved." in English on a Spanish page.
+  // one, and keeps its tone: never a "Saved." in English, marked as a refusal, on a
+  // Spanish page.
   const said =
     text === en.saved || text === es.saved
       ? t.saved

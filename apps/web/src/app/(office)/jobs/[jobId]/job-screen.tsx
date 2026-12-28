@@ -25,23 +25,18 @@ import { useStrings } from "../../../i18n";
 import { LoadingRows } from "../../../loading-rows";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
-import { StatusBadge, type Tone } from "../../../status-badge";
+import { StatusBadge } from "../../../status-badge";
+import { INVOICE_LOOK, JOB_LOOK } from "../../../status-look";
 import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
 import { uuidv7 } from "../../../uuidv7";
 import { locationText } from "../location";
-import { STATUS_TONES } from "../../invoices/invoices-screen";
 import styles from "./job.module.css";
 import table from "../../../table.module.css";
 import { WriteButton } from "../../../write-button";
 
 const STEPS = ["scheduled", "hoursRecorded", "invoiced", "paid"] as const;
 type Step = (typeof STEPS)[number];
-const JOB_TONES: Record<"open" | "complete" | "archived", Tone> = {
-  open: "active",
-  complete: "done",
-  archived: "neutral",
-};
 
 export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: string }) {
   const { t, f } = useStrings();
@@ -171,7 +166,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       key: "state",
       header: t.invoices.statusHeader,
       cell: (i) => (
-        <StatusBadge tone={STATUS_TONES[i.status]} label={t.invoices.status[i.status]} />
+        <StatusBadge {...INVOICE_LOOK[i.status]} label={t.invoices.status[i.status]} />
       ),
     },
     {
@@ -221,9 +216,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         above={back}
         title={job.name}
         lead={job.customer.name}
-        badge={
-          <StatusBadge tone={JOB_TONES[job.status]} label={t.jobStatus[job.status]} />
-        }
+        badge={<StatusBadge {...JOB_LOOK[job.status]} label={t.jobStatus[job.status]} />}
         actions={action}
       />
       <RefreshFailed reads={[read]} />

@@ -32,6 +32,22 @@ describe("the contract's restated lists", () => {
     );
   });
 
+  // The one rule of what stands as a flag in the office, held for every flag and every mark
+  // there is: another in either list is decided here before it is shown.
+  it("say which flags and marks ask the office for a look: every one but sent later", () => {
+    const all = [...contract.ENTRY_FLAGS, ...contract.MARKS];
+    expect(all.map((flag) => [flag, contract.asksForLook(flag)])).toEqual([
+      ["offline", false],
+      ["corrected", true],
+      ["user_timed", true],
+      ["location", true],
+      ["clock_skewed", true],
+      ["unscheduled", true],
+      ["ended_on_break", true],
+      ["long_stretch", true],
+    ]);
+  });
+
   it("name every labor rejection code once, the server's union exactly", () => {
     expect(sameCodes).toBe(true);
     expect(new Set(contract.LABOR_REJECTION_CODES).size).toBe(

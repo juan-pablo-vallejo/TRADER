@@ -1,16 +1,16 @@
 "use client";
 
 // The invoice list, on the shared table: number, customer, job, the day issued, the day
-// due, the balance and the status as a badge (contract/invoice-status.ts names it; the
-// server answers it), with Not sent beside it, neutral, where something is owed and no email
-// has gone (invoices-view.ts). Drafts, Outstanding, Overdue and Paid are presets in the
-// address.
+// due, the balance and the status (contract/invoice-status.ts names it; the server answers
+// it), a badge until the invoice is paid or void (status-look.ts), with Not sent beside it
+// in plain words where something is owed and no email has gone (invoices-view.ts). Drafts,
+// Outstanding, Overdue and Paid are presets in the address.
 // The band says what is outstanding, and a line under it what is overdue and what was paid
 // this month, the server's figures. Drafts come first, then the issued by number, newest
 // first, each one a link to its invoice. The header's action starts a draft for a jobsite —
 // its customer is the jobsite's — under an id minted here for that jobsite, so a start sent
 // again is the same draft, and opens it.
-import { OUTSTANDING, type InvoiceStatus } from "@trader/api/contract";
+import { OUTSTANDING } from "@trader/api/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,7 +26,8 @@ import { Note } from "../../note";
 import { CREATE_FORM_ID, PageHeader } from "../../page-header";
 import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
-import { StatusBadge, type Tone } from "../../status-badge";
+import { StatusBadge } from "../../status-badge";
+import { INVOICE_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
@@ -133,15 +134,6 @@ const shows = (preset: Preset, row: Row): boolean =>
       : preset === "outstanding"
         ? OUTSTANDING.includes(row.status)
         : row.status === preset;
-
-export const STATUS_TONES: Record<InvoiceStatus, Tone> = {
-  draft: "attention",
-  issued: "active",
-  partly_paid: "active",
-  paid: "done",
-  overdue: "problem",
-  void: "neutral",
-};
 
 // The line above the list, each figure the server's (`invoice.totals`): the overdue part of
 // what is outstanding, and what was paid this month. A currency is never added to
@@ -250,8 +242,8 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       header: s.statusHeader,
       cell: (i) => (
         <span className={styles.marks}>
-          <StatusBadge tone={STATUS_TONES[i.status]} label={s.status[i.status]} />
-          {notSent(i) && <StatusBadge tone="neutral" label={s.notSent} />}
+          <StatusBadge {...INVOICE_LOOK[i.status]} label={s.status[i.status]} />
+          {notSent(i) && <StatusBadge {...INVOICE_LOOK.not_sent} label={s.notSent} />}
         </span>
       ),
     },

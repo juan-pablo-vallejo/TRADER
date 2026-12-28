@@ -1,7 +1,7 @@
-// A row of steps, each reached or not yet: where a job stands, and an invoice. Each is a
-// badge with its icon and its words, so reached is never said by colour alone, and one not
-// reached says so in words. The list is named for a screen reader by `label`, or by the
-// heading `labelledBy` names.
+// A row of steps, each reached or not yet: where a job stands, and an invoice. Each is its
+// icon and its words, with no tint, as every state that asks for nothing is; reached is never
+// said by colour alone, and one not reached says so in words. The list is named for a screen
+// reader by `label`, or by the heading `labelledBy` names.
 import { StatusBadge } from "./status-badge";
 import styles from "./steps.module.css";
 
@@ -26,6 +26,7 @@ export function Steps({
           data-reached={step.reached ? "yes" : "no"}
         >
           <StatusBadge
+            plain
             tone={step.reached ? "done" : "neutral"}
             label={step.reached ? step.label : notYet(step.label)}
           />

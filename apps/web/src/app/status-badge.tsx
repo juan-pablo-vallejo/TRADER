@@ -1,14 +1,17 @@
 // A status as a badge, on the five tones of theme.css: neutral, active, done, attention,
 // problem. Always an icon and a word beside the tint: the color alone says nothing to
 // someone who cannot tell it apart. The icon is decoration and hidden from a screen
-// reader, which reads the word. `FlagBadges` is the flags of a cell of the hours, the marks of
-// its stretches among them, each in the catalog's word for it.
+// reader, which reads the word. A status that is finished is `plain`: the icon and the word,
+// with no tint (status-look.ts says which). `FlagCount` and `FlagWords` are the flags of the
+// hours, the marks of its stretches among them, each in the catalog's word for it.
+import { asksForLook } from "@trader/api/contract";
+
 import styles from "./badge.module.css";
 import { useStrings } from "./i18n";
 import type { Catalog } from "./i18n/en";
 
 export const TONES = ["neutral", "active", "done", "attention", "problem"] as const;
-export type Tone = (typeof TONES)[number];
+type Tone = (typeof TONES)[number];
 
 // One small mark per tone, drawn in the tone's ink.
 const ICONS: Record<Tone, string> = {
@@ -42,9 +45,11 @@ export function ToneIcon({ tone, size = 14 }: { tone: Tone; size?: number }) {
   );
 }
 
-export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
+export type Look = { tone: Tone; plain?: boolean };
+
+export function StatusBadge({ tone, plain = false, label }: Look & { label: string }) {
   return (
-    <span className={`${styles.badge} ${styles[tone]}`}>
+    <span className={`${styles.badge} ${styles[tone]}${plain ? ` ${styles.plain}` : ""}`}>
       <ToneIcon tone={tone} />
       {label}
     </span>
@@ -53,36 +58,66 @@ export function StatusBadge({ tone, label }: { tone: Tone; label: string }) {
 
 export type Flag = keyof Catalog["reasonTags"];
 
-// A day's flags in a cell of the week: one mark and how many, so the row keeps its height
-// whatever the day carries. The mark is read as the count and each flag's name; the day's
-// panel, which the cell opens, lists them in words. Nothing at all for no flags.
-export function FlagCount({ flags }: { flags: readonly Flag[] }) {
+// A day's flags in a cell of the week: one mark and how many ask for a look, so the row
+// keeps its height whatever the day carries. The mark is read as the count and the name of
+// each; the day's panel, which the cell opens, says every flag in words. Where none asks,
+// nothing at all; or, in a week that lists flagged days alone (`quiet`), the same mark in
+// grey and without a number, so that the day says why it is there.
+export function FlagCount({
+  flags,
+  quiet = false,
+}: {
+  flags: readonly Flag[];
+  quiet?: boolean;
+}) {
   const { t } = useStrings();
-  if (flags.length === 0) return null;
-  const names = flags.map((flag) => t.reasonTags[flag]).join(", ");
+  const asking = flags.filter(asksForLook);
+  const asks = asking.length > 0;
+  const marked = asks ? asking : quiet ? flags : [];
+  if (marked.length === 0) return null;
+  const names = marked.map((flag) => t.reasonTags[flag]).join(", ");
   return (
     <span
       role="img"
-      aria-label={t.flagCount(flags.length, names)}
+      aria-label={asks ? t.flagCount(asking.length, names) : names}
       title={names}
-      className={`${styles.badge} ${styles.attention}`}
+      className={`${styles.badge} ${asks ? styles.attention : styles.neutral}`}
     >
       <ToneIcon tone="attention" />
-      {flags.length}
+      {asks && asking.length}
     </span>
   );
 }
 
-// Why the office may want to look: one badge per flag, in the order given (the server's).
+// Flags in one line of words: those that ask for a look, in the order given (the server's),
+// after one mark, then in quiet grey the one that does not. `said` is a flag's word where its
+// entry tells more than the flag's name; none `asks` on an entry that no longer counts.
 // Nothing at all for no flags.
-export function FlagBadges({ flags }: { flags: readonly Flag[] }) {
+export function FlagWords({
+  flags,
+  said = {},
+  asks = true,
+}: {
+  flags: readonly Flag[];
+  said?: Partial<Record<Flag, string>>;
+  asks?: boolean;
+}) {
   const { t } = useStrings();
   if (flags.length === 0) return null;
+  const words = (of: readonly Flag[]) =>
+    of.map((flag) => said[flag] ?? t.reasonTags[flag]).join(", ");
+  const asking = asks ? flags.filter(asksForLook) : [];
+  const quiet = asks ? flags.filter((flag) => !asksForLook(flag)) : flags;
   return (
-    <span className={styles.badges}>
-      {flags.map((flag) => (
-        <StatusBadge key={flag} tone="attention" label={t.reasonTags[flag]} />
-      ))}
+    <span className={styles.words}>
+      {asking.length > 0 && (
+        <span className={styles.asking}>
+          <ToneIcon tone="attention" />
+          {words(asking)}
+        </span>
+      )}
+      {asking.length > 0 && quiet.length > 0 && ", "}
+      {words(quiet)}
     </span>
   );
 }

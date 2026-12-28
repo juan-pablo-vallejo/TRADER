@@ -6,7 +6,14 @@
 import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
 
-import { addDays, hasLine, isDay, MAX_RANGE_DAYS, mondayOf } from "@trader/api/contract";
+import {
+  addDays,
+  asksForLook,
+  hasLine,
+  isDay,
+  MAX_RANGE_DAYS,
+  mondayOf,
+} from "@trader/api/contract";
 
 type Outputs = inferRouterOutputs<AppRouter>;
 export type Hours = Outputs["labor"]["hours"];
@@ -166,6 +173,18 @@ export function weekTotals(
   return days.map((day) => answer.days.find((d) => d.workDate === day) ?? null);
 }
 
+// Whether a person's day carries a flag and none that asks for a look (contract/clock.ts,
+// asksForLook): its entries were only sent later, and its cell in the week has no flag.
+export const onlySentLater = (day: Pick<Day, "flags">): boolean =>
+  day.flags.length > 0 && !day.flags.some(asksForLook);
+
+// How many of the answer's days, each one person's, were only sent later: said under the
+// week. Not one whose clock is still running, which its cell says.
+export const daysSentLater = (answer: Hours): number =>
+  answer.workers
+    .flatMap((w) => w.days)
+    .filter((day) => day.openSessions === 0 && onlySentLater(day)).length;
+
 // The cells with a line of their own (contract/clock.ts, hasLine: the payroll file's rule),
 // for a range that is not a week: by person (the server's order, by name), then by work date
 // and job.
@@ -187,6 +206,11 @@ export function listRows(answer: Hours): Cell[] {
 export function stillOpen(answer: Hours): Cell[] {
   return answer.cells.filter((c) => c.openSessions > 0);
 }
+
+// The tone of a clock still running: attention's when it runs since a day before the
+// company's today, for it asks for a correction; active, somebody at work, on today's own.
+export const openTone = (workDate: string, today: string): "attention" | "active" =>
+  workDate < today ? "attention" : "active";
 
 // The hours as a file. The mark at its start says UTF-8: without it Excel reads an accented
 // name in the machine's own old encoding.

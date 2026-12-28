@@ -30,9 +30,14 @@ export function EditorFooter({ children }: { children: ReactNode }) {
   return <div className={table.footer}>{children}</div>;
 }
 
+// Two quick taps of a finger, at the most this far apart in ms.
+const DOUBLE_TAP_MS = 500;
+
 // A destructive action: ceremony matches consequence. The first press
 // only shows what will happen, in a sentence, with the action and a way out; the second does
-// it. Never a bare "Are you sure?". `quiet` is the text form, for removing one item of a list.
+// it. Never a bare "Are you sure?". The second press of a double click, or of two quick taps,
+// is no answer: the question's own button may just have come to stand under it.
+// `quiet` is the text form, for removing one item of a list.
 // Focus moves to Cancel, the safe choice, so a held Enter cannot confirm; both buttons are
 // described by the sentence, so a screen reader reads the consequence with them; and focus
 // returns to the first button when the question closes. With `acknowledge`, the question
@@ -74,6 +79,8 @@ export function DestructiveAction({
   const effectId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
+  const openedAt = useRef(0);
+  const byTouch = useRef(false);
   // The act was confirmed here, and the button holds the focus while it is on its way.
   const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
@@ -104,9 +111,10 @@ export function DestructiveAction({
         className={quiet ? controls.quiet : look}
         disabled={disabled && !held}
         aria-disabled={held || undefined}
-        onClick={() => {
+        onClick={(e) => {
           if (disabled) return;
           if (guard !== undefined && !guard()) return;
+          openedAt.current = e.timeStamp;
           setConfirmed(false);
           setAsking(true);
         }}
@@ -136,7 +144,16 @@ export function DestructiveAction({
           className={look}
           disabled={disabled || (acknowledge !== undefined && !ticked)}
           aria-describedby={effectId}
-          onClick={() => {
+          onPointerDown={(e) => {
+            byTouch.current = e.pointerType === "touch";
+          }}
+          onClick={(e) => {
+            // A browser counts a mouse's presses. Safari on a phone calls every tap the
+            // first, so a finger's are told by the time since the question opened.
+            const again =
+              e.detail > 1 ||
+              (byTouch.current && e.timeStamp - openedAt.current < DOUBLE_TAP_MS);
+            if (again) return;
             close();
             setConfirmed(true);
             onConfirm();
@@ -147,7 +164,7 @@ export function DestructiveAction({
         <button
           type="button"
           autoFocus
-          className={controls.secondary}
+          className={controls.textAction}
           aria-describedby={effectId}
           onClick={close}
         >

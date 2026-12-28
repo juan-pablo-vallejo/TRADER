@@ -55,26 +55,31 @@ a.secondary {
 }
 
 /* Secondary button: 48 pt, surface with border, ink label. */
-.secondary {
+.secondary,
+.destructive {
   min-height: var(--target);
   padding: 0 var(--space-4);
   background: var(--surface);
   color: var(--ink);
   border: var(--hairline) solid var(--control-border);
 }
+/* A button that removes: the secondary's shape, its label in navy; never full width. Its
+   question or its Undo is the warning, not its colour. */
+.destructive {
+  color: var(--action);
+  width: auto;
+}
 /* Every button answers the pointer: a press darker than at rest and, where a pointer can
-   hover, a hover between the two. The two quiet ones, whose rest is white or nothing, share
-   one pressed ground. No colour is added, and the words read on every one. A busy write
-   button (aria-disabled) answers neither. */
+   hover, a hover between the two. The quiet ones, whose rest is white or nothing, share one
+   pressed ground. No colour is added, and the words read on every one. A busy write button
+   (aria-disabled) answers neither. */
 @media (hover: hover) and (pointer: fine) {
-  .secondary:hover:not(:disabled, [aria-disabled="true"]) {
+  .secondary:hover:not(:disabled, [aria-disabled="true"]),
+  .destructive:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--canvas);
   }
   .primary:hover:not(:disabled, [aria-disabled="true"]) {
     background: color-mix(in srgb, var(--primary) 50%, var(--primary-pressed));
-  }
-  .destructive:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--problem-tint);
   }
   .textAction:hover:not(:disabled, [aria-disabled="true"]) {
     text-decoration: underline;
@@ -84,21 +89,9 @@ a.secondary {
   background: var(--primary-pressed);
 }
 .secondary:active:not(:disabled, [aria-disabled="true"]),
+.destructive:active:not(:disabled, [aria-disabled="true"]),
 .textAction:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--border);
-}
-.destructive:active:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--problem-tint) 80%, var(--problem-ink));
-}
-
-/* Destructive button: the secondary shape, attention border and label; never full width. */
-.destructive {
-  min-height: var(--target);
-  padding: 0 var(--space-4);
-  background: var(--surface);
-  color: var(--problem-ink);
-  border: var(--hairline) solid var(--problem-ink);
-  width: auto;
 }
 
 /* A text action in navy: the row's Edit toggle, 44 pt in the wide table, 48 pt narrow. */
@@ -110,10 +103,10 @@ a.secondary {
   color: var(--action);
   font-weight: 600;
 }
-/* The same shape in attention: removing one item from a list, never a bordered button. */
+/* The same, by the name of its act: removing one item from a list, never a bordered
+   button. */
 .quiet {
   composes: textAction;
-  color: var(--problem-ink);
 }
 @media (min-width: 768px) {
   /* Office, wide: the primary is a control's height and as wide as its label. */
@@ -123,7 +116,7 @@ a.secondary {
   }
 }
 
-/* Form field: label above, 48 pt input, helper or error text beneath in attention. */
+/* Form field: label above, 48 pt input, a refusal and the helper beneath. */
 .field {
   display: flex;
   flex-direction: column;
@@ -164,11 +157,20 @@ a.secondary {
   color: var(--ink-secondary);
   background: var(--canvas);
 }
-/* It may quote what is stored: a note or an address, on its own lines. */
+/* A refused field is found by its edge, in the problem's ink. */
+.input[aria-invalid="true"],
+.select[aria-invalid="true"] {
+  border-color: var(--problem-ink);
+}
+/* A refusal reads as text does, after the problem's mark. It may quote what is stored: a
+   note or an address, on its own lines. */
 .error {
-  color: var(--problem-ink);
+  color: var(--ink);
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.error svg {
+  color: var(--problem-ink);
 }
 /* A checkbox with its sentence: the whole line is the 48 pt target, the box sits on the
    sentence's first line. */
@@ -302,7 +304,7 @@ a.secondary {
 .band a[aria-current] {
   border-bottom-color: var(--on-action);
 }
-/* The title and the record's status badge after it, on one line while they fit. */
+/* The title and the record's status after it, on one line while they fit. */
 .titleRow {
   display: flex;
   flex-wrap: wrap;

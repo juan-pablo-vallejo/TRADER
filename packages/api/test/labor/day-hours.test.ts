@@ -124,6 +124,7 @@ describe("labor.hours", () => {
           hundredths: 101,
           openSessions: 0,
           flaggedEntries: 0,
+          askingEntries: 0,
           flags: [],
         },
       ]);
@@ -252,9 +253,20 @@ describe("labor.hours", () => {
       await becomeApp(tx);
 
       const all = await hours(tx, admin.who);
-      const w1 = { hundredths: 550, openSessions: 0, flaggedEntries: 0 };
-      // The two entries captured offline on the 6th are the flagged ones.
-      const w2 = { hundredths: 1125, openSessions: 1, flaggedEntries: 2 };
+      const w1 = {
+        hundredths: 550,
+        openSessions: 0,
+        flaggedEntries: 0,
+        askingEntries: 0,
+      };
+      // The two entries captured offline on the 6th are the flagged ones; neither asks for a
+      // look.
+      const w2 = {
+        hundredths: 1125,
+        openSessions: 1,
+        flaggedEntries: 2,
+        askingEntries: 0,
+      };
       // By name: w1 before w2.
       expect(all.workers.map(({ days: _, ...w }) => w)).toEqual([
         { worker: { id: d.w1, name: "w1" }, ...w1 },
@@ -264,16 +276,25 @@ describe("labor.hours", () => {
         hundredths: 1675,
         openSessions: 1,
         flaggedEntries: 2,
+        askingEntries: 0,
       });
       // A person's days: each the sum of that day's cells over every job, with the flags
       // any of them holds. The 6th is 1.25 h and 2.00 h on one job; the 8th is still open.
       expect(all.workers[1]!.days).toEqual([
-        { workDate: DAY, hundredths: 800, openSessions: 0, flaggedEntries: 0, flags: [] },
+        {
+          workDate: DAY,
+          hundredths: 800,
+          openSessions: 0,
+          flaggedEntries: 0,
+          askingEntries: 0,
+          flags: [],
+        },
         {
           workDate: "2026-10-06",
           hundredths: 325,
           openSessions: 0,
           flaggedEntries: 2,
+          askingEntries: 0,
           flags: ["offline"],
         },
         {
@@ -281,6 +302,7 @@ describe("labor.hours", () => {
           hundredths: 0,
           openSessions: 1,
           flaggedEntries: 0,
+          askingEntries: 0,
           flags: [],
         },
       ]);
@@ -336,7 +358,8 @@ describe("labor.hours", () => {
           ({ days: _, ...w }) => w,
         ),
       ).toEqual([{ worker: { id: d.w1, name: "w1" }, ...w1, hundredths: 350 }]);
-      // Flagged only: the one cell an entry of which carries a flag, and sums of it alone.
+      // Flagged only: the one cell an entry of which carries a flag, though it was only sent
+      // later, and sums of it alone.
       const flaggedOnly = await hours(tx, admin.who, { flagged: true });
       expect(flaggedOnly.cells.map((c) => [c.workDate, c.hundredths])).toEqual([
         ["2026-10-06", 325],
@@ -345,6 +368,7 @@ describe("labor.hours", () => {
         hundredths: 325,
         openSessions: 0,
         flaggedEntries: 2,
+        askingEntries: 0,
       });
       expect(flaggedOnly.workers.map((w) => w.worker.id)).toEqual([d.w2]);
     });
@@ -440,7 +464,12 @@ describe("labor.hours", () => {
         cells: [],
         workers: [],
         days: [],
-        totals: { hundredths: 0, openSessions: 0, flaggedEntries: 0 },
+        totals: {
+          hundredths: 0,
+          openSessions: 0,
+          flaggedEntries: 0,
+          askingEntries: 0,
+        },
       });
     });
   });
@@ -505,6 +534,7 @@ describe("labor.hours", () => {
         hundredths: 400 + 1200 + 1202,
         openSessions: 0,
         flaggedEntries: 2,
+        askingEntries: 2,
       });
       expect(all.workers.find((w) => w.worker.id === d.w2)!.days).toMatchObject([
         { workDate: DAY, flaggedEntries: 0, flags: [] },
@@ -594,6 +624,7 @@ describe("labor.hours", () => {
           hundredths: 425,
           openSessions: 0,
           flaggedEntries: 2,
+          askingEntries: 0,
           flags: ["offline"],
         },
       ]);
@@ -601,6 +632,7 @@ describe("labor.hours", () => {
         hundredths: 425,
         openSessions: 0,
         flaggedEntries: 2,
+        askingEntries: 0,
       });
     });
   });

@@ -23,7 +23,7 @@ import { Note } from "../../note";
 import { useInstant } from "../../now";
 import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
-import { StatusBadge } from "../../status-badge";
+import { StatusBadge, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { Drawer } from "./drawer";
 import styles from "./schedule.module.css";
@@ -188,7 +188,11 @@ function Started({
     <>
       <p className="secondary">{s.lockedExplain}</p>
       <section className={styles.started} aria-label={s.endEarly}>
-        <Field id={`${formId}-end`} label={s.endEarlyAt}>
+        <Field
+          id={`${formId}-end`}
+          label={s.endEarlyAt}
+          error={endAt === shift.expectedEnd ? null : endProblem}
+        >
           <input
             id={`${formId}-end`}
             className={controls.input}
@@ -202,11 +206,6 @@ function Started({
             }}
           />
         </Field>
-        {endProblem !== null && endAt !== shift.expectedEnd && (
-          <p className={`secondary ${controls.error}`} role="alert">
-            {endProblem}
-          </p>
-        )}
         <DestructiveAction
           label={s.endEarly}
           effect={s.endEarlyEffect(
@@ -297,6 +296,7 @@ function Overlaps({ overlaps }: { overlaps: Overlap[] }) {
       ))}
       {/* Why the save is disabled, said where a screen reader hears it change. */}
       <p className={`secondary ${controls.note} ${controls.error}`} role="status">
+        <ToneIcon tone="problem" />
         {s.cannotSave} {s.overlapRefused}
       </p>
     </section>
@@ -809,6 +809,7 @@ export function AddShift({
                 className={`secondary ${controls.error}`}
                 role="alert"
               >
+                <ToneIcon tone="problem" />
                 {fieldError.text}
               </p>
             )}
@@ -839,6 +840,7 @@ export function AddShift({
                     className={`secondary ${controls.error}`}
                     role="alert"
                   >
+                    <ToneIcon tone="problem" />
                     {s.notAdded(f.weekDay(day), refusals.get(day)!)}
                   </span>
                 )}
@@ -885,6 +887,7 @@ export function AddShift({
                   className={`secondary ${controls.error}`}
                   role="alert"
                 >
+                  <ToneIcon tone="problem" />
                   {fieldError.text}
                 </p>
               )}

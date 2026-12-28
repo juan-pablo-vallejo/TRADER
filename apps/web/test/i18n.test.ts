@@ -82,6 +82,35 @@ describe("the office's catalogs", () => {
     }
   });
 
+  it("say under a week of hours what its marks ask, and count the days with none", () => {
+    const [enRule, esRule] = [en.week.flagsLine(0), es.week.flagsLine(0)];
+    expect(enRule).toBe("Every entry counts. A flag with a number asks for a look.");
+    expect(esRule).toBe(
+      "Todos los registros cuentan. Un aviso con número pide revisión.",
+    );
+    expect([en.week.flagsLine(1), en.week.flagsLine(26)]).toEqual([
+      `${enRule} 1 more day was only sent later, from the phone; the day says which entries.`,
+      `${enRule} 26 more days were only sent later, from the phone; the day says which entries.`,
+    ]);
+    expect([es.week.flagsLine(1), es.week.flagsLine(26)]).toEqual([
+      `${esRule} Otro día solo se envió después, desde el teléfono; el día dice qué registros.`,
+      `${esRule} Otros 26 días solo se enviaron después, desde el teléfono; el día dice qué registros.`,
+    ]);
+  });
+
+  it("say before payroll how many entries ask for a look, none and one by themselves", () => {
+    expect([0, 1, 6].map(en.week.exportFlagged)).toEqual([
+      "No entries ask for a look.",
+      "1 entry asks for a look.",
+      "6 entries ask for a look.",
+    ]);
+    expect([0, 1, 6].map(es.week.exportFlagged)).toEqual([
+      "Ningún registro pide revisión.",
+      "1 registro pide revisión.",
+      "6 registros piden revisión.",
+    ]);
+  });
+
   it("say how early a clock-in is taken with the rule's own number", () => {
     expect(en.settings.enforcementIs.on).toContain(`from ${EARLY_MINUTES} minutes`);
     expect(es.settings.enforcementIs.on).toContain(`desde ${EARLY_MINUTES} minutos`);

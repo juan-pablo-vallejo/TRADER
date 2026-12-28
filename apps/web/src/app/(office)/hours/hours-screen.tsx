@@ -12,8 +12,10 @@
 // The strip reads the same answer as the table, so with Flagged only on it lists only the
 // open sessions whose cell is flagged. A `location` flag reads "No location" or "Off-site"
 // in the day panel, where each entry says whether a stamp was recorded; in the week table a
-// day's badge reads "location", since a day's flags are a sum over entries and
-// `labor.hours` does not say which kind.
+// day's mark names it "Location", since a day's flags are a sum over entries and
+// `labor.hours` does not say which kind. A day that was only sent later has no mark there:
+// the line under the table counts those days. Flagged only is every flag, that one too, and
+// with it on such a day has the mark in grey, without a number.
 import {
   keepPreviousData,
   useIsMutating,
@@ -35,7 +37,7 @@ import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { SidePanel } from "../../side-panel";
-import { FlagBadges, FlagCount, StatusBadge } from "../../status-badge";
+import { FlagCount, FlagWords, StatusBadge, ToneIcon } from "../../status-badge";
 import { toHeading } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
@@ -45,10 +47,12 @@ import {
   DAY_FILTERS,
   csvFile,
   daysIn,
+  daysSentLater,
   HOURS_FILTERS,
   isWeek,
   listRows,
   opensDay,
+  openTone,
   panelOf,
   rangeOf,
   stillOpen,
@@ -369,10 +373,11 @@ function Shown({
   const busy = read.isPlaceholderData;
   const inTable = failed ? <></> : undefined;
   const days = daysIn(range);
-  // The company's day, by its own zone: a blank day after it is still to come.
+  // The company's day, by its own zone: a blank day after it is still to come, and a clock
+  // running since a day before it asks for a correction.
   const today = answer === undefined ? "" : dayIn(new Date(at), answer.timezone);
 
-  // A day's figure: the hours, the flags as badges, and a badge for a session still open.
+  // A day's figure: its hours, and nothing where the only session is still open.
   const figure = (d: { hundredths: number; openSessions: number } | null) =>
     d === null
       ? ""
@@ -400,7 +405,7 @@ function Shown({
               {d.openSessions > 0 && (
                 <StatusBadge tone="active" label={t.week.stillOpenBadge} />
               )}
-              <FlagCount flags={d.flags} />
+              <FlagCount flags={d.flags} quiet={flagged} />
             </>
           );
         },
@@ -447,7 +452,7 @@ function Shown({
       key: "flags",
       header: t.flags,
       empty: (c) => c.flags.length === 0,
-      cell: (c) => <FlagBadges flags={c.flags} />,
+      cell: (c) => <FlagWords flags={c.flags} />,
     },
   ];
   const sumOf = (answer: Hours, id: string) =>
@@ -479,6 +484,7 @@ function Shown({
         {" · "}
         {/* The zone as a person says it, its id beside it (format.ts, zoneName). */}
         {answer !== undefined && `${t.workDatesIn(zoneName(answer.timezone, language))} `}
+        {!isWeek(range) && `${t.reconFlags} `}
         {t.reconRules}
       </p>
       {person !== null && (
@@ -490,7 +496,9 @@ function Shown({
         </p>
       )}
       <RefreshFailed reads={[read]} />
-      {answer !== undefined && <OpenStrip cells={stillOpen(answer)} onOpen={onOpen} />}
+      {answer !== undefined && (
+        <OpenStrip cells={stillOpen(answer)} today={today} onOpen={onOpen} />
+      )}
       {answer !== undefined && answer.cells.length > 0 && (
         <p className={`body-strong ${styles.total}`}>
           {t.reconTotal(hours(answer.totals.hundredths))}
@@ -548,18 +556,25 @@ function Shown({
           })}
         />
       )}
+      {isWeek(range) && answer !== undefined && week.length > 0 && !failed && (
+        <p className={`secondary ${styles.under}`}>
+          {t.week.flagsLine(daysSentLater(answer))}
+        </p>
+      )}
     </div>
   );
 }
 
 // Sessions with no clock-out yet, each with the day it was left open: their time is in no
 // figure until it arrives. A line opens that day, which has no row of its own on dates that
-// are not a week.
+// are not a week. One left open on a day before today is marked as asking for a look.
 function OpenStrip({
   cells,
+  today,
   onOpen,
 }: {
   cells: Cell[];
+  today: string;
   onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f } = useStrings();
@@ -570,17 +585,24 @@ function OpenStrip({
         {t.week.openHeading}
       </h2>
       <ul>
-        {cells.map((c) => (
-          <li key={`${c.workDate}-${c.worker.id}-${c.job.id}`}>
-            <button
-              type="button"
-              className={controls.textAction}
-              onClick={() => onOpen(c.worker.id, c.workDate)}
+        {cells.map((c) => {
+          const tone = openTone(c.workDate, today);
+          return (
+            <li
+              key={`${c.workDate}-${c.worker.id}-${c.job.id}`}
+              className={tone === "attention" ? styles.earlier : undefined}
             >
-              {t.week.openSince(c.worker.name, c.job.name, f.weekDay(c.workDate))}
-            </button>
-          </li>
-        ))}
+              <ToneIcon tone={tone} />
+              <button
+                type="button"
+                className={controls.textAction}
+                onClick={() => onOpen(c.worker.id, c.workDate)}
+              >
+                {t.week.openSince(c.worker.name, c.job.name, f.weekDay(c.workDate))}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <p className="secondary">{t.week.openExplain}</p>
     </section>
@@ -660,7 +682,7 @@ function ExportDialog({
       ) : (
         <ul className={styles.holds}>
           <li className="body-strong">{t.week.exportTotal(hours(file.hundredths))}</li>
-          <li>{t.week.exportFlagged(file.flaggedEntries)}</li>
+          <li>{t.week.exportFlagged(file.askingEntries)}</li>
           <li>{t.week.exportOpen(file.openSessions)}</li>
         </ul>
       )}

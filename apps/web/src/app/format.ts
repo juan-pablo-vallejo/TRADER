@@ -5,7 +5,7 @@
 // the browser's. Dates and money follow the person's language: `formatters` binds them to
 // it, and a screen reads them from `useStrings().f`. What does not depend on a language
 // (digits to cents, hundredths to hours, a phone number) is a plain function here.
-import { shownSignInPhone } from "@trader/api/contract";
+import { dayIn, minuteIn, shownSignInPhone } from "@trader/api/contract";
 
 import type { Catalog } from "./i18n/en";
 import { localeOf, type Language } from "./i18n/language";
@@ -82,7 +82,7 @@ export function formatters(language: Language, t: Catalog) {
             ),
           ),
         );
-  return {
+  const said = {
     money(cents: number, currency: string): string {
       return new Intl.NumberFormat(locale, {
         style: "currency",
@@ -159,9 +159,21 @@ export function formatters(language: Language, t: Catalog) {
     // A schedule's wall-clock `HH:MM`, a shift's start or end, as a time of day.
     wall,
 
-    // A shift's hours, start to end: "7:00 AM–3:30 PM".
+    // A shift's hours, start to end: "7:00 AM–3:30 PM". The half of the day is written once
+    // where both ends share it: "7:00–11:30 AM".
     span(start: string, end: string): string {
-      return `${wall(start)}–${wall(end)}`;
+      const half = /[^\d:]+$/;
+      const [from, to] = [wall(start), wall(end)];
+      const shared = half.exec(from)?.[0] === half.exec(to)?.[0];
+      return `${shared ? from.replace(half, "") : from}–${to}`;
+    },
+
+    // A stretch of work, clock-in to clock-out in a named zone, written as a shift's hours
+    // are. An end on another day than the start says its date.
+    stretch(start: Date, end: Date, timeZone: string): string {
+      return dayIn(start, timeZone) === dayIn(end, timeZone)
+        ? said.span(minuteIn(start, timeZone), minuteIn(end, timeZone))
+        : `${said.clock(start, timeZone)}–${said.stamp(end, timeZone)}`;
     },
 
     // Whole minutes from integer milliseconds, rounded down: a display, not the hours
@@ -171,6 +183,7 @@ export function formatters(language: Language, t: Catalog) {
       return t.duration(Math.floor(minutes / 60), minutes % 60);
     },
   };
+  return said;
 }
 
 export type Formatters = ReturnType<typeof formatters>;

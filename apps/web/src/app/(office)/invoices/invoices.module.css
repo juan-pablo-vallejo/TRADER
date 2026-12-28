@@ -147,7 +147,7 @@
 .said:focus {
   outline: none;
 }
-/* Badges side by side, wrapping where there is no room: the list's status and its Not sent,
+/* Marks side by side, wrapping where there is no room: the list's status and its Not sent,
    and the places a day is billed already. */
 .marks {
   display: inline-flex;

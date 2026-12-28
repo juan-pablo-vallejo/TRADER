@@ -31,7 +31,8 @@ import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
 import { SidePanel } from "../../side-panel";
-import { StatusBadge, type Tone } from "../../status-badge";
+import { StatusBadge } from "../../status-badge";
+import { PERSON_LOOK } from "../../status-look";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
@@ -153,24 +154,13 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
 }
 
 // Where a person stands: deactivated, or where their invitation is.
-const STANDING: Record<Row["invitation"]["status"], Tone> = {
-  not_sent: "neutral",
-  sent: "attention",
-  verified: "done",
-};
 const statusOf = (t: Catalog, row: Row) =>
   row.deactivatedAt !== null ? t.deactivated : t.invitationStatus[row.invitation.status];
 
 function Standing({ row }: { row: Row }) {
   const { t } = useStrings();
-  return row.deactivatedAt !== null ? (
-    <StatusBadge tone="neutral" label={t.deactivated} />
-  ) : (
-    <StatusBadge
-      tone={STANDING[row.invitation.status]}
-      label={t.invitationStatus[row.invitation.status]}
-    />
-  );
+  const at = row.deactivatedAt !== null ? "deactivated" : row.invitation.status;
+  return <StatusBadge {...PERSON_LOOK[at]} label={statusOf(t, row)} />;
 }
 
 function InviteForm({

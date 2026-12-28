@@ -3,12 +3,13 @@
 // counted, and Week's shifts from today on and hours by day with their flags. The phone's
 // own rules (apps/mobile src/sync today.ts, week.ts, clock.ts) are the model; these hold
 // the office to the same answers with no entries waiting on a phone.
-import type { PullOutput } from "@trader/api/contract";
+import { ENTRY_FLAGS, type PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import { EARLY_CASES } from "../../../packages/api/test/shifts/early-cases";
 import {
   clockOf,
+  flagTone,
   hoursByDay,
   liveSessions,
   shiftDays,
@@ -287,5 +288,16 @@ describe("Week", () => {
       [id(1), ["offline", "location", "unscheduled"]],
     ]);
     expect(hoursByDay(pull(), NOON)).toEqual([]);
+  });
+
+  it("says in the quiet tone what was only sent later, and every other flag in attention's", () => {
+    expect(ENTRY_FLAGS.map((flag) => [flag, flagTone(flag)])).toEqual([
+      ["offline", "neutral"],
+      ["corrected", "attention"],
+      ["user_timed", "attention"],
+      ["location", "attention"],
+      ["clock_skewed", "attention"],
+      ["unscheduled", "attention"],
+    ]);
   });
 });

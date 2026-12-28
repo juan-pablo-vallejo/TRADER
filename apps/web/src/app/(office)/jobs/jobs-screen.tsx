@@ -35,7 +35,8 @@ import {
 import { changedIn, pick } from "../../record-form";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
-import { StatusBadge, ToneIcon, type Tone } from "../../status-badge";
+import { StatusBadge, ToneIcon } from "../../status-badge";
+import { JOB_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useRecordForm } from "../../use-record-form";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
@@ -51,11 +52,6 @@ type Row = Rows[number];
 type Customers = NonNullable<ReturnType<typeof useCustomers>["data"]>;
 type Status = Row["status"];
 const STATUSES = ["open", "complete", "archived"] as const satisfies readonly Status[];
-const TONES: Record<Status, Tone> = {
-  open: "active",
-  complete: "done",
-  archived: "neutral",
-};
 
 // The status shown and the job whose panel is open, in the address.
 // `from`: "page" when the panel was opened from the job's own page (job-screen.tsx).
@@ -113,7 +109,7 @@ function LookupResult({ lookup }: { lookup: Lookup }) {
         </>
       )}
       {(lookup?.outcome === "not_found" || lookup?.outcome === "no_answer") && (
-        <p className={`secondary ${controls.note} ${controls.error}`}>
+        <p className={`secondary ${controls.note}`}>
           <ToneIcon tone="attention" />
           {lookup.outcome === "not_found" ? t.jobForm.notFound : t.jobForm.noAnswer}
         </p>
@@ -321,7 +317,7 @@ function JobsTable({
       key: "status",
       header: t.status,
       cell: (row) => (
-        <StatusBadge tone={TONES[row.status]} label={t.jobStatus[row.status]} />
+        <StatusBadge {...JOB_LOOK[row.status]} label={t.jobStatus[row.status]} />
       ),
     },
     {

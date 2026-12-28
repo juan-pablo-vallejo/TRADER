@@ -102,9 +102,58 @@ describe("a time of day and a day", () => {
       "2:30 p. m.",
       "7:00 a. m.",
     ]);
-    expect(plain(english.span("07:00", "15:30"))).toBe("7:00 AM–3:30 PM");
     expect(plain(english.clock(at, "America/New_York"))).toBe("2:30 PM");
     expect(plain(spanish.clock(at, "America/New_York"))).toBe("2:30 p. m.");
+  });
+
+  it("writes the half of the day once in a span whose two ends share it, in both languages", () => {
+    const spans = [
+      ["07:00", "11:30"],
+      ["13:00", "17:15"],
+      ["07:00", "15:30"],
+      // Noon is the afternoon's first minute, midnight the morning's.
+      ["11:00", "12:00"],
+      ["12:00", "15:30"],
+      ["00:00", "07:00"],
+      ["22:00", "00:00"],
+    ] as const;
+    expect(spans.map(([start, end]) => plain(english.span(start, end)))).toEqual([
+      "7:00–11:30 AM",
+      "1:00–5:15 PM",
+      "7:00 AM–3:30 PM",
+      "11:00 AM–12:00 PM",
+      "12:00–3:30 PM",
+      "12:00–7:00 AM",
+      "10:00 PM–12:00 AM",
+    ]);
+    expect(spans.map(([start, end]) => plain(spanish.span(start, end)))).toEqual([
+      "7:00–11:30 a. m.",
+      "1:00–5:15 p. m.",
+      "7:00 a. m.–3:30 p. m.",
+      "11:00 a. m.–12:00 p. m.",
+      "12:00–3:30 p. m.",
+      "12:00–7:00 a. m.",
+      "10:00 p. m.–12:00 a. m.",
+    ]);
+    // An end still being typed is shown as it is.
+    expect(plain(english.span("07:00", "1"))).toBe("7:00 AM–1");
+  });
+
+  it("says the date of a clock-out on another day than its clock-in, in the company's zone", () => {
+    const eastern = "America/New_York";
+    const [morning, noon, late, next] = [
+      "2026-11-16T12:00:00Z",
+      "2026-11-16T16:30:00Z",
+      // Past midnight in London, still the evening of the 16th in the company's zone.
+      "2026-11-17T02:00:00Z",
+      "2026-11-17T14:00:00Z",
+    ].map((iso) => new Date(iso)) as [Date, Date, Date, Date];
+    const said = (f: typeof english, start: Date, end: Date) =>
+      plain(f.stretch(start, end, eastern));
+    expect(said(english, morning, noon)).toBe("7:00–11:30 AM");
+    expect(said(english, noon, late)).toBe("11:30 AM–9:00 PM");
+    expect(said(english, noon, next)).toBe("11:30 AM–Nov 17, 9:00 AM");
+    expect(said(spanish, noon, next)).toBe("11:30 a. m.–17 nov, 9:00 a. m.");
   });
 
   it("reads a day by kind: worked, due, a column", () => {

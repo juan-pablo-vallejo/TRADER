@@ -210,7 +210,7 @@ function Shown({ today, now }: { today: Today; now: number }) {
               {shown.map((row) =>
                 row.kind === "open" ? (
                   <li key={row.key}>
-                    <StatusBadge tone="problem" label={t.stillOpen} />
+                    <StatusBadge tone="attention" label={t.stillOpen} />
                     <span className={`body ${styles.grow}`}>
                       {withJob(
                         s.stillOpen(

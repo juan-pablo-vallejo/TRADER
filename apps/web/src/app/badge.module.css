@@ -1,6 +1,6 @@
 /* A status as a badge: one of five tones, an ink on its tint (theme.css), always with an
-   icon and a word, never the color alone. 24 px tall, so a row of 44 holds one. Consumed
-   by status-badge.tsx. */
+   icon and a word, never the color alone; a finished one with no tint. 24 px tall, so a row
+   of 44 holds one. Consumed by status-badge.tsx. */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -36,10 +36,27 @@
   background: var(--problem-tint);
   color: var(--problem-ink);
 }
-/* Several badges in one cell: they wrap, a small gap between them. */
-.badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+/* A finished state: its icon and its word stand on the ground they are on, and on the navy
+   band of a record's page they are white, as its title is. */
+.plain {
+  padding: 0;
+  background: none;
+}
+[data-navy] .plain {
+  color: var(--on-action);
+}
+/* Flags in one line of words, in quiet grey: those that ask for a look in attention's ink,
+   after its mark. It wraps as a sentence does. */
+.words {
+  color: var(--ink-secondary);
+  font-size: var(--text-badge);
+  line-height: var(--text-badge-line);
+}
+.words svg {
+  margin-right: var(--space-1);
   vertical-align: middle;
+}
+.asking {
+  color: var(--attention-ink);
+  font-weight: 600;
 }

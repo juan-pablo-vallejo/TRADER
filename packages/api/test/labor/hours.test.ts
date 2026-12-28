@@ -133,15 +133,38 @@ describe("dayHours", () => {
         hundredths: 300,
         openSessions: 0,
         // Three entries carry a flag; the fourth carries none. Each is counted once,
-        // however many flags it holds.
+        // however many flags it holds, and each holds one that asks for a look.
         flaggedEntries: 3,
+        askingEntries: 3,
         flags: ["offline", "user_timed", "location", "unscheduled"],
       },
     ]);
     expect(cells(ledger)[0]).toMatchObject({
       hundredths: 300,
       flaggedEntries: 0,
+      askingEntries: 0,
       flags: [],
+    });
+  });
+
+  it("counts an entry that was only sent later among the flagged, and not among those that ask for a look", () => {
+    const ev = builder();
+    const start = ev("started", at("12:00"));
+    const end = ev("ended", at("14:00"));
+    const only = cells([start, end], flagged([start, ["offline"]], [end, ["offline"]]));
+    expect(only[0]).toMatchObject({
+      flaggedEntries: 2,
+      askingEntries: 0,
+      flags: ["offline"],
+    });
+    const one = cells(
+      [start, end],
+      flagged([start, ["offline"]], [end, ["offline", "location"]]),
+    );
+    expect(one[0]).toMatchObject({
+      flaggedEntries: 2,
+      askingEntries: 1,
+      flags: ["offline", "location"],
     });
   });
 
@@ -161,6 +184,7 @@ describe("dayHours", () => {
         openSessions: 0,
         // The clock-out, once for both.
         flaggedEntries: 1,
+        askingEntries: 1,
         flags: ["ended_on_break", "long_stretch"],
       },
     ]);
@@ -170,6 +194,7 @@ describe("dayHours", () => {
     ).toMatchObject({
       hundredths: 400,
       flaggedEntries: 2,
+      askingEntries: 2,
       flags: ["offline", "unscheduled", "ended_on_break", "long_stretch"],
     });
   });

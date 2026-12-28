@@ -4,7 +4,12 @@
 // today.ts, week.ts, clock.ts), so the two say the same; the office has no entries waiting
 // on a phone, so it reads the pull alone. Pure. Read only: nothing here writes, and the
 // server alone decides what counts.
-import { EARLY_MINUTES, type PullOutput, wallClock } from "@trader/api/contract";
+import {
+  asksForLook,
+  EARLY_MINUTES,
+  type PullOutput,
+  wallClock,
+} from "@trader/api/contract";
 
 type Session = PullOutput["sessions"][number];
 type Shift = PullOutput["shifts"][number];
@@ -187,6 +192,11 @@ function flagsOf(session: Session, events: PullOutput["events"]): Flag[] {
   }
   return ORDER.filter((flag) => seen.has(flag));
 }
+
+// The tone a flag is said in: attention's where it asks the office for a look, and the quiet
+// one for an entry that was only sent later (contract/clock.ts, asksForLook).
+export const flagTone = (flag: Flag): "attention" | "neutral" =>
+  asksForLook(flag) ? "attention" : "neutral";
 
 export type HoursDay = {
   day: string;

@@ -6036,6 +6036,11 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "askingEntries": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "openSessions": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -6047,6 +6052,7 @@
           "csv",
           "hundredths",
           "flaggedEntries",
+          "askingEntries",
           "openSessions"
         ],
         "additionalProperties": false
@@ -6177,6 +6183,11 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
+                "askingEntries": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
                 "flags": {
                   "type": "array",
                   "items": {
@@ -6201,6 +6212,7 @@
                 "hundredths",
                 "openSessions",
                 "flaggedEntries",
+                "askingEntries",
                 "flags"
               ],
               "additionalProperties": false
@@ -6244,6 +6256,11 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
+                "askingEntries": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
                 "days": {
                   "type": "array",
                   "items": {
@@ -6265,6 +6282,11 @@
                         "maximum": 9007199254740991
                       },
                       "flaggedEntries": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "askingEntries": {
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
@@ -6291,6 +6313,7 @@
                       "hundredths",
                       "openSessions",
                       "flaggedEntries",
+                      "askingEntries",
                       "flags"
                     ],
                     "additionalProperties": false
@@ -6302,6 +6325,7 @@
                 "hundredths",
                 "openSessions",
                 "flaggedEntries",
+                "askingEntries",
                 "days"
               ],
               "additionalProperties": false
@@ -6331,13 +6355,19 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "askingEntries": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
                 "workDate",
                 "hundredths",
                 "openSessions",
-                "flaggedEntries"
+                "flaggedEntries",
+                "askingEntries"
               ],
               "additionalProperties": false
             }
@@ -6359,12 +6389,18 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "askingEntries": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "hundredths",
               "openSessions",
-              "flaggedEntries"
+              "flaggedEntries",
+              "askingEntries"
             ],
             "additionalProperties": false
           }

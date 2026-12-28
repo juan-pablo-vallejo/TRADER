@@ -36,12 +36,12 @@ import { en } from "../../../i18n/en";
 import { DataTable } from "../../../data-table";
 import { SidePanel } from "../../../side-panel";
 import { StatusBadge } from "../../../status-badge";
+import { INVOICE_LOOK } from "../../../status-look";
 import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
 import { useFreshRows } from "../../../use-fresh-rows";
 import { browserNavigation, guardLeaving, guardTraversal } from "../../../leave-guard";
 import { useCompanyZone } from "../../../use-company-zone";
-import { STATUS_TONES } from "../invoices-screen";
 import {
   behind,
   billedOn,
@@ -1554,7 +1554,7 @@ export function InvoiceScreen({
         // it is, which job and when it is due under it.
         badge={
           <StatusBadge
-            tone={STATUS_TONES[invoice.status]}
+            {...INVOICE_LOOK[invoice.status]}
             label={s.status[invoice.status]}
           />
         }
@@ -1592,7 +1592,7 @@ export function InvoiceScreen({
       {/* Every block of the invoice at one width. */}
       <div className={styles.body}>
         {/* Where it stands, as a job's page says its own: a void invoice has left the
-            row, and its badge says so. */}
+            row, and the word after its title says so. */}
         {invoice.state !== "void" && (
           <Steps
             label={s.statusHeader}

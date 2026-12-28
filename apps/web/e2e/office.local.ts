@@ -1220,6 +1220,41 @@ test("Hours: a stretch past twelve hours and a clock-out on a break are marked o
   expect(wrong, "nothing went wrong").toEqual([]);
 });
 
+test("Hours: a day that was only sent later has no mark, is counted under the week, and says why Flagged only lists it", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  // The demo's two weeks were kept on the phones and sent later; Tom's last Tuesday was an
+  // ordinary day besides.
+  const cell = main
+    .getByRole("row")
+    .filter({ hasText: "Tom Nguyen" })
+    .locator(`td[data-key="${companyDay(lastMonday() + 1).iso}"]`);
+  await expect(cell).toContainText("8.00 h");
+  await expect(cell).not.toContainText("Sent later");
+  await expect(cell.getByRole("img")).toHaveCount(0);
+  await expect(
+    main.getByText(/ \d+ more days were only sent later, from the phone;/),
+  ).toBeVisible();
+
+  await page.getByLabel("Flagged only").check();
+  const mark = cell.getByRole("img", { name: "Sent later", exact: true });
+  await expect(mark).toBeVisible();
+  await expect(mark).toHaveText("");
+  await expect(cell).toContainText("8.00 h");
+
+  // The day says it of each entry.
+  await cell.getByRole("button").click();
+  const entries = page.getByRole("dialog").getByRole("listitem");
+  await expect(entries.filter({ hasText: "Clock in" })).toContainText("Sent later");
+  await expect(entries.filter({ hasText: "Clock out" })).toContainText("Sent later");
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
 test("Hours: a line of Still on the clock opens that person's day, on dates whose list has no row for it", async ({
   page,
 }) => {
@@ -4309,6 +4344,65 @@ test("People: Sign out everywhere asks first, says when it was not done, and pre
     panel.getByRole("status").filter({ hasText: "Signed out everywhere." }),
   ).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
+});
+
+test("two quick presses on Deactivate only ask: the second, a mouse's or a finger's, answers nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  let asked = 0;
+  await page.route("**/api/trpc/**deactivate**", async (route) => {
+    asked += 1;
+    await route.abort();
+  });
+  await page.goto("/people");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Open Luis Herrera", exact: true })
+    .click();
+  const panel = page.getByRole("dialog");
+  const act = panel.getByRole("button", { name: "Deactivate", exact: true });
+  const question = panel.getByRole("group", { name: "Deactivate" });
+  await act.scrollIntoViewIfNeeded();
+
+  // A double click: the question's own Deactivate comes to stand under the pointer, and the
+  // second press lands on it.
+  const box = (await act.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.dblclick(x, y);
+  await expect(question).toBeVisible();
+  const under = await page.evaluate(
+    ([left, top]) =>
+      document.elementFromPoint(left!, top!)?.closest("button")?.textContent,
+    [x, y],
+  );
+  expect(under, "the question's own button is under the pointer").toBe("Deactivate");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+
+  // Two quick taps in Safari on a phone, where each says it is the first.
+  await act.evaluate(async (button) => {
+    const tap = (on: Element) => {
+      on.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }),
+      );
+      on.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      );
+    };
+    const around = button.parentElement!;
+    tap(button);
+    while (around.querySelector('[role="group"] button') === null)
+      await new Promise(requestAnimationFrame);
+    tap(around.querySelector('[role="group"] button')!);
+  });
+  await expect(question).toBeVisible();
+  expect(asked, "nobody was deactivated").toBe(0);
+
+  // A press of its own is the answer.
+  await question.getByRole("button", { name: "Deactivate", exact: true }).click();
+  await expect.poll(() => asked).toBe(1);
 });
 
 test("People: an empty field where there is no number asks about nothing", async ({

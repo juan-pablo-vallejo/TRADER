@@ -7,12 +7,15 @@ import { describe, expect, it } from "vitest";
 import {
   csvFile,
   daysIn,
+  daysSentLater,
   HOURS_FILTERS,
   isWeek,
   listRows,
   missingDraft,
   missingForm,
+  onlySentLater,
   opensDay,
+  openTone,
   rangeOf,
   stillOpen,
   weekOf,
@@ -41,6 +44,7 @@ const cell = (
   hundredths: 0,
   openSessions: 0,
   flaggedEntries: 0,
+  askingEntries: 0,
   flags: [],
   ...figures,
 });
@@ -49,6 +53,7 @@ const day = (workDate: string, hundredths: number, o: Partial<Cell> = {}) => ({
   hundredths,
   openSessions: 0,
   flaggedEntries: 0,
+  askingEntries: 0,
   flags: [] as Cell["flags"],
   ...o,
 });
@@ -67,6 +72,7 @@ const answer: Hours = {
       hundredths: 850,
       flags: ["offline", "corrected"],
       flaggedEntries: 2,
+      askingEntries: 1,
     }),
     cell(tom, J, "2026-10-06", { openSessions: 1 }),
   ],
@@ -76,9 +82,14 @@ const answer: Hours = {
       hundredths: 1400,
       openSessions: 1,
       flaggedEntries: 2,
+      askingEntries: 1,
       days: [
         day("2026-10-05", 550, { openSessions: 1 }),
-        day("2026-10-06", 850, { flags: ["offline", "corrected"], flaggedEntries: 2 }),
+        day("2026-10-06", 850, {
+          flags: ["offline", "corrected"],
+          flaggedEntries: 2,
+          askingEntries: 1,
+        }),
       ],
     },
     {
@@ -86,14 +97,27 @@ const answer: Hours = {
       hundredths: 999,
       openSessions: 1,
       flaggedEntries: 0,
+      askingEntries: 0,
       days: [day("2026-10-05", 999), day("2026-10-06", 0, { openSessions: 1 })],
     },
   ],
   days: [
-    { workDate: "2026-10-05", hundredths: 1350, openSessions: 1, flaggedEntries: 0 },
-    { workDate: "2026-10-06", hundredths: 850, openSessions: 1, flaggedEntries: 2 },
+    {
+      workDate: "2026-10-05",
+      hundredths: 1350,
+      openSessions: 1,
+      flaggedEntries: 0,
+      askingEntries: 0,
+    },
+    {
+      workDate: "2026-10-06",
+      hundredths: 850,
+      openSessions: 1,
+      flaggedEntries: 2,
+      askingEntries: 1,
+    },
   ],
-  totals: { hundredths: 2399, openSessions: 2, flaggedEntries: 2 },
+  totals: { hundredths: 2399, openSessions: 2, flaggedEntries: 2, askingEntries: 1 },
 };
 
 describe("a week of hours", () => {
@@ -133,7 +157,7 @@ describe("a week of hours", () => {
       cells: [],
       workers: [],
       days: [],
-      totals: { hundredths: 0, openSessions: 0, flaggedEntries: 0 },
+      totals: { hundredths: 0, openSessions: 0, flaggedEntries: 0, askingEntries: 0 },
     };
     expect(weekRows(none, days, false)).toEqual([
       { worker: eva, hundredths: 0, days: days.map(() => null) },
@@ -155,6 +179,41 @@ describe("a week of hours", () => {
     // With the flagged alone a blank day may hold hours with nothing flagged.
     expect(opens({ day: "2026-10-06", flagged: true })).toBe(false);
     expect(opens({ recorded: true, day: "2026-10-06", flagged: true })).toBe(true);
+  });
+
+  it("tells a day that was only sent later from one that asks for a look", () => {
+    const flagged = (...flags: Cell["flags"]) => onlySentLater({ flags });
+    expect(flagged("offline")).toBe(true);
+    expect(flagged("offline", "location")).toBe(false);
+    expect(flagged("offline", "corrected")).toBe(false);
+    // The mark of a stretch asks as a flag does.
+    expect(flagged("offline", "long_stretch")).toBe(false);
+    expect(flagged("location")).toBe(false);
+    expect(flagged()).toBe(false);
+  });
+
+  it("counts the days that were only sent later, each one person's", () => {
+    // Ana's day was sent later and corrected: its cell has a mark already.
+    expect(daysSentLater(answer)).toBe(0);
+    const later = { flags: ["offline"] as Cell["flags"], flaggedEntries: 1 };
+    const [first, second] = answer.workers;
+    const sent: Hours = {
+      ...answer,
+      workers: [
+        { ...first!, days: [day("2026-10-05", 550, later), first!.days[1]!] },
+        // The same date is another day where it is another person's.
+        { ...second!, days: [day("2026-10-05", 999, later), second!.days[1]!] },
+      ],
+    };
+    expect(daysSentLater(sent)).toBe(2);
+    // A clock still running is the day's own word: it was not only sent later.
+    const running: Hours = {
+      ...answer,
+      workers: [
+        { ...first!, days: [day("2026-10-05", 550, { ...later, openSessions: 1 })] },
+      ],
+    };
+    expect(daysSentLater(running)).toBe(0);
   });
 
   it("closes with the server's sum of each day", () => {
@@ -185,8 +244,13 @@ describe("a longer range", () => {
     const taken = cell(tom, K, "2026-10-06", {
       flags: ["ended_on_break"],
       flaggedEntries: 1,
+      askingEntries: 1,
     });
-    const passed = cell(eva, J, "2026-10-06", { flags: ["location"], flaggedEntries: 1 });
+    const passed = cell(eva, J, "2026-10-06", {
+      flags: ["location"],
+      flaggedEntries: 1,
+      askingEntries: 1,
+    });
     expect(listRows({ ...answer, cells: [passed, taken] })).toEqual([taken]);
   });
 
@@ -197,6 +261,11 @@ describe("a longer range", () => {
         ["Tom", "2026-10-06", "Kitchen"],
       ],
     );
+  });
+
+  it("asks for a look at a clock left running on an earlier day, and not at today's", () => {
+    expect(openTone("2026-10-05", "2026-10-06")).toBe("attention");
+    expect(openTone("2026-10-06", "2026-10-06")).toBe("active");
   });
 });
 

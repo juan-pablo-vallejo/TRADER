@@ -15,7 +15,7 @@
 //
 // Which person and day is the address's to say (hours-view.ts, DAY_FILTERS), so a panel
 // can be linked.
-import { instantToWall, mondayOf } from "@trader/api/contract";
+import { dayIn, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
@@ -30,8 +30,9 @@ import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { useStrings } from "../../i18n";
+import { useInstant } from "../../now";
 import { SidePanel } from "../../side-panel";
-import { StatusBadge } from "../../status-badge";
+import { FlagWords, StatusBadge, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { WriteButton } from "../../write-button";
 import styles from "./day-panel.module.css";
@@ -53,7 +54,7 @@ import {
   type SessionDraft,
   type Unminted,
 } from "./correction-set";
-import { missingDraft, missingForm } from "./hours-view";
+import { missingDraft, missingForm, openTone } from "./hours-view";
 
 type Lookup = { workerId: string; from: string; to: string };
 
@@ -116,11 +117,6 @@ function useOnScreen(): () => boolean {
   return () => on.current;
 }
 
-// Two instants on the same calendar day in the company's zone.
-const sameDay = (a: string | Date, b: string | Date, zone: string): boolean =>
-  instantToWall(new Date(a), zone).slice(0, 10) ===
-  instantToWall(new Date(b), zone).slice(0, 10);
-
 export function DayPanel({
   workerId,
   day,
@@ -155,33 +151,28 @@ export function DayPanel({
   );
 }
 
-// An entry's flags as badges, then the marks it is shown with. A `location` flag says which
-// it is: no stamp was recorded, or one was and it is off the jobsite.
+// An entry's flags and the marks it is shown with, in one line of words. A `location` flag
+// says which it is: no stamp was recorded, or one was and it is off the jobsite. An entry
+// that no longer `counts`, replaced or voided, still says them and asks for nothing.
 function EntryFlags({
   entry,
   marks = [],
+  counts,
 }: {
   entry: LedgerEvent;
   marks?: LedgerSession["marks"];
+  counts: boolean;
 }) {
   const { t } = useStrings();
   const held = [...entry.flags, ...marks];
   if (held.length === 0) return null;
   return (
-    <span className={styles.badges}>
-      {held.map((flag) => (
-        <StatusBadge
-          key={flag}
-          tone="attention"
-          label={
-            flag === "location"
-              ? entry.hasLocation
-                ? t.offSite
-                : t.noLocation
-              : t.reasonTags[flag]
-          }
-        />
-      ))}
+    <span className={styles.said}>
+      <FlagWords
+        flags={held}
+        said={{ location: entry.hasLocation ? t.offSite : t.noLocation }}
+        asks={counts}
+      />
     </span>
   );
 }
@@ -215,7 +206,11 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
           <p className={styles.entry}>
             <span className="body-strong">{t.entryTypes[now.type]}</span>
             <span className={styles.time}>{f.stamp(now.clientTimestamp, zone)}</span>
-            <EntryFlags entry={now} marks={now.type === "ended" ? session.marks : []} />
+            <EntryFlags
+              entry={now}
+              marks={now.type === "ended" ? session.marks : []}
+              counts={session.accounting === "eligible"}
+            />
           </p>
           {/* Who recorded the value that stands, directly under it; then each value it
               replaced, newest first, with who recorded that one in the same sentence, so
@@ -230,7 +225,7 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
                   {was.job.id !== now.job.id && ` · ${was.job.name}`}
                   {` · ${by(was)}`}
                 </span>
-                <EntryFlags entry={was} />
+                <EntryFlags entry={was} counts={false} />
               </p>
             ))}
         </li>
@@ -272,6 +267,7 @@ function Ledger({
   onTold: (told: Told) => void;
 }) {
   const { t, f, language } = useStrings();
+  const { at: now } = useInstant();
   const trpc = useTRPC();
   // Not refetched behind an open editor, on focus or on reconnect: an answer with other
   // entries would remount the editor and lose what is typed, and a correction is built from
@@ -303,9 +299,14 @@ function Ledger({
   }
   const r = ledger.data;
   const zone = r.timezone;
+  // The company's day: a clock running since a day before it asks for a correction.
+  const today = dayIn(new Date(now), zone);
+  // The day a clock of theirs is running since, when that is not one of this day's sessions.
   const openElsewhere =
     r.openSession !== null &&
-    !r.sessions.some((s) => s.rootEventId === r.openSession?.rootEventId);
+    !r.sessions.some((s) => s.rootEventId === r.openSession?.rootEventId)
+      ? { day: r.openSession.workDate, tone: openTone(r.openSession.workDate, today) }
+      : null;
   const jobOptions: JobOption[] = (jobs.data ?? []).map((j) => ({
     id: j.id,
     name: j.name,
@@ -370,9 +371,10 @@ function Ledger({
           .filter((part) => part !== null)
           .join(" · ")}
       </p>
-      {openElsewhere && r.openSession !== null && (
-        <div className={controls.banner} role="status">
-          <p className="body-strong">{t.hoursOpenSince(f.day(r.openSession.workDate))}</p>
+      {openElsewhere !== null && (
+        <div className={`${styles.running} ${styles[openElsewhere.tone]}`} role="status">
+          <ToneIcon tone={openElsewhere.tone} />
+          <p className="body-strong">{t.hoursOpenSince(f.day(openElsewhere.day))}</p>
         </div>
       )}
       <div className={styles.actions}>
@@ -403,13 +405,10 @@ function Ledger({
         r.sessions.map((s) => (
           <div key={s.rootEventId} className={styles.session}>
             <h3 className="body-strong">
-              {s.job.name} · {f.clock(s.startedAt, zone)}–
+              {s.job.name} ·{" "}
               {s.endedAt === null
-                ? ""
-                : // An end on another day than the start says its date.
-                  sameDay(s.startedAt, s.endedAt, zone)
-                  ? f.clock(s.endedAt, zone)
-                  : f.stamp(s.endedAt, zone)}
+                ? `${f.clock(s.startedAt, zone)}–`
+                : f.stretch(s.startedAt, s.endedAt, zone)}
             </h3>
             <p className={`secondary ${styles.line} ${styles.flags}`}>
               <span>
@@ -423,7 +422,9 @@ function Ledger({
                   .filter((part) => part !== null)
                   .join(" · ")}
               </span>
-              {!s.complete && <StatusBadge tone="active" label={t.stillOpen} />}
+              {!s.complete && (
+                <StatusBadge tone={openTone(asked.from, today)} label={t.stillOpen} />
+              )}
             </p>
             <Entries session={s} zone={zone} />
             <div className={styles.actions}>

@@ -170,7 +170,7 @@ describe("a refusal in words", () => {
         label,
         F,
       ),
-    ).toBe("shift 101 and shift 102 overlap during 12:00\u00a0PM–3:30\u00a0PM.");
+    ).toBe("shift 101 and shift 102 overlap during 12:00–3:30\u00a0PM.");
     expect(
       issueText(S, { code: "duplicate_shift", shiftIds: [id(101), id(102)] }, label, F),
     ).toBe("That shift already exists.");
@@ -185,8 +185,7 @@ describe("a refusal in words", () => {
       start: "12:00",
       end: "15:30",
     } as const;
-    const said =
-      "This shift and another shift overlap during 12:00\u00a0PM–3:30\u00a0PM.";
+    const said = "This shift and another shift overlap during 12:00–3:30\u00a0PM.";
     expect(
       issueText(S, { ...overlap, shiftIds: [id(101), id(102)] }, named(101), F),
     ).toBe(said);
@@ -264,7 +263,7 @@ describe("a refusal in words", () => {
         F,
       ),
     ).toBe(
-      "That shift already exists. shift 101 and shift 102 overlap during 12:00\u00a0PM–3:30\u00a0PM.",
+      "That shift already exists. shift 101 and shift 102 overlap during 12:00–3:30\u00a0PM.",
     );
   });
 });
