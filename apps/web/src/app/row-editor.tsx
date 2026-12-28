@@ -51,7 +51,8 @@ export function EditorSection({
 // question opens.
 export function DestructiveAction({
   label,
-  act = label,
+  more = "",
+  act = `${label}${more}`,
   effect,
   disabled,
   quiet = false,
@@ -62,6 +63,9 @@ export function DestructiveAction({
   onConfirm,
 }: {
   label: string;
+  // The rest of its name for a screen reader, where what stands beside it says it to the eye:
+  // "Reverse", then " the payment of $100.00". The question's own button says it whole.
+  more?: string;
   // What the question's own button is called, where the one that asks says less (Save).
   act?: string;
   effect: string;
@@ -142,6 +146,7 @@ export function DestructiveAction({
       }}
     >
       {label}
+      {more !== "" && <span className="visually-hidden">{more}</span>}
       {held && <span className={controls.dots}>…</span>}
     </button>
   );

@@ -437,6 +437,13 @@
       padding: var(--cell-pad) 0 var(--foot);
       margin: calc(-1 * var(--cell-pad)) 0 calc(-1 * var(--foot));
     }
+    /* So does a link on another cell's first line (an invoice's customer). */
+    .two tr td:not(:first-child) > a {
+      --foot: calc(var(--target) - var(--text-line) - var(--cell-pad));
+      min-height: 0;
+      padding: var(--cell-pad) 0 var(--foot);
+      margin: calc(-1 * var(--cell-pad)) 0 calc(-1 * var(--foot));
+    }
     /* A link on the second line (an invoice's job) is a full target, as far over its words
        as under them, whether they take one line or two. */
     .table tr td .second a {

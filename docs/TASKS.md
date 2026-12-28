@@ -223,9 +223,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-9. Invoices: an invoice laid out as a document, its number in Inter, what is owed and the
-   next act in a rail beside it from 1,200 px and on a card over it below that; the list
-   with what is owed, overdue and paid this month. The PDF is not touched.
 10. The worker's office, and the office on a phone: the work first, rows in one list, the
     main button in a bar at the foot; a total for each whole week; a worker's number and
     email as facts, not greyed boxes.

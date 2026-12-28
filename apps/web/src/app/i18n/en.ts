@@ -474,13 +474,14 @@ export const en = {
     newDraftExplain: "Starts a draft. Nothing is sent.",
     job: "Job",
     chooseJob: "Choose a job",
-    firstDraft: "Start the first invoice",
     currency: "Currency",
     start: "Start draft",
     none: "No invoices yet.",
     number: "Number",
     customer: "Customer",
     total: "Total",
+    // Before or under a draft's amount in the list: what it would come to, and not owed.
+    comesTo: "total",
     states: { draft: "Draft", issued: "Issued", void: "Void" },
     // An invoice's status, as contract/invoice-status.ts names it.
     status: {
@@ -510,22 +511,32 @@ export const en = {
     noneHere: "No invoices to show.",
     truncated: (shown: number) =>
       `Showing the newest ${shown}. Older invoices are on each job's page.`,
-    figures: {
-      outstanding: (amount: string) => `${amount} owed`,
-      overdue: (amount: string) => `${amount} overdue`,
-      paidThisMonth: (amount: string) => `${amount} paid this month`,
-      nothing: "Nothing owed, nothing overdue, nothing paid this month.",
-      // Money is owed (the band says how much) and that is all there is to say.
-      nothingBehind: "Nothing overdue, nothing paid this month.",
-    },
-    dueDate: "Due date (optional)",
-    dueDateHint: "Leave it empty and issuing sets it from the company's payment terms.",
+    // The list's band, after what is owed.
+    figures: { overdue: "Overdue", paidThisMonth: "Paid this month" },
     draftOf: (job: string) => `Draft — ${job}`,
     invoiceNo: (n: number) => `Invoice ${n}`,
-    back: "All invoices",
-    gone: "There is no invoice at this address.",
-    issuedBy: (who: string, when: string) => `Issued by ${who}, ${when}`,
-    voidedBy: (who: string, when: string) => `Voided by ${who}, ${when}`,
+    gone: "There is no invoice at this address",
+    // The page as the customer reads it: an issued invoice, or a draft with its fields.
+    page: {
+      from: "From",
+      billTo: "Bill to",
+      draft: "Invoice",
+      noNumber: "Gets its number when issued",
+      issued: (day: string) => `Issued ${day}`,
+      dueEmpty: "Empty: set from the payment terms",
+      // After what the company has not given yet (settings.missing): the way to Settings.
+      addThem: "Add them",
+    },
+    // Where an issued invoice stands: the step that is not a status too, and in a step's
+    // place the one that comes next.
+    sent: "Sent",
+    next: {
+      send: "Next: send it",
+      record: "Next: record a payment",
+    },
+    by: (who: string, when: string) => `${who}, ${when}`,
+    voidedBy: (who: string, when: string) =>
+      `Voided by ${who}, ${when}. It keeps its number and its lines, and it cannot be issued again.`,
     lines: "Lines",
     description: "Description",
     quantity: "Quantity",
@@ -535,7 +546,7 @@ export const en = {
     addLine: "Add a line",
     removeLine: (n: number) => `Remove line ${n}`,
     lineOf: (n: number, label: string) => `Line ${n}: ${label}`,
-    noLines: "No lines yet. Add one, or copy a day's hours from below.",
+    noLines: "No lines yet. Add one, or copy a day's hours.",
     tax: "Tax",
     subtotal: "Subtotal",
     save: "Save draft",
@@ -550,7 +561,10 @@ export const en = {
     tooLarge: "An amount on this invoice is too large to store.",
     draw: "This job's hours",
     drawExplain:
-      "Hours recorded on this job, by day. Copying a day adds a line with those hours as its quantity. The price is yours to type.",
+      "Copying a day adds a line with those hours as its quantity. The price is yours to type.",
+    recordedOn: (hours: string, days: number, when: string) =>
+      `${hours}\u00a0h recorded on ${days === 1 ? "1 day" : `${days} days`}, ${when}`,
+    showDays: (n: number) => `Show all ${n} days`,
     hoursOf: (quantity: string) => `${quantity}\u00a0h`,
     // Under a day: each place its hours are billed already, an invoice with how many of them
     // it holds, and the time they leave out.
@@ -580,6 +594,8 @@ export const en = {
     sendExplain:
       "Sends this invoice as a PDF. Each send is kept here, whether it went or not.",
     sendTo: "Send to",
+    // While it is on its way.
+    sendingTo: (to: string) => `To ${to}`,
     send: "Send invoice",
     sendSent: "Sent.",
     sendFailed: "That did not go through. You can send it again.",
@@ -626,8 +642,10 @@ export const en = {
     paidInFull: "Paid in full",
     payments: "Payments",
     noPayments: "No payment recorded yet.",
-    paymentLine: (amount: string, day: string, method: string) =>
-      `${amount} · ${day} · ${method}`,
+    // Under the title of Record a payment and of Send invoice, after the invoice and the
+    // customer.
+    stillOwed: (amount: string) => `${amount} owed`,
+    owedBy: (amount: string, day: string) => `${amount}, due ${day}`,
     recordedBy: (who: string) => `Recorded by ${who}`,
     reversedMark: "Reversed",
     reversalMark: "Reversal",
@@ -650,6 +668,7 @@ export const en = {
     paymentMethod: "Method",
     paymentNote: "Note (optional)",
     record: "Record payment",
+    recordOf: (amount: string) => `Record payment of ${amount}`,
     recorded: "Payment recorded.",
     badAmount: "Enter the amount paid, above zero.",
     badDay: (today: string) => `That day has not come yet. Today is ${today}.`,

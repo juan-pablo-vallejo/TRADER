@@ -49,7 +49,8 @@ describe("a field the browser refuses", () => {
       "(office)/settings/settings-screen.tsx",
       "(office)/settings/me-form.tsx",
       "(office)/invoices/invoices-screen.tsx",
-      "(office)/invoices/[invoiceId]/invoice-screen.tsx",
+      "(office)/invoices/[invoiceId]/draft-editor.tsx",
+      "(office)/invoices/[invoiceId]/panels.tsx",
       "(office)/schedule/shift-dialog.tsx",
       "(office)/people/people-screen.tsx",
       "(office)/jobs/job-editor.tsx",
@@ -208,9 +209,10 @@ describe("the header at phone width", () => {
 });
 
 describe("a draft invoice", () => {
-  const screen = read("(office)/invoices/[invoiceId]/invoice-screen.tsx");
+  const screen = read("(office)/invoices/[invoiceId]/draft-editor.tsx");
+  const jobHours = read("(office)/invoices/[invoiceId]/job-hours.tsx");
 
-  it("says at its foot why it cannot be issued yet", () => {
+  it("says by its buttons why it cannot be issued yet", () => {
     expect(screen).toContain("s.noLinesToIssue");
     for (const catalog of [en, es]) {
       expect(catalog.invoices.noLinesToIssue).not.toMatch(/below|abajo/);
@@ -218,29 +220,35 @@ describe("a draft invoice", () => {
   });
 
   it("sets a line's fields level whatever their labels' length", () => {
-    const css = read("(office)/invoices/invoices.module.css");
-    expect(rule(css, "  .line", "@media (min-width: 768px)")).toContain(
-      "align-items: end",
+    // The names share one row of the line's grid and the fields the next, wherever a line is
+    // a block; in the table of fields the names are over the table.
+    const css = read("(office)/invoices/[invoiceId]/invoice.module.css");
+    expect(rule(css, ".line > div")).toContain("display: contents");
+    expect(css).toMatch(
+      /\.line :is\(\.quantity, \.unit, \.price\) > label \{\s*grid-row: 4;/,
+    );
+    expect(css).toMatch(
+      /\.line :is\(\.quantity, \.unit, \.price\) > input \{\s*grid-row: 5;/,
     );
   });
 
   it("copies a day with its date, offers none of a day nobody has finished, and ties each day's marks to its button", () => {
-    const day = screen.slice(
-      screen.indexOf("offers.data.labor.map("),
-      screen.indexOf("</ul>", screen.indexOf("offers.data.labor.map(")),
+    const day = jobHours.slice(
+      jobHours.indexOf("shown.map("),
+      jobHours.indexOf("</ul>", jobHours.indexOf("shown.map(")),
     );
-    expect(day).toMatch(/add\(\{[^}]*workDate: l\.workDate/);
+    expect(day).toMatch(/onAdd\(\{[^}]*workDate: l\.workDate/);
     expect(day).toMatch(/\{l\.hundredths > 0 && \(\s*<button/);
     expect(day).toContain("aria-describedby={marks}");
     expect(day).toContain("s.stillOnTheClock(l.onTheClock)");
   });
 
   it("stops reading itself once its deletion is sent", () => {
-    expect(screen).toMatch(
+    expect(read("(office)/invoices/[invoiceId]/invoice-screen.tsx")).toMatch(
       /invoice\.read\.queryOptions\(\s*\{ invoiceId \},\s*\{ enabled: !deleting \}/,
     );
-    expect(screen).toMatch(
-      /invoice\.suggest\.queryOptions\(\s*\{ invoiceId: invoice\.id \},\s*\{ enabled: !deleting \}/,
+    expect(jobHours).toMatch(
+      /invoice\.suggest\.queryOptions\(\s*\{ invoiceId \},\s*\{ enabled: !deleting \}/,
     );
     expect(screen).toMatch(
       /remove\.mutationOptions\(\{\s*onMutate: \(\) => stopReads\(true\)/,

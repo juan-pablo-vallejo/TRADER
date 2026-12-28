@@ -48,7 +48,7 @@ import { locationOf, type LocationProblem } from "./location";
 import { WriteButton } from "../../write-button";
 import table from "../../table.module.css";
 import { uuidv7 } from "../../uuidv7";
-import { keepList, takeSeen } from "./way-back";
+import { keepList, takeSeen } from "../way-back";
 
 const PRESETS = [...STATUSES, "all"] as const;
 type Preset = (typeof PRESETS)[number];
@@ -105,12 +105,12 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   );
   // A job's page leads back to the list as it stands, and the focus to the job's row.
   useEffect(
-    () => keepList(`/jobs${writeFilters(JOBS_FILTERS, { status: shown })}`),
+    () => keepList("/jobs", writeFilters(JOBS_FILTERS, { status: shown })),
     [shown],
   );
   const drawn = list.data !== undefined;
   useEffect(() => {
-    if (drawn) takeSeen();
+    if (drawn) takeSeen("/jobs");
   }, [drawn]);
   return (
     <>

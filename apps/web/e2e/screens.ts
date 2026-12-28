@@ -146,13 +146,17 @@ async function busyDay(page: Page): Promise<void> {
   }
 }
 
-// The demo holds no invoice, so the first entry that needs one issues it: a draft for the
-// first job, one line, issued. Later entries on the same page reopen it.
-const issued = new WeakMap<Page, string>();
-async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
-  const known = issued.get(page);
-  if (known !== undefined) {
-    await go(page, known);
+// The demo holds no invoice, so the first entry that needs one makes it: a draft for the
+// first job, with one line unless it is to have none, saved. Later entries on the same page
+// reopen it, each kind its own.
+type Kind = "draft" | "empty" | "issued" | "paid" | "void";
+const made = new WeakMap<Page, Map<Kind, string>>();
+async function invoiceOf(kind: Kind, page: Page, t: Catalog): Promise<void> {
+  const known = made.get(page) ?? new Map<Kind, string>();
+  made.set(page, known);
+  const at = known.get(kind);
+  if (at !== undefined) {
+    await go(page, at);
     await main(page).getByRole("heading", { level: 1 }).waitFor();
     return;
   }
@@ -161,19 +165,35 @@ async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
   await panel(page).locator("select").selectOption({ index: 1 });
   await panel(page).locator('button[type="submit"]').click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
-  await page.getByRole("button", { name: s.addLine }).click();
-  // The line just added takes the focus a frame later; text typed before that lands in it.
-  await expect(page.getByLabel(s.description)).toBeFocused();
-  await page.getByLabel(s.description).fill("Walls, two coats");
-  await page.getByLabel(s.quantity).fill("10");
-  await page.getByLabel(s.price).fill("50.00");
-  await page.getByRole("button", { name: s.save }).click();
-  await page.getByText(s.saved).waitFor();
-  await page.getByRole("button", { name: s.issue }).click();
-  await page.getByRole("button", { name: s.issue }).last().click();
-  await page.getByRole("button", { name: s.recordPayment }).waitFor();
-  issued.set(page, new URL(page.url()).pathname);
+  await page.getByRole("button", { name: s.addLine }).waitFor();
+  if (kind !== "empty") {
+    await page.getByRole("button", { name: s.addLine }).click();
+    // The line just added takes the focus a frame later; text typed before that lands in it.
+    await expect(page.getByLabel(s.description)).toBeFocused();
+    await page.getByLabel(s.description).fill("Walls, two coats");
+    await page.getByLabel(s.quantity).fill("10");
+    await page.getByLabel(s.price).fill("50.00");
+    await page.getByRole("button", { name: s.save }).click();
+    await page.getByText(s.saved).waitFor();
+  }
+  if (kind === "issued" || kind === "paid" || kind === "void") {
+    await page.getByRole("button", { name: s.issue }).click();
+    await page.getByRole("button", { name: s.issue }).last().click();
+    await page.getByRole("button", { name: s.recordPayment }).waitFor();
+  }
+  if (kind === "paid") {
+    await page.getByRole("button", { name: s.recordPayment }).click();
+    await page.getByRole("dialog").locator('button[type="submit"]').click();
+    await main(page).getByText(s.recorded).waitFor();
+  }
+  if (kind === "void") {
+    await page.getByRole("button", { name: s.voidIt }).click();
+    await page.getByRole("button", { name: s.voidIt }).last().click();
+    await main(page).getByText(s.voided).waitFor();
+  }
+  known.set(kind, new URL(page.url()).pathname);
 }
+const issuedInvoice = (page: Page, t: Catalog) => invoiceOf("issued", page, t);
 
 // Send invoice's panel, on the issued invoice.
 async function sendPanel(page: Page, t: Catalog): Promise<void> {
@@ -405,6 +425,51 @@ export const SCREENS: readonly Entry[] = [
     as: "admin",
     writes: true,
     open: issuedInvoice,
+  },
+  {
+    name: "invoice-draft",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    open: (page, t) => invoiceOf("draft", page, t),
+  },
+  // A line typed and not saved.
+  {
+    name: "invoice-draft-unsaved",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    open: async (page, t) => {
+      await invoiceOf("draft", page, t);
+      await page.getByRole("button", { name: t.invoices.addLine }).click();
+      await page.getByText(t.invoices.notSaved).waitFor();
+    },
+  },
+  {
+    name: "invoice-draft-empty",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    open: (page, t) => invoiceOf("empty", page, t),
+  },
+  {
+    name: "invoice-paid",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    open: (page, t) => invoiceOf("paid", page, t),
+  },
+  {
+    name: "invoice-void",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    open: (page, t) => invoiceOf("void", page, t),
   },
 
   // The shell.

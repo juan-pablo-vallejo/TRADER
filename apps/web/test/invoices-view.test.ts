@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   behind,
   billedOn,
+  daysShown,
   draftMain,
   draftOf,
   maybeStored,
@@ -19,12 +20,14 @@ import {
   paidAhead,
   paymentOpened,
   payingFrom,
+  recordedOn,
   reopened,
   sameAddress,
   samePayment,
   seenOf,
   sending,
   settled,
+  stepsOf,
   taken,
   takesStored,
   unanswered,
@@ -46,6 +49,96 @@ describe("the list's Not sent", () => {
     for (const status of ["draft", "paid", "void"] as const) {
       expect([status, notSent({ status, lastSentAt: null })]).toEqual([status, false]);
     }
+  });
+});
+
+describe("where an invoice stands", () => {
+  const sent = { outcome: "sent" } as const;
+  const failed = { outcome: "failed" } as const;
+  const paid = [{}];
+
+  it("has one step that comes next at the most: sending it, then recording what is paid", () => {
+    for (const status of ["issued", "partly_paid", "overdue"] as const) {
+      const payments = status === "partly_paid" ? paid : [];
+      expect(stepsOf({ status, sends: [], payments })).toEqual({
+        next: "send",
+        sent: "next",
+        paid: "later",
+      });
+      expect(stepsOf({ status, sends: [failed], payments })).toEqual({
+        next: "send",
+        sent: "refused",
+        paid: "later",
+      });
+      // One that went counts, whatever became of the others.
+      for (const sends of [[sent], [failed, sent], [sent, failed]])
+        expect(stepsOf({ status, sends, payments })).toEqual({
+          next: "record",
+          sent: "done",
+          paid: "next",
+        });
+    }
+  });
+
+  it("asks nothing more of a paid one, sent or never sent", () => {
+    const invoice = { status: "paid", payments: paid } as const;
+    expect(stepsOf({ ...invoice, sends: [sent] })).toEqual({
+      next: null,
+      sent: "done",
+      paid: "done",
+    });
+    expect(stepsOf({ ...invoice, sends: [] })).toEqual({
+      next: null,
+      sent: "later",
+      paid: "done",
+    });
+  });
+
+  it("promises nothing of a void one", () => {
+    const invoice = { status: "void", payments: [] } as const;
+    expect(stepsOf({ ...invoice, sends: [] })).toEqual({
+      next: null,
+      sent: "over",
+      paid: null,
+    });
+    expect(stepsOf({ ...invoice, sends: [sent], payments: paid })).toEqual({
+      next: null,
+      sent: "done",
+      paid: "over",
+    });
+  });
+});
+
+describe("the days of a job's hours on its draft", () => {
+  const day = (workDate: string, hundredths = 800, onTheClock = 0) => ({
+    workDate,
+    hundredths,
+    onTheClock,
+  });
+  const labor = ["07", "08", "09", "10", "11"].map((d) => day(`2026-12-${d}`));
+  const dates = (days: readonly { workDate: string }[]) =>
+    days.map((d) => d.workDate.slice(8));
+
+  it("are the last three, newest first, until all are asked for", () => {
+    expect(dates(daysShown(labor, false))).toEqual(["11", "10", "09"]);
+    expect(dates(daysShown(labor, true))).toEqual(["11", "10", "09", "08", "07"]);
+    expect(dates(daysShown([], false))).toEqual([]);
+  });
+
+  it("never leave out one that somebody is still on the clock for", () => {
+    const open = labor.map((d, i) => (i === 0 ? { ...d, onTheClock: 1 } : d));
+    expect(dates(daysShown(open, false))).toEqual(["11", "10", "09", "07"]);
+  });
+
+  it("add up to the hours of the days that have any", () => {
+    expect(recordedOn([...labor, day("2026-12-12", 0, 1)])).toEqual({
+      hundredths: 4000,
+      days: 5,
+      from: "2026-12-07",
+      to: "2026-12-11",
+    });
+    expect(recordedOn([day("2026-12-12", 0, 1)])).toBeNull();
+    expect(recordedOn([])).toBeNull();
   });
 });
 
@@ -102,10 +195,7 @@ describe("Record a payment's Paid on", () => {
     // taken from the browser's clock as the button opens the form.
     const source = readFileSync(
       fileURLToPath(
-        new URL(
-          "../src/app/(office)/invoices/[invoiceId]/invoice-screen.tsx",
-          import.meta.url,
-        ),
+        new URL("../src/app/(office)/invoices/[invoiceId]/panels.tsx", import.meta.url),
       ),
       "utf8",
     );

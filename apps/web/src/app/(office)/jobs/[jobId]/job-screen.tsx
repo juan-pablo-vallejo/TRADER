@@ -25,7 +25,7 @@ import { useStrings } from "../../../i18n";
 import { LoadingRows } from "../../../loading-rows";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
-import { StatusBadge, ToneIcon } from "../../../status-badge";
+import { StatusBadge } from "../../../status-badge";
 import { INVOICE_LOOK, JOB_LOOK } from "../../../status-look";
 import { useTRPC } from "../../../trpc";
 import { usePanel } from "../../../use-url-filters";
@@ -33,8 +33,9 @@ import { uuidv7 } from "../../../uuidv7";
 import { HoursLine } from "../hours-line";
 import { JobPanel, useCustomers } from "../job-editor";
 import { locationText } from "../location";
+import { StepMark } from "../../../steps";
 import { standingOf } from "../steps";
-import { BackToJobs } from "../way-back";
+import { BackTo } from "../../way-back";
 import styles from "./job.module.css";
 import table from "../../../table.module.css";
 import { WriteButton } from "../../../write-button";
@@ -66,7 +67,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       onError: () => setNote(t.requestFailed),
     }),
   );
-  const back = <BackToJobs jobId={jobId} />;
+  const back = <BackTo list="/jobs" name={t.nav.jobs} record={jobId} />;
   if (read.isPending) {
     return (
       <>
@@ -183,14 +184,6 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       ),
     },
     {
-      key: "state",
-      header: t.invoices.statusHeader,
-      cell: (i) => (
-        <StatusBadge {...INVOICE_LOOK[i.status]} label={t.invoices.status[i.status]} />
-      ),
-      narrow: { at: "beside" },
-    },
-    {
       key: "total",
       header: t.invoices.total,
       number: true,
@@ -211,6 +204,15 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       number: true,
       empty: (i) => i.state !== "issued",
       cell: (i) => (i.state === "issued" ? f.money(i.owedCents, i.currency) : ""),
+    },
+    // Last, as in the Invoices list: the row's chevron stands after a word, not a figure.
+    {
+      key: "state",
+      header: t.invoices.statusHeader,
+      cell: (i) => (
+        <StatusBadge {...INVOICE_LOOK[i.status]} label={t.invoices.status[i.status]} />
+      ),
+      narrow: { at: "beside" },
     },
   ];
 
@@ -302,26 +304,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         <ol aria-labelledby="job-steps">
           {standing.steps.map((step) => (
             <li key={step.step} data-step={step.step} data-is={step.is}>
-              {step.is === "done" ? (
-                <ToneIcon tone="done" size={16} />
-              ) : (
-                <svg
-                  width={16}
-                  height={16}
-                  viewBox="0 0 16 16"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <circle
-                    cx={8}
-                    cy={8}
-                    r={4}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  />
-                </svg>
-              )}
+              <StepMark is={step.is} />
               {step.is === "next" ? (
                 <span>{s.next[step.step]}</span>
               ) : (

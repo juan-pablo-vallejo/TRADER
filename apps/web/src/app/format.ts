@@ -151,6 +151,30 @@ export function formatters(language: Language, t: Catalog) {
       );
     },
 
+    // A day of this season, where the year goes without saying: "Dec 24". From its parts.
+    monthDay(iso: string): string {
+      const [y, m, d] = iso.split("-").map(Number);
+      if (y === undefined || m === undefined || d === undefined) return iso;
+      return whole(
+        new Intl.DateTimeFormat(timeLocale, { month: "short", day: "numeric" }).format(
+          new Date(y, m - 1, d),
+        ),
+      );
+    },
+
+    // From one day to a later one: "Dec 7–18", "7–18 dic", the month said once where both
+    // are in it, and the years where they differ. Joined here: a browser's own range is
+    // spaced otherwise than the server's.
+    days(from: string, to: string): string {
+      if (from === to) return said.monthDay(from);
+      if (from.slice(0, 4) !== to.slice(0, 4)) return `${said.day(from)}–${said.day(to)}`;
+      if (from.slice(0, 7) !== to.slice(0, 7))
+        return `${said.monthDay(from)}–${said.monthDay(to)}`;
+      return language === "es"
+        ? `${Number(from.slice(8))}–${said.monthDay(to)}`
+        : `${said.monthDay(from)}–${Number(to.slice(8))}`;
+    },
+
     // A work date as a column of a week is headed: "Mon 16". From its parts.
     weekColumn(iso: string): string {
       const [y, m, d] = iso.split("-").map(Number);

@@ -1,169 +1,36 @@
-/* The invoice screens: the list's figures, and one invoice — its lines as rows of fields
-   while a draft, as a plain table once issued — with its totals. */
-.explain {
-  margin: 0 0 var(--space-4);
+/* The invoices' list. One invoice is [invoiceId]/invoice.module.css. */
+/* Under the list, small: what a draft and an issued invoice are. */
+.rule {
+  margin: var(--space-3) 0 0;
   color: var(--ink-secondary);
 }
-.back {
-  margin: 0;
-}
-.back a {
-  display: inline-block;
-  min-height: var(--target);
-  line-height: var(--target);
-}
-.section {
-  margin-top: var(--space-8);
-}
-.section h2 {
-  margin: 0 0 var(--space-3);
-}
-.line {
-  display: grid;
-  gap: 0 var(--space-4);
-  padding: var(--inside);
-  margin-bottom: var(--space-4);
-  background: var(--surface);
-  border-radius: var(--radius-card);
-  box-shadow: var(--lift);
-}
-.lineFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  font-variant-numeric: tabular-nums;
-}
-/* Words kept on one line: "Due Dec 13, 2026". */
-.whole {
-  white-space: nowrap;
-}
-/* An invoice's blocks, its lines, totals, payments and send, at one width. */
-.body {
-  max-width: var(--form-width);
-}
-/* The totals under the Amount column: at the blocks' right edge, where it stands. */
-.totals {
-  max-width: var(--totals);
-  margin: var(--space-4) 0 var(--space-4) auto;
-  font-variant-numeric: tabular-nums;
-}
-.totals div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-1) 0;
-}
-.totals .grand {
-  border-top: var(--hairline) solid var(--border);
-  padding-top: var(--space-2);
-}
-.offers {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: var(--form-width);
-}
-.offers li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: var(--hairline) solid var(--border);
-}
-
-.danger {
-  margin-top: var(--space-8);
-  padding-top: var(--space-4);
-  border-top: var(--hairline) solid var(--border);
-}
-/* Under a row's first line: who recorded a payment, or where a day is billed already. */
-.under {
-  display: block;
+/* In the list's Owed: what is owed is bold, a zero grey, and a draft's amount grey too, with
+   its word before it, or under it where a row has two lines. */
+.nothing,
+.comesTo {
   color: var(--ink-secondary);
 }
-.payFields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0 var(--space-4);
+@media (width < 1024px) {
+  @container (min-width: 700px) {
+    .comesTo {
+      display: flex;
+      flex-direction: column-reverse;
+    }
+  }
 }
-@media (min-width: 768px) {
-  .payFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* Fields level on their bottom edge: a label that takes two lines (Spanish's "Precio
-     por unidad") grows upward, never pushing its field below its neighbours'. */
-  /* One row where the four fields fit at a readable width; where they do not (the office's
-     menu beside a 768 px window leaves about 500 px) the description takes a line of its
-     own and the three figures share the next. By each field's own least width, so no
-     second breakpoint is written. The line stands closer in than a card, so the description
-     beside three figures still shows a day whole ("Labor, Wed, Dec 16"). */
-  .line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 0 var(--space-3);
-    padding: var(--space-3);
-  }
-  .line > * {
-    flex: 1 1 var(--line-figure);
-    min-width: 0;
-  }
-  /* The description's basis is nothing while the line is at least a row wide, and far
-     more than the line once it is narrower: it then fills a line of its own, whole, and
-     never shares one with a single figure. */
-  .line > :first-child {
-    flex: 3 1 calc((var(--line-row) - 100%) * 999);
-  }
-  .line > .lineFoot {
+/* A card's lines, the same on every one: the customer, the job, its two days, then what is
+   owed with the status. A draft's amount has its own word, and not the column's. */
+@container (max-width: 699px) {
+  .list td[data-key="customer"],
+  .list td[data-key="job"] {
     flex: 0 0 100%;
   }
-}
-
-/* Each send on a line of its own; the address may be long and wraps anywhere. */
-.sends {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-wrap: anywhere;
-}
-
-/* What is overdue and what was paid this month: beside the title from 768 up, on two even
-   lines where one is too short; under the list's sentence below. */
-.figures {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: var(--text-small-line);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-wrap: balance;
-}
-.inBand {
-  display: none;
-}
-.underLead {
-  color: var(--ink);
-}
-@media (min-width: 768px) {
-  .inBand {
-    display: block;
-  }
-  .underLead {
-    display: none;
+  .list td[data-key="balance"]:has(.comesTo)::before {
+    content: none;
   }
 }
 
-/* The outcome of an act, focused once it is said: no ring around plain words, which are
-   read out as the focus lands. */
-.said:focus {
-  outline: none;
-}
-/* Marks side by side, wrapping where there is no room: the list's status and its Not sent,
-   and the places a day is billed already. */
+/* Marks side by side, wrapping where there is no room: a status and its Not sent. */
 .marks {
   display: flex;
   flex-wrap: wrap;
@@ -174,9 +41,5 @@
      lines. */
   td .marks {
     margin: calc(-1 * var(--space-1)) 0;
-  }
-  /* After an issued invoice's table the totals end where its figures do. */
-  table + .totals {
-    margin-right: var(--inside);
   }
 }

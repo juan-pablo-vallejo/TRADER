@@ -115,11 +115,13 @@
   --bars: 200ms;
 
   /* The office's own, with no counterpart on the phone: what lies over the page. */
-  /* A draft invoice's line: the least width at which its four fields share a row, and the
-     least each figure is read at. Narrower than a row, the description takes a line of
-     its own (invoices.module.css). */
-  --line-row: 40rem;
-  --line-figure: 7rem;
+  /* An invoice as the customer reads it (invoice.module.css): the page's own inside from
+     768 px up, and in a draft's line the widths of its quantity, of its unit and its price,
+     and the least of its amount. The description has the rest. */
+  --page-inside: 40px;
+  --line-quantity: 76px;
+  --line-price: 96px;
+  --line-amount: 98px;
   --scrim: color-mix(in srgb, var(--ink) 45%, transparent);
   --shadow-overlay: 0 8px 24px rgb(17 24 39 / 15%);
   --radius-small: 4px;
@@ -218,7 +220,7 @@
   /* `/get`'s two lines: a phone's name, and its button. */
   --phone-name: 96px;
   --phone-store: 216px;
-  --totals: 24rem;
+  --totals: 264px;
   --form-width: 44rem;
   /* A worker's three pages: their one column, a day's name in it, and a field that stands
      alone in a card. */

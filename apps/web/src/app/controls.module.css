@@ -491,8 +491,14 @@ textarea.input {
 .bandTitle:focus {
   outline: none;
 }
-/* Right under the title row, on the page: the sentence, then what stands with it, each on a
-   line of its own. They scroll away with the page. */
+/* A record known by its number (page-header.tsx, `record`), on the same line. */
+@media (min-width: 768px) {
+  .recordTitle {
+    font-family: inherit;
+    font-size: var(--text-title);
+  }
+}
+/* Right under the title row, on the page: the sentence, which scrolls away with the page. */
 .lead {
   margin: var(--space-2) 0 0;
   color: var(--ink-secondary);
@@ -527,6 +533,12 @@ textarea.input {
   align-items: center;
   min-height: var(--target);
   margin: calc((var(--text-fact-line) - var(--target)) / 2) 0;
+}
+/* Figures of one fact, one under the other (money in two currencies), at a name's size: two
+   keep to the band's height. */
+.several {
+  font-size: var(--text-name);
+  line-height: var(--text-name-line);
 }
 /* A figure made of words (Schedule's week, two whole dates) is set as a name is while the
    window is under 1024: at a figure's size it would not share the line with the steps. On

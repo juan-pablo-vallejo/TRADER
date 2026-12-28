@@ -3137,8 +3137,8 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await page.getByRole("button", { name: "Issue invoice" }).click();
   await page.getByRole("button", { name: "Issue invoice" }).last().click();
   await expect(page.getByText(/^Issued as invoice \d+\.$/)).toBeVisible();
-  // Where it stands, as steps: issued, not yet paid. Its bar holds its three actions, and
-  // Send invoice opens on the address to send to.
+  // Where it stands, as steps: issued, not yet paid, with each step's own act. Send invoice
+  // opens on the address to send to.
   await expect(page.locator('[data-step="issued"][data-reached="yes"]')).toBeVisible();
   await expect(page.locator('[data-step="paid"][data-reached="no"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
@@ -3148,7 +3148,7 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await expect(page.getByRole("dialog")).toBeHidden();
 
   // A payment: a refused amount is said at its field, which takes the focus; a panel closed
-  // without recording forgets what was typed; one recorded hands the focus to Payments.
+  // without recording forgets what was typed; one recorded hands the focus to its step.
   const pay = page.getByRole("button", { name: "Record a payment" });
   await pay.click();
   const amount = page.getByRole("dialog").getByLabel("Amount", { exact: true });
@@ -3201,7 +3201,7 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await amount.fill("100.00");
   await amount.press("Enter");
   await expect(page.getByText("Payment recorded.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Payments" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Not yet: Paid" })).toBeFocused();
   // A payment that stands keeps the invoice from being voided: that is said in place of
   // the question, and goes once the payment is reversed.
   await expect(
@@ -6280,11 +6280,75 @@ test("shared pieces: the skip link's height, J from the page, a row named once, 
     await expect(field).toHaveCSS("background-image", "none");
   }
 
-  // Invoices' band carries the money outstanding; an issued invoice's, what is owed.
+  // Invoices' band carries what is owed, what is overdue and what was paid this month.
   await page.goto("/invoices");
-  await expect(page.getByRole("main").locator("p", { hasText: /^Owed/ })).toHaveText(
+  await expect(page.locator("main [data-navy] p")).toHaveText([
     /^Owed\$[\d,]+\.\d\d/,
-  );
+    /^Overdue\$[\d,]+\.\d\d/,
+    /^Paid this month\$[\d,]+\.\d\d/,
+  ]);
+});
+
+test("Invoices' band always says three figures: a zero where there is none, and each currency under the other, whole at 390", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const answer = async (
+    totals: Record<string, { currency: string; cents: number }[]>,
+  ) => {
+    await page.unrouteAll({ behavior: "wait" });
+    await page.route("**/api/trpc/**", async (route) => {
+      const response = await route.fetch();
+      let body = await response.text();
+      for (const [name, sums] of Object.entries(totals))
+        body = body.replace(
+          new RegExp(`"${name}":\\[[^\\]]*\\]`),
+          `"${name}":${JSON.stringify(sums)}`,
+        );
+      await route.fulfill({ response, body });
+    });
+    // A move within the office: a page opened in the browser comes with its first read.
+    await page.goto("/settings");
+    await page.locator('nav a[href="/invoices"]').first().click();
+    await page.waitForURL("**/invoices");
+  };
+  const facts = page.locator("main [data-navy] p");
+  await answer({ outstanding: [], overdue: [], paidThisMonth: [] });
+  await expect(facts).toHaveText(["Owed$0.00", "Overdue$0.00", "Paid this month$0.00"]);
+  await answer({
+    outstanding: [
+      { currency: "EUR", cents: 123_456_789 },
+      { currency: "USD", cents: 987_654_321 },
+    ],
+    overdue: [],
+    paidThisMonth: [{ currency: "EUR", cents: 100 }],
+  });
+  // A zero is in the currency of the money there is.
+  await expect(facts).toHaveText([
+    "Owed€1,234,567.89$9,876,543.21",
+    "Overdue€0.00",
+    "Paid this month€1.00",
+  ]);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cut = await facts.locator("span").evaluateAll((all) =>
+      all.flatMap((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return left < 0 || right > document.documentElement.clientWidth + 0.5
+          ? [el.textContent]
+          : [];
+      }),
+    );
+    expect(cut, `cut at ${width}`).toEqual([]);
+    // Two amounts of one figure stand one under the other.
+    const [first, second] = await facts
+      .first()
+      .locator("span")
+      .evaluateAll((all) => all.slice(1).map((el) => el.getBoundingClientRect().top));
+    expect(second!, `at ${width}`).toBeGreaterThan(first!);
+  }
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 // The header holds the room the person's name last took (name-room.ts), so the search
@@ -7147,13 +7211,13 @@ test("the navy band has two heights from 768 px up, and nothing under it moves w
       const answered = new Promise<void>((done) => (answer = done));
       await page.route("**/api/trpc/**", async (route) => {
         await answered;
-        // What is behind the invoices' figure, as long as a busy month's words are.
+        // The invoices' figures as a busy company has them, one in two currencies.
         const response = await route.fetch();
         const body = (await response.text())
           .replace('"overdue":[]', '"overdue":[{"currency":"USD","cents":1234567}]')
           .replace(
             '"paidThisMonth":[]',
-            '"paidThisMonth":[{"currency":"USD","cents":1234567}]',
+            '"paidThisMonth":[{"currency":"EUR","cents":50000},{"currency":"USD","cents":1234567}]',
           );
         await route.fulfill({ response, body });
       });
@@ -7166,9 +7230,13 @@ test("the navy band has two heights from 768 px up, and nothing under it moves w
       await page.waitForLoadState("networkidle");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       if (path === "/invoices")
-        await expect(page.locator("main [data-navy] [data-figures]")).toContainText(
-          /\$12,345\.67 .* \$12,345\.67 /,
-        );
+        await expect(page.locator("main [data-navy] p")).toHaveText([
+          lang === "en" ? /^Owed\$[\d,.]+$/ : /^Por cobrar\$[\d,.]+$/,
+          lang === "en" ? "Overdue$12,345.67" : "Vencido$12,345.67",
+          lang === "en"
+            ? "Paid this month€500.00$12,345.67"
+            : "Cobrado este mesEUR 500.00$12,345.67",
+        ]);
       const after = await drawn();
       for (const [width, [foot]] of [
         ...Object.entries(before),
@@ -8179,17 +8247,32 @@ test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fie
   await draft.click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
   await page.getByRole("button", { name: "Agregar una línea" }).click();
-  const top = async (label: string) =>
-    (await page.getByLabel(label, { exact: true }).last().boundingBox())?.y ?? 0;
-  // At this width the page's column holds a line's whole row: the description and the
-  // three figures share it, level, each label on one line.
-  expect(await top("Precio por unidad")).toBe(await top("Cantidad"));
-  expect(await top("Cantidad")).toBe(await top("Descripción"));
-  const label = page.locator("label", { hasText: "Precio por unidad" }).last();
-  expect((await label.boundingBox())!.height).toBeLessThan(24);
+  const box = async (label: string) =>
+    (await page.getByLabel(label, { exact: true }).last().boundingBox())!;
+  // At this width the page holds a line's whole row: the description and the three figures
+  // share it, level, under one row of names, whatever the names' length.
+  const level = async () => {
+    const what = await box("Descripción");
+    for (const label of ["Cantidad", "Unidad", "Precio por unidad"])
+      expect((await box(label)).y, label).toBe(what.y);
+  };
+  await level();
+  const name = page
+    .getByRole("main")
+    .locator('form [aria-hidden="true"] > span', { hasText: "Precio por unidad" });
+  const at = (await name.boundingBox())!;
+  const first = page.getByLabel("Precio por unidad", { exact: true }).first();
+  expect(at.y + at.height).toBeLessThanOrEqual((await first.boundingBox())!.y);
+  // A reason under one field moves none of them.
+  await page.getByRole("button", { name: "Guardar borrador" }).click();
+  await expect(page.getByLabel("Descripción", { exact: true }).last()).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await level();
 });
 
-test("a draft with no lines says why at its foot, and once deleted is not read again", async ({
+test("a draft with no lines says why by its buttons, and once deleted is not read again", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -8585,8 +8668,8 @@ test("a job's hours by day say where a day is billed already, and who is still o
     .getByRole("region", { name: "This job's hours" })
     .getByRole("listitem");
   const open = days.filter({ hasText: "Labor, Sat, " });
-  const day = days.first();
-  const copy = day.getByRole("button", { name: /^Copy hours/ });
+  // The last day anybody finished: the days are listed from the last.
+  const copy = days.getByRole("button", { name: /^Copy hours/ }).first();
   const first = await newDraft(page, job);
   await expect(open).toContainText(
     "1 person is still on the clock. That time is not in these hours.",
@@ -8649,6 +8732,355 @@ test("a job's hours by day say where a day is billed already, and who is still o
   await panel.getByRole("button", { name: "Void this time" }).last().click();
   await expect(panel.getByText("Saved.")).toBeVisible();
   expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+// A draft in each state it can be in, whole and with nothing for axe.
+test("a draft is whole in each of its states, from 1,280 to 320 px, with one red button at the most", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page, "Whitmore exterior repaint");
+  const main = page.getByRole("main");
+  const issue = main.getByRole("button", { name: "Issue invoice" });
+  const save = main.getByRole("button", { name: "Save draft" });
+  const found: string[] = [];
+  const look = async (state: string, red: string[]) => {
+    expect(
+      await main
+        .locator('button[class*="primary"]:not(:disabled)')
+        .evaluateAll((all) => all.map((b) => b.textContent)),
+      state,
+    ).toEqual(red);
+    for (const width of [1280, 1199, 768, 390, 320]) {
+      await resized(page, width, 900);
+      const at = `${state} at ${width}`;
+      const seen = await page.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const card = box(document.getElementById("invoice-stands")!.closest("section")!);
+        const paper = box(document.querySelector("main form")!);
+        const more = box(document.getElementById("invoice-hours")!);
+        return {
+          over: document.documentElement.scrollWidth - innerWidth,
+          beside: card.left >= paper.right && more.left >= paper.right,
+          stacked: card.bottom < paper.top && paper.bottom + 16 <= more.top,
+        };
+      });
+      if (seen.over > 0) found.push(`${at}: ${seen.over} px sideways`);
+      if (width >= 1200 ? !seen.beside : !seen.stacked) found.push(`${at}: out of place`);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      found.push(
+        ...violations.map((v) => `${at}: ${v.id} at ${v.nodes.map((n) => n.target)}`),
+      );
+    }
+    await resized(page, 1280, 900);
+  };
+  await expect(issue).toBeDisabled();
+  await look("no lines", ["Save draft"]);
+  await main.getByRole("button", { name: "Add a line" }).click();
+  await expect(main.getByText("Not saved yet.")).toBeVisible();
+  await expect(main.getByText("Save the draft before issuing it.")).toBeVisible();
+  await expect(issue).toBeDisabled();
+  await look("not saved", ["Save draft"]);
+  await save.click();
+  await expect(page.getByLabel("Description")).toHaveAttribute("aria-invalid", "true");
+  await look("refused", ["Save draft"]);
+  await page.getByLabel("Description").fill("Walls, two coats");
+  await page.getByLabel("Quantity").fill("10");
+  await page.getByLabel("Price each").fill("50.00");
+  await save.click();
+  await expect(main.getByText("Draft saved.")).toBeVisible();
+  await expect(main.getByText("Not saved yet.")).toHaveCount(0);
+  await look("saved", ["Issue invoice"]);
+  await main
+    .getByRole("button", { name: /^Copy hours/ })
+    .first()
+    .click();
+  await look("a day copied", ["Save draft"]);
+  await main.getByRole("button", { name: "Remove line 2" }).click();
+  await expect(page.getByLabel("Description")).toBeFocused();
+  await save.click();
+  await expect(main.getByText("Draft saved.")).toBeVisible();
+  await issue.click();
+  await look("asked whether to issue", ["Issue invoice"]);
+  await page.keyboard.press("Escape");
+  await main.getByRole("button", { name: "Delete draft" }).click();
+  await look("asked whether to delete", ["Issue invoice"]);
+  await page.keyboard.press("Escape");
+  expect(found).toEqual([]);
+  await deleteDraft(page);
+});
+
+test("a draft's fields are met in the order they are read, at 1,280 and at 1,199 px, and keep what is typed while the window changes", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page, "Whitmore exterior repaint");
+  await addLine(page, "Walls, two coats");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  const main = page.getByRole("main");
+  for (const width of [1280, 1199]) {
+    await resized(page, width, 900);
+    await main.locator('a[href^="/jobs/"]').focus();
+    const met: string[] = [];
+    // A day's field has a stop for each of its parts: it is counted once.
+    for (let i = 0; i < 40 && met.at(-1) !== "Delete draft"; i++) {
+      await page.keyboard.press("Tab");
+      const name = await page.evaluate(() => {
+        const at = document.activeElement!;
+        const label = (at as HTMLInputElement).labels?.[0];
+        return (label ?? at).textContent!;
+      });
+      if (name !== met.at(-1)) met.push(name);
+    }
+    expect(met.slice(0, 11), `at ${width}`).toEqual([
+      "Issue invoice",
+      "Save draft",
+      "Add them",
+      "Due",
+      "Description",
+      "Quantity",
+      "Unit",
+      "Price each",
+      "Remove line 1",
+      "Add a line",
+      "Tax",
+    ]);
+    expect(met.slice(11, -2).every((name) => name.startsWith("Copy hours: "))).toBe(true);
+    expect(met.at(-2)).toMatch(/^Show all \d+ days$/);
+    expect(met.at(-1)).toBe("Delete draft");
+  }
+  const words = page.getByLabel("Description");
+  await words.fill("");
+  await words.focus();
+  let typed = "";
+  for (const width of [1280, 1199, 1024, 767, 320, 768, 1280]) {
+    await resized(page, width, 900);
+    await page.keyboard.type(`${width} `);
+    typed += `${width} `;
+    await expect(words).toBeFocused();
+    await expect(words).toHaveValue(typed);
+  }
+  await deleteDraft(page);
+});
+
+test("Enter in any field of a draft saves it, and never issues it", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page);
+  await addLine(page, "Walls");
+  const issues: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("invoice.issue")) issues.push(r.url());
+  });
+  const enter = async (field: Locator) => {
+    const answer = page.waitForResponse((r) => r.url().includes("invoice.update"));
+    await field.press("Enter");
+    expect((await answer).ok()).toBe(true);
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    // Its button is busy until the draft is read again, and a press meanwhile sends nothing.
+    await expect(page.getByRole("button", { name: "Save draft" })).not.toHaveAttribute(
+      "aria-busy",
+    );
+  };
+  for (const [label, value] of [
+    ["Description", "Walls, two coats"],
+    ["Quantity", "12.5"],
+    ["Unit", "h"],
+    ["Price each", "60.00"],
+    ["Tax", "5.00"],
+    ["Due", "2099-01-31"],
+  ] as const) {
+    const field = page.getByRole("main").getByLabel(label, { exact: true });
+    await field.fill(value);
+    await expect(page.getByText("Draft saved.")).toHaveCount(0);
+    await enter(field);
+    // Saved, with Issue the main button: Enter saves again.
+    await enter(field);
+  }
+  expect(issues).toEqual([]);
+  await page.reload();
+  await expect(page.getByLabel("Quantity")).toHaveValue("12.5");
+  await expect(page.locator("#invoice-due")).toHaveValue("2099-01-31");
+  await expect(page.getByRole("button", { name: "Issue invoice" })).toBeEnabled();
+  await deleteDraft(page);
+});
+
+test("a draft of twelve lines, one of nine figures, is read whole at every width", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page);
+  for (let n = 1; n <= 12; n++) await addLine(page, `Room ${n}, two coats`);
+  await page.getByLabel("Quantity").first().fill("1");
+  await page.getByLabel("Price each").first().fill("1234567.89");
+  await page.locator("#invoice-tax").fill("1234567.89");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  const cut: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    for (const width of [1280, 1024, 768, 320]) {
+      await resized(page, width, 900);
+      cut.push(
+        ...(await page.evaluate((at) => {
+          const wrong: string[] = [];
+          const over = document.documentElement.scrollWidth - innerWidth;
+          if (over > 0) wrong.push(`${at}: ${over} px sideways`);
+          const lines = [...document.querySelectorAll('main form [role="group"]')];
+          if (lines.length !== 12) wrong.push(`${at}: ${lines.length} lines`);
+          for (const input of document.querySelectorAll<HTMLInputElement>(
+            'main form input[inputmode="decimal"]',
+          ))
+            if (input.scrollWidth > input.clientWidth)
+              wrong.push(`${at}: ${input.value} is cut`);
+          for (const line of lines) {
+            // The line's own parts, in their order, none over another in its row.
+            const parts = [...line.querySelectorAll("input, button, p > span")]
+              .map((e) => e.getBoundingClientRect())
+              .filter((r) => r.width > 1);
+            for (const [i, a] of parts.entries())
+              for (const b of parts.slice(i + 1))
+                if (
+                  a.left < b.right - 1 &&
+                  b.left < a.right - 1 &&
+                  a.top < b.bottom - 1 &&
+                  b.top < a.bottom - 1
+                )
+                  wrong.push(`${at}: two parts of a line overlap`);
+            if (parts.some((r) => r.right > innerWidth || r.left < 0))
+              wrong.push(`${at}: a part of a line is off the page`);
+            const what = line.querySelector("input")!.getBoundingClientRect();
+            const drop = line.querySelector("button")!.getBoundingClientRect();
+            if (Math.abs(what.top - drop.top) > 1)
+              wrong.push(`${at}: Remove line is not level with its line`);
+          }
+          return wrong;
+        }, `${lang} ${width}`)),
+      );
+    }
+    await resized(page, 1280, 900);
+  }
+  await inLanguage(page, "en");
+  await page.reload();
+  expect([...new Set(cut)]).toEqual([]);
+  await deleteDraft(page);
+});
+
+test("a draft says what its company has not given yet, all, some or none, and the way there asks first", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const draft = await newDraft(page);
+  const main = page.getByRole("main");
+  const fields = ["#company-address", "#company-phone", "#company-email"];
+  const was: string[] = [];
+  const keep = async (values: string[]) => {
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
+    if (was.length === 0)
+      for (const field of fields) was.push(await page.locator(field).inputValue());
+    for (const [i, field] of fields.entries()) await page.locator(field).fill(values[i]!);
+    await page.getByRole("button", { name: "Save company" }).click();
+    await expect(page.getByText(/^(Saved|No change)\.$/)).toBeVisible();
+    await page.goto(draft);
+  };
+  const said = main.getByText(/^No (address|phone|email).* yet\./);
+  const add = main.getByRole("link", { name: "Add them" });
+  await keep(["", "", ""]);
+  await expect(said).toHaveText("No address, phone or email yet. Add them");
+  // In the ink of what asks for attention, beside its flag, and not in the page's grey.
+  await expect(said.locator("..").locator("svg")).toBeVisible();
+  const ink = (words: Locator) => words.evaluate((e) => getComputedStyle(e).color);
+  expect(await ink(said)).not.toBe(await ink(main.getByText("From", { exact: true })));
+  await keep(["1 Main St", "", "office@example.com"]);
+  await expect(said).toHaveText("No phone yet. Add them");
+  await expect(main.getByText("1 Main St", { exact: true })).toBeVisible();
+  await expect(main.getByText("office@example.com", { exact: true })).toBeVisible();
+  // It keeps nobody from issuing, and an edit not saved is asked about on the way.
+  await addLine(page, "Trim");
+  const question = page.waitForEvent("dialog");
+  const pressed = add.click();
+  const dialog = await question;
+  expect(dialog.message()).toBe(
+    "This draft has changes that are not saved. Leave without saving them?",
+  );
+  await dialog.dismiss();
+  await pressed;
+  expect(page.url()).toBe(draft);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Issue invoice" })).toBeEnabled();
+  await add.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await keep(["1 Main St", "(401) 555-0100", "office@example.com"]);
+  await expect(main.getByText("1 Main St", { exact: true })).toBeVisible();
+  await expect(said).toHaveCount(0);
+  await expect(add).toHaveCount(0);
+  await keep(was);
+  await deleteDraft(page);
+});
+
+test("a job's hours show their last three days and any day with somebody on the clock, then every day when asked", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  // The oldest day has somebody still on the clock.
+  await page.route("**/api/trpc/**invoice.suggest**", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('"onTheClock":0', '"onTheClock":1');
+    await route.fulfill({ response, body });
+  });
+  await newDraft(page, "Whitmore exterior repaint");
+  const drawn = page.getByRole("region", { name: "This job's hours" });
+  const days = drawn.getByRole("listitem");
+  const all = drawn.getByRole("button", { name: /^Show all \d+ days$/ });
+  await expect(days).toHaveCount(4);
+  await expect(days.last()).toContainText("1 person is still on the clock.");
+  await expect(drawn.getByText(/^\d+\.\d{2}\sh recorded on \d+ days, /)).toBeVisible();
+  const count = Number(/\d+/.exec(await all.innerText())![0]);
+  expect(count).toBeGreaterThan(4);
+  await all.click();
+  await expect(days).toHaveCount(count);
+  await expect(all).toHaveCount(0);
+  await expect(days.nth(3).getByRole("button")).toBeFocused();
+  await page.unrouteAll({ behavior: "wait" });
+  await deleteDraft(page);
+});
+
+test("the payment's button says the amount typed, and none it cannot read", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const invoice = await issuedInvoice(page);
+  await page.getByRole("button", { name: "Record a payment" }).click();
+  const panel = page.getByRole("dialog");
+  const send = panel.locator('button[type="submit"]');
+  const amount = panel.getByLabel("Amount", { exact: true });
+  await expect(send).toHaveText("Record payment of $500.00");
+  await amount.fill("120.5");
+  await expect(send).toHaveText("Record payment of $120.50");
+  for (const unread of ["", "abc", "0"]) {
+    await amount.fill(unread);
+    await expect(send).toHaveText("Record payment");
+  }
+  await closeAndDiscard(panel);
+  await voidInvoice(page, invoice);
 });
 
 test("a draft changed elsewhere is read into a page with nothing unsaved, never over an edit, and nothing goes over it", async ({
@@ -8948,9 +9380,13 @@ test("a payment and an email whose answers are lost are not made twice", async (
   // where it was, as it was sent. Its answer closes the panel opened since, and is said.
   const record = page.getByRole("button", { name: /^Record a payment/ });
   const leaveAndReturn = async () => {
-    await page.getByRole("main").getByRole("link", { name: "All invoices" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Invoices", exact: true })
+      .click();
     await expect(record).toHaveCount(0);
-    await page.goBack();
+    // The way back was a Back: the list stood just before.
+    await page.goForward();
     await expect(record).toBeVisible();
   };
   let arrive: () => void = () => undefined;
@@ -8981,7 +9417,10 @@ test("a payment and an email whose answers are lost are not made twice", async (
   await amount.press("Enter");
   await expect.poll(() => presses).toBe(2);
   await dialog.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("main").getByRole("link", { name: "All invoices" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Invoices", exact: true })
+    .click();
   await expect(record).toHaveCount(0);
   const answered = page.waitForResponse(writes);
   arrive();
@@ -8991,7 +9430,7 @@ test("a payment and an email whose answers are lost are not made twice", async (
     await new Promise<void>((done) => (read = done));
     await route.continue();
   });
-  await page.goBack();
+  await page.goForward();
   await expect(record).toBeVisible();
   await expect(payment("$5.00")).toHaveCount(0);
   await expect(record).toHaveAttribute("aria-busy", "true");
@@ -9051,6 +9490,269 @@ test("a payment and an email whose answers are lost are not made twice", async (
   await page.getByRole("button", { name: "Void invoice" }).click();
   await page.getByRole("button", { name: "Void invoice" }).last().click();
   await expect(page.getByText("Invoice voided.")).toBeVisible();
+});
+
+// Where an issued invoice stands, as its steps say it: each step's name, the marks they carry
+// and the red button, if there is one.
+async function stands(page: Page) {
+  const status = page.locator("#invoice-stands").locator("..");
+  await expect(status.locator("li[data-step]").first()).toBeVisible();
+  return {
+    steps: await status
+      .locator("li[data-step]")
+      .evaluateAll((all) =>
+        all.map((li) => [
+          (li as HTMLElement).dataset.is,
+          li.querySelector("h3 [aria-hidden]")?.textContent ??
+            li.querySelector("h3")!.textContent,
+        ]),
+      ),
+    red: await page
+      .getByRole("main")
+      .locator('button[class*="primary"]')
+      .evaluateAll((all) => all.map((b) => b.textContent)),
+  };
+}
+
+test("an issued invoice says where it stands in each of its states, with one red act at the most, beside the page from 1,200 px and over it below", async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const invoice = new URL(await issuedInvoice(page)).pathname;
+  const main = page.getByRole("main");
+  const found: string[] = [];
+  // What a mail service would have answered, and a day gone by: put into the answer as the
+  // page reads the invoice on its way from the list.
+  const went = ['"outcome":"failed"', '"outcome":"sent"'] as const;
+  const look = async (
+    state: string,
+    english: [is: string, name: string][],
+    spanish: string[],
+    red: [string, string] | null,
+    changed: readonly (readonly [string, string])[] = [],
+  ) => {
+    for (const [i, lang] of (["es", "en"] as const).entries()) {
+      await inLanguage(page, lang);
+      await page.goto("/invoices");
+      await page.waitForLoadState("networkidle");
+      await page.route("**/api/trpc/**invoice.read**", async (route) => {
+        const response = await route.fetch();
+        let body = await response.text();
+        for (const [from, to] of changed) body = body.replaceAll(from, to);
+        await route.fulfill({ response, body });
+      });
+      await main.locator(`a[href="${invoice}"]`).first().click();
+      await page.waitForURL((url) => url.pathname === invoice);
+      await page.waitForLoadState("networkidle");
+      expect(await stands(page), `${state}, ${lang}`).toEqual({
+        steps: english.map(([is, name], at) => [is, lang === "en" ? name : spanish[at]]),
+        red: red === null ? [] : [red[1 - i]],
+      });
+      for (const width of [1280, 1199, 1024, 768, 390, 320]) {
+        await resized(page, width, 900);
+        const at = `${state}, ${lang}, ${width}`;
+        const seen = await page.evaluate(() => {
+          const status = document
+            .getElementById("invoice-stands")!
+            .closest("section")!
+            .getBoundingClientRect();
+          const sheet = document
+            .querySelector("main table")!
+            .closest("section")!
+            .getBoundingClientRect();
+          return {
+            over: document.documentElement.scrollWidth - innerWidth,
+            beside: status.left >= sheet.right,
+            above: status.bottom <= sheet.top,
+          };
+        });
+        if (seen.over > 0) found.push(`${at}: ${seen.over} px sideways`);
+        if (width >= 1200 ? !seen.beside : !seen.above) found.push(`${at}: out of place`);
+        if (width === 1280 || width === 768 || width === 320) {
+          const { violations } = await new AxeBuilder({ page }).analyze();
+          found.push(...violations.map((v) => `${at}: ${v.id}`));
+        }
+      }
+      await resized(page, 1280, 900);
+      await page.unrouteAll({ behavior: "wait" });
+    }
+  };
+  // Pays what is given, then is left on the page as the server has it.
+  const pay = async (sum: string) => {
+    await page.goto(invoice);
+    await page.getByRole("button", { name: "Record a payment" }).click();
+    const amount = page.getByRole("dialog").getByLabel("Amount", { exact: true });
+    await amount.fill(sum);
+    await amount.press("Enter");
+    await expect(main.getByText("Payment recorded.")).toBeVisible();
+  };
+  const reverse = async (sum: string) => {
+    const act = page.getByRole("button", { name: `Reverse the payment of ${sum}` });
+    await act.click();
+    await act.last().click();
+    await expect(act).toHaveCount(0);
+  };
+  const send = ["Send invoice", "Enviar factura"] as [string, string];
+  const record = ["Record a payment", "Anotar un pago"] as [string, string];
+
+  await look(
+    "never sent",
+    [
+      ["done", "Issued"],
+      ["next", "Next: send it"],
+      ["later", "Paid"],
+    ],
+    ["Emitida", "Lo siguiente: enviarla", "Pagada"],
+    send,
+  );
+  // Paid and never sent: that step stays open between the two, and nothing calls for it.
+  await pay("500.00");
+  await expect(page.getByRole("heading", { name: "Done: Paid in full" })).toBeFocused();
+  await look(
+    "paid, never sent",
+    [
+      ["done", "Issued"],
+      ["later", "Sent"],
+      ["done", "Paid in full"],
+    ],
+    ["Emitida", "Enviada", "Pagada por completo"],
+    null,
+  );
+  await expect(main.getByText("No payment recorded yet.")).toHaveCount(0);
+  await reverse("$500.00");
+
+  // This server has no mail service, and says so.
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  await page.getByLabel("Send to").fill("customer@demo.invalid");
+  await page.getByLabel("Send to").press("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await closeAndDiscard(page.getByRole("dialog"));
+  await look(
+    "refused",
+    [
+      ["done", "Issued"],
+      ["refused", "Not sent"],
+      ["later", "Paid"],
+    ],
+    ["Emitida", "Sin enviar", "Pagada"],
+    send,
+  );
+  await expect(
+    main.getByText("Email is not set up for this office yet. Nothing was sent."),
+  ).toBeVisible();
+  const sent: [string, string][] = [
+    ["done", "Issued"],
+    ["done", "Sent"],
+    ["next", "Next: record a payment"],
+  ];
+  const enviada = ["Emitida", "Enviada", "Lo siguiente: anotar un pago"];
+  await look("sent", sent, enviada, record, [went]);
+  await expect(main.getByText(/^Sent to customer@demo\.invalid by /)).toBeVisible();
+  await expect(main.getByText("Overdue")).toHaveCount(0);
+  await look("overdue", sent, enviada, record, [
+    went,
+    ['"status":"issued"', '"status":"overdue"'],
+  ]);
+  await expect(main.getByText("Overdue")).toBeVisible();
+  await pay("200.00");
+  await look("partly paid", sent, enviada, record, [went]);
+  await expect(main.getByText("Paid: $200.00")).toBeVisible();
+  await expect(main.getByText("$300.00", { exact: true })).toBeVisible();
+  await pay("300.00");
+  await look(
+    "paid",
+    [
+      ["done", "Issued"],
+      ["done", "Sent"],
+      ["done", "Paid in full"],
+    ],
+    ["Emitida", "Enviada", "Pagada por completo"],
+    null,
+    [went],
+  );
+  await expect(
+    main.getByText("A payment still stands against this invoice."),
+  ).toBeVisible();
+  await expect(main.getByRole("button", { name: "Void invoice" })).toHaveCount(0);
+
+  // Void: what it had stays readable, and nothing is offered but its PDF.
+  await page.goto(invoice);
+  await reverse("$200.00");
+  await reverse("$300.00");
+  await voidInvoice(page, invoice);
+  await look(
+    "void",
+    [
+      ["over", "Void"],
+      ["done", "Issued"],
+      ["over", "Email to the customer"],
+      ["over", "Payments"],
+    ],
+    ["Anulada", "Emitida", "Enviar por correo al cliente", "Pagos"],
+    null,
+  );
+  await expect(main.getByText(/^Voided by .+ cannot be issued again\.$/)).toBeVisible();
+  await expect(main.getByText("Owed", { exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button")).toHaveText(["Download PDF"]);
+  expect(found).toEqual([]);
+});
+
+test("an issued invoice is read by the keyboard as it stands, leads back to its row in the list, and an address with none says so", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const invoice = new URL(await issuedInvoice(page)).pathname;
+  const main = page.getByRole("main");
+  const heading = main.getByRole("heading", { level: 1 });
+  await page.goto("/invoices?show=outstanding");
+  const row = main.locator("tr[data-row]", { has: page.locator(`a[href="${invoice}"]`) });
+  const id = await row.getAttribute("data-row");
+  await row.locator(`a[href="${invoice}"]`).click();
+  await page.waitForURL((url) => url.pathname === invoice);
+  await page.waitForLoadState("networkidle");
+  const customer = await main.locator('a[href^="/customers?"]').innerText();
+  const job = await main.locator('a[href^="/jobs/"]').innerText();
+  for (const width of [1280, 1199]) {
+    await resized(page, width, 900);
+    await main.getByRole("link", { name: "Invoices", exact: true }).focus();
+    const met: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      met.push(await page.evaluate(() => document.activeElement?.textContent ?? ""));
+      await page.keyboard.press("Tab");
+    }
+    expect(met, `at ${width}`).toEqual([
+      "Invoices",
+      customer,
+      job,
+      "Send invoice",
+      "Record a payment",
+      "Download PDF",
+      "Void invoice",
+    ]);
+  }
+  await main.getByRole("link", { name: "Invoices", exact: true }).click();
+  await expect(page).toHaveURL(/\/invoices\?show=outstanding$/);
+  await expect.poll(() => rowInFocus(page)).toBe(id);
+  await voidInvoice(page, invoice);
+  expect(await stands(page)).toEqual({
+    steps: [
+      ["over", "Void"],
+      ["done", "Issued"],
+      ["over", "Email to the customer"],
+    ],
+    red: [],
+  });
+  await expect(main.getByText("It was never sent.")).toBeVisible();
+
+  await page.goto("/invoices/00000000-0000-4000-8000-000000000000");
+  await expect(heading).toHaveText("There is no invoice at this address");
+  await expect(heading).toBeFocused();
+  await expect(page).toHaveTitle("There is no invoice at this address · TRADER");
 });
 
 test("a job's page: whose it is, what comes next once, its details beside it from 1,024 px, and its panel over it", async ({

@@ -1,0 +1,724 @@
+/* One invoice: the page as the customer reads it, and where it stands. From 1,200 px the
+   second is a column beside the first; under that it is a card over it, and its steps stand
+   side by side from 768 px. The markup is one, in one order, at every width. */
+/* At no weight, so a note's and a question's own room stand over it. */
+:where(.invoice) :is(p, h3, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+:where(.invoice) :is(ul, ol) {
+  list-style: none;
+}
+/* The outcome of an act, focused once it is said: no ring around plain words, which are
+   read out as the focus lands. */
+.said:focus {
+  outline: none;
+}
+.rail,
+.draft,
+.sheet,
+.days {
+  box-sizing: border-box;
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  padding: var(--inside);
+}
+
+/* Facts on one line, a dot in the middle of the room between two. A fact that begins a line
+   has its dot outside the line's own box, which is cut there, clear of a link's focus ring:
+   no line begins or ends with one (parts.tsx). */
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  clip-path: inset(-100vmax -100vmax -100vmax calc(-1 * var(--space-1)));
+}
+.parts > * {
+  position: relative;
+  min-width: 0;
+}
+.parts > * + *::before {
+  content: "·";
+  position: absolute;
+  right: 100%;
+  width: var(--space-3);
+  text-align: center;
+}
+
+/* What is owed, or what a draft comes to, and the day it is due. */
+.owed p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.card > .owed {
+  padding-bottom: var(--space-3);
+}
+.owed p > :first-child {
+  color: var(--ink-secondary);
+}
+.figure {
+  font-size: var(--text-title);
+  line-height: var(--text-title-line);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Past its day: the mark, the word and the day, in the problem's ink. */
+.owed .late,
+.owed .late > :first-child {
+  color: var(--problem-ink);
+}
+.late svg {
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
+}
+/* The page itself says the day it is due: here only beside it. */
+@media (width < 1200px) {
+  .due {
+    display: none;
+  }
+}
+
+/* A step: its mark, its name, what is known of it and its act, a hairline over each. */
+.steps {
+  display: grid;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: var(--space-4) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  align-content: start;
+  overflow-wrap: anywhere;
+  padding: var(--space-3) 0;
+  border-top: var(--hairline) solid var(--border);
+}
+.steps > li:last-child {
+  padding-bottom: 0;
+}
+.steps > li > svg {
+  height: 1lh;
+  color: var(--ink-secondary);
+}
+.steps > li[data-is="done"] > svg {
+  color: var(--done-ink);
+}
+.steps > li[data-is="next"] > svg {
+  color: var(--action);
+}
+.steps > li[data-is="refused"] > svg {
+  color: var(--problem-ink);
+}
+.steps h3:focus {
+  outline: none;
+}
+.steps h3 ~ :is(p, ul) {
+  color: var(--ink-secondary);
+}
+.steps h3 ~ .ink,
+.payments .ink {
+  color: var(--ink);
+}
+.steps h3 ~ button {
+  margin-top: var(--space-3);
+}
+/* Each send on a line of its own. */
+.sends {
+  display: grid;
+  gap: var(--space-1);
+}
+.payments {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+.payments li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 var(--space-2);
+}
+.payments li > :first-child {
+  flex: 1 1 0;
+}
+.mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* A word at the end of the payment's first line, its target round it; its question under the
+   payment, as wide as the card. */
+.payments li > button {
+  margin: calc((var(--text-small-line) - var(--target)) / 2) calc(-1 * var(--space-2));
+  font-size: var(--text-small);
+}
+.payments li > [role="group"] {
+  flex: 0 0 calc(100% + 2 * var(--space-4));
+  margin: var(--space-2) 0 0 calc(-2 * var(--space-4));
+}
+
+/* What can be done with it at any step: its PDF, and its end. A question and what an act
+   came to take a line of their own under both. */
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+}
+.acts > :is([role="group"], [role="status"]) {
+  order: 1;
+  flex: 0 0 100%;
+}
+.acts > [role="group"] {
+  margin-top: var(--space-3);
+}
+.why {
+  flex: 0 1 calc(var(--details-column) / 2);
+  color: var(--ink-secondary);
+}
+
+/* The page as the customer reads it. */
+.sheet {
+  padding: var(--inside);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-6);
+}
+.whose {
+  display: grid;
+  gap: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-6);
+}
+.fact {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fact > :global(.secondary),
+.titled > :last-child {
+  color: var(--ink-secondary);
+}
+/* An address keeps the lines it was typed in. */
+.lines {
+  white-space: pre-line;
+}
+/* The lines sold stand on the page itself: no box of their own, and their names go with
+   them. */
+.page .sold {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.page .sold thead th {
+  position: static;
+  background: none;
+}
+.page .sold thead th:is(:first-child, :last-child) {
+  background: none;
+}
+.page .sold thead th:is(:first-child, :last-child)::before {
+  content: none;
+}
+.page .sold :is(th, td):first-child {
+  --from: 0px;
+}
+.page .sold td:first-child {
+  overflow-wrap: anywhere;
+}
+.page .sold :is(th, td):last-child {
+  --to: 0px;
+}
+@container (max-width: 699px) {
+  .page .sold tbody tr {
+    padding: var(--space-3) 0;
+    margin: 0;
+    background: none;
+    border: 0;
+    border-top: var(--hairline) solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* What they come to, under the column of the amounts. */
+.totals {
+  max-width: var(--totals);
+  margin: var(--space-3) 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.totals > p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+.totals > p:not(.grand) > :first-child {
+  color: var(--ink-secondary);
+}
+.totals > .grand {
+  margin-top: var(--space-2);
+  padding: var(--space-3) 0 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
+/* A draft's figures end where what is typed in the tax does; its tax is a field in the
+   line's place. */
+.typed > p > :last-child {
+  padding-right: calc(var(--space-3) + var(--hairline));
+}
+.totals > .tax {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(
+      calc(var(--line-amount) + var(--space-4)),
+      max-content
+    );
+  align-items: center;
+  margin: var(--space-1) 0;
+}
+.tax label {
+  font-size: var(--text);
+  line-height: var(--text-line);
+  font-weight: 400;
+}
+.tax > p {
+  grid-column: 1 / -1;
+}
+
+/* What a draft comes to, with Issue and Save and what is said of them. */
+.draft {
+  display: grid;
+  gap: 0 var(--space-6);
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) var(--inside);
+}
+.draftActs {
+  margin: var(--space-2) 0;
+}
+.draftActs > [role="group"] {
+  flex: 0 0 100%;
+}
+.draft > :is(p, [role="status"]) {
+  color: var(--ink-secondary);
+}
+.strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* What the company has not given yet, and the way to give it. */
+.fact > .lacks {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  color: var(--attention-ink);
+}
+.lacks > svg {
+  flex: none;
+  translate: 0 var(--rule);
+}
+.lacks a {
+  padding-block: calc((var(--target) - var(--text-small-line)) / 2);
+  color: inherit;
+}
+.whose > div {
+  margin-bottom: 0;
+}
+
+/* A draft's lines. Each field stands in the line's own grid, not in a box of its own: the
+   names share a row, the fields share the next, and a refusal takes a row under them, as
+   wide as it needs. The names, the fields and the figures stay level whatever is said. */
+.names {
+  display: none;
+}
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr) minmax(min-content, 1fr);
+  gap: 0 var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: var(--hairline) solid var(--border);
+}
+.line > div {
+  display: contents;
+}
+.line label {
+  align-self: end;
+  margin-bottom: var(--space-1);
+}
+.line > div > p {
+  grid-column: 1 / -1;
+  margin-bottom: var(--space-2);
+}
+.line .what > :is(label, input) {
+  grid-column: 1 / -1;
+}
+.line .what > input {
+  grid-row: 2;
+  width: calc(100% - var(--target) - var(--space-2));
+  margin-bottom: var(--space-2);
+}
+.line .what > p {
+  grid-row: 3;
+}
+.line :is(.quantity, .unit, .price) > label {
+  grid-row: 4;
+}
+.line :is(.quantity, .unit, .price) > input {
+  grid-row: 5;
+}
+.line .quantity > :is(label, input) {
+  grid-column: 1;
+}
+.line .unit > :is(label, input) {
+  grid-column: 2;
+}
+.line .price > :is(label, input) {
+  grid-column: 3;
+}
+.line .quantity > p {
+  grid-row: 6;
+}
+.line .price > p {
+  grid-row: 7;
+}
+.amount {
+  grid-column: 1 / -1;
+  grid-row: 8;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) calc(var(--space-3) + var(--hairline)) 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.amount > :first-child {
+  color: var(--ink-secondary);
+}
+.drop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  width: var(--target);
+  padding: 0;
+}
+.add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-2));
+}
+
+/* The job's hours by day, and the end of the draft. */
+.more {
+  margin-top: var(--space-6);
+}
+.more h2 {
+  margin: 0 0 var(--space-1);
+}
+.more h2:focus {
+  outline: none;
+}
+.quiet,
+.mark {
+  color: var(--ink-secondary);
+}
+.quiet + :global(.body) {
+  margin-top: var(--space-2);
+}
+.days {
+  margin-top: var(--space-2);
+  overflow: clip;
+}
+.days li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: var(--row);
+  padding: var(--space-1) var(--inside);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.days ul:last-child > li:last-child {
+  border-bottom: 0;
+}
+.days li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.days li > :not(:first-child) {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.days li > button {
+  margin-right: calc(-1 * var(--space-2));
+}
+.days > button {
+  min-height: var(--row);
+  margin: 0 calc(var(--inside) - var(--space-2));
+}
+.days .mark {
+  align-items: flex-start;
+}
+.days .mark svg {
+  flex: none;
+  height: 1lh;
+}
+.clock {
+  color: var(--ink);
+}
+.clock svg {
+  color: var(--active-ink);
+}
+.end {
+  margin-top: var(--space-6);
+}
+.end > button {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+/* In the two panels: what the act does, its fields two to a row, and money at the right as
+   everywhere. */
+.explain {
+  margin: 0 0 var(--space-4);
+}
+.payFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-4);
+}
+.money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  .payFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sheet {
+    padding: var(--space-8) var(--page-inside);
+  }
+  .titled {
+    text-align: right;
+  }
+  .whose {
+    grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr));
+  }
+  /* The lines as a table of fields: one row of names over them, and in each line the
+     names left to a screen reader. A figure longer than its column takes room from the
+     description. */
+  .table {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1fr) minmax(var(--line-quantity), max-content)
+      calc(var(--space-4) + var(--line-price)) minmax(var(--line-price), max-content)
+      minmax(var(--line-amount), max-content);
+    column-gap: var(--space-2);
+  }
+  .names,
+  .line {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .names {
+    align-items: end;
+    padding-bottom: var(--space-2);
+    border-bottom: var(--hairline) solid var(--border);
+    color: var(--ink-secondary);
+  }
+  .names > :is(:nth-child(2), :nth-child(4), :nth-child(5)) {
+    padding-right: calc(var(--space-3) + var(--hairline));
+    text-align: right;
+  }
+  .names > :nth-child(3) {
+    padding-left: var(--space-4);
+  }
+  .names > :nth-child(4) {
+    /* No wider than the field it names: a name of three words takes a second line. */
+    contain: inline-size;
+  }
+  .line {
+    padding: calc((var(--row) - var(--hairline) - var(--target)) / 2) 0;
+  }
+  .line label {
+    position: absolute;
+    width: var(--hairline);
+    height: var(--hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .line .what > input,
+  .line :is(.quantity, .unit, .price) > input {
+    grid-row: 1;
+    margin: 0;
+  }
+  .line .what > input {
+    grid-column: 1;
+    width: 100%;
+  }
+  .line .unit > input {
+    grid-column: 3;
+    justify-self: end;
+    width: var(--line-price);
+  }
+  .line .price > input {
+    grid-column: 4;
+  }
+  .line .quantity > input {
+    grid-column: 2;
+  }
+  .line > div > p {
+    margin: var(--space-1) 0;
+  }
+  .line .what > p {
+    grid-row: 2;
+  }
+  .line .quantity > p {
+    grid-row: 3;
+    grid-column: 2 / -1;
+  }
+  .line .price > p {
+    grid-row: 4;
+    grid-column: 4 / -1;
+  }
+  .amount {
+    grid-column: 5;
+    grid-row: 1;
+    display: block;
+    padding-top: 0;
+    line-height: var(--target);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .amount > :first-child {
+    position: absolute;
+    width: var(--hairline);
+    height: var(--hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* In the page's own inside, clear of the line. */
+  .drop {
+    grid-area: auto;
+    position: absolute;
+    top: calc((var(--row) - var(--hairline) - var(--target)) / 2);
+    left: calc(100% + var(--rule));
+    color: var(--ink-secondary);
+  }
+}
+/* A figure is never cut in its field: the field grows with it, as far as the line goes. */
+@supports (field-sizing: content) {
+  .line :is(.quantity, .price) > input,
+  .tax > input {
+    field-sizing: content;
+    width: auto;
+    min-width: 100%;
+  }
+}
+/* The card over the page: what is owed and what can be done at any step on its first row,
+   and the steps side by side under them. */
+@media (min-width: 768px) and (width < 1200px) {
+  .rail {
+    flex-flow: row wrap;
+    align-items: center;
+    padding-block: var(--space-4);
+  }
+  .card {
+    display: contents;
+  }
+  .card > .owed {
+    flex: 1 0 auto;
+    padding-bottom: 0;
+  }
+  .acts {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+  }
+  /* A void one owes nothing: its PDF begins the card. */
+  .card:not(:has(.owed)) + .acts {
+    justify-content: flex-start;
+  }
+  .steps {
+    order: 1;
+    flex: 0 0 100%;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  .steps > li {
+    padding-bottom: 0;
+  }
+  /* What it comes to and what is said of it at the left, its two buttons at the right. An
+     open question has the whole card. */
+  .draft {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .draft > * {
+    grid-column: 1;
+  }
+  .draft > .draftActs {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: center;
+    margin: 0;
+  }
+  .draft:has(> .draftActs > [role="group"]) > * {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+@media (min-width: 1200px) {
+  .invoice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--details-column);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+  .rail,
+  .draft {
+    grid-area: 1 / 2;
+  }
+  .more {
+    grid-area: 2 / 2;
+    margin-top: 0;
+  }
+  .rail {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .page {
+    grid-area: 1 / 1 / span 2;
+  }
+  .card {
+    padding: var(--space-4) var(--inside);
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--lift);
+  }
+  .owed p {
+    justify-content: space-between;
+  }
+  /* A void one owes nothing: its first step begins the card. */
+  .steps:first-child > li:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  /* The word at the row's end, on the card's own edge. */
+  .acts > button:last-of-type:not(:first-child) {
+    margin-right: calc(-1 * var(--space-2));
+  }
+}

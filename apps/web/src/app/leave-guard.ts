@@ -67,6 +67,10 @@ export function mayLeave(href: string, here: string, go?: () => void): boolean {
   return true;
 }
 
+// Whether going from `here` to `to` leaves something that is held, a page's or a panel's.
+export const asks = (to: string, here: string): boolean =>
+  guards.some((guard) => (guard.holds?.() ?? true) && guard.leaves(to, here));
+
 // Whether a Back the browser has already made is put back to be asked about: only a panel's,
 // which says what it `holds` (panel-step.ts). A page's is stopped before it (guardTraversal).
 export const holding = (to: string, here: string): boolean =>

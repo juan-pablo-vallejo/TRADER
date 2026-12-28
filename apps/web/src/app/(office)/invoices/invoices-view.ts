@@ -3,6 +3,7 @@
 import type { AppRouter } from "@trader/api";
 import {
   dayIn,
+  mainAction,
   MAX_SEEN_DRAFTS,
   OUTSTANDING,
   type InvoiceStatus,
@@ -12,6 +13,7 @@ import type { inferRouterInputs } from "@trpc/server";
 
 import { amount, cents } from "../../format";
 import type { Catalog } from "../../i18n/en";
+import type { StepIs } from "../../steps";
 import { localDay } from "../../url-filters";
 
 // Not sent: an invoice something is still owed on that no email has gone for. A draft has
@@ -212,6 +214,67 @@ export const billedOn = (
   ...(day.otherDrafts > 0 ? [words.onOtherDrafts(day.otherDrafts)] : []),
   ...day.invoices.map((i) => words.onInvoice(i.number, i.quantity)),
 ];
+
+// Where an invoice that has its number stands after it was issued: whether it was sent and
+// whether it is paid. One is next at the most, and only it has the main button
+// (contract/invoice-status.ts, mainAction). A paid invoice that was never sent leaves that
+// step open, and nothing asks for it. A void one has no step to come: what was never sent, and
+// the payments it had, are over.
+export const stepsOf = (invoice: {
+  status: InvoiceStatus;
+  sends: readonly { outcome: "sent" | "failed" }[];
+  payments: readonly unknown[];
+}): { next: "send" | "record" | null; sent: StepIs; paid: StepIs | null } => {
+  const went = invoice.sends.some((x) => x.outcome === "sent");
+  if (invoice.status === "void")
+    return {
+      next: null,
+      sent: went ? "done" : "over",
+      paid: invoice.payments.length > 0 ? "over" : null,
+    };
+  const act = mainAction({ status: invoice.status, sent: went });
+  const next = act === "issue" ? null : act;
+  return {
+    next,
+    sent: went
+      ? "done"
+      : invoice.sends.length > 0
+        ? "refused"
+        : next === "send"
+          ? "next"
+          : "later",
+    paid: invoice.status === "paid" ? "done" : next === "record" ? "next" : "later",
+  };
+};
+
+// The days of a job's hours that its draft lists, newest first: the last three, until all are
+// asked for. A day with somebody still on the clock is listed however old it is, since its
+// hours are not whole.
+const DAYS_SHOWN = 3;
+export const daysShown = <Day extends { workDate: string; onTheClock: number }>(
+  labor: readonly Day[],
+  all: boolean,
+): Day[] =>
+  [...labor]
+    .sort((a, b) => b.workDate.localeCompare(a.workDate))
+    .filter((day, i) => all || i < DAYS_SHOWN || day.onTheClock > 0);
+
+// What was recorded on a job in all, from the days that have hours; null where none has yet.
+export const recordedOn = (
+  labor: readonly { workDate: string; hundredths: number }[],
+): { hundredths: number; days: number; from: string; to: string } | null => {
+  const days = labor
+    .filter((day) => day.hundredths > 0)
+    .map((day) => day.workDate)
+    .sort();
+  if (days.length === 0) return null;
+  return {
+    hundredths: labor.reduce((sum, day) => sum + day.hundredths, 0),
+    days: days.length,
+    from: days[0]!,
+    to: days.at(-1)!,
+  };
+};
 
 // Whether the editor takes the draft as it is now stored: it was stored again since the
 // editor last looked, and nothing on screen is unsaved.

@@ -5,11 +5,12 @@
 // it), a badge until the invoice is paid or void (status-look.ts), with Not sent beside it
 // in plain words where something is owed and no email has gone (invoices-view.ts). Drafts,
 // Outstanding, Overdue and Paid are presets in the address.
-// The band says what is outstanding, what is overdue and what was paid this month, the
-// server's figures. Drafts come first, then the issued by number, newest first, each one a
-// link to its invoice. The header's action starts a draft for a jobsite — its customer is the
-// jobsite's — under an id minted here for that jobsite, so a start sent again is the same
-// draft, and opens it.
+// The band says what is owed, what is overdue and what was paid this month, the server's
+// figures (`invoice.totals`) and never a sum of the list, which stops at a number of rows.
+// Drafts come first, then the issued by number, newest first, each one a link to its invoice;
+// its customer opens beside Customers, its job on its own page. The header's action starts a
+// draft for a jobsite — its customer is the jobsite's — under an id minted here for that
+// jobsite, so a start sent again is the same draft, and opens it.
 import { OUTSTANDING } from "@trader/api/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -31,7 +32,8 @@ import { StatusBadge } from "../../status-badge";
 import { INVOICE_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
-import { useAsked, useUrlFilters } from "../../use-url-filters";
+import { useAsked, useUrlFilters, writeFilters } from "../../use-url-filters";
+import { keepList, takeSeen } from "../way-back";
 import styles from "./invoices.module.css";
 import { notSent } from "./invoices-view";
 import { WriteButton } from "../../write-button";
@@ -81,7 +83,7 @@ function NewDraft({
   };
   return (
     <form id={formId} onSubmit={submit} aria-label={s.newDraft}>
-      <Field id="invoice-job" label={s.job}>
+      <Field id="invoice-job" label={s.job} hint={s.explain}>
         <select
           id="invoice-job"
           className={controls.select}
@@ -134,44 +136,6 @@ const shows = (preset: Preset, row: Row): boolean =>
         ? OUTSTANDING.includes(row.status)
         : row.status === preset;
 
-// What is behind the band's fact, each figure the server's (`invoice.totals`): the overdue
-// part of what is outstanding, and what was paid this month. A currency is never added to
-// another, so each figure is one amount per currency. It is drawn in both its places and the
-// styles show one: in the band, whose height holds it whatever it says, and in a narrow
-// window under the list's sentence.
-function Figures({ className }: { className: string | undefined }) {
-  const { t, f } = useStrings();
-  const s = t.invoices.figures;
-  const trpc = useTRPC();
-  const totals = useQuery(trpc.invoice.totals.queryOptions());
-  // Their line's room is held while they are on their way, and the line always has something
-  // to say once they come.
-  const drawn = `${styles.figures} ${className}`;
-  if (!totals.isSuccess) {
-    return (
-      <p className={drawn} data-figures aria-hidden="true">
-        &nbsp;
-      </p>
-    );
-  }
-  const said = (rows: { currency: string; cents: number }[]) =>
-    rows.map((r) => f.money(r.cents, r.currency)).join(" + ");
-  const { outstanding, overdue, paidThisMonth } = totals.data;
-  const parts = [
-    overdue.length > 0 ? s.overdue(said(overdue)) : null,
-    paidThisMonth.length > 0 ? s.paidThisMonth(said(paidThisMonth)) : null,
-  ].filter((part) => part !== null);
-  return (
-    <p className={drawn} data-figures>
-      {parts.length > 0
-        ? parts.join(" · ")
-        : outstanding.length > 0
-          ? s.nothingBehind
-          : s.nothing}
-    </p>
-  );
-}
-
 export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const { t, f } = useStrings();
   const s = t.invoices;
@@ -194,6 +158,28 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const failed = blocking([list, jobs]);
   const items = list.data?.items ?? [];
   const add = () => asked.show();
+  // An invoice's page leads back to the list as it stands, and the focus to its row.
+  useEffect(
+    () => keepList("/invoices", writeFilters(INVOICE_FILTERS, { show: preset })),
+    [preset],
+  );
+  const drawn = list.data !== undefined && jobs.data !== undefined;
+  useEffect(() => {
+    if (drawn) takeSeen("/invoices");
+  }, [drawn]);
+  // A currency is never added to another: one amount for each, and a zero where there is
+  // none, in the currency of whatever money there is.
+  const totalled = totals.data;
+  const money = (sums: readonly { currency: string; cents: number }[]) =>
+    sums.length > 0
+      ? sums.map((sum) => f.money(sum.cents, sum.currency))
+      : f.money(
+          0,
+          [...(totalled?.outstanding ?? []), ...(totalled?.paidThisMonth ?? [])][0]
+            ?.currency ??
+            items[0]?.currency ??
+            "USD",
+        );
   const columns: Column<Row>[] = [
     {
       key: "number",
@@ -204,7 +190,13 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
         </Link>
       ),
     },
-    { key: "customer", header: s.customer, cell: (i) => i.customer.name },
+    {
+      key: "customer",
+      header: s.customer,
+      cell: (i) => (
+        <Link href={`/customers?customer=${i.customer.id}`}>{i.customer.name}</Link>
+      ),
+    },
     {
       key: "job",
       header: s.job,
@@ -236,8 +228,19 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       key: "balance",
       header: s.balance,
       number: true,
-      // A draft and a void invoice owe nothing: what a draft would come to is its total.
-      cell: (i) => f.money(i.state === "draft" ? i.totalCents : i.owedCents, i.currency),
+      // A draft and a void invoice owe nothing: what a draft would come to is its total, and
+      // is called so.
+      cell: (i) =>
+        i.state === "draft" ? (
+          <span className={styles.comesTo}>
+            <span className="secondary">{s.comesTo}</span>{" "}
+            <span>{f.money(i.totalCents, i.currency)}</span>
+          </span>
+        ) : (
+          <span className={i.owedCents > 0 ? "body-strong" : styles.nothing}>
+            {f.money(i.owedCents, i.currency)}
+          </span>
+        ),
     },
     {
       key: "status",
@@ -254,24 +257,15 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={s.title}
-        beside={<Figures className={styles.inBand} />}
-        lead={s.explain}
-        beneath={<Figures className={styles.underLead} />}
-        // The band's fact, as Hours' total is: the money outstanding, one amount per
-        // currency, and the office's zero when there is none.
-        factPending={totals.isPending}
-        fact={
-          totals.data === undefined
+        factPending={totals.isPending ? 3 : false}
+        facts={
+          totalled === undefined
             ? undefined
-            : {
-                label: s.presets.outstanding,
-                value:
-                  totals.data.outstanding.length > 0
-                    ? totals.data.outstanding
-                        .map((r) => f.money(r.cents, r.currency))
-                        .join(" + ")
-                    : f.money(0, list.data?.items[0]?.currency ?? "USD"),
-              }
+            : [
+                { label: s.owed, value: money(totalled.outstanding) },
+                { label: s.figures.overdue, value: money(totalled.overdue) },
+                { label: s.figures.paidThisMonth, value: money(totalled.paidThisMonth) },
+              ]
         }
         // The filters share the action's row, from the first load on: the list comes in
         // under them.
@@ -325,18 +319,16 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
           )}
           <DataTable
             caption={s.title}
+            className={styles.list}
             columns={columns}
             loading={list.isPending || jobs.isPending}
             rows={items.filter((row) => shows(preset, row))}
             rowKey={(i) => i.id}
             empty={items.length === 0 ? s.none : s.noneHere}
-            // None yet: the way on is the first. A filter that leaves none: every invoice.
+            // None yet: the way on is New invoice, over the list. A filter that leaves none:
+            // every invoice.
             emptyAction={
-              items.length === 0 ? (
-                <button type="button" className={controls.secondary} onClick={add}>
-                  {s.firstDraft}
-                </button>
-              ) : (
+              items.length > 0 && (
                 <button
                   type="button"
                   className={controls.secondary}
@@ -347,6 +339,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
               )
             }
           />
+          {drawn && <p className={`secondary ${styles.rule}`}>{s.explain}</p>}
         </>
       )}
     </>

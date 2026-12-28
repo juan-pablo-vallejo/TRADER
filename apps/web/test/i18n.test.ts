@@ -42,8 +42,9 @@ const SAME = new Set([
   "hoursValue",
 
   "invoices.total",
+  "invoices.comesTo",
   "invoices.subtotal",
-  "invoices.paymentLine",
+  "invoices.by",
   "invoices.hoursOf",
 ]);
 
@@ -246,6 +247,21 @@ describe("dates and money in each language", () => {
     expect(localeOf("es")).toBe("es-US");
     expect(inEnglish.money(125050, "USD")).toBe("$1,250.50");
     expect(inSpanish.money(125050, "USD")).toMatch(/1,250\.50/);
+  });
+
+  it("end a sentence once after a time that ends in a point of its own", () => {
+    const at = new Date("2026-12-26T10:48:00Z");
+    for (const [words, said] of [
+      [en, inEnglish],
+      [es, inSpanish],
+    ] as const) {
+      const sentence = words.invoices.voidedBy(
+        "Dana",
+        said.stamp(at, "America/New_York"),
+      );
+      expect(sentence).toMatch(/5:48/);
+      expect(sentence).not.toContain("..");
+    }
   });
 
   it("write a length of time from the catalog", () => {

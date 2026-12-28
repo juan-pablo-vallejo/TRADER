@@ -1,7 +1,7 @@
 // The page header: the screen's title row, the second row of the office's navy block under
 // the header's tabs (header.tsx), its title in their display face at the left and the
 // screen's figures in a row at the right (Today's four, Hours' total); then, off the navy,
-// the sentence that explains the screen with what the title row has no place for, and a strip
+// the sentence that explains the screen, and a strip
 // of its filters and its one action. Red never sits on navy, so the one primary action is
 // beneath the title row, not on it.
 //
@@ -16,7 +16,7 @@
 // leads to the screen and sits on the title row over its title: a job's and an invoice's way
 // back to its list. `titles` stands in the title's place where two lists share the band
 // (jobs-titles.tsx). `under` is whose record it is, a link close under the title (a job's
-// customer).
+// customer, an invoice's customer and job).
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
@@ -24,12 +24,16 @@ import { FootBar } from "./foot-bar";
 
 type Fact = {
   label: string;
-  // Words, or words that lead to what they count (Today's Owed).
-  value: ReactNode;
+  // Words, or words that lead to what they count (Today's Owed). More than one stand one under
+  // the other: money in two currencies, never added.
+  value: ReactNode | readonly string[];
   live?: boolean;
   words?: boolean;
   awaited?: boolean;
 };
+
+const valuesOf = (value: Fact["value"]): readonly ReactNode[] =>
+  Array.isArray(value) ? value : [value];
 
 // The strip as it stands, told to the page and not drawn again for it: how tall it is (its
 // words may take a second line), which is where the columns' names stop under it
@@ -67,10 +71,10 @@ function useStrip(drawn: boolean) {
 
 export function PageHeader({
   title,
+  record = false,
   titles,
   above,
   lead,
-  beneath,
   badge,
   under,
   beside,
@@ -85,15 +89,15 @@ export function PageHeader({
   // None while a record is still being read, or is not there: the title row keeps its height
   // under the way back.
   title?: string;
+  // The title is what a record is called by its number (Invoice 4), or a draft with none: set
+  // in the office's own face, as a figure is, and not in the display face.
+  record?: boolean;
   // The heading and the link beside it, where the band has two titles.
   titles?: ReactNode;
   above?: ReactNode;
-  // The sentence that says what the screen holds, right under the title row: words, or
-  // words with a link in them (an invoice's customer and job).
+  // The sentence that says what the screen holds, right under the title row.
   lead?: ReactNode;
-  // What stands with that sentence, each on a line of its own (who issued an invoice).
-  beneath?: ReactNode;
-  // The record's status, right after its title on the title's line (a job's, an invoice's).
+  // The record's status, right after its title on the title's line (a job's).
   badge?: ReactNode;
   under?: ReactNode;
   // Beside the title from 768 up, under it below: the range or week the screen shows
@@ -154,7 +158,7 @@ export function PageHeader({
                   <h1
                     ref={heading}
                     tabIndex={focusTitle === true ? -1 : undefined}
-                    className={controls.bandTitle}
+                    className={`${controls.bandTitle} ${record ? controls.recordTitle : ""}`}
                   >
                     {title}
                   </h1>
@@ -182,12 +186,15 @@ export function PageHeader({
                     >
                       {one.label}
                     </span>
-                    <span
-                      aria-hidden={one.awaited || undefined}
-                      className={`${controls.factValue} ${one.words === true ? controls.words : ""}`}
-                    >
-                      {one.value}
-                    </span>
+                    {valuesOf(one.value).map((value, at, all) => (
+                      <span
+                        key={at}
+                        aria-hidden={one.awaited || undefined}
+                        className={`${controls.factValue} ${one.words === true ? controls.words : ""} ${all.length > 1 ? controls.several : ""}`}
+                      >
+                        {value}
+                      </span>
+                    ))}
                   </p>
                 ))}
                 {/* The figures' room, kept while they are on their way: nothing beside them
@@ -202,10 +209,9 @@ export function PageHeader({
             )}
           </div>
         </div>
-        {(lead !== undefined || beneath !== undefined) && (
+        {lead !== undefined && (
           <div className={`secondary ${controls.lead}`}>
-            {lead !== undefined && <p>{lead}</p>}
-            {beneath}
+            <p>{lead}</p>
           </div>
         )}
       </div>

@@ -216,6 +216,26 @@ describe("a time of day and a day", () => {
   });
 });
 
+describe("days of one season", () => {
+  const plain = (text: string) => text.replace(/\u00a0/g, " ");
+  const english = formatters("en", en);
+  const spanish = formatters("es", es);
+
+  it("are said without their year, a run of them by its two ends", () => {
+    expect(plain(english.monthDay("2026-12-24"))).toBe("Dec 24");
+    expect(plain(spanish.monthDay("2026-12-24"))).toBe("24 dic");
+    for (const [from, to, inEnglish, inSpanish] of [
+      ["2026-12-07", "2026-12-07", "Dec 7", "7 dic"],
+      ["2026-12-07", "2026-12-18", "Dec 7–18", "7–18 dic"],
+      ["2026-11-28", "2026-12-04", "Nov 28–Dec 4", "28 nov–4 dic"],
+      ["2026-12-28", "2027-01-08", "Dec 28, 2026–Jan 8, 2027", "28 dic 2026–8 ene 2027"],
+    ] as const) {
+      expect(plain(english.days(from, to))).toBe(inEnglish);
+      expect(plain(spanish.days(from, to))).toBe(inSpanish);
+    }
+  });
+});
+
 describe("a Spanish sentence that names a time", () => {
   it("takes one period after a. m. or p. m., and the article the hour asks for", () => {
     expect(es.todayScreen.shiftFrom("Obra", "7:00 a. m.")).toBe(
