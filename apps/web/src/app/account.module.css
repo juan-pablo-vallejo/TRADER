@@ -90,6 +90,10 @@ summary.name::after {
 .menu button:hover {
   background: var(--canvas);
 }
+/* A link among the menu's buttons: pressed, it takes their ground (controls.module.css). */
+.item:active {
+  background: var(--border);
+}
 .current {
   color: var(--action);
   font-weight: 600;

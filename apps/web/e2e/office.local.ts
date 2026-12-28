@@ -1423,6 +1423,14 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   await expect(page.locator("header details")).toHaveAttribute("open", "");
   await page.keyboard.press("Tab");
   await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+  // A press on the menu's own edge leaves the focus on nothing: it stays open, and Escape
+  // closes it from there too.
+  await name.click();
+  await page.locator("header details > div").click({ position: { x: 2, y: 40 } });
+  await expect(page.locator("header details")).toHaveAttribute("open", "");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+  await expect(name).toBeFocused();
 
   // A wrong address is answered inside the office.
   await page.goto("/no-such-screen");

@@ -62,8 +62,9 @@
   --hairline: 1px;
   --wide: 1280px;
   --header: 56px;
-  /* A change of state moves in this long, and not at all under reduced motion (below). */
-  --move: 150ms;
+  /* A change of state eases in this long, and not at all under reduced motion; what a press
+     turns on is there at once (both below). */
+  --move: 90ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* The office's own, with no counterpart on the phone: what lies over the page. */
@@ -352,7 +353,7 @@ time {
   font-variant-numeric: tabular-nums;
 }
 
-/* A change of state (hover, focus, selection, a disclosure) moves; nothing else does. */
+/* A change of state (a hover, a press let go, a choice left) eases; nothing else moves. */
 a,
 button,
 input,
@@ -364,6 +365,15 @@ summary {
     border-color var(--move) var(--ease),
     color var(--move) var(--ease),
     box-shadow var(--move) var(--ease);
+}
+/* What a press turns on is there in the next frame: the pressed button itself, the filter it
+   chose, the page or the record it opened, the menu it unfolded. */
+:is(a, button, input, select, textarea, summary):active,
+[aria-pressed="true"],
+[aria-current],
+[aria-expanded="true"],
+[open] > summary {
+  transition-duration: 0s;
 }
 /* A row the person's own act just added to a list fades in, so the eye finds it
    (use-fresh-rows.ts). Opacity only: a table row does not take a transform in every

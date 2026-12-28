@@ -218,9 +218,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-1. The office's type and press: titles in Bodoni Moda's small-size drawing, labels in
-   sentence case, section headings 20/26, column names 13/18; a press shows in the first
-   frame and goes back in 90 ms.
 2. The office's colours, marks and states: a flag or a badge only where something asks for a
    look; Verified, Active, Paid and Void plain words with their mark; a clock left open is
    amber; what removes is navy; a refusal's sentence in ink; the export's count of flagged

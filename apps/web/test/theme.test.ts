@@ -138,6 +138,37 @@ describe("the theme", () => {
     );
   });
 
+  it("shows a press in its first frame, eases it off in 90 ms, and keeps its words readable", () => {
+    const sheet = read("../src/app/theme.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(sheet).toMatch(/--move: 90ms;/);
+    expect(sheet).toMatch(/:active,[^{}]*\{\s*transition-duration: 0s;\s*\}/);
+    // The words of the two quiet buttons and of a word that removes, on the ground they share.
+    for (const ink of ["ink", "action", "problemInk"]) {
+      expect([ink, contrast(web.get(ink)!, web.get("border")!) >= 4.5]).toEqual([
+        ink,
+        true,
+      ]);
+    }
+    // A button that removes darkens its own tint: the share of it that stays.
+    const share = Number(
+      /\.destructive:active[^{]*\{\s*background: color-mix\(in srgb, var\(--problem-tint\) (\d+)%, var\(--problem-ink\)\);/.exec(
+        read("../src/app/controls.module.css"),
+      )?.[1],
+    );
+    const mixed = [1, 3, 5].map((i) =>
+      Math.round(
+        (parseInt(web.get("problemTint")!.slice(i, i + 2), 16) * share +
+          parseInt(web.get("problemInk")!.slice(i, i + 2), 16) * (100 - share)) /
+          100,
+      )
+        .toString(16)
+        .padStart(2, "0"),
+    );
+    expect(contrast(web.get("problemInk")!, `#${mixed.join("")}`)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+
   // Bodoni Moda has a drawing for each size, and Inter has too. The browser picks one by
   // itself; the title of a page, the office's and a public one's, fixes the small one, whose
   // thin strokes show, and as the setting is inherited it stands on the title alone.

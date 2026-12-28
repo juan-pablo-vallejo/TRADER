@@ -63,8 +63,9 @@ a.secondary {
   border: var(--hairline) solid var(--control-border);
 }
 /* Every button answers the pointer: a press darker than at rest and, where a pointer can
-   hover, a hover between the two. Mixed from the button's own colours, so no colour is
-   added. A busy write button (aria-disabled) answers neither. */
+   hover, a hover between the two. The two quiet ones, whose rest is white or nothing, share
+   one pressed ground. No colour is added, and the words read on every one. A busy write
+   button (aria-disabled) answers neither. */
 @media (hover: hover) and (pointer: fine) {
   .secondary:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--canvas);
@@ -82,14 +83,12 @@ a.secondary {
 .primary:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--primary-pressed);
 }
-.secondary:active:not(:disabled, [aria-disabled="true"]) {
+.secondary:active:not(:disabled, [aria-disabled="true"]),
+.textAction:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--border);
 }
 .destructive:active:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--problem-tint) 70%, var(--problem-ink));
-}
-.textAction:active:not(:disabled, [aria-disabled="true"]) {
-  color: color-mix(in srgb, currentColor 75%, var(--ink));
+  background: color-mix(in srgb, var(--problem-tint) 80%, var(--problem-ink));
 }
 
 /* Destructive button: the secondary shape, attention border and label; never full width. */

@@ -35,8 +35,20 @@ export function Account({ signInHref }: { signInHref: string }) {
       const open = menu.current;
       if (open?.open && !open.contains(e.target as Node)) open.open = false;
     };
+    // Heard by the page and not by the menu: a press on the menu's own edge leaves the
+    // focus on nothing, and Escape still closes it, with the focus back on the name.
+    const escape = (e: KeyboardEvent) => {
+      const open = menu.current;
+      if (e.key !== "Escape" || !open?.open) return;
+      open.open = false;
+      open.querySelector("summary")?.focus();
+    };
     document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
   }, []);
   const me = useQuery(trpc.me.get.queryOptions());
   const room = useNameRoom();
@@ -104,11 +116,6 @@ export function Account({ signInHref }: { signInHref: string }) {
       onBlur={(e) => {
         const to = e.relatedTarget;
         if (to !== null && !e.currentTarget.contains(to)) e.currentTarget.open = false;
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !e.currentTarget.open) return;
-        e.currentTarget.open = false;
-        e.currentTarget.querySelector("summary")?.focus();
       }}
     >
       <summary className={styles.name} title={t.account}>
