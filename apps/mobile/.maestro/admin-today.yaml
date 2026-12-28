@@ -1,0 +1,47 @@
+# The admin's Today: a person late for a shift is a row there, and pressed it opens their
+# sheet over Today, the one Crew opens. The sheet leads to a shift for them today and back,
+# and closed it leaves the admin on Today. suite.sh has made the late person, `Late Worker`,
+# whose name is the same in both languages; everything else is chosen by id.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "attention-list"
+    timeout: 30000
+# Their row alone says the name first: the name, the job, the shift's hours, and Late.
+- scrollUntilVisible:
+    element: "Late Worker, .*"
+    centerElement: true
+- takeScreenshot: admin-today
+- tapOn: "Late Worker, .*"
+- extendedWaitUntil:
+    visible:
+      id: "person-status-late"
+    timeout: 10000
+- assertVisible:
+    id: "person-shift-0"
+- assertVisible:
+    id: "person-no-phone"
+- takeScreenshot: admin-today-person
+# The form a shift is added with opens for this person from here too. Nothing chosen in it,
+# it closes at once.
+- scrollUntilVisible:
+    element:
+      id: "person-add"
+- tapOn:
+    id: "person-add"
+- extendedWaitUntil:
+    visible:
+      id: "add-sheet"
+    timeout: 10000
+- tapOn:
+    id: "form-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "add-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "admin-today"
+- assertVisible: "Late Worker, .*"

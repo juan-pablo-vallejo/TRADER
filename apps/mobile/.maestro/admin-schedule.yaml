@@ -109,7 +109,14 @@ appId: app.jpteq.trader
 - assertVisible:
     id: "shift-sheet"
 # The shift is given to another person and another job in the same save: its row reads
-# both after. Marcus Bell has nothing planned on that day (suite.sh empties his week).
+# both after. Marcus Bell has nothing planned on that day (suite.sh empties his week). Each
+# list opens under its own row, by Change.
+- scrollUntilVisible:
+    element:
+      id: "shift-person-change"
+    centerElement: true
+- tapOn:
+    id: "shift-person-change"
 - scrollUntilVisible:
     element: "Marcus Bell"
     centerElement: true
@@ -121,6 +128,12 @@ appId: app.jpteq.trader
           text: "Marcus Bell"
           selected: true
 - scrollUntilVisible:
+    element:
+      id: "shift-job-change"
+    centerElement: true
+- tapOn:
+    id: "shift-job-change"
+- scrollUntilVisible:
     element: "Whitmore exterior repaint"
     centerElement: true
 - retry:
@@ -130,9 +143,11 @@ appId: app.jpteq.trader
       - assertVisible:
           text: "Whitmore exterior repaint"
           selected: true
+# The day is over the two lists.
 - scrollUntilVisible:
     element:
       id: '${"shift-day-" + output.other}'
+    direction: UP
     centerElement: true
 - retry:
     maxRetries: 2

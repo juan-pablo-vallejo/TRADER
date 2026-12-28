@@ -3,142 +3,66 @@
 // while the app runs; unreachable, the last answer stays under a card that says how old it
 // is, never as current. Every write is the office's own procedure, made with a connection,
 // and reads again what it changed. A status is named by the one function the office shares
-// (`@trader/api/contract`, crewStatus). The move form always carries an end time:
-// `shift.moveToday` answers `end_required` without one when no shift covers the minute.
+// (`@trader/api/contract`, crewStatus). A person's row and their sheet, with a shift added
+// and a move to another job, are the ones an admin's Today has too (ui/person-sheet.tsx); a
+// jobsite's sheet and its location are here.
 import { Ionicons } from "@expo/vector-icons";
 import {
-  compareNames,
   crewCounts,
   crewStatus,
-  type CrewStatus,
   JOBSITE_RADIUS_M,
-  wallClock,
   whatsAppLink,
 } from "@trader/api/contract";
-import * as Crypto from "expo-crypto";
 import { Redirect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 
-import { bandCounts, READS, type Write } from "../../admin/kept";
+import { bandCounts, READS } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import { announce, felt } from "../../feedback";
-import { dayName, duration, wallTime } from "../../format";
+import { dayName } from "../../format";
 import { useStrings } from "../../i18n";
-import { createMinter } from "../../ids";
 import { currentFix } from "../../location";
-import {
-  byJob,
-  clockSince,
-  coveringShift,
-  answered,
-  heldWrite,
-  type HeldWrite,
-  nextSend,
-  noVerdict,
-  offeredEnd,
-  refusalOf,
-  type CrewPerson,
-  type Refusal,
-} from "../../sync/crew";
+import { byJob, lateFirst, noVerdict, type Refusal } from "../../sync/crew";
 import { CYCLE_MS } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import { mapsLink } from "../../sync/today";
 import { useLayout } from "../../layout";
-import { changed } from "../../sheet-rules";
 import { color, icon, space } from "../../theme";
-import { AddShiftForm } from "../../ui/add-shift";
 import { AdminBand, AdminHead, Figures } from "../../ui/admin-band";
-import { Choice, Pill, TimeStepper } from "../../ui/choice";
+import { Pill } from "../../ui/choice";
 import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
+import { KeptRest } from "../../ui/kept-offline";
 import { Notice } from "../../ui/notice";
+import { statusBadge } from "../../ui/person-row";
+import { PeopleSheet, usePeople } from "../../ui/person-sheet";
 import { Card, Chevron, Row } from "../../ui/rows";
-import { Sheet, SheetPage } from "../../ui/sheet";
-import { Toast, type ToastState } from "../../ui/toast";
+import { SheetPage } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import { WhatsAppButton } from "../../ui/whatsapp-button";
 
 // The radius a jobsite gets when its location is set from the phone: the server's default.
 const SET_RADIUS_M = JOBSITE_RADIUS_M;
 
-const mint = createMinter((count) => Crypto.getRandomBytes(count));
+// A jobsite's sheet, and the question whether to set its location. A person's is the shared
+// one, in the same `Sheet`.
+type Open = null | { kind: "job" | "locate"; id: string };
 
-type Open =
-  | null
-  | { kind: "person"; id: string }
-  // `personId` null: opened from the tab itself, and the form asks who.
-  | { kind: "add"; personId: string | null }
-  // `end`: where the move's end started, which is no choice of the admin's.
-  | { kind: "move"; personId: string; end: string }
-  | { kind: "job"; id: string }
-  | { kind: "locate"; id: string };
+type Group = ReturnType<typeof byJob>[number];
 
-type Problem = Refusal | "unknown" | "pickPerson" | "pickJob" | "noFix";
-
-// A tone and an icon per status: never color alone, the word is always beside them.
-const TONE: Record<
-  CrewStatus,
-  { ink: string; tint: string; icon: keyof typeof Ionicons.glyphMap }
-> = {
-  working: { ink: color.activeInk, tint: color.activeTint, icon: "time" },
-  // A break: the pause mark and the neutral tone, as a worker's Today draws it.
-  break: { ink: color.neutralInk, tint: color.neutralTint, icon: "pause-circle" },
-  late: { ink: color.attentionInk, tint: color.attentionTint, icon: "flag" },
-  expected: { ink: color.neutralInk, tint: color.neutralTint, icon: "hourglass-outline" },
-  done: { ink: color.doneInk, tint: color.doneTint, icon: "checkmark-circle-outline" },
-};
-
-function StatusPill({
-  status,
-  label,
-  testID,
-}: {
-  status: CrewStatus;
-  label: string;
-  testID: string;
-}) {
-  const tone = TONE[status];
-  return (
-    <Pill
-      ink={tone.ink}
-      tint={tone.tint}
-      name={tone.icon}
-      label={label}
-      testID={testID}
-    />
-  );
-}
+type Problem = Refusal | "unknown" | "noFix";
 
 export default function CrewTab() {
   const { t, language } = useStrings();
   const layout = useLayout();
   // From a large text size a status goes under the name it belongs to: beside it, the
-  // pill takes the row and the name is pressed to a letter a line (layout.ts).
+  // pill takes the line and the name is pressed to a letter a line (layout.ts).
   const stacked = layout.text !== "default";
-  // A shift's hours as Today and Week write them, on a line of their own under the job's
-  // name: the catalog's one range, which breaks only between its two times.
-  const timeRange = (start: string, end: string): string =>
-    t.today.shiftHours(wallTime(start, language), wallTime(end, language));
   const { snapshot, refused, heard } = useSync();
   const [view, setView] = useState<"person" | "job">("person");
   const [open, setOpen] = useState<Open>(null);
-  const [now, setNow] = useState(() => Date.now());
-  // What a write came to (Moved, Location set, Shift added): a toast, as Schedule's is.
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const toasts = useRef(0);
-  const dismiss = useCallback(() => setToast(null), []);
-  const setNote = (text: string | null) => {
-    toasts.current += 1;
-    setToast(text === null ? null : { id: toasts.current, text });
-  };
-  // The move form's fields; adding a shift is Schedule's form (ui/add-shift.tsx).
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [end, setEnd] = useState("15:30");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
-  // The open sheet's write: its id, minted as the sheet opens, kept across tries with what
-  // it sent (sync/crew.ts, nextSend).
-  const held = useRef<HeldWrite | null>(null);
 
   const api = useAdminApi();
   const wrote = useWrote();
@@ -147,132 +71,30 @@ export default function CrewTab() {
   const kept = useKept(admin ? READS.today : null, (a) => a.overview.today.query(), {
     every: CYCLE_MS,
   });
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const people = usePeople(kept, "/crew", () => setOpen(null));
 
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
   const crew = kept.value;
-  const zone = crew?.timezone ?? snapshot?.data.company.timezone ?? "UTC";
-  const wall = wallClock(new Date(now), zone);
-  const minute = wall.minute;
-  const today = crew?.today ?? wall.day;
+  const { zone, minute, nameOf } = people;
   const counts = crew === null ? null : crewCounts(crew.people, minute);
-  const jobName = new Map<string, string>([
-    ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
-    ...(crew?.jobs ?? []).map((j) => [j.id, j.name] as const),
-  ]);
-  const nameOf = (id: string) => jobName.get(id) ?? "";
-  // Every jobsite a shift may name: the pull's, open ones only.
-  const openJobs = (snapshot?.data.jobs ?? [])
-    .filter((j) => j.status === "open")
-    .sort((a, b) => compareNames(a.name, b.name));
   const groups = crew === null ? [] : byJob(crew, minute);
-
-  const opened =
-    open !== null && (open.kind === "person" || open.kind === "move")
-      ? (crew?.people.find(
-          (p) => p.person.id === (open.kind === "person" ? open.id : open.personId),
-        ) ?? null)
-      : null;
   const openedJob =
-    open !== null && (open.kind === "job" || open.kind === "locate")
-      ? (groups.find((g) => g.job.id === open.id) ?? null)
-      : null;
-  const covering = opened === null ? null : coveringShift(opened, minute);
+    open === null ? null : (groups.find((g) => g.job.id === open.id) ?? null);
   const close = () => {
+    people.close();
     setOpen(null);
     setProblem(null);
   };
 
-  const statusLabel = (status: CrewStatus) => t.crew.status[status];
-  const line = (person: CrewPerson): string => {
-    if (person.clock.status !== "off") {
-      return `${nameOf(person.clock.jobId)}\n${clockSince(person.clock, zone, language, t)}`;
-    }
-    const next = person.shifts.find((s) => !s.clockedIn) ?? person.shifts.at(-1);
-    return next === undefined
-      ? t.crew.noShift
-      : `${nameOf(next.jobId)}\n${timeRange(next.start, next.end)}`;
+  const problemText = (p: Problem): string =>
+    p === "noFix" ? t.crew.job.noFix : t.crew.refusal[p];
+  // A refusal: shown over the button, felt and said.
+  const refuse = (p: Problem) => {
+    setProblem(p);
+    felt("error");
+    announce(problemText(p));
   };
-  const workedNow = (person: CrewPerson) =>
-    person.workedMs +
-    (crew !== null && person.clock.status === "working"
-      ? Math.max(0, now - crew.asOf.getTime())
-      : 0);
-
-  const openAdd = (forPerson: string | null) => {
-    setProblem(null);
-    setNote(null);
-    setOpen({ kind: "add", personId: forPerson });
-  };
-  const openMove = (person: CrewPerson) => {
-    const until = coveringShift(person, minute)?.end ?? offeredEnd(minute);
-    setJobId(null);
-    setEnd(until);
-    setProblem(null);
-    setNote(null);
-    held.current = heldWrite(mint(Date.now()));
-    setOpen({ kind: "move", personId: person.person.id, end: until });
-  };
-
-  // A write's verdict, seen, felt and said; then what it changed is read again (the add
-  // form marks its own).
-  const written = async (said: string, write: Write | null) => {
-    setOpen(null);
-    setProblem(null);
-    setNote(said);
-    felt("success");
-    announce(said);
-    if (write !== null) await wrote(write);
-  };
-  // No answer came: it may have been made, so what it would change is read again. A refused
-  // sign-in wrote nothing, and says so instead.
-  const unanswered = (error: unknown, write: Write) => {
-    void wrote(write);
-    refuse(noVerdict(error, "unknown"));
-  };
-
-  const saveMove = async () => {
-    if (api === null || open?.kind !== "move") return refuse("failed");
-    if (jobId === null) return refuse("pickJob");
-    // The minute is read at the first tap, not when the form opened; a try again with
-    // nothing changed sends that same minute under the same id.
-    const send = nextSend(
-      held.current ?? heldWrite(mint(Date.now())),
-      [open.personId, jobId, end],
-      wallClock(new Date(), zone).minute,
-      () => mint(Date.now()),
-    );
-    held.current = send;
-    const at = send.at;
-    setSaving(true);
-    try {
-      const answer = await heard(
-        api.shift.moveToday.mutate({
-          id: send.id,
-          userId: open.personId,
-          jobId,
-          at,
-          // Always: with no shift covering the minute the server has no end to inherit.
-          expectedEnd: end > at ? end : offeredEnd(at),
-        }),
-      );
-      const refusal = refusalOf(answer);
-      if (refusal !== null) {
-        held.current = answered(send, true, () => mint(Date.now()));
-        return refuse(refusal);
-      }
-      await written(t.crew.form.moved, "move");
-    } catch (error) {
-      unanswered(error, "move");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const setLocation = async (id: string) => {
     if (api === null) return refuse("failed");
     setSaving(true);
@@ -288,99 +110,17 @@ export default function CrewTab() {
         }),
       );
       if (answer.result !== "updated") return refuse("failed");
-      await written(t.crew.job.set, "locate");
+      close();
+      await people.written(t.crew.job.set, "locate");
     } catch (error) {
-      unanswered(error, "locate");
+      // No answer came: it may have been set, so what it would change is read again. A
+      // refused sign-in wrote nothing, and says so instead.
+      void wrote("locate");
+      refuse(noVerdict(error, "unknown"));
     } finally {
       setSaving(false);
     }
   };
-
-  const problemText = (p: Problem): string =>
-    p === "pickPerson"
-      ? t.crew.form.pickPerson
-      : p === "pickJob"
-        ? t.crew.form.pickJob
-        : p === "noFix"
-          ? t.crew.job.noFix
-          : p === "sign_in" && open?.kind === "move"
-            ? `${t.crew.refusal.sign_in} ${t.sheet.kept}`
-            : t.crew.refusal[p];
-  // A form's refusal: shown under it, felt and said.
-  const refuse = (p: Problem) => {
-    setProblem(p);
-    felt("error");
-    announce(problemText(p));
-  };
-  const said = problem !== null && (
-    <Notice flag={problem === "unknown"} testID="crew-problem" accessibilityRole="alert">
-      {problemText(problem)}
-    </Notice>
-  );
-  const jobChoices =
-    openJobs.length === 0 ? (
-      <Text style={text.secondary}>{t.crew.form.noJobs}</Text>
-    ) : (
-      <View accessibilityRole="radiogroup" style={styles.choices}>
-        {openJobs.map((j, i) => (
-          <Choice
-            key={j.id}
-            testID={`form-job-${i}`}
-            label={j.name}
-            chosen={jobId === j.id}
-            onPress={() => setJobId(j.id)}
-          />
-        ))}
-      </View>
-    );
-
-  const personRow = (
-    person: CrewPerson,
-    status: CrewStatus,
-    index: number,
-    prefix: string,
-  ) => (
-    <Row
-      key={`${prefix}-${person.person.id}`}
-      testID={`${prefix}-${index}`}
-      accessibilityRole="button"
-      accessibilityLabel={`${person.person.name}, ${statusLabel(status)}, ${line(person)}`}
-      onPress={() => {
-        setNote(null);
-        setOpen({ kind: "person", id: person.person.id });
-      }}
-    >
-      <View style={[styles.fill, stacked && styles.stacked]}>
-        {/* The name's own id: at the largest text a row can be taller than the screen, and
-            a flow taps the name, which is always in view, not the row's middle. */}
-        <Text testID={`${prefix}-${index}-name`} style={text.bodyStrong}>
-          {person.person.name}
-        </Text>
-        <Text style={text.secondary}>{line(person)}</Text>
-        {stacked && (
-          <StatusPill
-            status={status}
-            label={statusLabel(status)}
-            testID={`${prefix}-${index}-${status}`}
-          />
-        )}
-      </View>
-      {!stacked && (
-        <StatusPill
-          status={status}
-          label={statusLabel(status)}
-          testID={`${prefix}-${index}-${status}`}
-        />
-      )}
-      <Chevron />
-    </Row>
-  );
-
-  // What moving someone would write, over the button that does it, once a job is chosen.
-  const moveSays = (person: CrewPerson) =>
-    jobId === null
-      ? null
-      : `${person.person.name} · ${nameOf(jobId)}\n${timeRange(minute, covering?.end ?? end)}`;
 
   const head = { name: "crew", kept, onRefresh: () => void kept.refresh() };
   const figures = <Figures name="crew" figures={bandCounts(counts, t.crew.status)} />;
@@ -401,10 +141,109 @@ export default function CrewTab() {
         testID="crew-add"
         label={t.crew.addAny}
         disabled={kept.failed}
-        onPress={() => openAdd(null)}
+        onPress={() => people.add(null)}
       />
     </>
   );
+
+  const jobPage = (group: Group, kind: "job" | "locate") =>
+    kind === "job" ? (
+      <SheetPage testID="crew-job-sheet" title={group.job.name} closeID="crew-job-close">
+        <Labelled label={t.crew.job.here}>
+          {group.here.length === 0 ? (
+            <Text testID="job-nobody" style={text.secondary}>
+              {t.crew.job.nobodyHere}
+            </Text>
+          ) : (
+            <Card flat>
+              {lateFirst(group.here).map(({ person }, i) =>
+                people.row(person, `job-here-${i}`),
+              )}
+            </Card>
+          )}
+        </Labelled>
+        {group.scheduled.length > 0 && (
+          <Labelled label={t.crew.job.scheduled}>
+            <Card flat>
+              {lateFirst(group.scheduled).map(({ person }, i) =>
+                people.row(person, `job-scheduled-${i}`),
+              )}
+            </Card>
+          </Labelled>
+        )}
+        <Labelled label={t.today.job.address}>
+          {group.job.address === null ? (
+            <Text style={text.secondary}>{t.today.job.noAddress}</Text>
+          ) : (
+            <>
+              <Text testID="crew-job-address" style={text.body} selectable>
+                {group.job.address}
+              </Text>
+              <Button
+                testID="crew-job-maps"
+                kind="secondary"
+                label={t.today.job.openMaps}
+                onPress={() =>
+                  void Linking.openURL(mapsLink(group.job.address!, Platform.OS)).catch(
+                    () => undefined,
+                  )
+                }
+              />
+            </>
+          )}
+        </Labelled>
+        {group.job.location === null ? (
+          // Something to set right, and the button under it does.
+          <Notice flag testID="job-not-located">
+            {t.crew.job.notLocated}
+          </Notice>
+        ) : (
+          <Text testID="job-located" style={text.secondary}>
+            {t.crew.job.located}
+          </Text>
+        )}
+        <Button
+          testID="job-set-location"
+          kind="secondary"
+          label={t.crew.job.setLocation}
+          disabled={kept.failed}
+          onPress={() => {
+            setProblem(null);
+            setOpen({ kind: "locate", id: group.job.id });
+          }}
+        />
+      </SheetPage>
+    ) : (
+      <SheetPage
+        testID="locate-sheet"
+        title={t.crew.job.confirmTitle}
+        closeID="locate-close"
+        form={{
+          cancel: { testID: "locate-cancel", label: t.crew.form.cancel },
+          act: {
+            testID: "locate-confirm",
+            label: saving ? t.crew.job.locating : t.crew.job.confirm,
+            disabled: saving,
+            onPress: () => void setLocation(group.job.id),
+          },
+          problem: problem !== null && (
+            <Notice
+              flag={problem === "unknown"}
+              testID="crew-problem"
+              accessibilityRole="alert"
+            >
+              {problemText(problem)}
+            </Notice>
+          ),
+          busy: saving,
+          changed: false,
+        }}
+      >
+        <Text testID="locate-body" style={text.body}>
+          {t.crew.job.confirmBody(group.job.name, SET_RADIUS_M)}
+        </Text>
+      </SheetPage>
+    );
 
   return (
     <Screen
@@ -417,7 +256,7 @@ export default function CrewTab() {
       foot={pinned && add}
     >
       <Page>
-        <AdminHead {...head} timeZone={zone} nothing={t.crew.offline}>
+        <AdminHead {...head} timeZone={zone} nothing={t.crew.offline} restBelow>
           {figures}
         </AdminHead>
         {crew !== null && (
@@ -488,304 +327,85 @@ export default function CrewTab() {
 
             {view === "person" && crew.people.length > 0 && (
               <Card>
-                {crew.people.map((p, i) =>
-                  personRow(p, crewStatus(p, minute), i, "crew-person"),
-                )}
+                {lateFirst(
+                  crew.people.map((person) => ({
+                    person,
+                    status: crewStatus(person, minute),
+                  })),
+                ).map(({ person }, i) => people.row(person, `crew-person-${i}`))}
               </Card>
             )}
 
             {view === "job" &&
-              groups.map((g, i) => (
-                <Card key={g.job.id}>
-                  <Row
-                    testID={`crew-job-${i}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={[
-                      g.job.name,
-                      ...[...g.here, ...g.scheduled].map(
-                        ({ person, status }) =>
-                          `${person.person.name}, ${statusLabel(status)}`,
-                      ),
-                    ].join(", ")}
-                    onPress={() => {
-                      setNote(null);
-                      setOpen({ kind: "job", id: g.job.id });
-                    }}
-                    style={styles.job}
-                  >
-                    <View style={styles.jobHead}>
-                      {/* Its own id, as a person row's name has: a flow taps it, never the
-                          middle of a card that can be taller than the screen. */}
-                      <Text
-                        testID={`crew-job-${i}-name`}
-                        style={[text.bodyStrong, styles.fill]}
-                      >
-                        {g.job.name}
-                      </Text>
-                      <Chevron />
-                    </View>
-                    {[...g.here, ...g.scheduled].map(({ person, status }) => (
-                      <View
-                        key={person.person.id}
-                        style={stacked ? styles.jobPersonStacked : styles.jobPerson}
-                      >
-                        <Text style={[text.body, !stacked && styles.fill]}>
-                          {person.person.name}
+              groups.map((g, i) => {
+                const there = lateFirst([...g.here, ...g.scheduled]);
+                return (
+                  <Card key={g.job.id}>
+                    <Row
+                      testID={`crew-job-${i}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={[
+                        g.job.name,
+                        ...there.map(
+                          ({ person, status }) =>
+                            `${person.person.name}, ${t.crew.status[status]}`,
+                        ),
+                      ].join(", ")}
+                      onPress={() => {
+                        people.dismiss();
+                        setOpen({ kind: "job", id: g.job.id });
+                      }}
+                      style={styles.job}
+                    >
+                      <View style={styles.jobHead}>
+                        {/* Its own id, as a person row's name has: a flow taps it, never the
+                            middle of a card that can be taller than the screen. */}
+                        <Text
+                          testID={`crew-job-${i}-name`}
+                          style={[text.bodyStrong, styles.fill]}
+                        >
+                          {g.job.name}
                         </Text>
-                        <StatusPill
-                          status={status}
-                          label={statusLabel(status)}
-                          testID={`crew-job-${i}-${status}`}
-                        />
+                        <Chevron />
                       </View>
-                    ))}
-                  </Row>
-                </Card>
-              ))}
+                      {there.map(({ person, status }) => (
+                        <View
+                          key={person.person.id}
+                          style={stacked ? styles.jobPersonStacked : styles.jobPerson}
+                        >
+                          <Text style={[text.body, !stacked && styles.fill]}>
+                            {person.person.name}
+                          </Text>
+                          <Pill
+                            {...statusBadge(
+                              status,
+                              t.crew.status,
+                              `crew-job-${i}-${status}`,
+                            )}
+                          />
+                        </View>
+                      ))}
+                    </Row>
+                  </Card>
+                );
+              })}
           </>
         )}
+        <KeptRest name="crew" kept={kept} timeZone={zone} />
         {!pinned && add}
       </Page>
-      <Toast toast={toast} onClose={dismiss} />
-
-      {/* One sheet, whose content changes: two modals trading places do not both show. It has
-          nothing to show, and closes, when its person or jobsite left the answer. */}
-      <Sheet
-        visible={open?.kind === "add" || opened !== null || openedJob !== null}
+      {/* It has nothing to show, and closes, when its person or jobsite left the answer. */}
+      <PeopleSheet
+        people={people}
         onClose={close}
-      >
-        {open?.kind === "person" && opened !== null && (
-          <SheetPage
-            testID="person-sheet"
-            title={opened.person.name}
-            closeID="person-close"
-          >
-            {/* From the large text class the sentence goes under its pill: beside it,
-                    it is pressed to a syllable a line. */}
-            <View style={stacked ? styles.sheetStatusStacked : styles.sheetStatus}>
-              <StatusPill
-                status={crewStatus(opened, minute)}
-                label={statusLabel(crewStatus(opened, minute))}
-                testID={`person-status-${crewStatus(opened, minute)}`}
-              />
-              {opened.clock.status !== "off" && (
-                <Text style={[text.secondary, !stacked && styles.fill]}>
-                  {t.crew.person.at(nameOf(opened.clock.jobId))} ·{" "}
-                  {clockSince(opened.clock, zone, language, t)}
-                </Text>
-              )}
-            </View>
-            <Text testID="person-hours" style={text.body}>
-              {t.today.hoursToday(duration(workedNow(opened)))}
-            </Text>
-            <Labelled label={t.crew.person.shifts}>
-              {opened.shifts.length === 0 ? (
-                <Text testID="person-no-shifts" style={text.secondary}>
-                  {t.crew.person.noShifts}
-                </Text>
-              ) : (
-                opened.shifts.map((s, i) => (
-                  <Text key={s.id} testID={`person-shift-${i}`} style={text.body}>
-                    {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end)}`}
-                  </Text>
-                ))
-              )}
-            </Labelled>
-            {whatsAppLink(opened.person.phone) === null ? (
-              <Text testID="person-no-phone" style={text.secondary}>
-                {t.crew.person.noPhone}
-              </Text>
-            ) : (
-              <WhatsAppButton
-                testID="person-whatsapp"
-                label
-                spoken={t.crew.person.whatsAppSpoken(opened.person.name)}
-                onPress={() =>
-                  void Linking.openURL(whatsAppLink(opened.person.phone)!).catch(
-                    () => undefined,
-                  )
-                }
-              />
-            )}
-            <Button
-              testID="person-add"
-              kind="secondary"
-              label={t.crew.person.add}
-              disabled={kept.failed}
-              onPress={() => openAdd(opened.person.id)}
-            />
-            <Button
-              testID="person-move"
-              kind="secondary"
-              label={t.crew.person.move}
-              disabled={kept.failed}
-              onPress={() => openMove(opened)}
-            />
-          </SheetPage>
-        )}
-        {open?.kind === "add" && (
-          // Schedule's own form, for today (ui/add-shift.tsx).
-          <AddShiftForm
-            title={t.crew.form.addTitle}
-            day={today}
-            now={{ day: today, minute }}
-            person={
-              open.personId === null
-                ? null
-                : {
-                    id: open.personId,
-                    name:
-                      crew?.people.find((p) => p.person.id === open.personId)?.person
-                        .name ?? "",
-                  }
-            }
-            jobs={openJobs}
-            onAdded={() => void written(t.crew.form.added, null)}
-          />
-        )}
-        {open?.kind === "move" && opened !== null && (
-          <SheetPage
-            testID="move-sheet"
-            title={t.crew.form.moveTitle(opened.person.name)}
-            closeID="form-close"
-            form={{
-              cancel: { testID: "form-cancel", label: t.crew.form.cancel },
-              act: {
-                testID: "form-save",
-                label: saving ? t.saving : t.crew.form.moveSave,
-                disabled: saving,
-                onPress: () => void saveMove(),
-              },
-              says: moveSays(opened),
-              problem: said,
-              busy: saving,
-              changed: changed({ jobId: null, end: open.end }, { jobId, end }),
-            }}
-          >
-            <Text testID="move-from" style={text.body}>
-              {t.crew.form.moveFrom(wallTime(minute, language))}
-            </Text>
-            <Labelled label={t.crew.form.job}>{jobChoices}</Labelled>
-            {covering !== null ? (
-              // The new shift takes the end of the one they are on: said, not asked.
-              <Text testID="move-end-kept" style={text.body}>
-                {t.crew.form.moveEndKept(wallTime(covering.end, language))}
-              </Text>
-            ) : (
-              <TimeStepper
-                testID="form-end"
-                label={t.crew.form.end}
-                value={end}
-                language={language}
-                earlier={t.crew.form.earlier(t.crew.form.end)}
-                later={t.crew.form.later(t.crew.form.end)}
-                onChange={(next) => setEnd(next > minute ? next : end)}
-              />
-            )}
-            <Text style={text.secondary}>{t.crew.form.moveTell}</Text>
-          </SheetPage>
-        )}
-        {open?.kind === "job" && openedJob !== null && (
-          <SheetPage
-            testID="crew-job-sheet"
-            title={openedJob.job.name}
-            closeID="crew-job-close"
-          >
-            <Labelled label={t.crew.job.here}>
-              {openedJob.here.length === 0 ? (
-                <Text testID="job-nobody" style={text.secondary}>
-                  {t.crew.job.nobodyHere}
-                </Text>
-              ) : (
-                <Card flat>
-                  {openedJob.here.map(({ person, status }, i) =>
-                    personRow(person, status, i, "job-here"),
-                  )}
-                </Card>
-              )}
-            </Labelled>
-            {openedJob.scheduled.length > 0 && (
-              <Labelled label={t.crew.job.scheduled}>
-                <Card flat>
-                  {openedJob.scheduled.map(({ person, status }, i) =>
-                    personRow(person, status, i, "job-scheduled"),
-                  )}
-                </Card>
-              </Labelled>
-            )}
-            <Labelled label={t.today.job.address}>
-              {openedJob.job.address === null ? (
-                <Text style={text.secondary}>{t.today.job.noAddress}</Text>
-              ) : (
-                <>
-                  <Text testID="crew-job-address" style={text.body} selectable>
-                    {openedJob.job.address}
-                  </Text>
-                  <Button
-                    testID="crew-job-maps"
-                    kind="secondary"
-                    label={t.today.job.openMaps}
-                    onPress={() =>
-                      void Linking.openURL(
-                        mapsLink(openedJob.job.address!, Platform.OS),
-                      ).catch(() => undefined)
-                    }
-                  />
-                </>
-              )}
-            </Labelled>
-            <Text
-              testID={openedJob.job.location === null ? "job-not-located" : "job-located"}
-              style={text.secondary}
-            >
-              {openedJob.job.location === null
-                ? t.crew.job.notLocated
-                : t.crew.job.located}
-            </Text>
-            <Button
-              testID="job-set-location"
-              kind="secondary"
-              label={t.crew.job.setLocation}
-              disabled={kept.failed}
-              onPress={() => {
-                setProblem(null);
-                setOpen({ kind: "locate", id: openedJob.job.id });
-              }}
-            />
-          </SheetPage>
-        )}
-        {open?.kind === "locate" && openedJob !== null && (
-          <SheetPage
-            testID="locate-sheet"
-            title={t.crew.job.confirmTitle}
-            closeID="locate-close"
-            form={{
-              cancel: { testID: "locate-cancel", label: t.crew.form.cancel },
-              act: {
-                testID: "locate-confirm",
-                label: saving ? t.crew.job.locating : t.crew.job.confirm,
-                disabled: saving,
-                onPress: () => void setLocation(openedJob.job.id),
-              },
-              problem: said,
-              busy: saving,
-              changed: false,
-            }}
-          >
-            <Text testID="locate-body" style={text.body}>
-              {t.crew.job.confirmBody(openedJob.job.name, SET_RADIUS_M)}
-            </Text>
-          </SheetPage>
-        )}
-      </Sheet>
+        other={open !== null && openedJob !== null ? jobPage(openedJob, open.kind) : null}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  // A status under the name is as wide as its words, never the row.
-  stacked: { alignItems: "flex-start" },
   attention: { color: color.attentionInk },
   earlier: { gap: space[2] },
   earlierHead: { flexDirection: "row", gap: space[2] },
@@ -797,8 +417,5 @@ const styles = StyleSheet.create({
   jobHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
   jobPerson: { flexDirection: "row", alignItems: "center", gap: space[2] },
   jobPersonStacked: { alignItems: "flex-start", gap: space[1] },
-  sheetStatus: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  sheetStatusStacked: { alignItems: "flex-start", gap: space[2] },
-  choices: { gap: space[2] },
   why: { textAlign: "center" },
 });

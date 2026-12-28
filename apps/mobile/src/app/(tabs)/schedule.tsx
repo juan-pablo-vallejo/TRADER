@@ -3,11 +3,13 @@
 // office's is) or removed with no question; a started one can only end early. Undo
 // sends the opposite change, the removed shift planned again under its own id
 // (admin/schedule.ts, restoreOf). A shift goes to any week: the arrows over its sheet's seven
-// days take the day chosen with them. The week is a kept read (admin/kept.ts). Every write is
-// the office's own procedure, made with a connection; the server's refusal is said in the
-// sheet from its own code, and a write with no answer is said as one that may have been
-// made. A save over what somebody else changed since the sheet opened stops: the sheet
-// stays, with what was chosen and, at each field both changed, what is stored now.
+// days take the day chosen with them. The week is a kept read (admin/kept.ts), and so is who
+// is late today, the answer Today and Crew show. Every write is the office's own procedure,
+// made with a connection; the server's refusal is said in the sheet from its own code, and a
+// write with no answer is said as one that may have been made. A save over what somebody else
+// changed since the sheet opened stops: the sheet stays, with what was chosen and, at each
+// field both changed, what is stored now. A form whose sign-in ended opens again once its
+// admin is back (admin/left-form.ts).
 import {
   addDays,
   compareNames,
@@ -45,34 +47,46 @@ import {
   type Week,
   type WeekShift,
 } from "../../admin/schedule";
+import { type LeftAdd, leftForm, type LeftShift } from "../../admin/left-form";
 import { announce, felt } from "../../feedback";
-import { dayName, dayParts, wallTime } from "../../format";
+import { dayName, dayParts, NBSP, wallTime, weekSpan } from "../../format";
 import { useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
 import { changed } from "../../sheet-rules";
 import { CYCLE_MS } from "../../sync/clock";
-import { noVerdict, offeredEnd, schedulable } from "../../sync/crew";
+import { lateShifts, noVerdict, offeredEnd, schedulable } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
 import { border, color, icon, size, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
 import { AdminBand, AdminFact, AdminHead } from "../../ui/admin-band";
-import { Choice, Pill, TimeStepper } from "../../ui/choice";
+import { Choice, Choices, Pill, PickRow, TimeStepper } from "../../ui/choice";
 import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
 import { Notice } from "../../ui/notice";
+import { PersonRow, statusBadge } from "../../ui/person-row";
 import { Press } from "../../ui/press";
-import { Card, Chevron, Row } from "../../ui/rows";
+import { Card, Row } from "../../ui/rows";
 import { Sheet, SheetAct, SheetPage } from "../../ui/sheet";
+import { useSignInAct } from "../../ui/sign-in-act";
 import { Text } from "../../ui/text";
 import { Toast, type ToastState } from "../../ui/toast";
 import * as Crypto from "expo-crypto";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
 
+// A shift somebody has clocked in on, and one of a person who can no longer sign in.
+const STARTED = { ink: color.activeInk, tint: color.activeTint, name: "time" } as const;
+const DEACTIVATED = {
+  ink: color.neutralInk,
+  tint: color.neutralTint,
+  name: "ellipse-outline",
+} as const;
+
 type Field = keyof ShiftPlan;
 type Open =
   | null
-  | { kind: "add" }
+  // `back`: what the form held as its sign-in ended (admin/left-form.ts).
+  | { kind: "add"; back?: LeftAdd }
   // The shift as the sheet was opened on it, the fields somebody else changed too, and where
   // "End early at" started.
   | { kind: "shift"; shift: WeekShift; conflicts: Field[]; endAt: string };
@@ -81,12 +95,7 @@ type Problem = SeenRefusal | "unknown" | "not_after_start";
 export default function Schedule() {
   const { t, language } = useStrings();
   const s = t.schedule;
-  const { width, fontScale } = useWindowDimensions();
-  const layout = useLayout();
-  const huge = layout.text === "huge";
-  // A shift's name and hours share a line, and its job and its badge the next, where both
-  // fit; else they stand one under the other, the badge beside the name while it fits there.
-  const under = layout.narrow || layout.text !== "default";
+  const huge = useLayout().text === "huge";
   const { snapshot, refused, heard } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
@@ -120,6 +129,10 @@ export default function Schedule() {
     { every: CYCLE_MS },
   );
   const week = kept.value;
+  // Who is late today, from the answer Today and Crew read, so all three say the same.
+  const crew = useKept(admin ? READS.today : null, (a) => a.overview.today.query(), {
+    every: CYCLE_MS,
+  });
   // Whom a shift can be given to: the active workers, from the kept people.
   const listed = useKept(admin ? READS.people : null, (a) => a.people.list.query());
 
@@ -136,6 +149,47 @@ export default function Schedule() {
   const toasts = useRef(0);
   const dismiss = useCallback(() => setToast(null), []);
 
+  // What this tab's form held as its sign-in ended, once its admin is back: on its own day.
+  const me = snapshot?.data.me.id;
+  useEffect(() => {
+    const left = me === undefined ? null : leftForm.take(me, "/schedule");
+    if (left === null || left.form === "move") return;
+    const on = left.form === "add" ? left.day : left.shift.workDate;
+    setAsked(mondayOf(on));
+    setPicked(on);
+    if (left.form === "add") return setOpen({ kind: "add", back: left });
+    const { shift, conflicts, plan, endAt: at, from } = left;
+    fillIn(plan);
+    setEndAt(at);
+    setOpen({ kind: "shift", shift, conflicts, endAt: from });
+  }, [me]);
+  const fillIn = (plan: ShiftPlan) => {
+    setWorkDate(plan.workDate);
+    setStart(plan.expectedStart);
+    setEnd(plan.expectedEnd);
+    setUserId(plan.userId);
+    setJobId(plan.jobId);
+  };
+  const form: ShiftPlan = {
+    userId,
+    jobId,
+    workDate,
+    expectedStart: start,
+    expectedEnd: end,
+  };
+  const ended = useSignInAct("/schedule", (): LeftShift | null =>
+    open?.kind !== "shift"
+      ? null
+      : {
+          form: "shift",
+          shift: open.shift,
+          conflicts: open.conflicts,
+          plan: form,
+          endAt,
+          from: open.endAt,
+        },
+  );
+
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
   const openJobs = (snapshot?.data.jobs ?? [])
@@ -149,7 +203,10 @@ export default function Schedule() {
   const where = (x: WeekShift) =>
     openJobs.some((j) => j.id === x.job.id) ? openJobs : [x.job, ...openJobs];
   const rows = week === null ? [] : shiftsOn(week, day);
-  const count = (d: string) => week?.shifts.filter((x) => x.workDate === d).length ?? 0;
+  // Null while the week has not been read: no number is drawn or spoken then.
+  const count = (d: string) =>
+    week === null ? null : week.shifts.filter((x) => x.workDate === d).length;
+  const late = lateShifts(crew.value, wall);
   const hours = (x: { expectedStart: string; expectedEnd: string }) =>
     t.today.shiftHours(
       wallTime(x.expectedStart, language),
@@ -235,19 +292,8 @@ export default function Schedule() {
     return undo;
   };
 
-  const form: ShiftPlan = {
-    userId,
-    jobId,
-    workDate,
-    expectedStart: start,
-    expectedEnd: end,
-  };
   const openShift = (x: WeekShift, chosen = planOf(x), conflicts: Field[] = []) => {
-    setWorkDate(chosen.workDate);
-    setStart(chosen.expectedStart);
-    setEnd(chosen.expectedEnd);
-    setUserId(chosen.userId);
-    setJobId(chosen.jobId);
+    fillIn(chosen);
     const offered = endEarlyOffered(x, wall);
     setEndAt(offered);
     setProblem(null);
@@ -343,6 +389,8 @@ export default function Schedule() {
   };
 
   const endEarly = async (x: WeekShift) => {
+    // Nothing to send, and no success: the sheet stays, and says so.
+    if (endAt === x.expectedEnd) return stop(s.unchanged);
     const before = endEarlyProblem(x, endAt);
     if (before !== null) return refuse(before);
     if (api === null) return refuse("failed");
@@ -355,25 +403,14 @@ export default function Schedule() {
       if (refusal !== null) return refuse(refusal);
       close();
       void wrote("endEarly");
-      say(
-        { text: answer.result === "unchanged" ? s.unchanged : s.endedEarly },
-        "success",
-      );
+      if (answer.result === "unchanged") say({ text: s.unchanged }, null);
+      else say({ text: s.endedEarly }, "success");
     } catch (error) {
       unanswered(error, "endEarly");
     } finally {
       setSaving(false);
     }
   };
-
-  const columns = stripColumns(width, fontScale);
-  const strip: (string | null)[][] = [];
-  for (let i = 0; i < days.length; i += columns) {
-    const row: (string | null)[] = days.slice(i, i + columns);
-    // A short last row keeps the grid: each day the width of the ones above it.
-    while (row.length < columns) row.push(null);
-    strip.push(row);
-  }
 
   // With no connection nothing can be changed; what was tried can always be tried again.
   const held = saving || (kept.failed && problem === null);
@@ -394,10 +431,12 @@ export default function Schedule() {
         {s.changedTo(stored(open.shift)[field].value)}
       </Notice>
     );
+  const nameIn = (of: readonly { id: string; name: string }[], id: string) =>
+    of.find((one) => one.id === id)?.name;
   // What Save would store, over it.
   const saysOf = (x: WeekShift) => {
-    const who = whom(x).find((p) => p.id === userId)?.name ?? x.worker.name;
-    const at = where(x).find((j) => j.id === jobId)?.name ?? x.job.name;
+    const who = nameIn(whom(x), userId) ?? x.worker.name;
+    const at = nameIn(where(x), jobId) ?? x.job.name;
     return `${who} · ${at}\n${dayName(workDate, language)} · ${hours(form)}`;
   };
   const head = { name: "schedule", kept, onRefresh: () => void kept.refresh() };
@@ -409,14 +448,14 @@ export default function Schedule() {
       {kept.failed && (
         <Text
           testID="schedule-needs-connection"
-          style={[text.secondary, !huge && styles.why]}
+          style={[text.secondary, !huge && styles.centre]}
         >
           {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
         </Text>
       )}
       <Button
         testID="schedule-add"
-        label={s.add}
+        label={day === today ? t.crew.addAny : s.addOn(dayName(day, language))}
         disabled={kept.failed}
         onPress={() => {
           setProblem(null);
@@ -442,54 +481,22 @@ export default function Schedule() {
         {/* The week, with the ones before and after. */}
         <WeekSteps
           testID="schedule-week"
-          days={days}
+          monday={weekStart}
+          shifts={week?.shifts.length ?? null}
           onStep={(by) => {
             setAsked(addDays(weekStart, by));
             setPicked(null);
           }}
         />
 
-        {/* The days: a radio group, the chosen day in their navy, today ringed. */}
-        <View accessibilityRole="radiogroup" style={styles.strip}>
-          {strip.map((row, r) => (
-            <View key={r} style={[styles.stripRow, { gap: stripGap(width, columns) }]}>
-              {row.map((d, c) => {
-                if (d === null) return <View key={`gap-${c}`} style={styles.fill} />;
-                const chosen = d === day;
-                const parts = dayParts(d, language);
-                const shifts = count(d);
-                return (
-                  <Press
-                    key={d}
-                    testID={`schedule-day-${days.indexOf(d)}`}
-                    accessibilityRole="radio"
-                    accessibilityLabel={(d === today ? s.todaySpoken : s.daySpoken)(
-                      dayName(d, language),
-                      shifts,
-                    )}
-                    accessibilityState={{ selected: chosen }}
-                    onPress={() => setPicked(d)}
-                    style={[
-                      styles.day,
-                      d === today && styles.today,
-                      chosen && styles.chosen,
-                    ]}
-                  >
-                    <Text
-                      style={[text.secondary, chosen && styles.onChosen]}
-                      numberOfLines={huge ? undefined : 1}
-                    >
-                      {parts.weekday}
-                    </Text>
-                    <Text style={[text.bodyStrong, chosen && styles.onChosen]}>
-                      {parts.date}
-                    </Text>
-                  </Press>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+        <DayStrip
+          testID="schedule-day"
+          monday={weekStart}
+          day={day}
+          today={today}
+          shiftsOf={count}
+          onPick={setPicked}
+        />
 
         {/* The day chosen, over its shifts where the band has no room for it. */}
         {huge && (
@@ -509,65 +516,33 @@ export default function Schedule() {
         {rows.length > 0 && (
           <Card>
             {rows.map((x, i) => {
-              const badges = (
-                <>
-                  {x.locked && (
-                    <Pill
-                      testID={`schedule-shift-${i}-started`}
-                      ink={color.activeInk}
-                      tint={color.activeTint}
-                      name="time"
-                      label={s.started}
-                    />
-                  )}
-                  {!x.worker.active && (
-                    <Pill
-                      testID={`schedule-shift-${i}-deactivated`}
-                      ink={color.neutralInk}
-                      tint={color.neutralTint}
-                      name="ellipse-outline"
-                      label={s.deactivated}
-                    />
-                  )}
-                </>
-              );
-              const when = <Text style={[text.said, styles.figures]}>{hours(x)}</Text>;
+              const id = `schedule-shift-${i}`;
               return (
-                <Row
+                <PersonRow
                   key={x.id}
-                  testID={`schedule-shift-${i}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={[
-                    x.worker.name,
-                    x.job.name,
-                    hours(x),
-                    ...(x.locked ? [s.started] : []),
-                    ...(x.worker.active ? [] : [s.deactivated]),
-                  ].join(", ")}
+                  testID={id}
+                  name={x.worker.name}
+                  hours={hours(x)}
+                  job={x.job.name}
+                  badges={[
+                    ...(late.has(x.id)
+                      ? [statusBadge("late", t.crew.status, `${id}-late`)]
+                      : []),
+                    ...(x.locked
+                      ? [{ ...STARTED, label: s.started, testID: `${id}-started` }]
+                      : []),
+                    ...(x.worker.active
+                      ? []
+                      : [
+                          {
+                            ...DEACTIVATED,
+                            label: s.deactivated,
+                            testID: `${id}-deactivated`,
+                          },
+                        ]),
+                  ]}
                   onPress={() => openShift(x)}
-                >
-                  <View style={styles.fill}>
-                    <View
-                      style={[
-                        styles.line,
-                        !under && styles.words,
-                        huge && styles.oneUnderTheOther,
-                      ]}
-                    >
-                      {/* The name's own id: a flow taps it, never a tall row's middle. */}
-                      <Text testID={`schedule-shift-${i}-name`} style={text.bodyStrong}>
-                        {x.worker.name}
-                      </Text>
-                      {under ? badges : when}
-                    </View>
-                    {under && when}
-                    <View style={styles.line}>
-                      <Text style={text.secondary}>{x.job.name}</Text>
-                      {!under && badges}
-                    </View>
-                  </View>
-                  <Chevron />
-                </Row>
+                />
               );
             })}
           </Card>
@@ -585,6 +560,8 @@ export default function Schedule() {
             now={wall}
             person={null}
             jobs={openJobs}
+            tab="/schedule"
+            back={open.back}
             onAdded={(added) => {
               close();
               const id = toasts.current + 1;
@@ -623,6 +600,7 @@ export default function Schedule() {
               busy: saving,
               changed:
                 open?.kind === "shift" && changed({ endAt: open.endAt }, { endAt }),
+              ...ended,
             }}
           >
             <View style={styles.group}>
@@ -633,14 +611,8 @@ export default function Schedule() {
                 {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
               </Text>
               {/* A pill its own width, under the words it belongs to. */}
-              <View style={styles.line}>
-                <Pill
-                  testID="shift-started"
-                  ink={color.activeInk}
-                  tint={color.activeTint}
-                  name="time"
-                  label={s.started}
-                />
+              <View style={styles.own}>
+                <Pill {...STARTED} testID="shift-started" label={s.started} />
               </View>
               <Text style={text.secondary}>{s.lockedExplain}</Text>
             </View>
@@ -673,61 +645,10 @@ export default function Schedule() {
               problem: said,
               busy: saving,
               changed: changed(planOf(opened), form),
+              ...ended,
             }}
           >
-            <Labelled label={t.crew.form.who}>
-              {theirs("userId")}
-              <View accessibilityRole="radiogroup" style={styles.group}>
-                {whom(opened).map((p, i) => (
-                  <Choice
-                    key={p.id}
-                    testID={`shift-person-${i}`}
-                    label={p.name}
-                    chosen={userId === p.id}
-                    onPress={() => setUserId(p.id)}
-                  />
-                ))}
-              </View>
-            </Labelled>
-            <Labelled label={t.crew.form.job}>
-              {theirs("jobId")}
-              <View accessibilityRole="radiogroup" style={styles.group}>
-                {where(opened).map((j, i) => (
-                  <Choice
-                    key={j.id}
-                    testID={`shift-job-${i}`}
-                    label={j.name}
-                    chosen={jobId === j.id}
-                    onPress={() => setJobId(j.id)}
-                  />
-                ))}
-              </View>
-            </Labelled>
-            <Labelled label={s.day}>
-              {theirs("workDate")}
-              {/* Another week: the day chosen goes with it, so one is always chosen. */}
-              <WeekSteps
-                testID="shift-week"
-                days={weekDays(mondayOf(workDate))}
-                onStep={(by) => {
-                  const next = addDays(workDate, by);
-                  setWorkDate(next);
-                  announce(`${s.day}: ${dayName(next, language)}`);
-                }}
-              />
-              <View accessibilityRole="radiogroup" style={styles.group}>
-                {weekDays(mondayOf(workDate)).map((d, i) => (
-                  <Choice
-                    key={d}
-                    testID={`shift-day-${i}`}
-                    label={dayName(d, language)}
-                    chosen={workDate === d}
-                    onPress={() => setWorkDate(d)}
-                  />
-                ))}
-              </View>
-            </Labelled>
-            <View style={styles.group}>
+            <Labelled label={t.crew.form.hours}>
               <TimeStepper
                 testID="shift-start"
                 label={t.crew.form.start}
@@ -741,8 +662,6 @@ export default function Schedule() {
                 }}
               />
               {theirs("expectedStart")}
-            </View>
-            <View style={styles.group}>
               <TimeStepper
                 testID="shift-end"
                 label={t.crew.form.end}
@@ -753,13 +672,72 @@ export default function Schedule() {
                 onChange={(next) => setEnd(steppedEnd(start, end, next))}
               />
               {theirs("expectedEnd")}
-            </View>
+            </Labelled>
+            <Labelled label={s.day}>
+              {theirs("workDate")}
+              {/* Another week: the day chosen goes with it, so one is always chosen. */}
+              <WeekSteps
+                testID="shift-week"
+                monday={mondayOf(workDate)}
+                onStep={(by) => {
+                  const next = addDays(workDate, by);
+                  setWorkDate(next);
+                  announce(`${s.day}: ${dayName(next, language)}`);
+                }}
+              />
+              <DayStrip
+                testID="shift-day"
+                monday={mondayOf(workDate)}
+                day={workDate}
+                today={today}
+                onPick={setWorkDate}
+              />
+            </Labelled>
+            {/* Seldom changed: each says what it is, and opens its list under itself. */}
+            <Card flat>
+              <PickRow
+                testID="shift-person-change"
+                label={t.crew.form.who}
+                value={nameIn(whom(opened), userId) ?? opened.worker.name}
+                note={theirs("userId")}
+              >
+                <Choices two>
+                  {whom(opened).map((p, i) => (
+                    <Choice
+                      key={p.id}
+                      testID={`shift-person-${i}`}
+                      label={p.name}
+                      chosen={userId === p.id}
+                      onPress={() => setUserId(p.id)}
+                    />
+                  ))}
+                </Choices>
+              </PickRow>
+              <PickRow
+                testID="shift-job-change"
+                label={t.crew.form.job}
+                value={nameIn(where(opened), jobId) ?? opened.job.name}
+                note={theirs("jobId")}
+              >
+                <Choices>
+                  {where(opened).map((j, i) => (
+                    <Choice
+                      key={j.id}
+                      testID={`shift-job-${i}`}
+                      label={j.name}
+                      chosen={jobId === j.id}
+                      onPress={() => setJobId(j.id)}
+                    />
+                  ))}
+                </Choices>
+              </PickRow>
+            </Card>
             {/* Never beside Save: the last of what scrolls. */}
             <SheetAct
               testID="shift-remove"
-              kind="secondary"
+              kind="text"
               label={s.remove}
-              disabled={held}
+              disabled={held || refused}
               onPress={() => void remove(opened)}
             />
           </SheetPage>
@@ -769,17 +747,22 @@ export default function Schedule() {
   );
 }
 
-// A week by its first and last days, between the arrows to the one before and the next.
+// A week by its first and last days, over how many shifts it has where that is asked and
+// known, between the arrows to the one before and the next. Spoken as one.
 function WeekSteps({
   testID,
-  days,
+  monday,
+  shifts = null,
   onStep,
 }: {
   testID: string;
-  days: readonly string[];
+  monday: string;
+  shifts?: number | null;
   onStep: (by: -7 | 7) => void;
 }) {
   const { t, language } = useStrings();
+  const span = weekSpan(monday, language);
+  const many = shifts === null ? null : t.schedule.shifts(shifts);
   return (
     <View style={styles.weekHead}>
       <Press
@@ -791,13 +774,16 @@ function WeekSteps({
       >
         <Ionicons name="chevron-back" size={icon.control} color={color.action} />
       </Press>
-      <Text
+      <View
         testID={testID}
-        style={[text.bodyStrong, styles.weekName]}
+        style={styles.fill}
+        accessible
         accessibilityRole="header"
+        accessibilityLabel={many === null ? span : `${span}, ${many}`}
       >
-        {`${dayName(days[0]!, language)} – ${dayName(days[6]!, language)}`}
-      </Text>
+        <Text style={[text.bodyStrong, styles.centre]}>{span}</Text>
+        {many !== null && <Text style={[text.secondary, styles.centre]}>{many}</Text>}
+      </View>
       <Press
         testID={`${testID}-next`}
         accessibilityRole="button"
@@ -811,10 +797,94 @@ function WeekSteps({
   );
 }
 
+// The days of a week: a radio group, the chosen day in their navy, today ringed. `shiftsOf`
+// puts a day's number of shifts under it, and in what a screen reader says of it; null, not
+// known yet.
+function DayStrip({
+  testID,
+  monday,
+  day,
+  today,
+  shiftsOf,
+  onPick,
+}: {
+  testID: string;
+  monday: string;
+  day: string;
+  today: string;
+  shiftsOf?: (day: string) => number | null;
+  onPick: (day: string) => void;
+}) {
+  const { t, language } = useStrings();
+  const s = t.schedule;
+  const { width, fontScale } = useWindowDimensions();
+  const huge = useLayout().text === "huge";
+  const days = weekDays(monday);
+  const columns = stripColumns(width, fontScale);
+  const strip: (string | null)[][] = [];
+  for (let i = 0; i < days.length; i += columns) {
+    const row: (string | null)[] = days.slice(i, i + columns);
+    // A short last row keeps the grid: each day the width of the ones above it.
+    while (row.length < columns) row.push(null);
+    strip.push(row);
+  }
+  return (
+    <View accessibilityRole="radiogroup" style={styles.strip}>
+      {strip.map((row, r) => (
+        <View key={r} style={[styles.stripRow, { gap: stripGap(width, columns) }]}>
+          {row.map((d, c) => {
+            if (d === null) return <View key={`gap-${c}`} style={styles.fill} />;
+            const chosen = d === day;
+            const parts = dayParts(d, language);
+            const shifts = shiftsOf?.(d) ?? null;
+            return (
+              <Press
+                key={d}
+                testID={`${testID}-${days.indexOf(d)}`}
+                accessibilityRole="radio"
+                accessibilityLabel={[
+                  ...(d === today ? [s.today] : []),
+                  dayName(d, language),
+                  ...(shifts === null ? [] : [s.shifts(shifts)]),
+                ].join(", ")}
+                accessibilityState={{ selected: chosen }}
+                onPress={() => onPick(d)}
+                style={[styles.day, d === today && styles.today, chosen && styles.chosen]}
+              >
+                <Text
+                  style={[
+                    text.secondary,
+                    d === today && styles.weekdayNow,
+                    chosen && styles.onChosen,
+                  ]}
+                  numberOfLines={huge ? undefined : 1}
+                >
+                  {parts.weekday}
+                </Text>
+                <Text style={[text.bodyStrong, chosen && styles.onChosen]}>
+                  {parts.date}
+                </Text>
+                {/* A day with none, or not read, keeps the place empty. */}
+                {shiftsOf !== undefined && (
+                  <View style={[styles.count, Boolean(shifts) && styles.counted]}>
+                    <Text style={[text.secondary, styles.number]}>
+                      {shifts ? String(shifts) : NBSP}
+                    </Text>
+                  </View>
+                )}
+              </Press>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   weekHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  weekName: { flex: 1, textAlign: "center" },
+  centre: { textAlign: "center" },
   arrow: {
     alignItems: "center",
     justifyContent: "center",
@@ -832,25 +902,29 @@ const styles = StyleSheet.create({
     paddingVertical: space[1],
     borderRadius: size.radiusCard,
     borderWidth: border.hairline,
-    borderColor: color.border,
+    borderColor: color.controlBorder,
     backgroundColor: color.surface,
   },
-  // Today: a navy ring, as wide as a focus ring; chosen: their navy, as a chosen side is.
-  today: { borderWidth: border.focus, borderColor: color.action },
+  // Today: an edge as wide as a focus ring, its weekday in ink; chosen: their navy, as a
+  // chosen side is.
+  today: { borderWidth: border.focus },
+  weekdayNow: { color: color.ink, fontWeight: "600" },
   chosen: { backgroundColor: color.action, borderColor: color.action },
   onChosen: { color: color.onAction },
-  // Two facts of a shift at the two ends of a line, the second under the first where it
-  // does not fit. Two of words stand on one baseline; a badge, taller, on the middle.
-  line: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: space[3],
+  // A day's shifts: a number on their navy's tint, which reads on a chosen day's navy too.
+  count: {
+    minWidth: space[6],
+    paddingHorizontal: space[1],
+    borderRadius: size.radiusPill,
   },
-  words: { alignItems: "baseline" },
-  why: { textAlign: "center" },
-  oneUnderTheOther: { flexDirection: "column", alignItems: "flex-start" },
+  counted: { backgroundColor: color.actionTint },
+  number: {
+    color: color.action,
+    fontWeight: "600",
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
+  own: { flexDirection: "row" },
   figures: { fontVariant: ["tabular-nums"] },
   group: { gap: space[2] },
 });

@@ -3,7 +3,7 @@
 // "You may scale the size of WhatsApp Brand Resources", and no logo or portion of one is
 // combined with other words (Meta's WhatsApp brand page, read 2026-12-14). So the action's
 // own words are never inside the button. Where the sentence over it does not already say
-// them, `label` draws them as a line of ours above it. The button around the logo is ours:
+// them, `label` draws a line of ours above it: those words, or shorter ones of its own. The button around the logo is ours:
 // white, the control's navy edge, a full target tall. The logo grows with the phone's text
 // size as a heading does. A screen reader hears the control's words once, on the button.
 import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -27,8 +27,9 @@ export function WhatsAppButton({
 }: {
   testID: string;
   spoken: string;
-  // Draw the spoken words above the button: for a place whose own text does not say them.
-  label?: boolean;
+  // Words above the button, for a place whose own text does not say what it does: true, the
+  // spoken ones; else these, where the place already names the person.
+  label?: boolean | string;
   onPress: () => void;
 }) {
   const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.heading));
@@ -48,7 +49,7 @@ export function WhatsAppButton({
       />
     </Press>
   );
-  if (!label) return button;
+  if (label === false) return button;
   return (
     <View style={styles.labelled}>
       <Text
@@ -58,7 +59,7 @@ export function WhatsAppButton({
         accessibilityElementsHidden
         importantForAccessibility="no"
       >
-        {spoken}
+        {label === true ? spoken : label}
       </Text>
       {button}
     </View>

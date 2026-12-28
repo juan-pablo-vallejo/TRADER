@@ -1,6 +1,7 @@
 // Invoices on the admin's phone: each status's tone, Not sent, what an invoice offers, the
 // amount a payment is typed as, the day it was paid, and each answer of the office's two
 // writes named as a sentence's key.
+import type { InvoiceStatus } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,12 +11,16 @@ import {
   canPay,
   centsOf,
   createWrites,
+  isOver,
   looksLikeEmail,
   nextStep,
   notSent,
+  paidDay,
   paidOnStep,
   paymentProblem,
   refusedAs,
+  rowFigure,
+  rowLine,
   sendVerdict,
   STATUS_TONES,
 } from "../../src/admin/invoices";
@@ -49,6 +54,42 @@ describe("Not sent", () => {
   it("never marks a draft, a paid invoice or a void one", () => {
     for (const status of ["draft", "paid", "void"] as const)
       expect([status, notSent({ status, lastSentAt: null })]).toEqual([status, false]);
+  });
+});
+
+describe("an invoice's row", () => {
+  const row = (status: InvoiceStatus, owedCents: number) =>
+    rowFigure({ status, owedCents, totalCents: 55640 });
+
+  it("says owed under what is open, total under a draft, and no sum where none is owed", () => {
+    for (const status of ["issued", "partly_paid", "overdue"] as const)
+      expect([status, row(status, 45640)]).toEqual([
+        status,
+        { cents: 45640, unit: "owed" },
+      ]);
+    expect(row("draft", 0)).toEqual({ cents: 55640, unit: "total" });
+    expect(row("paid", 0)).toBeNull();
+    expect(row("void", 0)).toBeNull();
+    expect([en, es].map((t) => [t.invoices.outstanding, t.invoices.draftTotal])).toEqual([
+      ["owed", "total"],
+      ["por cobrar", "total"],
+    ]);
+  });
+
+  it("names the invoice and the day it is due; a draft, its day alone or nothing", () => {
+    const line = (number: number | null, dueOn: string | null) =>
+      [
+        rowLine({ number, dueOn }, "en", en.invoices),
+        rowLine({ number, dueOn }, "es", es.invoices),
+      ].map((words) => words?.replace(/\u00a0/g, " ") ?? null);
+    // Paid or not: the day stands.
+    expect(line(1, "2026-12-24")).toEqual([
+      "Invoice 1 · due Thu, Dec 24",
+      "Factura 1 · vence el jue, 24 dic",
+    ]);
+    expect(line(1, null)).toEqual(["Invoice 1", "Factura 1"]);
+    expect(line(null, "2026-12-24")).toEqual(["due Thu, Dec 24", "vence el jue, 24 dic"]);
+    expect(line(null, null)).toEqual([null, null]);
   });
 });
 
@@ -86,7 +127,27 @@ describe("a payment's amount", () => {
   });
 });
 
+describe("an amount over what is owed", () => {
+  it("is known as it is typed; what is no amount is not called too much", () => {
+    expect(isOver("600", 55640)).toBe(true);
+    expect(isOver("556.40", 55640)).toBe(false);
+    expect(isOver("", 55640)).toBe(false);
+    expect(isOver("1,000", 55640)).toBe(false);
+  });
+});
+
 describe("the day paid", () => {
+  it("names today, and any other day by its date", () => {
+    const shown = (day: string) =>
+      [
+        paidDay(day, "2026-12-24", "en", en.schedule.today),
+        paidDay(day, "2026-12-24", "es", es.schedule.today),
+      ].map((words) => words.replace(/\u00a0/g, " "));
+    expect(shown("2026-12-24")).toEqual(["Today · Thu, Dec 24", "Hoy · jue, 24 dic"]);
+    expect(shown("2026-12-23")).toEqual(["Wed, Dec 23", "mié, 23 dic"]);
+    expect(shown("2026-11-30")).toEqual(["Mon, Nov 30", "lun, 30 nov"]);
+  });
+
   it("steps a day at a time, never past the company's today", () => {
     expect(paidOnStep("2026-12-14", -1, "2026-12-14")).toBe("2026-12-13");
     expect(paidOnStep("2026-12-13", 1, "2026-12-14")).toBe("2026-12-14");

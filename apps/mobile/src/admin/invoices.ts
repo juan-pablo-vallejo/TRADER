@@ -11,6 +11,8 @@ import {
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
+import { dayName } from "../format";
+import type { Catalog } from "../i18n/catalog";
 import { noVerdict } from "../sync/crew";
 
 export type InvoiceList = Awaited<ReturnType<Api["invoice"]["list"]["query"]>>;
@@ -36,6 +38,33 @@ export const STATUS_TONES: Record<InvoiceStatus, Tone> = {
 // office's list says it (apps/web's invoices-view.ts).
 export const notSent = (row: { status: InvoiceStatus; lastSentAt: Date | null }) =>
   OUTSTANDING.includes(row.status) && row.lastSentAt === null;
+
+// The figure at the end of an invoice's row, and which word says what it is: what is owed, or
+// what a draft comes to. None where nothing is owed: a paid or a void one's mark says it.
+export const rowFigure = (row: {
+  status: InvoiceStatus;
+  owedCents: number;
+  totalCents: number;
+}): { cents: number; unit: "owed" | "total" } | null =>
+  row.status === "draft"
+    ? { cents: row.totalCents, unit: "total" }
+    : row.owedCents > 0
+      ? { cents: row.owedCents, unit: "owed" }
+      : null;
+
+// The line under a row's customer: the invoice's number and the day it is due. A draft has no
+// number, and its mark says what it is: its day alone, or null.
+export function rowLine(
+  row: { number: number | null; dueOn: string | null },
+  language: string,
+  s: Pick<Catalog["invoices"], "number" | "dueOn">,
+): string | null {
+  const parts = [
+    ...(row.number === null ? [] : [s.number(row.number)]),
+    ...(row.dueOn === null ? [] : [s.dueOn(dayName(row.dueOn, language))]),
+  ];
+  return parts.length === 0 ? null : parts.join(" · ");
+}
 
 // The invoice's next step, which its main button is: the office's own rule
 // (contract/invoice-status.ts, mainAction), read from the sends that went. A draft's is to
@@ -80,6 +109,21 @@ export function centsOf(typed: string): number | null {
   const value = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
   return Number.isSafeInteger(value) ? value : null;
 }
+
+// Whether the amount typed is more than is still owed: said at its field while it is typed.
+// It stops nothing: the server judges it, and a payment sent again may be the very one that
+// brought the sum down.
+export const isOver = (typed: string, owedCents: number): boolean =>
+  (centsOf(typed) ?? 0) > owedCents;
+
+// The day paid as its field shows it: today is named, any other day is its date.
+export const paidDay = (
+  day: string,
+  today: string,
+  language: string,
+  todayWord: string,
+): string =>
+  day === today ? `${todayWord} · ${dayName(day, language)}` : dayName(day, language);
 
 // The day paid, a day earlier or later at a tap, never after the company's today: a
 // payment is a note of money that has arrived.

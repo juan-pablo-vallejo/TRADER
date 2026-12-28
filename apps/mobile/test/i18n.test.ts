@@ -36,7 +36,7 @@ const SAME = new Set([
   "invoices.total",
   "invoices.lineOf",
   "invoices.paymentLine",
-  "invoices.rowSpoken",
+  "invoices.draftTotal",
 ]);
 
 describe("the catalogs", () => {

@@ -30,8 +30,9 @@ export function Button({
   onPress: () => void;
   disabled?: boolean;
   // `primary`: an action, in D'Sierra's red; the chosen side of a pair is their navy.
-  // `brand`: the sign-in screen's button, the same red.
-  kind?: "primary" | "secondary" | "brand";
+  // `brand`: the sign-in screen's button, the same red. `text`: underlined words with no
+  // edge, for what is seldom done and never the next step.
+  kind?: "primary" | "secondary" | "brand" | "text";
   // One side of a pair: read as a radio button, selected or not, inside a `Pair`.
   selected?: boolean;
   // A mark drawn before the words, a vendor's own where its rules ask for one.
@@ -44,7 +45,8 @@ export function Button({
   // Its words hold an address, which takes the lines it needs.
   whole?: boolean;
 }) {
-  const primary = kind !== "secondary";
+  const primary = kind === "primary" || kind === "brand";
+  const words = kind === "text";
   // A primary button that is one side of a pair says what is chosen: navy, not the red of
   // an action.
   const chosen = primary && selected === true;
@@ -61,7 +63,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary ? styles.primary : styles.secondary,
+        primary ? styles.primary : words ? styles.words : styles.secondary,
         tall && styles.tall,
         chosen && styles.chosen,
         pressed &&
@@ -71,7 +73,7 @@ export function Button({
             : primary
               ? styles.primaryPressed
               : styles.secondaryPressed),
-        disabled && (primary ? styles.disabled : styles.secondaryDisabled),
+        disabled && !words && (primary ? styles.disabled : styles.secondaryDisabled),
         mark !== undefined && !markAbove && styles.withMark,
         markAbove && styles.markAbove,
       ]}
@@ -86,6 +88,7 @@ export function Button({
         style={[
           styles.buttonLabel,
           mark !== undefined && !markAbove && styles.labelBesideMark,
+          words && styles.underlined,
           {
             color: chosen
               ? color.onAction
@@ -93,7 +96,9 @@ export function Button({
                 ? color.onPrimary
                 : disabled
                   ? color.muted
-                  : color.ink,
+                  : words
+                    ? color.action
+                    : color.ink,
           },
         ]}
       >
@@ -263,6 +268,8 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     borderColor: color.controlBorder,
   },
+  words: { alignSelf: "flex-start", minHeight: size.target, paddingHorizontal: 0 },
+  underlined: { textAlign: "left", textDecorationLine: "underline" },
   tall: { flexGrow: 1, minHeight: size.primary, paddingHorizontal: space[3] },
   disabled: { backgroundColor: color.muted },
   // A secondary button that cannot be pressed: a grey hairline in place of the navy edge,

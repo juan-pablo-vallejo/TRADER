@@ -1,8 +1,10 @@
 // What a scrolling view must know of itself to stand between a head and a foot that do not
 // move (ui/band-frame.tsx, ui/sheet.tsx, ui/phone-sign-in.tsx): whether something is hidden
-// over it or under it, and where the field being typed in stands. The rules are layout.ts's.
+// over it or under it, and where the field being typed in, or a row asked for, stands. The
+// rules are layout.ts's.
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Keyboard,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -15,6 +17,7 @@ import {
 
 import { clearOffset, scrollEdges } from "../layout";
 import { useReduceMotion } from "../motion";
+import { space } from "../theme";
 
 type Edges = ReturnType<typeof scrollEdges>;
 type At = Parameters<typeof scrollEdges>[0];
@@ -75,6 +78,31 @@ export function useClearField(
     });
   };
   return { scroller, clear };
+}
+
+// One row of a page brought into view from a button over it: just under the open band, which
+// may still cover `over` of the page, and a screen reader goes on from it.
+export function useBring(): {
+  scroller: RefObject<ComponentRef<typeof ScrollView> | null>;
+  row: RefObject<ComponentRef<typeof View> | null>;
+  bring: (over: number) => void;
+} {
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const still = useReduceMotion();
+  const bring = (over: number) => {
+    const inner = scroller.current?.getInnerViewRef();
+    const to = row.current;
+    if (inner == null || to === null) return;
+    to.measureLayout(inner, (_x, y) => {
+      scroller.current?.scrollTo({
+        y: Math.max(0, y - over - space[3]),
+        animated: !still,
+      });
+      AccessibilityInfo.sendAccessibilityEvent(to, "focus");
+    });
+  };
+  return { scroller, row, bring };
 }
 
 // Whether the keyboard is up. The iPhone says it before it moves, Android once it has.

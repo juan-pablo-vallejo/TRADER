@@ -107,6 +107,8 @@ export const size = {
   // A short act beside a long one: "PDF", and a form's "Cancel" at least.
   beside: 112,
   cancel: 104,
+  // The word before a time's own arrows, so two of them line up.
+  stepLabel: 72,
 } as const;
 
 // A sheet's greatest share of the screen, while no keyboard is up; a form with a list in it
@@ -115,8 +117,9 @@ export const sheetShare = "88%";
 
 // Times, in milliseconds. `settle`: how long a sheet has stood before its act takes a press.
 // `in` and `out`: how long something fades, coming and going (motion.ts). `toast`: how long a
-// message with Undo stands (ui/toast.tsx).
-export const time = { settle: 500, in: 180, out: 100, toast: 8000 } as const;
+// message with Undo stands (ui/toast.tsx). `wait`: how long an answer is awaited before
+// something is drawn in its place (ui/still.tsx).
+export const time = { settle: 500, in: 180, out: 100, toast: 8000, wait: 300 } as const;
 
 // The fade over what stands still at a foot (ui/foot.tsx), from nothing to the ground the
 // foot stands on: a page's, `color.brandNavyTint`, or a sheet's, `color.surface`.

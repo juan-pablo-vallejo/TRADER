@@ -1,11 +1,11 @@
-// One invoice, admins only, pushed over the list with the platform's own back. The phone
-// reads it, emails it and records a payment on it; nothing is drafted, issued or voided
-// here, so a draft is read only and says where it is written. What can be done stands at the
-// page's foot, the one main button last: it follows the invoice, as the office's does
-// (admin/invoices.ts, nextStep). Record a payment's method starts at the one the customer
-// last paid with, and says so. Each write is the
-// office's own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted when
-// its sheet opens; how one is kept as it was sent, and is never done twice, is
+// One invoice, admins only, pushed over the list. Its band has the way back, its number and
+// marks and what is owed on it (ui/back-band.tsx). The phone reads it, emails it and records
+// a payment on it; nothing is drafted, issued or voided here, so a draft is read only and
+// says where it is written. What can be done stands at the page's foot, the one main button
+// last: it follows the invoice, as the office's does (admin/invoices.ts, nextStep). Record a
+// payment's method starts at the one the customer last paid with, and says so. Each write is
+// the office's own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted
+// when its sheet opens; how one is kept as it was sent, and is never done twice, is
 // admin/invoices.ts (createWrites). After each try, answered or not, the list, its figures,
 // this invoice and Today's money are read again (admin/kept.ts).
 //
@@ -24,9 +24,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
-import { Redirect, Stack, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { useCallback, useRef, useState } from "react";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import {
@@ -37,12 +36,15 @@ import {
   centsOf,
   createWrites,
   type Invoice,
+  isOver,
   looksLikeEmail,
   nextStep,
   notSent,
+  paidDay,
   paidOnStep,
   paymentProblem,
   refusedAs,
+  rowFigure,
   sendVerdict,
   type PayProblem,
   type SendVerdict,
@@ -50,15 +52,17 @@ import {
 import { READS } from "../../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../../admin/kept-provider";
 import { announce, felt } from "../../../feedback";
-import { dayName, money, timeOfDay } from "../../../format";
+import { dayName, money, moneySign, timeOfDay } from "../../../format";
 import { useStrings } from "../../../i18n";
 import { createMinter } from "../../../ids";
 import { signInRefused } from "../../../sync/failures";
 import { useSync } from "../../../sync/provider";
 import { useLayout } from "../../../layout";
 import { changed } from "../../../sheet-rules";
-import { border, color, icon, size, space } from "../../../theme";
-import { Choice } from "../../../ui/choice";
+import { border, color, icon, size, space, type } from "../../../theme";
+import { Figures } from "../../../ui/admin-band";
+import { BackBand } from "../../../ui/back-band";
+import { Choice, Choices } from "../../../ui/choice";
 import { Button, Labelled, Page, Part, Screen, text } from "../../../ui/controls";
 import { Field } from "../../../ui/field";
 import { InvoiceMarks } from "../../../ui/invoice-status";
@@ -94,6 +98,7 @@ export default function InvoiceScreen() {
   const layout = useLayout();
   const s = t.invoices;
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const { snapshot, refused, heard } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
@@ -138,9 +143,13 @@ export default function InvoiceScreen() {
   const [sendProblem, setSendProblem] = useState<SendProblem | null>(null);
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
+  const huge = layout.text === "huge";
   const title =
     invoice === null
-      ? ""
+      ? // Still read: the band holds its line. Not to be had: it has none.
+        kept.failed
+        ? undefined
+        : null
       : invoice.number === null
         ? s.status.draft
         : s.number(invoice.number);
@@ -330,8 +339,37 @@ export default function InvoiceScreen() {
     }
   };
 
+  const figure = invoice && rowFigure(invoice);
+  // What is owed, or what a draft comes to; a void one owes nothing, and the page says why.
+  const figures = invoice?.state !== "void" && title !== undefined && (
+    <Figures
+      name="invoice"
+      figures={
+        invoice === null
+          ? null
+          : figure === null
+            ? []
+            : [
+                {
+                  id: figure.unit,
+                  value: cash(figure.cents),
+                  word: figure.unit === "total" ? s.draftTotal : s.outstanding,
+                },
+              ]
+      }
+      none={s.paidInFull}
+    />
+  );
   const lastSent =
     invoice?.sends.filter((x) => x.outcome === "sent").at(-1)?.sentAt ?? null;
+  // A draft's name is its status.
+  const marks = invoice !== null && invoice.state !== "draft" && (
+    <InvoiceMarks
+      testID="invoice"
+      status={invoice.status}
+      notSent={notSent({ status: invoice.status, lastSentAt: lastSent })}
+    />
+  );
   // Why it did not go through; or that no answer came, and then nothing is known to be wrong.
   const said = (words: string | null, testID: string, why: string | null = null) =>
     words !== null && (
@@ -344,6 +382,17 @@ export default function InvoiceScreen() {
       </Notice>
     );
 
+  // What is wrong with the amount, said at its field: the server's word, or, before it is
+  // asked, more than is owed. Never while a payment sent before may be what brought that down.
+  const amountProblem: PayProblem | null =
+    payProblem === "bad_amount" || payProblem === "overpaid"
+      ? payProblem
+      : invoice !== null &&
+          payProblem === null &&
+          !busy &&
+          isOver(paid, invoice.owedCents)
+        ? "overpaid"
+        : null;
   // What Record would write, over it, once the amount is one.
   const paySays = () => {
     const cents = centsOf(paid);
@@ -352,10 +401,48 @@ export default function InvoiceScreen() {
       : `${cash(cents)} · ${s.methods[method]}\n${dayName(paidOn, language)}`;
   };
 
+  // The day paid between its two arrows; at the largest text over them, as a time is
+  // (ui/choice.tsx).
+  const dayShown = (day: string) => paidDay(day, today, language, t.schedule.today);
+  const dayPaid = (
+    <Text
+      testID="pay-day"
+      style={[text.bodyStrong, styles.day, !huge && styles.fill]}
+      accessibilityLabel={`${s.paidOn}: ${dayShown(paidOn)}`}
+    >
+      {dayShown(paidOn)}
+    </Text>
+  );
+  const dayStep = (which: "earlier" | "later", by: -1 | 1) => {
+    const off = by === 1 && paidOn >= today;
+    return (
+      <Press
+        testID={`pay-day-${which}`}
+        accessibilityRole="button"
+        accessibilityLabel={by === 1 ? s.laterDay : s.earlierDay}
+        accessibilityState={{ disabled: off }}
+        disabled={off}
+        ring="inside"
+        onPress={() => {
+          const next = paidOnStep(paidOn, by, today);
+          setPaidOn(next);
+          announce(`${s.paidOn}: ${dayShown(next)}`);
+        }}
+        style={[styles.step, huge && styles.fill]}
+      >
+        <Ionicons
+          name={by === 1 ? "add" : "remove"}
+          size={icon.control}
+          color={off ? color.muted : color.ink}
+        />
+      </Press>
+    );
+  };
+
   // The invoice's acts: the next step alone on its line, in red, under the others, the PDF at
   // their right; on the smallest phone and at the largest text each on a line of its own. At
   // the largest text they follow the bill on the page, and none is pinned.
-  const pinned = layout.text !== "huge";
+  const pinned = !huge;
   const beside = pinned && layout.width !== "compact";
   const acts = (x: Invoice) => {
     const next = nextStep(x);
@@ -410,14 +497,21 @@ export default function InvoiceScreen() {
   };
 
   return (
-    // Under the platform's navy header, which already keeps clear of the clock: the page
-    // takes the banded frame, its band only the header's light status bar.
     <Screen
       testID="invoice"
-      band={<StatusBar style="light" />}
+      band={
+        <BackBand
+          name="invoice"
+          back={s.back}
+          onBack={() => router.back()}
+          title={title}
+          marks={marks}
+        >
+          {figures}
+        </BackBand>
+      }
       foot={pinned && invoice !== null && acts(invoice)}
     >
-      <Stack.Screen options={{ title }} />
       <Page>
         {kept.failed && (
           <KeptOffline
@@ -434,52 +528,36 @@ export default function InvoiceScreen() {
         )}
         {invoice !== null && (
           <>
-            {/* Title, main fact, in that order. */}
-            <View style={styles.head}>
-              <Text testID="invoice-title" style={text.title} accessibilityRole="header">
-                {title}
+            {/* What the band has no room for at the largest text, and what the phone does not
+                do with this one. */}
+            {huge && (
+              <View style={styles.head}>
+                {marks}
+                {figures}
+              </View>
+            )}
+            {invoice.state === "draft" && (
+              <Text testID="invoice-draft" style={text.body}>
+                {s.draftHere}
               </Text>
-              <InvoiceMarks
-                testID="invoice"
-                status={invoice.status}
-                notSent={notSent({ status: invoice.status, lastSentAt: lastSent })}
-              />
-              {invoice.state === "issued" && (
-                <Text testID="invoice-owed" style={[text.heading, styles.figures]}>
-                  {invoice.owedCents === 0
-                    ? s.paidInFull
-                    : s.owed(cash(invoice.owedCents))}
-                </Text>
-              )}
-              {invoice.state === "draft" && (
-                <Text testID="invoice-draft" style={text.body}>
-                  {s.draftHere}
-                </Text>
-              )}
-              {invoice.state === "void" && (
-                <Text testID="invoice-void" style={text.body}>
-                  {s.voidHere}
-                </Text>
-              )}
-            </View>
+            )}
+            {invoice.state === "void" && (
+              <Text testID="invoice-void" style={text.body}>
+                {s.voidHere}
+              </Text>
+            )}
 
             <Card>
               <Row style={styles.lines}>
-                <Labelled label={s.customer}>
-                  <Text style={text.body}>{invoice.customer.name}</Text>
-                </Labelled>
-                <Labelled label={s.job}>
-                  <Text style={text.body}>{invoice.job.name}</Text>
-                </Labelled>
+                <Fact label={s.customer}>{invoice.customer.name}</Fact>
+                <Fact label={s.job}>{invoice.job.name}</Fact>
                 {invoice.issuedAt !== null && (
-                  <Text style={text.secondary}>
-                    {s.issuedOn(dayName(dayIn(invoice.issuedAt, zone), language))}
-                  </Text>
+                  <Fact label={s.issued}>
+                    {dayName(dayIn(invoice.issuedAt, zone), language)}
+                  </Fact>
                 )}
                 {invoice.dueOn !== null && (
-                  <Text style={text.secondary}>
-                    {s.dueOn(dayName(invoice.dueOn, language))}
-                  </Text>
+                  <Fact label={s.due}>{dayName(invoice.dueOn, language)}</Fact>
                 )}
               </Row>
             </Card>
@@ -487,34 +565,26 @@ export default function InvoiceScreen() {
             {/* The lines, in the office's English, with tax and total. */}
             <Part title={s.lines}>
               <Card>
-                {invoice.lines.map((l, i) => (
-                  <Row key={l.id} testID={`invoice-line-${i}`} style={styles.line}>
-                    <View style={styles.fill}>
-                      <Text style={text.bodyStrong}>{l.description}</Text>
-                      <Text style={[text.secondary, styles.figures]}>
-                        {s.lineOf(
-                          l.unit === null ? l.quantity : `${l.quantity} ${l.unit}`,
-                          cash(l.unitPriceCents),
-                        )}
+                <Row style={styles.lines}>
+                  {invoice.lines.map((l, i) => (
+                    <View key={l.id} testID={`invoice-line-${i}`} style={styles.line}>
+                      <View style={styles.fill}>
+                        <Text style={text.body}>{l.description}</Text>
+                        <Text style={[text.secondary, styles.figures]}>
+                          {s.lineOf(
+                            l.unit === null ? l.quantity : `${l.quantity} ${l.unit}`,
+                            cash(l.unitPriceCents),
+                          )}
+                        </Text>
+                      </View>
+                      <Text style={[text.body, styles.figures]}>
+                        {cash(l.amountCents)}
                       </Text>
                     </View>
-                    <Text style={[text.body, styles.figures]}>{cash(l.amountCents)}</Text>
-                  </Row>
-                ))}
-                <Row style={styles.lines}>
-                  <View style={styles.sum}>
-                    <Text style={[text.secondary, styles.fill]}>{s.subtotal}</Text>
-                    <Text style={[text.secondary, styles.figures]}>
-                      {cash(invoice.subtotalCents)}
-                    </Text>
-                  </View>
-                  <View style={styles.sum}>
-                    <Text style={[text.secondary, styles.fill]}>{s.tax}</Text>
-                    <Text style={[text.secondary, styles.figures]}>
-                      {cash(invoice.taxCents)}
-                    </Text>
-                  </View>
-                  <View style={styles.sum}>
+                  ))}
+                  <Fact label={s.subtotal}>{cash(invoice.subtotalCents)}</Fact>
+                  <Fact label={s.tax}>{cash(invoice.taxCents)}</Fact>
+                  <View style={styles.total}>
                     <Text style={[text.bodyStrong, styles.fill]}>{s.total}</Text>
                     <Text
                       testID="invoice-total"
@@ -529,62 +599,76 @@ export default function InvoiceScreen() {
 
             {!pinned && <View style={styles.stacked}>{acts(invoice)}</View>}
 
-            <Part title={s.payments}>
+            {/* Each a list under its heading, or one line while there is nothing in it. */}
+            {invoice.payments.length > 0 && (
+              <Part title={s.payments}>
+                <Card>
+                  {invoice.payments.map((p, i) => (
+                    <Row key={p.id} testID={`invoice-payment-${i}`} style={styles.entry}>
+                      <Text style={[text.body, styles.figures]}>
+                        {s.paymentLine(
+                          cash(
+                            p.reversesPaymentId !== null ? -p.amountCents : p.amountCents,
+                          ),
+                          dayName(p.paidOn, language),
+                          s.methods[p.method as Method] ?? p.method,
+                        )}
+                        {p.note !== null && ` · ${p.note}`}
+                      </Text>
+                      {(p.reversesPaymentId !== null || p.reversed) && (
+                        <Text style={text.secondary}>
+                          {p.reversesPaymentId !== null ? s.reversal : s.reversed}
+                        </Text>
+                      )}
+                    </Row>
+                  ))}
+                </Card>
+              </Part>
+            )}
+            {invoice.sends.length > 0 && (
+              <Part title={s.sends}>
+                <Card>
+                  {invoice.sends.map((x, i) => {
+                    const when = at(x.sentAt);
+                    const went = x.outcome === "sent";
+                    return (
+                      <Row key={x.id} testID={`invoice-send-${i}`} style={styles.sent}>
+                        <Ionicons
+                          name={
+                            went ? "checkmark-circle-outline" : "alert-circle-outline"
+                          }
+                          size={icon.line}
+                          color={went ? color.doneInk : color.problemInk}
+                        />
+                        <Text style={[text.body, styles.fill]}>
+                          {(went ? s.sentTo : s.failedTo)(
+                            x.recipient,
+                            when.day,
+                            when.time,
+                          )}
+                        </Text>
+                      </Row>
+                    );
+                  })}
+                </Card>
+              </Part>
+            )}
+            {(invoice.payments.length === 0 || invoice.sends.length === 0) && (
               <Card>
                 {invoice.payments.length === 0 && (
-                  <Row>
-                    <Text style={[text.body, styles.fill]}>{s.noPayments}</Text>
+                  <Row style={styles.none}>
+                    <Fact label={s.payments}>{s.noPayments}</Fact>
                   </Row>
                 )}
-                {invoice.payments.map((p, i) => (
-                  <Row key={p.id} testID={`invoice-payment-${i}`} style={styles.entry}>
-                    <Text style={[text.body, styles.figures]}>
-                      {s.paymentLine(
-                        cash(
-                          p.reversesPaymentId !== null ? -p.amountCents : p.amountCents,
-                        ),
-                        dayName(p.paidOn, language),
-                        s.methods[p.method as Method] ?? p.method,
-                      )}
-                      {p.note !== null && ` · ${p.note}`}
-                    </Text>
-                    {(p.reversesPaymentId !== null || p.reversed) && (
-                      <Text style={text.secondary}>
-                        {p.reversesPaymentId !== null ? s.reversal : s.reversed}
-                      </Text>
-                    )}
-                  </Row>
-                ))}
-              </Card>
-            </Part>
-
-            <Part title={s.sends}>
-              <Card>
                 {invoice.sends.length === 0 && (
-                  <Row>
-                    <Text style={[text.body, styles.fill]}>
+                  <Row style={styles.none}>
+                    <Fact label={s.sends}>
                       {invoice.state === "void" ? s.neverSent : s.noSends}
-                    </Text>
+                    </Fact>
                   </Row>
                 )}
-                {invoice.sends.map((x, i) => {
-                  const when = at(x.sentAt);
-                  const went = x.outcome === "sent";
-                  return (
-                    <Row key={x.id} testID={`invoice-send-${i}`} style={styles.line}>
-                      <Ionicons
-                        name={went ? "checkmark-circle-outline" : "alert-circle-outline"}
-                        size={icon.line}
-                        color={went ? color.doneInk : color.problemInk}
-                      />
-                      <Text style={[text.body, styles.fill]}>
-                        {(went ? s.sentTo : s.failedTo)(x.recipient, when.day, when.time)}
-                      </Text>
-                    </Row>
-                  );
-                })}
               </Card>
-            </Part>
+            )}
           </>
         )}
       </Page>
@@ -596,6 +680,7 @@ export default function InvoiceScreen() {
           <SheetPage
             testID="pay-sheet"
             title={s.payOf(invoice.number ?? 0)}
+            about={`${invoice.customer.name} · ${s.owed(cash(invoice.owedCents))}`}
             closeID="pay-close"
             form={{
               cancel: { testID: "pay-cancel", label: s.cancel },
@@ -619,68 +704,41 @@ export default function InvoiceScreen() {
               changed: changed(open.given, { paid, paidOn, method, memo }),
             }}
           >
-            <Text style={text.secondary}>{s.payExplain}</Text>
+            {!huge && <Text style={text.secondary}>{s.payExplain}</Text>}
             <Labelled label={s.amount}>
-              <Field
-                testID="pay-amount"
-                accessibilityLabel={s.amount}
-                keyboardType="decimal-pad"
-                value={paid}
-                onChangeText={(next) => {
-                  setPaid(next);
-                  setPayProblem(null);
-                }}
-                style={[text.body, styles.field, styles.figures]}
-              />
+              <View style={[styles.box, amountProblem !== null && styles.wrong]}>
+                {/* Fixed, and no part of what is typed. */}
+                <Text
+                  style={[text.body, styles.sign]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                >
+                  {moneySign(invoice.currency, language)}
+                </Text>
+                <Field
+                  testID="pay-amount"
+                  accessibilityLabel={s.amount}
+                  keyboardType="decimal-pad"
+                  value={paid}
+                  onChangeText={(next) => {
+                    setPaid(next);
+                    setPayProblem(null);
+                  }}
+                  style={[styles.typed, styles.amount, styles.figures]}
+                />
+              </View>
               {said(
-                payProblem === "bad_amount" || payProblem === "overpaid"
-                  ? payWords(payProblem, invoice.owedCents)
-                  : null,
+                amountProblem && payWords(amountProblem, invoice.owedCents),
                 "pay-amount-problem",
               )}
             </Labelled>
+            {huge && <Text style={text.secondary}>{s.payExplain}</Text>}
             <Labelled label={s.paidOn}>
-              <View style={styles.stepper}>
-                <Press
-                  testID="pay-day-earlier"
-                  accessibilityRole="button"
-                  accessibilityLabel={s.earlierDay}
-                  onPress={() => {
-                    const next = paidOnStep(paidOn, -1, today);
-                    setPaidOn(next);
-                    announce(`${s.paidOn}: ${dayName(next, language)}`);
-                  }}
-                  style={styles.step}
-                >
-                  <Ionicons name="remove" size={icon.control} color={color.ink} />
-                </Press>
-                <Text
-                  testID="pay-day"
-                  style={[text.bodyStrong, styles.day]}
-                  accessibilityLabel={`${s.paidOn}: ${dayName(paidOn, language)}`}
-                >
-                  {paidOn === today ? `${t.schedule.today} · ` : ""}
-                  {dayName(paidOn, language)}
-                </Text>
-                <Press
-                  testID="pay-day-later"
-                  accessibilityRole="button"
-                  accessibilityLabel={s.laterDay}
-                  accessibilityState={{ disabled: paidOn >= today }}
-                  disabled={paidOn >= today}
-                  onPress={() => {
-                    const next = paidOnStep(paidOn, 1, today);
-                    setPaidOn(next);
-                    announce(`${s.paidOn}: ${dayName(next, language)}`);
-                  }}
-                  style={[styles.step, paidOn >= today && styles.stepOff]}
-                >
-                  <Ionicons
-                    name="add"
-                    size={icon.control}
-                    color={paidOn >= today ? color.muted : color.ink}
-                  />
-                </Press>
+              {huge && dayPaid}
+              <View style={styles.box}>
+                {dayStep("earlier", -1)}
+                {!huge && dayPaid}
+                {dayStep("later", 1)}
               </View>
             </Labelled>
             <Labelled label={s.method}>
@@ -689,7 +747,7 @@ export default function InvoiceScreen() {
                   {s.lastMethod(s.methods[method].toLocaleLowerCase(language))}
                 </Text>
               )}
-              <View accessibilityRole="radiogroup" style={styles.choices}>
+              <Choices two>
                 {METHODS.map((m) => (
                   <Choice
                     key={m}
@@ -702,7 +760,7 @@ export default function InvoiceScreen() {
                     }}
                   />
                 ))}
-              </View>
+              </Choices>
             </Labelled>
             <Labelled label={s.note}>
               <Field
@@ -711,7 +769,7 @@ export default function InvoiceScreen() {
                 maxLength={500}
                 value={memo}
                 onChangeText={setMemo}
-                style={[text.body, styles.field]}
+                style={[styles.typed, styles.box, styles.field]}
               />
             </Labelled>
           </SheetPage>
@@ -720,6 +778,12 @@ export default function InvoiceScreen() {
           <SheetPage
             testID="email-sheet"
             title={s.emailOf(invoice.number ?? 0)}
+            about={`${invoice.customer.name}\n${[
+              cash(invoice.totalCents),
+              ...(invoice.dueOn === null
+                ? []
+                : [s.dueOn(dayName(invoice.dueOn, language))]),
+            ].join(", ")}`}
             closeID="email-close"
             form={{
               cancel: { testID: "email-cancel", label: s.cancel },
@@ -755,7 +819,7 @@ export default function InvoiceScreen() {
                   setTo(next);
                   setSendProblem(null);
                 }}
-                style={[text.body, styles.field]}
+                style={[styles.typed, styles.box, styles.field]}
               />
               {said(
                 sendProblem === "bad_address" ? sendWords(sendProblem) : null,
@@ -769,6 +833,17 @@ export default function InvoiceScreen() {
   );
 }
 
+// A label and at the line's end what it names, under it where the two do not fit.
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  const huge = useLayout().text === "huge";
+  return (
+    <View style={!huge && styles.fact}>
+      <Text style={[text.body, styles.label]}>{label}</Text>
+      <Text style={[text.body, styles.figures, !huge && styles.named]}>{children}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   acts: { flexDirection: "row", gap: space[2] },
@@ -778,34 +853,52 @@ const styles = StyleSheet.create({
   head: { gap: space[2] },
   figures: { fontVariant: ["tabular-nums"] },
   lines: { flexDirection: "column", alignItems: "stretch" },
-  line: { alignItems: "flex-start" },
-  sum: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  line: { flexDirection: "row", alignItems: "flex-start", gap: space[2] },
+  fact: { flexDirection: "row", flexWrap: "wrap", columnGap: space[4] },
+  label: { color: color.inkSecondary },
+  named: { flexShrink: 1, marginLeft: "auto", textAlign: "right" },
+  total: {
+    flexDirection: "row",
+    gap: space[2],
+    marginTop: space[1],
+    paddingTop: space[3],
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+  },
+  none: { flexDirection: "column", alignItems: "stretch", minHeight: size.target },
+  sent: { alignItems: "flex-start" },
   entry: {
     flexDirection: "column",
     alignItems: "stretch",
     justifyContent: "center",
     gap: space[1],
   },
-  field: {
-    minHeight: size.target,
-    paddingHorizontal: space[3],
-    borderRadius: size.radiusCard,
+  box: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: size.radiusPrimary,
     borderWidth: border.hairline,
     borderColor: color.controlBorder,
     backgroundColor: color.surface,
   },
-  stepper: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  wrong: { borderWidth: border.focus, borderColor: color.problemInk },
+  // With no line height: an iPhone sets a field's words at the foot of a line taller than
+  // they are, and they would stand low in the field.
+  typed: { fontSize: type.body.fontSize, color: color.ink },
+  field: { minHeight: size.target, paddingHorizontal: space[3] },
+  sign: { paddingLeft: space[3] },
+  amount: {
+    flex: 1,
+    minHeight: size.target,
+    paddingLeft: space[1],
+    paddingRight: space[3],
+  },
   step: {
     width: size.primary,
     height: size.target,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: size.radiusPrimary,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.controlBorder,
   },
-  stepOff: { borderColor: color.border },
-  day: { flex: 1, textAlign: "center" },
-  choices: { gap: space[2] },
+  day: { textAlign: "center" },
 });

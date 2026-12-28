@@ -4,6 +4,10 @@
 #
 # STEP "in" (a fresh sign-in): the admin's Today, read. suite.sh then deactivates them.
 # STEP "ended" (resumed): the next read, within a cycle, is refused.
+# STEP "form" (resumed, let back in): signed in again, a shift is chosen in Schedule's form and
+# not saved. suite.sh deactivates them once more.
+# STEP "held" (resumed): the form says that what was chosen stays, and has the way back in.
+# STEP "again" (resumed, let back in): signed in, the form is there as it was left, and saves.
 # STEP comes from suite.sh, always, as in admin-invoices.yaml.
 appId: app.jpteq.trader
 ---
@@ -39,4 +43,97 @@ appId: app.jpteq.trader
       - extendedWaitUntil:
           visible:
             id: "sign-in"
+          timeout: 30000
+- runFlow:
+    when:
+      true: ${STEP == "form"}
+    commands:
+      - runFlow:
+          file: parts/code.yaml
+          env:
+            ADDRESS: ${EMAIL}
+            CODE: "123456"
+      - runFlow:
+          file: parts/landed.yaml
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "tab-schedule"
+            - extendedWaitUntil:
+                visible:
+                  id: "schedule"
+                timeout: 10000
+      - tapOn:
+          id: "schedule-add"
+      - extendedWaitUntil:
+          visible:
+            id: "add-sheet"
+          timeout: 10000
+      # A tap while the sheet still slides in lands where the name was: chosen is checked.
+      - waitForAnimationToEnd
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn: "Sam Carter"
+            - assertVisible:
+                text: "Sam Carter"
+                selected: true
+      - scrollUntilVisible:
+          element: "Harbor View unit 4B"
+          centerElement: true
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn: "Harbor View unit 4B"
+            - assertVisible:
+                text: "Harbor View unit 4B"
+                selected: true
+- runFlow:
+    when:
+      true: ${STEP == "held"}
+    commands:
+      # Saved, or refused by a read of the page's own a moment before: the same foot.
+      - tapOn:
+          id: "form-save"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "form-sign-in-again"
+          timeout: 90000
+      - assertVisible:
+          id: "form-sign-in-ended"
+          text: ".*What you chose stays here.*"
+      - assertVisible:
+          id: "add-sheet"
+      - takeScreenshot: schedule-add-sign-in-ended
+      - tapOn:
+          id: "form-sign-in-again"
+      - extendedWaitUntil:
+          visible:
+            id: "sign-in"
+          timeout: 30000
+- runFlow:
+    when:
+      true: ${STEP == "again"}
+    commands:
+      - runFlow:
+          file: parts/code.yaml
+          env:
+            ADDRESS: ${EMAIL}
+            CODE: "123456"
+      - runFlow:
+          file: parts/landed.yaml
+      # What will be saved, over the button: as it was chosen.
+      - extendedWaitUntil:
+          visible:
+            id: "sheet-says"
+            text: "Sam Carter · Harbor View unit 4B[\\s\\S]*"
+          timeout: 30000
+      - takeScreenshot: schedule-add-signed-in-again
+      - tapOn:
+          id: "form-save"
+      - extendedWaitUntil:
+          visible:
+            id: "toast-undo"
           timeout: 30000

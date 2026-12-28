@@ -54,11 +54,45 @@ appId: app.jpteq.trader
           id: "invoices-row-0-title"
       - extendedWaitUntil:
           visible:
-            id: "invoice-owed"
+            id: "invoice-figures"
           timeout: 30000
       - assertVisible:
           id: "invoice-not-sent"
       - takeScreenshot: invoice-${LANG}
+      # Its band's Back returns to the list, and so does Android's own key.
+      - tapOn:
+          id: "invoice-back"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices-row-0-title"
+          timeout: 10000
+      - assertNotVisible:
+          id: "invoice-back"
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "invoices-row-0-title"
+      - extendedWaitUntil:
+          visible:
+            id: "invoice-figures"
+          timeout: 30000
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - back
+            - extendedWaitUntil:
+                visible:
+                  id: "invoices-row-0-title"
+                timeout: 10000
+            - assertNotVisible:
+                id: "invoice-back"
+            - waitForAnimationToEnd
+            - tapOn:
+                id: "invoices-row-0-title"
+            - extendedWaitUntil:
+                visible:
+                  id: "invoice-figures"
+                timeout: 30000
       # Record a payment: the amount starts at what is owed; 100.00, cash, a day earlier.
       - tapOn:
           id: "invoice-pay"

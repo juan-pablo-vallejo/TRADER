@@ -1,5 +1,6 @@
 // The Crew tab's own arithmetic: the times a new shift is offered, the shift a minute
 // falls in, the crew by job, and a refusal as one of the tab's sentences.
+import { crewStatus } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import { en } from "../../src/i18n/en";
@@ -9,6 +10,10 @@ import {
   clockSince,
   coveringShift,
   heldWrite,
+  lateFirst,
+  lateShifts,
+  moveFrom,
+  personLine,
   answered,
   nextSend,
   offeredEnd,
@@ -130,17 +135,167 @@ describe("a person on a break, as an admin reads it", () => {
   it("has the clock-in's time said to be the clock's, on Crew and on Today", () => {
     expect(since("paused", "en")).toBe("On the clock since 8:00 AM");
     expect(since("paused", "es")).toBe("Trabajando desde las 8:00 a. m.");
-    expect(en.adminToday.onBreakAt("Elm St", "8:00 AM")).toBe(
-      "On a break at Elm St. On the clock since 8:00 AM.",
-    );
-    expect(es.adminToday.onBreakAt("Elm St", "1:00 p. m.")).toBe(
-      "En descanso en Elm St. Trabajando desde la 1:00 p. m.",
-    );
   });
 
   it("while working has the time alone: the status already says on the clock", () => {
-    expect(since("working", "en")).toBe("Since 8:00 AM");
-    expect(since("working", "es")).toBe("Desde las 8:00 a. m.");
+    expect(since("working", "en")).toBe("since 8:00 AM");
+    expect(since("working", "es")).toBe("desde las 8:00 a. m.");
+  });
+});
+
+describe("a person's row, on Today and on Crew", () => {
+  const crewed = (p: CrewPerson, language: "en" | "es" = "en") => {
+    const t = language === "en" ? en : es;
+    const line = personLine(p, "America/New_York", language, t);
+    return [
+      t.crew.status[crewStatus(p, "09:00")],
+      line === null
+        ? null
+        : { ...line, hours: line.hours.replace(/[\u00a0\u202f]/g, " ") },
+    ];
+  };
+  const morning: [string, string, string] = [J, "07:00", "15:30"];
+  const evening: [string, string, string] = [K, "16:00", "20:00"];
+
+  it("has the shift's hours for who is late and who is expected, never a sentence", () => {
+    expect(crewed(person("Late", [morning]))).toEqual([
+      "Late",
+      { jobId: J, hours: "7:00 AM – 3:30 PM" },
+    ]);
+    // Of two shifts, the one they are late for.
+    expect(crewed(person("Late", [morning, evening]))).toEqual([
+      "Late",
+      { jobId: J, hours: "7:00 AM – 3:30 PM" },
+    ]);
+    expect(crewed(person("Expected", [evening]))).toEqual([
+      "Expected",
+      { jobId: K, hours: "4:00 PM – 8:00 PM" },
+    ]);
+    expect(crewed(person("Late", [morning]), "es")).toEqual([
+      "Tarde",
+      { jobId: J, hours: "De 7:00 a. m. a 3:30 p. m." },
+    ]);
+  });
+
+  it("has since when for who is on the clock, on the job the clock is on", () => {
+    // Their shift is at J; their clock is at K.
+    expect(crewed(person("Working", [morning], on(K)))).toEqual([
+      "On the clock",
+      { jobId: K, hours: "since 7:00 AM" },
+    ]);
+    const paused = { ...on(K), status: "paused" } as CrewPerson["clock"];
+    expect(crewed(person("Break", [morning], paused))).toEqual([
+      "On a break",
+      { jobId: K, hours: "On the clock since 7:00 AM" },
+    ]);
+    expect(crewed(person("Break", [morning], paused), "es")).toEqual([
+      "En descanso",
+      { jobId: K, hours: "Trabajando desde las 7:00 a. m." },
+    ]);
+  });
+
+  it("has the day's last shift for who is done, and neither for one with none", () => {
+    const met = person("Done", [morning, evening]);
+    const done = { ...met, shifts: met.shifts.map((s) => ({ ...s, clockedIn: true })) };
+    expect(crewed(done)).toEqual(["Done", { jobId: K, hours: "4:00 PM – 8:00 PM" }]);
+    expect(crewed({ ...person("Drop-in", []), workedJobIds: [K] })).toEqual([
+      "Done",
+      null,
+    ]);
+  });
+});
+
+describe("a shift somebody is late for, on Schedule", () => {
+  const late = (p: CrewPerson, minute: string, today = "2026-12-14") => [
+    ...lateShifts({ people: [p], today }, { day: "2026-12-14", minute }),
+  ];
+  const planned = person("Ana", [[J, "07:00", "11:30"]]);
+  const [shift] = planned.shifts;
+
+  it("is late from 15 minutes past its start, as the person is on Today and Crew", () => {
+    for (const [minute, is] of [
+      ["07:14", false],
+      ["07:15", true],
+      ["07:16", true],
+    ] as const) {
+      expect([minute, late(planned, minute)]).toEqual([minute, is ? [shift!.id] : []]);
+      expect(crewStatus(planned, minute) === "late").toBe(is);
+    }
+  });
+
+  it("is not once it was clocked into, nor while the person is on the clock", () => {
+    const met = { ...planned, shifts: [{ ...shift!, clockedIn: true }] };
+    expect(late(met, "09:00")).toEqual([]);
+    expect(late({ ...planned, clock: on(K) }, "09:00")).toEqual([]);
+  });
+
+  it("is not by an answer of the day before, nor by none", () => {
+    expect(late(planned, "09:00", "2026-12-13")).toEqual([]);
+    expect(lateShifts(null, { day: "2026-12-14", minute: "09:00" }).size).toBe(0);
+  });
+
+  it("is one of a person's two: the one whose start is past", () => {
+    const two = person("Ana", [
+      [J, "07:00", "11:30"],
+      [K, "12:30", "15:30"],
+    ]);
+    expect(late(two, "09:00")).toEqual([two.shifts[0]!.id]);
+    expect(late(two, "13:00")).toEqual(two.shifts.map((s) => s.id));
+  });
+});
+
+describe("Crew's order", () => {
+  it("is late, on the clock, on a break, expected, done, by name inside each", () => {
+    const rows = (
+      [
+        ["Zoe", "done"],
+        ["Ana", "expected"],
+        ["Tom", "break"],
+        ["Omar", "late"],
+        ["Sam", "working"],
+        ["Bo", "expected"],
+        ["Élena", "late"],
+        ["Luis", "working"],
+      ] as const
+    ).map(([name, status]) => ({ person: person(name, []), status }));
+    expect(lateFirst(rows).map((r) => r.person.person.name)).toEqual([
+      "Élena",
+      "Omar",
+      "Luis",
+      "Sam",
+      "Tom",
+      "Ana",
+      "Bo",
+      "Zoe",
+    ]);
+  });
+});
+
+describe("moving a person to another job", () => {
+  const jobs = [
+    { id: J, name: "J" },
+    { id: K, name: "K" },
+  ];
+
+  it("names the job of the shift they are on, and does not offer it", () => {
+    const covered = person("Late", [[J, "07:00", "15:30"]]);
+    expect(moveFrom(covered, jobs, "09:00")).toEqual({ jobId: J, to: [jobs[1]] });
+    // On the clock at K still, their shift now at J: the server goes by the shift.
+    const moved = person("Moved", [[J, "07:00", "15:30"]], on(K));
+    expect(moveFrom(moved, jobs, "09:00")).toEqual({ jobId: J, to: [jobs[1]] });
+  });
+
+  it("goes by the clock with no shift now, and offers every open job off the clock", () => {
+    expect(moveFrom(person("Drop-in", [], on(K)), jobs, "09:00")).toEqual({
+      jobId: K,
+      to: [jobs[0]],
+    });
+    expect(moveFrom(person("Off", []), jobs, "09:00")).toEqual({ jobId: null, to: jobs });
+  });
+
+  it("offers none where the job they are on is the only one open", () => {
+    const covered = person("Late", [[J, "07:00", "15:30"]]);
+    expect(moveFrom(covered, [jobs[0]!], "09:00")).toEqual({ jobId: J, to: [] });
   });
 });
 

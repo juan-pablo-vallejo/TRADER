@@ -21,6 +21,7 @@ export const es: Catalog = {
     keep: "Seguir editando",
     discard: "Descartar",
     kept: "Lo que elegiste se queda aquí.",
+    signInEnded: "El sistema de la oficina no aceptó este inicio de sesión.",
   },
   signIn: {
     title: "Acceso del equipo",
@@ -119,13 +120,9 @@ export const es: Catalog = {
       "El horario necesita conexión. No se muestra nada hasta que este teléfono llegue a la oficina.",
     previousWeek: "Semana anterior",
     nextWeek: "Semana siguiente",
-    daySpoken: (day, shifts) =>
-      `${day}, ${shifts === 1 ? "1 turno" : `${shifts} turnos`}`,
-    todaySpoken: (day, shifts) =>
-      `Hoy, ${day}, ${shifts === 1 ? "1 turno" : `${shifts} turnos`}`,
+    shifts: (count) => (count === 1 ? "1 turno" : `${count} turnos`),
     today: "Hoy",
     empty: (day) => `Nadie tiene turno el ${day}. Agrega uno con el botón de abajo.`,
-    add: "Agregar un turno",
     addOn: (day) => `Agregar un turno el ${day}`,
     started: "Empezado",
     deactivated: "Desactivada",
@@ -143,7 +140,9 @@ export const es: Catalog = {
     did: {
       added: (name, day) => `Turno agregado para ${name} el ${day}.`,
       moved: (name, day) => `El turno de ${name} se movió al ${day}.`,
-      changed: (name, hours) => end(`El turno de ${name} cambió a ${hours}`),
+      // The range begins with "De", which inside a sentence has no capital.
+      changed: (name, hours) =>
+        end(`El turno de ${name} cambió: ${hours}`.replace(/: De(?=\s)/, ": de")),
       removed: (name, day) => `Se quitó el turno de ${name} del ${day}.`,
     },
     undo: "Deshacer",
@@ -175,10 +174,8 @@ export const es: Catalog = {
       void: "Anulada",
     },
     notSent: "Sin enviar",
-    owes: (amount) => `${amount} por cobrar`,
-    comesTo: (amount) => `Suma ${amount}`,
-    rowSpoken: (title, customer, status, figure) =>
-      `${title}, ${customer}, ${status}, ${figure}`,
+    draftTotal: "total",
+    dueOn: (day) => `vence el ${day}`,
     back: "Facturas",
     invoiceOffline:
       "Esta factura necesita conexión. No se muestra nada hasta que este teléfono llegue a la oficina.",
@@ -187,8 +184,8 @@ export const es: Catalog = {
     voidHere: "Esta factura está anulada. Conserva su número y ya no se envía.",
     customer: "Cliente",
     job: "Obra",
-    issuedOn: (day) => `Emitida el ${day}`,
-    dueOn: (day) => `Vence el ${day}`,
+    issued: "Emitida",
+    due: "Vence",
     lines: "Líneas",
     lineOf: (quantity, price) => `${quantity} × ${price}`,
     subtotal: "Subtotal",
@@ -543,6 +540,7 @@ export const es: Catalog = {
       expected: "Por llegar",
       done: "Terminó",
     },
+    since: (time) => `desde ${las(time)} ${time}`,
     clockSince: (time) => `Trabajando desde ${las(time)} ${time}`,
     noShift: "Sin turno hoy",
     earlierTitle: "Siguen trabajando desde otro día",
@@ -552,6 +550,7 @@ export const es: Catalog = {
       shifts: "Turnos de hoy",
       noShifts: "Sin turno hoy.",
       at: (job) => `En ${job}`,
+      whatsApp: "Escribir por WhatsApp",
       whatsAppSpoken: (name) => `Escribir a ${name} por WhatsApp`,
       noPhone: "No hay teléfono de esta persona.",
       add: "Agregar un turno hoy",
@@ -561,6 +560,9 @@ export const es: Catalog = {
       who: "Quién",
       job: "Obra",
       noJobs: "No hay ninguna obra abierta.",
+      noOtherJob: "No hay ninguna otra obra abierta.",
+      hours: "Horas",
+      change: "Cambiar",
       start: "Empieza",
       end: "Termina",
       earlier: (what) => `${what}: 15 minutos antes`,
@@ -576,9 +578,10 @@ export const es: Catalog = {
       moveSave: "Mover",
       moved: "Listo, movido.",
       cancel: "Cancelar",
+      pickBoth: "Elige una persona y una obra.",
       pickPerson: "Elige una persona.",
       pickJob: "Elige una obra.",
-      lastFilled: "Están puestas su última obra y sus horas. Cambia lo que sea distinto.",
+      lastFilled: "Están puestas su última obra y sus horas.",
       noPeople: "No se pudo leer el equipo. Revisa tu conexión e inténtalo de nuevo.",
     },
     refusal: {
@@ -662,17 +665,11 @@ export const es: Catalog = {
     attentionClear: "Nada requiere atención.",
     stillOpen: (name, job, day) => `${name} sigue trabajando en ${job} desde el ${day}.`,
     fixInOffice: "Corrígelo en Horas, en la oficina.",
-    late: (name, job, start) =>
-      end(`${name} va tarde a ${job}, que empezó a ${las(start)} ${start}`),
     noNumber: "Sin número",
     onTheClock: "Trabajando ahora",
     nobodyWorking: "Nadie está trabajando.",
-    at: (job, since) => `${job}, desde ${las(since)} ${since}`,
-    onBreakAt: (job, since) =>
-      end(`En descanso en ${job}. Trabajando desde ${las(since)} ${since}`),
     expected: "Por llegar",
     nobodyExpected: "Nadie está por llegar.",
-    expectedAt: (job, start) => `${job}, desde ${las(start)} ${start}`,
     money: "Dinero",
     owed: (amount, invoices) =>
       `${amount} por cobrar en ${invoices === 1 ? "1 factura" : `${invoices} facturas`}`,

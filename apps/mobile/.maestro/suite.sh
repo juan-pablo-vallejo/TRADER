@@ -368,9 +368,50 @@ FLOW_ENV="-e STEP=in" "$here/run.sh" "$platform" "$device" \
 sql "update users set deactivated_at = now() where email = '$ENDED_ADMIN';"
 FLOW_ENV="-e STEP=ended" "$here/run.sh" "$platform" "$device" \
   admin-sign-in-ended resume allow $ENDED_ADMIN admin-today
+# The same with a shift's form open: what was chosen in it outlasts the sign-in.
+sql "update users set deactivated_at = null where email = '$ENDED_ADMIN';
+     delete from shifts a using users u, companies c
+     where u.id = a.user_id and c.id = u.company_id and u.email = '$SAM'
+       and a.work_date = (now() at time zone c.timezone)::date and a.locked_at is null;"
+FLOW_ENV="-e STEP=form" "$here/run.sh" "$platform" "$device" \
+  admin-sign-in-ended resume allow $ENDED_ADMIN admin-today
+sql "update users set deactivated_at = now() where email = '$ENDED_ADMIN';"
+FLOW_ENV="-e STEP=held" "$here/run.sh" "$platform" "$device" \
+  admin-sign-in-ended resume allow $ENDED_ADMIN admin-today
+sql "update users set deactivated_at = null where email = '$ENDED_ADMIN';"
+FLOW_ENV="-e STEP=again" "$here/run.sh" "$platform" "$device" \
+  admin-sign-in-ended resume allow $ENDED_ADMIN add-sheet
+expect "the shift chosen before the sign-in ended is saved once, after it" \
+  "select count(*) from shifts a
+   join users u on u.id = a.user_id join companies c on c.id = u.company_id
+   join jobs j on j.id = a.job_id
+   where u.email = '$SAM' and j.name = 'Harbor View unit 4B'
+     and a.work_date = (now() at time zone c.timezone)::date" 1
 
 )
 section_done $? "sign-in-ended sign-in-again admin-sign-in-ended"
+set -e
+fi
+if want admin-today; then
+set +e
+(
+set -e
+echo "— the admin's Today: a late person, their sheet, and back"
+# A worker for this section alone, whose shift began an hour ago.
+LATE=late.worker@demo.invalid
+sql "insert into users (company_id, name, role, email)
+     select company_id, 'Late Worker', 'worker', '$LATE' from users
+     where email = '$OFFICE';"
+shift_now $LATE
+flow admin-today fresh allow $OFFICE admin-today
+expect "a shift form opened and closed added nothing" \
+  "select count(*) from shifts a join users u on u.id = a.user_id
+   where u.email = '$LATE'" 1
+sql "delete from shifts a using users u where u.id = a.user_id and u.email = '$LATE';
+     update users set deactivated_at = now() where email = '$LATE';"
+
+)
+section_done $? "admin-today"
 set -e
 fi
 if want crew; then

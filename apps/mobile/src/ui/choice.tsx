@@ -1,15 +1,19 @@
 // The shift forms' pieces, shared by Crew and Schedule: one of a few as a radio button
-// reads, a time of day stepped by quarter hours, and a tone's pill.
+// reads, several of them in one or two columns, a choice made that opens its list again, a
+// time of day stepped by quarter hours, and a tone's pill.
 import { Ionicons } from "@expo/vector-icons";
+import { Children, isValidElement, type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { announce } from "../feedback";
 import { wallTime } from "../format";
+import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
 import { stepTime } from "../sync/crew";
 import { border, color, grows, icon, size, space } from "../theme";
 import { text } from "./controls";
 import { Press } from "./press";
+import { Row } from "./rows";
 import { Text } from "./text";
 
 // The mark of one of a few, chosen or not. It grows with the words beside it, as far as they
@@ -54,8 +58,83 @@ export function Choice({
   );
 }
 
+// A group of `Choice`s, one under the other. `two`: names, short enough for two columns, read
+// across; a phone of 360 points or less and a larger text give each the whole width.
+export function Choices({
+  two = false,
+  children,
+}: {
+  two?: boolean;
+  children: ReactNode;
+}) {
+  const layout = useLayout();
+  const each = Children.toArray(children);
+  const paired = two && !layout.narrow && layout.text === "default";
+  return (
+    <View accessibilityRole="radiogroup" style={styles.choices}>
+      {paired
+        ? each.map(
+            (left, i) =>
+              i % 2 === 0 && (
+                <View key={isValidElement(left) ? left.key : i} style={styles.pair}>
+                  <View style={styles.fill}>{left}</View>
+                  <View style={styles.fill}>{each[i + 1]}</View>
+                </View>
+              ),
+          )
+        : each}
+    </View>
+  );
+}
+
+// A choice already made, a row of a card: what it is of, what is chosen, and Change, which
+// opens its list under the row. The row stays where it was pressed, and so does the list once
+// something in it is chosen: nothing moves under the finger. Pressed again, it closes.
+export function PickRow({
+  testID,
+  label,
+  value,
+  note,
+  children,
+}: {
+  testID: string;
+  label: string;
+  value: string;
+  // Under the row, open or not.
+  note?: ReactNode;
+  // Its `Choices`.
+  children: ReactNode;
+}) {
+  const { t } = useStrings();
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Row
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}. ${t.crew.form.change}`}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+      >
+        <View style={styles.fill}>
+          <Text style={text.secondary}>{label}</Text>
+          <Text style={text.bodyStrong}>{value}</Text>
+        </View>
+        {!open && <Text style={[text.label, styles.change]}>{t.crew.form.change}</Text>}
+      </Row>
+      {(open || Boolean(note)) && (
+        <View style={styles.opened}>
+          {note}
+          {open && children}
+        </View>
+      )}
+    </View>
+  );
+}
+
 // A time of day moved a quarter hour at a tap: no keyboard, and nothing to mistype with
-// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move. At
+// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move. Its
+// word stands before it, and over it on a phone of 360 points or less or at a large text. At
 // the largest text the time has the whole width, its two buttons under it: between them
 // "10:00 a. m." lost its last mark to a second line.
 export function TimeStepper({
@@ -75,7 +154,9 @@ export function TimeStepper({
   later: string;
   onChange: (next: string) => void;
 }) {
-  const huge = useLayout().text === "huge";
+  const layout = useLayout();
+  const huge = layout.text === "huge";
+  const beside = !layout.narrow && layout.text === "default";
   const step = (quarters: number) => {
     const next = stepTime(value, quarters);
     onChange(next);
@@ -91,14 +172,15 @@ export function TimeStepper({
     </Text>
   );
   return (
-    <View style={styles.stepper}>
-      <Text style={text.label}>{label}</Text>
+    <View style={beside ? styles.beside : styles.stepper}>
+      <Text style={[text.label, beside && styles.word]}>{label}</Text>
       {huge && time}
-      <View style={styles.stepperRow}>
+      <View style={[styles.box, beside && styles.fill]}>
         <Press
           testID={`${testID}-earlier`}
           accessibilityRole="button"
           accessibilityLabel={earlier}
+          ring="inside"
           onPress={() => step(-1)}
           style={[styles.step, huge && styles.fill]}
         >
@@ -109,6 +191,7 @@ export function TimeStepper({
           testID={`${testID}-later`}
           accessibilityRole="button"
           accessibilityLabel={later}
+          ring="inside"
           onPress={() => step(1)}
           style={[styles.step, huge && styles.fill]}
         >
@@ -162,17 +245,28 @@ const styles = StyleSheet.create({
     borderColor: color.controlBorder,
   },
   chosen: { borderColor: color.action, backgroundColor: color.actionTint },
+  choices: { gap: space[2] },
+  pair: { flexDirection: "row", gap: space[2] },
+  change: { color: color.action, textDecorationLine: "underline" },
+  opened: { gap: space[2], paddingHorizontal: space[4], paddingBottom: space[3] },
   stepper: { gap: space[1] },
-  stepperRow: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  beside: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  word: { width: size.stepLabel },
+  // One edge around the time and its two arrows.
+  box: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: size.radiusPrimary,
+    backgroundColor: color.surface,
+    borderWidth: border.hairline,
+    borderColor: color.controlBorder,
+  },
   step: {
     width: size.primary,
     height: size.target,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: size.radiusPrimary,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.controlBorder,
   },
   time: { textAlign: "center", fontVariant: ["tabular-nums"] },
   // A pill never runs past the screen: at the largest text its words wrap inside it.

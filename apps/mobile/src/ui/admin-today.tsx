@@ -3,57 +3,82 @@
 // the shared rule, contract/crew.ts), who is on the clock now, who is expected, and money.
 // It reads `overview.today` through the answer Crew shares (admin/kept.ts), again each
 // cycle while it is in front; with no connection the last answer stays under a card that
-// says when it was read. A late person has WhatsApp beside them; a session left open is
+// says when it was read. A person's row opens their sheet, the one Crew opens
+// (ui/person-sheet.tsx); a late person has WhatsApp under theirs; a session left open is
 // corrected in the office.
-import {
-  attention,
-  crewCounts,
-  crewStatus,
-  wallClock,
-  whatsAppLink,
-} from "@trader/api/contract";
-import { Linking, StyleSheet } from "react-native";
+import { attention, crewCounts, crewStatus } from "@trader/api/contract";
+import { useRouter } from "expo-router";
+import { type ReactNode, useEffect } from "react";
+import { StyleSheet } from "react-native";
 
 import { bandCounts, READS } from "../admin/kept";
 import { useKept } from "../admin/kept-provider";
-import { dayName, money, timeOfDay, wallTime } from "../format";
+import { leftForm } from "../admin/left-form";
+import { dayName, money } from "../format";
 import { useStrings } from "../i18n";
 import { CYCLE_MS } from "../sync/clock";
+import type { Crew, CrewPerson } from "../sync/crew";
 import { useSync } from "../sync/provider";
 import { color, space } from "../theme";
 import { AdminBand, AdminHead, Figures } from "./admin-band";
 import { Page, Part, Screen, text } from "./controls";
+import { PeopleSheet, usePeople } from "./person-sheet";
 import { Card, Row } from "./rows";
+import { StillCard } from "./still";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
 
 export function AdminToday() {
   const { t, language } = useStrings();
   const a = t.adminToday;
-  const { snapshot } = useSync();
   const kept = useKept(READS.today, (api) => api.overview.today.query(), {
     every: CYCLE_MS,
   });
+  const people = usePeople(kept, "/today");
+  const { minute, nameOf } = people;
+  // Signed in again from a form of another tab: the app opens on Today, and goes on to it.
+  const router = useRouter();
+  const me = useSync().snapshot?.data.me.id;
+  useEffect(() => {
+    const tab = me === undefined ? null : leftForm.tab(me);
+    if (tab !== null && tab !== "/today") router.navigate(tab);
+  }, [me, router]);
 
   const today = kept.value;
-  const zone = today?.timezone ?? snapshot?.data.company.timezone ?? "UTC";
-  const minute = wallClock(new Date(), zone).minute;
-  const jobName = new Map<string, string>([
-    ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
-    ...(today?.jobs ?? []).map((j) => [j.id, j.name] as const),
-  ]);
-  const nameOf = (id: string) => jobName.get(id) ?? "";
   const rows = today === null ? [] : attention(today, minute);
-  const working =
-    today?.people.filter((p) => ["working", "break"].includes(crewStatus(p, minute))) ??
-    [];
-  const expected =
-    today?.people.filter((p) => crewStatus(p, minute) === "expected") ?? [];
+  const standing = (...statuses: ReturnType<typeof crewStatus>[]) =>
+    today?.people.filter((p) => statuses.includes(crewStatus(p, minute))) ?? [];
+  const late = new Map(standing("late").map((p) => [p.person.id, p] as const));
+  const working = standing("working", "break");
+  const expected = standing("expected");
 
   const head = { name: "admin-today", kept, onRefresh: () => void kept.refresh() };
   const counts = today === null ? null : crewCounts(today.people, minute);
   const figures = (
     <Figures name="admin-today" figures={bandCounts(counts, t.crew.status)} />
+  );
+
+  // The one act a late person's row is here for: writing to them.
+  const write = (person: CrewPerson["person"]) => {
+    const chat = people.chat(person);
+    return chat === null ? (
+      <Text style={text.secondary}>{a.noNumber}</Text>
+    ) : (
+      <WhatsAppButton testID={`attention-whatsapp-${person.id}`} {...chat} />
+    );
+  };
+  const none = (testID: string, said: string) => (
+    <Card>
+      <Row>
+        <Text testID={testID} style={[text.body, styles.fill]}>
+          {said}
+        </Text>
+      </Row>
+    </Card>
+  );
+  // Each heading stands from the start, over a still card until the first answer.
+  const part = (title: string, card: ReactNode) => (
+    <Part title={title}>{today === null ? <StillCard /> : card}</Part>
   );
 
   return (
@@ -66,143 +91,110 @@ export function AdminToday() {
       }
     >
       <Page>
-        <AdminHead {...head} timeZone={zone} nothing={a.offline}>
+        <AdminHead {...head} timeZone={people.zone} nothing={a.offline}>
           {figures}
         </AdminHead>
-        {today !== null && (
+        {(today !== null || !kept.failed) && (
           <>
-            <Part title={a.attention}>
-              {rows.length === 0 ? (
-                <Text testID="attention-clear" style={text.body}>
-                  {a.attentionClear}
-                </Text>
+            {part(
+              a.attention,
+              rows.length === 0 ? (
+                none("attention-clear", a.attentionClear)
               ) : (
                 <Card testID="attention-list">
-                  {rows.map((row) => {
-                    const chat =
-                      row.kind === "late" ? whatsAppLink(row.person.phone) : null;
+                  {rows.map((row, i) => {
+                    if (row.kind === "late") {
+                      const person = late.get(row.person.id);
+                      return (
+                        person !== undefined &&
+                        people.row(person, `attention-${i}`, { under: write(row.person) })
+                      );
+                    }
                     return (
                       <Row key={row.key} style={styles.lines}>
                         <Text style={text.body}>
-                          {row.kind === "open"
-                            ? a.stillOpen(
-                                row.person.name,
-                                nameOf(row.jobId),
-                                dayName(row.sinceDay, language),
-                              )
-                            : a.late(
-                                row.person.name,
-                                nameOf(row.jobId),
-                                wallTime(row.start, language),
-                              )}
-                        </Text>
-                        {row.kind === "open" ? (
-                          <Text style={text.secondary}>{a.fixInOffice}</Text>
-                        ) : chat === null ? (
-                          <Text style={text.secondary}>{a.noNumber}</Text>
-                        ) : (
-                          <WhatsAppButton
-                            testID={`attention-whatsapp-${row.person.id}`}
-                            label
-                            spoken={t.crew.person.whatsAppSpoken(row.person.name)}
-                            onPress={() =>
-                              void Linking.openURL(chat).catch(() => undefined)
-                            }
-                          />
-                        )}
-                      </Row>
-                    );
-                  })}
-                </Card>
-              )}
-            </Part>
-
-            <Part title={a.onTheClock}>
-              {working.length === 0 ? (
-                <Text style={text.body}>{a.nobodyWorking}</Text>
-              ) : (
-                <Card>
-                  {working.map((p) => (
-                    <Row key={p.person.id} style={styles.lines}>
-                      <Text style={text.bodyStrong}>{p.person.name}</Text>
-                      {p.clock.status !== "off" && (
-                        <Text style={text.secondary}>
-                          {(p.clock.status === "paused" ? a.onBreakAt : a.at)(
-                            nameOf(p.clock.jobId),
-                            timeOfDay(p.clock.since, zone, language),
+                          {a.stillOpen(
+                            row.person.name,
+                            nameOf(row.jobId),
+                            dayName(row.sinceDay, language),
                           )}
                         </Text>
-                      )}
-                    </Row>
-                  ))}
-                </Card>
-              )}
-            </Part>
-
-            {/* Kept with nobody in it, as the two sections above are. */}
-            <Part title={a.expected}>
-              {expected.length === 0 ? (
-                <Text testID="expected-none" style={text.body}>
-                  {a.nobodyExpected}
-                </Text>
-              ) : (
-                <Card>
-                  {expected.map((p) => {
-                    const next = p.shifts.find((s) => !s.clockedIn);
-                    return (
-                      <Row key={p.person.id} style={styles.lines}>
-                        <Text style={text.bodyStrong}>{p.person.name}</Text>
-                        {next !== undefined && (
-                          <Text style={text.secondary}>
-                            {a.expectedAt(
-                              nameOf(next.jobId),
-                              wallTime(next.start, language),
-                            )}
-                          </Text>
-                        )}
+                        <Text style={text.secondary}>{a.fixInOffice}</Text>
                       </Row>
                     );
                   })}
                 </Card>
-              )}
-            </Part>
+              ),
+            )}
 
-            <Part title={a.money}>
-              <Card>
-                <Row style={styles.lines}>
-                  {today.money.owed.length === 0 ? (
-                    <Text style={text.body}>{a.nothingOwed}</Text>
-                  ) : (
-                    today.money.owed.map((o) => (
-                      <Text key={o.currency} style={text.bodyStrong}>
-                        {a.owed(money(o.cents, o.currency, language), o.invoices)}
-                      </Text>
-                    ))
+            {part(
+              a.onTheClock,
+              working.length === 0 ? (
+                none("working-none", a.nobodyWorking)
+              ) : (
+                <Card>{working.map((p, i) => people.row(p, `working-${i}`))}</Card>
+              ),
+            )}
+
+            {/* Kept with nobody in it, as the two sections above are. The heading says how
+                these stand: no badge says it again. */}
+            {part(
+              a.expected,
+              expected.length === 0 ? (
+                none("expected-none", a.nobodyExpected)
+              ) : (
+                <Card>
+                  {expected.map((p, i) =>
+                    people.row(p, `expected-${i}`, { says: false }),
                   )}
-                  {today.money.overdue.map((o) => (
-                    <Text key={o.currency} style={[text.secondary, styles.overdue]}>
-                      {a.overdue(money(o.cents, o.currency, language))}
-                    </Text>
-                  ))}
-                </Row>
-                <Row style={styles.lines}>
-                  <Text style={text.body}>{a.drafts(today.money.drafts)}</Text>
-                </Row>
-                <Row style={styles.lines}>
-                  <Text style={text.body}>
-                    {a.notInvoiced(today.money.completeJobsNotInvoiced)}
-                  </Text>
-                </Row>
-              </Card>
-            </Part>
+                </Card>
+              ),
+            )}
+
+            {part(a.money, today !== null && <Money of={today.money} />)}
           </>
         )}
       </Page>
+      <PeopleSheet people={people} />
     </Screen>
   );
 }
 
+// What is owed, the drafts, and the complete jobs with no invoice: read here, and nothing of
+// it opens.
+function Money({ of }: { of: Crew["money"] }) {
+  const { t, language } = useStrings();
+  const a = t.adminToday;
+  return (
+    <Card>
+      <Row style={styles.lines}>
+        {of.owed.length === 0 ? (
+          <Text style={text.body}>{a.nothingOwed}</Text>
+        ) : (
+          of.owed.map((o) => (
+            <Text key={o.currency} style={text.bodyStrong}>
+              {a.owed(money(o.cents, o.currency, language), o.invoices)}
+            </Text>
+          ))
+        )}
+        {of.overdue.map((o) => (
+          <Text key={o.currency} style={[text.secondary, styles.overdue]}>
+            {a.overdue(money(o.cents, o.currency, language))}
+          </Text>
+        ))}
+      </Row>
+      <Row style={styles.lines}>
+        <Text style={text.body}>{a.drafts(of.drafts)}</Text>
+      </Row>
+      <Row style={styles.lines}>
+        <Text style={text.body}>{a.notInvoiced(of.completeJobsNotInvoiced)}</Text>
+      </Row>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   overdue: { color: color.problemInk },
   lines: {
     flexDirection: "column",

@@ -71,6 +71,24 @@ export function dayParts(
   };
 }
 
+// Monday to Sunday, from the Monday, as short as each language writes it: "Dec 21 – 27",
+// "21–27 dic", and with both months where the week crosses into the next one.
+export function weekSpan(monday: string, language: string): string {
+  const [from, to] = [0, 6].map((later) => {
+    const at = new Date(`${monday}T12:00:00Z`);
+    at.setUTCDate(at.getUTCDate() + later);
+    const month = new Intl.DateTimeFormat(language, { timeZone: "UTC", month: "short" });
+    return { day: at.getUTCDate(), month: month.format(at).replace(/\.$/, "") };
+  }) as [{ day: number; month: string }, { day: number; month: string }];
+  const one = from.month === to.month;
+  if (language === "es") {
+    const last = `${to.day} ${to.month}`;
+    return one ? `${from.day}–${last}` : `${from.day} ${from.month} – ${last}`;
+  }
+  const first = `${from.month} ${from.day}`;
+  return `${first} – ${one ? to.day : `${to.month} ${to.day}`}`;
+}
+
 // Hours and minutes, rounded down to the minute: `7 h 05 min`.
 export function duration(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 60_000));
@@ -84,6 +102,10 @@ export function age(ms: number, t: Catalog["age"]): string {
   if (minutes < 48 * 60) return t.hours(Math.floor(minutes / 60));
   return t.days(Math.floor(minutes / (24 * 60)));
 }
+
+// What money is written with, "$", to stand before an amount that is typed.
+export const moneySign = (currency: string, language: string): string =>
+  money(0, currency, language).replace(/[\d.,\s]/g, "");
 
 // Money as the office writes it, in the person's language: "$1,250.50".
 export function money(cents: number, currency: string, language: string): string {

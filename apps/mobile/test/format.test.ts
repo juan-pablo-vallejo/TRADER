@@ -6,8 +6,10 @@ import {
   dayName,
   dayParts,
   daySpan,
+  moneySign,
   timeOfDay,
   wallTime,
+  weekSpan,
 } from "../src/format";
 import { es } from "../src/i18n/es";
 
@@ -53,7 +55,37 @@ describe("a week by its first and last days", () => {
   });
 });
 
+describe("the sign before an amount that is typed", () => {
+  it("is the money's own, with nothing of a figure in it", () => {
+    expect(moneySign("USD", "en")).toBe("$");
+    expect(moneySign("USD", "es")).toBe("$");
+  });
+});
+
+describe("a week by its first and last days", () => {
+  it("names its month once, in both languages", () => {
+    expect(weekSpan("2026-12-21", "en")).toBe("Dec 21 – 27");
+    expect(weekSpan("2026-12-21", "es")).toBe("21–27 dic");
+  });
+
+  it("names both months across a month's end and a year's", () => {
+    expect(weekSpan("2026-11-30", "en")).toBe("Nov 30 – Dec 6");
+    expect(weekSpan("2026-11-30", "es")).toBe("30 nov – 6 dic");
+    expect(weekSpan("2026-12-28", "en")).toBe("Dec 28 – Jan 3");
+    expect(weekSpan("2026-12-28", "es")).toBe("28 dic – 3 ene");
+  });
+});
+
 describe("a Spanish sentence on the phone that names a time", () => {
+  // The failure: "cambió a De 7:00 a. m.", a capital in the middle of the sentence.
+  it("has a shift's hours inside it with no capital", () => {
+    const hours = es.today.shiftHours("7:00 a. m.", "3:30 p. m.");
+    expect(plain(hours)).toBe("De 7:00 a. m. a 3:30 p. m.");
+    expect(plain(es.schedule.did.changed("Ana Ruiz", hours))).toBe(
+      "El turno de Ana Ruiz cambió: de 7:00 a. m. a 3:30 p. m.",
+    );
+  });
+
   it("takes one period after a. m. or p. m., and the article the hour asks for", () => {
     expect(es.today.shiftLater("Obra", "2:30 p. m.")).toBe(
       "Tu próximo turno es en Obra a las 2:30 p. m. Puedes marcar entrada 15 minutos antes.",

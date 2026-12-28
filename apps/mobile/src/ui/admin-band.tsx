@@ -16,6 +16,7 @@ import { AgeLine } from "./age-line";
 import { Band, Fact } from "./band";
 import { useBandFrame } from "./band-frame";
 import { KeptOffline } from "./kept-offline";
+import { Press } from "./press";
 import { Text } from "./text";
 
 type Head = {
@@ -62,11 +63,14 @@ export function AdminHead({
   onRefresh,
   timeZone,
   nothing,
+  restBelow = false,
   children,
 }: Head & {
   timeZone: string;
   // The page's own sentence that it needs a connection, where no answer is kept.
   nothing: string;
+  // The page draws `KeptRest` under its list (ui/kept-offline.tsx).
+  restBelow?: boolean;
   // The band's figures, which it drops at the largest text.
   children?: ReactNode;
 }) {
@@ -82,6 +86,7 @@ export function AdminHead({
           onRefresh={onRefresh}
           timeZone={timeZone}
           nothing={nothing}
+          restBelow={restBelow}
         />
       ) : (
         layout.ageLines === 0 && (
@@ -106,16 +111,19 @@ export function Figures({
   figures,
   none = "",
   under,
+  onUnder,
 }: {
   name: string;
   figures: { id: string; value: string; word: string }[] | null;
   // The sentence in their place where there is nothing to count.
   none?: string;
-  // A line under them, as what of the sum owed is late.
+  // A line under them, as what of the sum owed is late; a button where it can be shown,
+  // given how much of the page the open band covers.
   under?: string;
+  onUnder?: (over: number) => void;
 }) {
   const page = useLayout().text === "huge";
-  const { shut } = useBandFrame();
+  const { shut, over } = useBandFrame();
   if (figures === null) return <AdminFact>{null}</AdminFact>;
   const each = figures.map(({ id, value, word }) => (
     <Text
@@ -145,9 +153,26 @@ export function Figures({
       ) : (
         <View style={[styles.figures, each.length > 3 && styles.close]}>{each}</View>
       )}
-      {under !== undefined && (
-        <Text style={page ? styles.wordPage : styles.under}>{under}</Text>
-      )}
+      {under !== undefined &&
+        (onUnder === undefined ? (
+          <Text style={page ? styles.wordPage : styles.under}>{under}</Text>
+        ) : (
+          <Press
+            testID={`${name}-under`}
+            accessibilityRole="button"
+            accessibilityLabel={under}
+            ring={page ? "navy" : "white"}
+            onPress={() => onUnder(over)}
+            style={({ pressed }) => [
+              styles.press,
+              pressed && (page ? styles.pressedPage : styles.pressed),
+            ]}
+          >
+            <Text style={[page ? styles.linkPage : styles.linkBand, styles.link]}>
+              {under}
+            </Text>
+          </Press>
+        ))}
     </View>
   );
 }
@@ -183,6 +208,21 @@ const styles = StyleSheet.create({
   },
   word: { ...(type.secondary as TextStyle), lineHeight, color: color.onBrandNavySoft },
   under: { ...(type.secondary as TextStyle), color: color.onBrandNavySoft },
+  // A target's height in the room of its line, the rest of it out of the band's margin.
+  press: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    marginTop: -space[2],
+    marginBottom: -space[4],
+    marginHorizontal: -space[2],
+    paddingHorizontal: space[2],
+    borderRadius: size.radiusCard,
+  },
+  pressed: { backgroundColor: color.actionPressed },
+  pressedPage: { backgroundColor: color.actionTint },
+  link: { textDecorationLine: "underline" },
+  linkBand: { ...(type.secondary as TextStyle), color: color.onAction },
+  linkPage: { ...(type.secondary as TextStyle), color: color.action },
   shut: {
     flex: 1,
     height: size.target,

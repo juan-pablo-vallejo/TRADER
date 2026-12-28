@@ -11,6 +11,7 @@ import {
   editProblem,
   endEarlyOffered,
   endEarlyProblem,
+  lacking,
   offeredJob,
   offeredShift,
   offeredTimes,
@@ -370,6 +371,23 @@ describe("a schedule write's refusal", () => {
       }),
     ).toBe("schedule");
     expect(writeRefusal({ result: "planned", days: [] })).toBe("failed");
+  });
+});
+
+describe("a new shift with something still to choose", () => {
+  const says = (personId: string | null, jobId: string | null) => {
+    const lacks = lacking(personId, jobId);
+    return lacks === null ? null : [en.crew.form[lacks], es.crew.form[lacks]];
+  };
+
+  it("is told what it lacks: a person, a job, or both", () => {
+    expect(says(null, null)).toEqual([
+      "Choose a person and a job.",
+      "Elige una persona y una obra.",
+    ]);
+    expect(says(null, J)).toEqual(["Choose a person.", "Elige una persona."]);
+    expect(says(ANA, null)).toEqual(["Choose a job.", "Elige una obra."]);
+    expect(says(ANA, J)).toBeNull();
   });
 });
 

@@ -102,6 +102,19 @@ export function offeredShift(
   };
 }
 
+// What a new shift still lacks, by its sentence (i18n, crew.form); null once it has both.
+export const lacking = (
+  personId: string | null,
+  jobId: string | null,
+): "pickBoth" | "pickPerson" | "pickJob" | null =>
+  personId !== null
+    ? jobId === null
+      ? "pickJob"
+      : null
+    : jobId === null
+      ? "pickBoth"
+      : "pickPerson";
+
 const QUARTER = 15;
 const minutes = (wall: string) =>
   Number(wall.slice(0, 2)) * 60 + Number(wall.slice(3, 5));

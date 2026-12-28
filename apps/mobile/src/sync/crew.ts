@@ -9,7 +9,7 @@ import {
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
-import { timeOfDay } from "../format";
+import { timeOfDay, wallTime } from "../format";
 import type { Catalog, Language } from "../i18n/catalog";
 import { signInRefused } from "./failures";
 
@@ -62,18 +62,82 @@ export const clockSince = (
   clock: Exclude<CrewPerson["clock"], { status: "off" }>,
   zone: string,
   language: Language,
-  t: Pick<Catalog, "crew" | "today">,
+  t: Pick<Catalog, "crew">,
 ): string =>
-  (clock.status === "paused" ? t.crew.clockSince : t.today.since)(
+  (clock.status === "paused" ? t.crew.clockSince : t.crew.since)(
     timeOfDay(clock.since, zone, language),
   );
+
+// What a person's row says beside their name and their status (ui/person-row.tsx): on the
+// clock, the job they are on and since when; else the job and the hours of the first shift
+// nobody has clocked in on, which is the one a late person is late for, or of the day's last
+// one once all are met. With no shift: neither.
+export function personLine(
+  person: Pick<CrewPerson, "clock" | "shifts">,
+  zone: string,
+  language: Language,
+  t: Pick<Catalog, "crew" | "today">,
+): { jobId: string; hours: string } | null {
+  const { clock, shifts } = person;
+  if (clock.status !== "off") {
+    return { jobId: clock.jobId, hours: clockSince(clock, zone, language, t) };
+  }
+  const shift = shifts.find((s) => !s.clockedIn) ?? shifts.at(-1);
+  if (shift === undefined) return null;
+  const hours = t.today.shiftHours(
+    wallTime(shift.start, language),
+    wallTime(shift.end, language),
+  );
+  return { jobId: shift.jobId, hours };
+}
+
+// The shifts of today that somebody is late for, so Schedule calls a person late exactly when
+// Today and Crew do: by the contract's rule, one shift at a time. None while their answer is
+// not read, or is a day's that is over.
+export const lateShifts = (
+  crew: Pick<Crew, "people" | "today"> | null,
+  now: { day: string; minute: string },
+): Set<string> =>
+  new Set(
+    (crew?.today === now.day ? crew.people : []).flatMap(({ clock, shifts }) =>
+      shifts
+        .filter((s) => crewStatus({ clock, shifts: [s] }, now.minute) === "late")
+        .map((s) => s.id),
+    ),
+  );
+
+type Placed = { person: CrewPerson; status: CrewStatus };
+
+// Crew's order: who is late first, then who is on the clock, on a break, expected and done,
+// by name inside each. The list by person and each job's own people stand in it.
+const ORDER: readonly CrewStatus[] = ["late", "working", "break", "expected", "done"];
+export const lateFirst = (people: readonly Placed[]): Placed[] =>
+  [...people].sort(
+    (a, b) =>
+      ORDER.indexOf(a.status) - ORDER.indexOf(b.status) ||
+      compareNames(a.person.person.name, b.person.person.name),
+  );
+
+// Moving a person: the job they are on, which the server takes from the shift the minute
+// falls in (`same_job`), else from their clock; and the open jobs they can be moved to, that
+// one left out.
+export function moveFrom<J extends { id: string }>(
+  person: Pick<CrewPerson, "clock" | "shifts">,
+  openJobs: readonly J[],
+  minute: string,
+): { jobId: string | null; to: J[] } {
+  const { clock } = person;
+  const jobId =
+    coveringShift(person, minute)?.jobId ?? (clock.status === "off" ? null : clock.jobId);
+  return { jobId, to: openJobs.filter((j) => j.id !== jobId) };
+}
 
 type JobGroup = {
   job: CrewJob;
   // On the clock or on a break at this job now.
-  here: { person: CrewPerson; status: CrewStatus }[];
+  here: Placed[];
   // A shift here today, or time worked here today, and not here now.
-  scheduled: { person: CrewPerson; status: CrewStatus }[];
+  scheduled: Placed[];
 };
 
 // Today's crew by job: every job somebody is at or has a shift on, in the answer's order

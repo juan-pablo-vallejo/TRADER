@@ -12,5 +12,5 @@ appId: app.jpteq.trader
     id: "invoices-row-0-title"
 - extendedWaitUntil:
     visible:
-      id: "invoice-owed"
+      id: "invoice-figures"
     timeout: 30000

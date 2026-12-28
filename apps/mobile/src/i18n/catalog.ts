@@ -18,6 +18,8 @@ export type Catalog = {
     discard: string;
     // After why a save was not made, where the sign-in ended: the form is as it was left.
     kept: string;
+    // Before it over a form that offers the way back in itself (ui/sign-in-act.tsx).
+    signInEnded: string;
   };
   // The sign-in screen (ui/phone-sign-in.tsx, sign-in-steps.ts). The same thing has the
   // same words as the office's form (apps/web/src/app/i18n, signInForm).
@@ -126,13 +128,12 @@ export type Catalog = {
     offline: string;
     previousWeek: string;
     nextWeek: string;
-    // A day in the strip, as a screen reader says it.
-    daySpoken: (day: string, shifts: number) => string;
-    todaySpoken: (day: string, shifts: number) => string;
+    // Under the week, and after a day of the strip as a screen reader says it.
+    shifts: (count: number) => string;
     today: string;
     // An empty day: what it is, and the next step.
     empty: (day: string) => string;
-    add: string;
+    // Any day but today, which has Crew's own words.
     addOn: (day: string) => string;
     started: string;
     // Of the person, not of the shift: the office's own word for them.
@@ -150,6 +151,7 @@ export type Catalog = {
     did: {
       added: (name: string, day: string) => string;
       moved: (name: string, day: string) => string;
+      // `hours`: a range as `today.shiftHours` writes it.
       changed: (name: string, hours: string) => string;
       removed: (name: string, day: string) => string;
     };
@@ -187,16 +189,10 @@ export type Catalog = {
       void: string;
     };
     notSent: string;
-    // A row's figure: what is owed, or what a draft comes to.
-    owes: (amount: string) => string;
-    comesTo: (amount: string) => string;
-    // A row as a screen reader says it.
-    rowSpoken: (
-      title: string,
-      customer: string,
-      status: string,
-      figure: string,
-    ) => string;
+    // The word after what a draft comes to, as `outstanding` is after what is owed.
+    draftTotal: string;
+    // After an invoice's number or its amount, inside a line.
+    dueOn: (day: string) => string;
     // One invoice.
     back: string;
     invoiceOffline: string;
@@ -204,8 +200,8 @@ export type Catalog = {
     voidHere: string;
     customer: string;
     job: string;
-    issuedOn: (day: string) => string;
-    dueOn: (day: string) => string;
+    issued: string;
+    due: string;
     lines: string;
     lineOf: (quantity: string, price: string) => string;
     subtotal: string;
@@ -573,6 +569,8 @@ export type Catalog = {
       expected: string;
       done: string;
     };
+    // In a person's row, where a shift's hours stand: since when they are on the clock.
+    since: (time: string) => string;
     // Beside On a break: the time a person clocked in, not the break's start.
     clockSince: (time: string) => string;
     noShift: string;
@@ -583,7 +581,8 @@ export type Catalog = {
       shifts: string;
       noShifts: string;
       at: (job: string) => string;
-      // What a screen reader says of the WhatsApp chat with the person.
+      // Over WhatsApp's button, and what a screen reader says of it, which names the person.
+      whatsApp: string;
       whatsAppSpoken: (name: string) => string;
       noPhone: string;
       add: string;
@@ -593,6 +592,11 @@ export type Catalog = {
       who: string;
       job: string;
       noJobs: string;
+      // Moving a person, where the job they are on is the only one open.
+      noOtherJob: string;
+      // Over a shift's start and end; and at the end of a choice made, what opens its list.
+      hours: string;
+      change: string;
       start: string;
       end: string;
       earlier: (what: string) => string;
@@ -607,9 +611,11 @@ export type Catalog = {
       moveSave: string;
       moved: string;
       cancel: string;
+      // Over the button: what is still to be chosen. The last two also at their own list.
+      pickBoth: string;
       pickPerson: string;
       pickJob: string;
-      // Under the job offered first: the job of the person's latest shift.
+      // Between who and the job: what the person's latest shift has filled in.
       lastFilled: string;
       // The people could not be read: nobody to choose.
       noPeople: string;
@@ -696,15 +702,11 @@ export type Catalog = {
     attentionClear: string;
     stillOpen: (name: string, job: string, day: string) => string;
     fixInOffice: string;
-    late: (name: string, job: string, start: string) => string;
     noNumber: string;
     onTheClock: string;
     nobodyWorking: string;
-    at: (job: string, since: string) => string;
-    onBreakAt: (job: string, since: string) => string;
     expected: string;
     nobodyExpected: string;
-    expectedAt: (job: string, start: string) => string;
     money: string;
     owed: (amount: string, invoices: number) => string;
     nothingOwed: string;

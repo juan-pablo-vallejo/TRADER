@@ -5,18 +5,21 @@
 // opens), with that shift's hours. Its id is minted when the form opens
 // and kept across tries with what it sent (sync/crew.ts, nextSend): a try again with
 // nothing changed is the same shift. Online only: a write that gets no answer says so, and
-// that it may have been made.
+// that it may have been made. Its button is live from the start: pressed with somebody or
+// something still to choose, it says what, at the list and over the button.
 //
 // It is a sheet's page (ui/sheet.tsx). A refusal is said over its button, felt and spoken;
-// the saved verdict is the screen's.
+// the saved verdict is the screen's. Where the sign-in ended it is kept while the admin signs
+// in again, and opens with what it held (`back`).
 import { mondayOf } from "@trader/api/contract";
 import * as Crypto from "expo-crypto";
 import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
 
+import type { AddFields, FormTab, LeftAdd } from "../admin/left-form";
 import { READS } from "../admin/kept";
 import { useAdminApi, useKept, useKeptAll, useWrote } from "../admin/kept-provider";
 import {
+  lacking,
   offeredShift,
   type RemoveInput,
   type Week,
@@ -38,17 +41,17 @@ import {
   schedulable,
 } from "../sync/crew";
 import { useSync } from "../sync/provider";
-import { space } from "../theme";
-import { Choice, TimeStepper } from "./choice";
+import { Choice, Choices, TimeStepper } from "./choice";
 import { Labelled, text } from "./controls";
 import { Notice } from "./notice";
 import { SheetPage } from "./sheet";
+import { useSignInAct } from "./sign-in-act";
 import { Text } from "./text";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
 const isWeek = (key: string) => key.startsWith("shift.week:");
 
-type Problem = Refusal | "unknown" | "pickPerson" | "pickJob";
+type Problem = Refusal | "unknown";
 
 export type Added = {
   // Takes the new shift back, only as it was made.
@@ -63,6 +66,8 @@ export function AddShiftForm({
   now,
   person,
   jobs,
+  tab,
+  back = null,
   onAdded,
 }: {
   title: string;
@@ -73,6 +78,9 @@ export function AddShiftForm({
   person: { id: string; name: string } | null;
   // The jobs a shift may name: open ones, by name.
   jobs: readonly { id: string; name: string }[];
+  // The tab it stands on, and what it held there as the sign-in ended.
+  tab: FormTab;
+  back?: LeftAdd | null;
   onAdded: (added: Added) => void;
 }) {
   const { t, language } = useStrings();
@@ -99,24 +107,25 @@ export function AddShiftForm({
       now,
     );
 
-  const [first] = useState(() => offered(person?.id ?? null));
-  const [personId, setPersonId] = useState<string | null>(person?.id ?? null);
-  const [jobId, setJobId] = useState<string | null>(first.jobId);
-  // What stands in the job and the hours is still what the person's last shift gave: said
-  // under the job's label, until the admin chooses a job or moves a time. What the admin
-  // set is never written over.
-  const [byLast, setByLast] = useState(first.filled);
-  const [touched, setTouched] = useState({ job: false, hours: false });
-  const [start, setStart] = useState(first.start);
-  const [end, setEnd] = useState(first.end);
-  // What the form holds that nobody chose: as it opened, and as a person's last shift has
-  // filled it since.
-  const [given, setGiven] = useState({
-    personId: person?.id ?? null,
-    jobId: first.jobId,
-    start: first.start,
-    end: first.end,
+  // What the form opens with that nobody chose, and as a person's last shift has filled it
+  // since.
+  const [given, setGiven] = useState<AddFields>(() => {
+    if (back !== null) return back.given;
+    const { jobId, start, end } = offered(person?.id ?? null);
+    return { personId: person?.id ?? null, jobId, start, end };
   });
+  const opened = back?.fields ?? given;
+  const [personId, setPersonId] = useState(opened.personId);
+  const [jobId, setJobId] = useState(opened.jobId);
+  // What stands in the job and the hours is still what the person's last shift gave: said
+  // over them, until the admin chooses a job or moves a time. What the admin set is never
+  // written over.
+  const [byLast, setByLast] = useState(
+    () => back?.byLast ?? offered(person?.id ?? null).filled,
+  );
+  const [touched, setTouched] = useState(back?.touched ?? { job: false, hours: false });
+  const [start, setStart] = useState(opened.start);
+  const [end, setEnd] = useState(opened.end);
   const fill = (id: string) => {
     const next = offered(id);
     setGiven((was) => ({
@@ -135,7 +144,10 @@ export function AddShiftForm({
   };
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
-  const held = useRef<HeldWrite>(heldWrite(mint(Date.now())));
+  // Pressed with something still to choose: said until it is chosen.
+  const [tried, setTried] = useState(false);
+  const lacks = lacking(personId, jobId);
+  const held = useRef<HeldWrite>(back?.held ?? heldWrite(mint(Date.now())));
 
   // The weeks arrive after the form opened: the last shift is offered once known, unless
   // the admin has set something meanwhile.
@@ -150,13 +162,7 @@ export function AddShiftForm({
   }
 
   const problemText = (p: Problem): string =>
-    p === "pickPerson"
-      ? t.crew.form.pickPerson
-      : p === "pickJob"
-        ? t.crew.form.pickJob
-        : p === "sign_in"
-          ? `${t.crew.refusal.sign_in} ${t.sheet.kept}`
-          : t.crew.refusal[p];
+    p === "sign_in" ? `${t.crew.refusal.sign_in} ${t.sheet.kept}` : t.crew.refusal[p];
   const refuse = (p: Problem) => {
     setProblem(p);
     felt("error");
@@ -165,8 +171,13 @@ export function AddShiftForm({
 
   const name = person?.name ?? candidates.find((c) => c.id === personId)?.name ?? "";
   const save = async () => {
-    if (personId === null) return refuse("pickPerson");
-    if (jobId === null) return refuse("pickJob");
+    if (personId === null || jobId === null) {
+      setProblem(null);
+      setTried(true);
+      felt("error");
+      announce(t.crew.form[lacks ?? "pickBoth"]);
+      return;
+    }
     if (api === null) return refuse("failed");
     const send = nextSend(
       held.current,
@@ -207,6 +218,24 @@ export function AddShiftForm({
 
   const job = jobs.find((j) => j.id === jobId);
   const hours = t.today.shiftHours(wallTime(start, language), wallTime(end, language));
+  const ended = useSignInAct(tab, () => ({
+    form: "add",
+    day,
+    person,
+    fields: { personId, jobId, start, end },
+    given,
+    byLast,
+    touched,
+    held: held.current,
+  }));
+  // At a list that still lacks its choice, once the button was pressed without it.
+  const pick = (what: "pickPerson" | "pickJob", missing: boolean) =>
+    tried &&
+    missing && (
+      <Notice testID={`form-${what === "pickJob" ? "job" : "person"}-missing`}>
+        {t.crew.form[what]}
+      </Notice>
+    );
   return (
     <SheetPage
       testID="add-sheet"
@@ -221,28 +250,40 @@ export function AddShiftForm({
           disabled: saving,
           onPress: () => void save(),
         },
-        says: name === "" || job === undefined ? null : `${name} · ${job.name}\n${hours}`,
-        problem: problem !== null && (
-          <Notice
-            flag={problem === "unknown"}
-            testID="crew-problem"
-            accessibilityRole="alert"
-          >
-            {problemText(problem)}
-          </Notice>
-        ),
+        says:
+          lacks !== null
+            ? t.crew.form[lacks]
+            : name === "" || job === undefined
+              ? null
+              : `${name} · ${job.name}\n${hours}`,
+        problem:
+          tried && lacks !== null ? (
+            <Notice testID="form-missing">{t.crew.form[lacks]}</Notice>
+          ) : (
+            problem !== null && (
+              <Notice
+                flag={problem === "unknown"}
+                testID="crew-problem"
+                accessibilityRole="alert"
+              >
+                {problemText(problem)}
+              </Notice>
+            )
+          ),
         busy: saving,
         changed: changed(given, { personId, jobId, start, end }),
+        ...ended,
       }}
     >
       {person === null ? (
         <Labelled label={t.crew.form.who}>
+          {pick("pickPerson", personId === null)}
           {people.value === null ? (
             <Text testID="form-people" style={text.secondary}>
               {people.failed ? t.crew.form.noPeople : t.loading}
             </Text>
           ) : (
-            <View accessibilityRole="radiogroup" style={styles.choices}>
+            <Choices two>
               {candidates.map((u, i) => (
                 <Choice
                   key={u.id}
@@ -257,7 +298,7 @@ export function AddShiftForm({
                   }}
                 />
               ))}
-            </View>
+            </Choices>
           )}
         </Labelled>
       ) : (
@@ -265,16 +306,17 @@ export function AddShiftForm({
           {person.name}
         </Text>
       )}
+      {byLast && (
+        <Text testID="form-last-job" style={text.secondary}>
+          {t.crew.form.lastFilled}
+        </Text>
+      )}
       <Labelled label={t.crew.form.job}>
-        {byLast && (
-          <Text testID="form-last-job" style={text.secondary}>
-            {t.crew.form.lastFilled}
-          </Text>
-        )}
+        {pick("pickJob", jobId === null)}
         {jobs.length === 0 ? (
           <Text style={text.secondary}>{t.crew.form.noJobs}</Text>
         ) : (
-          <View accessibilityRole="radiogroup" style={styles.choices}>
+          <Choices>
             {jobs.map((j, i) => (
               <Choice
                 key={j.id}
@@ -288,40 +330,38 @@ export function AddShiftForm({
                 }}
               />
             ))}
-          </View>
+          </Choices>
         )}
       </Labelled>
-      <TimeStepper
-        testID="form-start"
-        label={t.crew.form.start}
-        value={start}
-        language={language}
-        earlier={t.crew.form.earlier(t.crew.form.start)}
-        later={t.crew.form.later(t.crew.form.start)}
-        onChange={(next) => {
-          setTouched((was) => ({ ...was, hours: true }));
-          setByLast(false);
-          setStart(next);
-          if (end <= next) setEnd(offeredEnd(next));
-        }}
-      />
-      <TimeStepper
-        testID="form-end"
-        label={t.crew.form.end}
-        value={end}
-        language={language}
-        earlier={t.crew.form.earlier(t.crew.form.end)}
-        later={t.crew.form.later(t.crew.form.end)}
-        onChange={(next) => {
-          setTouched((was) => ({ ...was, hours: true }));
-          setByLast(false);
-          setEnd(next > start ? next : end);
-        }}
-      />
+      <Labelled label={t.crew.form.hours}>
+        <TimeStepper
+          testID="form-start"
+          label={t.crew.form.start}
+          value={start}
+          language={language}
+          earlier={t.crew.form.earlier(t.crew.form.start)}
+          later={t.crew.form.later(t.crew.form.start)}
+          onChange={(next) => {
+            setTouched((was) => ({ ...was, hours: true }));
+            setByLast(false);
+            setStart(next);
+            if (end <= next) setEnd(offeredEnd(next));
+          }}
+        />
+        <TimeStepper
+          testID="form-end"
+          label={t.crew.form.end}
+          value={end}
+          language={language}
+          earlier={t.crew.form.earlier(t.crew.form.end)}
+          later={t.crew.form.later(t.crew.form.end)}
+          onChange={(next) => {
+            setTouched((was) => ({ ...was, hours: true }));
+            setByLast(false);
+            setEnd(next > start ? next : end);
+          }}
+        />
+      </Labelled>
     </SheetPage>
   );
 }
-
-const styles = StyleSheet.create({
-  choices: { gap: space[2] },
-});
