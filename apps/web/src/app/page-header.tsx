@@ -10,37 +10,13 @@
 // while the list scrolls, so it is a child of the page itself, beside this header: a sticky
 // box never leaves its parent.
 //
-// `action` is the screen's create form: it opens the form beneath the header, and while
-// the form is open the button is the secondary "Close", so the form's own submit is the one
-// primary. `actions` is what shares its row: a list's filters, at the row's start, or a
-// screen's other buttons (Schedule's Copy last week). `above` is what leads to the screen
-// and sits on the title row over its title: the tabs of Jobs and Customers, an invoice's
-// way back to the list.
+// `action` opens the screen's create form in the side panel. `actions` is what shares its
+// row: a list's filters, at the row's start, or a screen's other buttons (Schedule's Copy
+// last week). `above` is what leads to the screen and sits on the title row over its
+// title: the tabs of Jobs and Customers, an invoice's way back to the list.
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
-import { useStrings } from "./i18n";
-
-// The create form's id, named by the action's `aria-controls`; one form per screen.
-export const CREATE_FORM_ID = "create-form";
-
-// The create form was accepted and is gone, and the focus with it: it goes back to the
-// button that opened the form, beside which the screen says what was added.
-export const focusCreateAction = () =>
-  requestAnimationFrame(() =>
-    document.querySelector<HTMLElement>(`[aria-controls="${CREATE_FORM_ID}"]`)?.focus(),
-  );
-
-// The create form is open: the focus goes to its first field. The header's button does
-// this as it opens the form; a form opened by the address (the command menu's "new"
-// actions) does it as it mounts.
-export const focusCreateForm = () =>
-  requestAnimationFrame(() =>
-    document
-      .getElementById(CREATE_FORM_ID)
-      ?.querySelector<HTMLElement>("input, select, textarea")
-      ?.focus(),
-  );
 
 type Fact = { label: string; value: string; live?: boolean; words?: boolean };
 
@@ -121,16 +97,17 @@ export function PageHeader({
   // out of reach, so nothing under it moves when it comes.
   // `quiet`: the screen shows another main button for now (People's card for a person just
   // invited, whose send it is), so this one steps down to a secondary until that is gone.
+  // `opens`: what it opens, where the focus goes back when the address opened the panel
+  // (side-panel.tsx, `opensFrom`).
   action?: {
     label: string;
-    open: boolean;
-    onToggle: () => void;
+    opens: string;
+    onOpen: () => void;
     held?: boolean;
     quiet?: boolean;
   };
   actions?: ReactNode;
 }) {
-  const { t } = useStrings();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (focusTitle === true) heading.current?.focus();
@@ -207,22 +184,14 @@ export function PageHeader({
             <button
               type="button"
               className={`${
-                action.open || action.quiet === true
-                  ? controls.secondary
-                  : controls.primary
+                action.quiet === true ? controls.secondary : controls.primary
               } ${action.held === true ? controls.held : ""}`}
               aria-hidden={action.held === true || undefined}
               inert={action.held === true}
-              aria-expanded={action.open}
-              aria-controls={CREATE_FORM_ID}
-              onClick={() => {
-                const opening = !action.open;
-                action.onToggle();
-                // Opened, the form takes the focus to its first field.
-                if (opening) focusCreateForm();
-              }}
+              data-opens={action.opens}
+              onClick={action.onOpen}
             >
-              {action.open ? t.close : action.label}
+              {action.label}
             </button>
           )}
         </div>

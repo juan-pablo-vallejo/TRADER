@@ -403,6 +403,7 @@ export const es: Catalog = {
     explain:
       "Un borrador es tuyo para cambiarlo. Al emitirlo recibe el siguiente número y queda fijo; después lo único que se puede hacer es anularlo.",
     newDraft: "Nueva factura",
+    newDraftExplain: "Empieza un borrador. No se envía nada.",
     job: "Obra",
     chooseJob: "Elige una obra",
     firstDraft: "Empezar la primera factura",
@@ -678,8 +679,12 @@ export const es: Catalog = {
   role: "Rol",
   status: "Estado",
   edit: "Editar",
-  unsavedInPanel:
-    "Lo que cambiaste aquí no está guardado. Guárdalo, o pulsa Escape otra vez para descartarlo.",
+  unsaved: {
+    said: "Lo que cambiaste aquí no está guardado.",
+    ask: "¿Descartarlo?",
+    keep: "Seguir editando",
+    discard: "Descartar",
+  },
   close: "Cerrar",
   emailTaken: "Otra persona ya tiene ese correo.",
   phoneTaken: "Otra persona ya tiene ese número de celular.",
@@ -866,6 +871,7 @@ export const es: Catalog = {
 
   emptyCustomers: "Todavía no hay clientes.",
   addCustomer: "Agregar cliente",
+  addCustomerPrinted: "Sale en sus facturas, menos las notas",
   customerAdded: (name: string) => `Se agregó ${name}.`,
   address: "Dirección",
   phone: "Teléfono",
@@ -882,6 +888,10 @@ export const es: Catalog = {
   jobForm: {
     open: (name) => `Abrir ${name}`,
     editShort: "Editar",
+    leftList: {
+      gone: (shown) => `Ya no está en ${shown}.`,
+      show: "Verla en Todas",
+    },
     added: (name) => `Se agregó ${name}.`,
     newCustomer: "+ Un cliente nuevo",
     newCustomerName: "Nombre del cliente nuevo",

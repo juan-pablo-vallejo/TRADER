@@ -21,6 +21,7 @@ import controls from "../../controls.module.css";
 import { Field } from "../../field";
 import { Note } from "../../note";
 import { useInstant } from "../../now";
+import { PanelFoot } from "../../panel-foot";
 import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { StatusBadge, ToneIcon } from "../../status-badge";
@@ -294,12 +295,19 @@ function Overlaps({ overlaps }: { overlaps: Overlap[] }) {
           {s.overlap(labelOf(other, f), f.span(start, end))}
         </p>
       ))}
-      {/* Why the save is disabled, said where a screen reader hears it change. */}
-      <p className={`secondary ${controls.note} ${controls.error}`} role="status">
-        <ToneIcon tone="problem" />
-        {s.cannotSave} {s.overlapRefused}
-      </p>
     </section>
+  );
+}
+
+// Why the save waits, over its button, where a screen reader hears it change.
+function CannotSave() {
+  const { t } = useStrings();
+  const s = t.schedule;
+  return (
+    <p className={`secondary ${controls.note} ${controls.error}`} role="status">
+      <ToneIcon tone="problem" />
+      {s.cannotSave} {s.overlapRefused}
+    </p>
   );
 }
 
@@ -320,6 +328,7 @@ export function EditShift({
   week,
   people,
   jobs,
+  keys,
   onClose,
   onChange,
 }: {
@@ -336,6 +345,7 @@ export function EditShift({
     status: "open" | "complete" | "archived";
     located: boolean;
   }[];
+  keys: readonly string[];
   onClose: (note: string | null) => void;
   // A change to a shift nobody has started: the screen draws it at once, sends it and
   // offers Undo (optimistic.ts). This dialog only says what is wanted, and closes.
@@ -393,176 +403,166 @@ export function EditShift({
 
   if (shift.locked) {
     return (
-      <Drawer title={title} onClose={() => onClose(null)} wide>
-        <div className={styles.beside}>
-          <div>
-            <p className="body-strong">
-              <Link className={controls.linkTarget} href={`/jobs/${shift.job.id}`}>
-                {shift.job.name}
-              </Link>
-            </p>
-            <p className={`body ${styles.hours}`}>
-              {f.weekDay(shift.workDate)} · {hoursOf(shift, f)}{" "}
-              <StatusBadge tone="active" label={s.locked} />
-            </p>
-            <Started shift={shift} week={week} jobs={jobs} onClose={onClose} />
-          </div>
-          <PersonWeek
-            week={week}
-            userId={shift.worker.id}
-            name={shift.worker.name}
-            current={shift.id}
-          />
-        </div>
+      <Drawer title={title} keys={keys} onClose={() => onClose(null)}>
+        <p className="body-strong">
+          <Link className={controls.linkTarget} href={`/jobs/${shift.job.id}`}>
+            {shift.job.name}
+          </Link>
+        </p>
+        <p className={`body ${styles.hours}`}>
+          {f.weekDay(shift.workDate)} · {hoursOf(shift, f)}{" "}
+          <StatusBadge tone="active" label={s.locked} />
+        </p>
+        <Started shift={shift} week={week} jobs={jobs} onClose={onClose} />
+        <PersonWeek
+          week={week}
+          userId={shift.worker.id}
+          name={shift.worker.name}
+          current={shift.id}
+        />
       </Drawer>
     );
   }
   return (
-    <Drawer title={title} onClose={() => onClose(null)} wide>
-      <div className={styles.beside}>
-        <div>
-          <p className="body-strong">
-            <Link className={controls.linkTarget} href={`/jobs/${shift.job.id}`}>
-              {shift.job.name}
-            </Link>
-          </p>
-          <form onSubmit={submit} className={styles.form}>
-            <Field
-              id={`${formId}-person`}
-              label={s.person}
-              error={theirs("userId", shift.worker.name)}
-            >
-              <select
-                id={`${formId}-person`}
-                className={controls.select}
-                data-autofocus={first("userId")}
-                value={person.id}
-                onChange={(e) => {
-                  settle("userId");
-                  setPerson(whom.find((p) => p.id === e.target.value) ?? person);
-                }}
-              >
-                {whom.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field
-              id={`${formId}-job`}
-              label={s.jobsite}
-              error={theirs("jobId", shift.job.name)}
-            >
-              <select
-                id={`${formId}-job`}
-                className={controls.select}
-                data-autofocus={first("jobId")}
-                value={job.id}
-                onChange={(e) => {
-                  settle("jobId");
-                  setJob(where.find((j) => j.id === e.target.value) ?? job);
-                }}
-              >
-                {where.map((j) => (
-                  <option key={j.id} value={j.id}>
-                    {jobOption(j.name, j.status, t, j.located)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field
-              id={`${formId}-day`}
-              label={s.day}
-              error={theirs("workDate", dayText(shift.workDate, week, f))}
-              // The weekday, which a date typed or picked does not say.
-              hint={workDate < WORK_DAYS.first ? undefined : f.weekDay(workDate)}
-            >
-              <input
-                id={`${formId}-day`}
-                className={controls.input}
-                type="date"
-                required
-                min={WORK_DAYS.first}
-                max={WORK_DAYS.last}
-                data-autofocus={first("workDate")}
-                value={workDate}
-                onChange={(e) => {
-                  settle("workDate");
-                  setWorkDate(e.target.value);
-                }}
-              />
-            </Field>
-            <div className={styles.times}>
-              <Field
-                id={`${formId}-start`}
-                label={s.start}
-                error={theirs("expectedStart", f.wall(shift.expectedStart))}
-              >
-                <input
-                  id={`${formId}-start`}
-                  className={controls.input}
-                  type="time"
-                  required
-                  data-autofocus={first("expectedStart")}
-                  value={start}
-                  onChange={(e) => {
-                    settle("expectedStart");
-                    setStart(e.target.value);
-                  }}
-                />
-              </Field>
-              <Field
-                id={`${formId}-end`}
-                label={s.end}
-                error={theirs("expectedEnd", f.wall(shift.expectedEnd))}
-              >
-                <input
-                  id={`${formId}-end`}
-                  className={controls.input}
-                  type="time"
-                  required
-                  data-autofocus={first("expectedEnd")}
-                  value={end}
-                  onChange={(e) => {
-                    settle("expectedEnd");
-                    setEnd(e.target.value);
-                  }}
-                />
-              </Field>
-            </div>
-            <Overlaps overlaps={overlaps} />
-            <div className={controls.actions}>
-              <button
-                type="submit"
-                className={controls.primary}
-                disabled={overlaps.length > 0}
-              >
-                {s.save}
-              </button>
-            </div>
-            <Note text={note} />
-          </form>
-          <div className={styles.remove}>
-            {/* One press, no question: the toast's Undo is the way back (optimistic.ts).
-                Every other removal in the office still asks first. */}
-            <button
-              type="button"
-              className={controls.destructive}
-              onClick={() => onChange({ kind: "remove", shift })}
-            >
-              {s.remove}
-            </button>
-          </div>
+    <Drawer title={title} keys={keys} onClose={() => onClose(null)}>
+      <p className="body-strong">
+        <Link className={controls.linkTarget} href={`/jobs/${shift.job.id}`}>
+          {shift.job.name}
+        </Link>
+      </p>
+      <form id={formId} onSubmit={submit} className={styles.form}>
+        <Field
+          id={`${formId}-person`}
+          label={s.person}
+          error={theirs("userId", shift.worker.name)}
+        >
+          <select
+            id={`${formId}-person`}
+            className={controls.select}
+            data-autofocus={first("userId")}
+            value={person.id}
+            onChange={(e) => {
+              settle("userId");
+              setPerson(whom.find((p) => p.id === e.target.value) ?? person);
+            }}
+          >
+            {whom.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          id={`${formId}-job`}
+          label={s.jobsite}
+          error={theirs("jobId", shift.job.name)}
+        >
+          <select
+            id={`${formId}-job`}
+            className={controls.select}
+            data-autofocus={first("jobId")}
+            value={job.id}
+            onChange={(e) => {
+              settle("jobId");
+              setJob(where.find((j) => j.id === e.target.value) ?? job);
+            }}
+          >
+            {where.map((j) => (
+              <option key={j.id} value={j.id}>
+                {jobOption(j.name, j.status, t, j.located)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          id={`${formId}-day`}
+          label={s.day}
+          error={theirs("workDate", dayText(shift.workDate, week, f))}
+          // The weekday, which a date typed or picked does not say.
+          hint={workDate < WORK_DAYS.first ? undefined : f.weekDay(workDate)}
+        >
+          <input
+            id={`${formId}-day`}
+            className={controls.input}
+            type="date"
+            required
+            min={WORK_DAYS.first}
+            max={WORK_DAYS.last}
+            data-autofocus={first("workDate")}
+            value={workDate}
+            onChange={(e) => {
+              settle("workDate");
+              setWorkDate(e.target.value);
+            }}
+          />
+        </Field>
+        <div className={styles.times}>
+          <Field
+            id={`${formId}-start`}
+            label={s.start}
+            error={theirs("expectedStart", f.wall(shift.expectedStart))}
+          >
+            <input
+              id={`${formId}-start`}
+              className={controls.input}
+              type="time"
+              required
+              data-autofocus={first("expectedStart")}
+              value={start}
+              onChange={(e) => {
+                settle("expectedStart");
+                setStart(e.target.value);
+              }}
+            />
+          </Field>
+          <Field
+            id={`${formId}-end`}
+            label={s.end}
+            error={theirs("expectedEnd", f.wall(shift.expectedEnd))}
+          >
+            <input
+              id={`${formId}-end`}
+              className={controls.input}
+              type="time"
+              required
+              data-autofocus={first("expectedEnd")}
+              value={end}
+              onChange={(e) => {
+                settle("expectedEnd");
+                setEnd(e.target.value);
+              }}
+            />
+          </Field>
         </div>
-        {/* The week of whoever the form now names: an overlap there is seen before saving. */}
-        <PersonWeek
-          week={week}
-          userId={person.id}
-          name={person.name}
-          current={shift.id}
-        />
-      </div>
+        <Overlaps overlaps={overlaps} />
+      </form>
+      <PanelFoot
+        over={overlaps.length > 0 ? <CannotSave /> : undefined}
+        note={<Note text={note} />}
+        end={
+          // One press, no question: the toast's Undo is the way back (optimistic.ts).
+          // Every other removal in the office still asks first.
+          <button
+            type="button"
+            className={controls.quiet}
+            onClick={() => onChange({ kind: "remove", shift })}
+          >
+            {s.remove}
+          </button>
+        }
+      >
+        <button
+          type="submit"
+          form={formId}
+          className={controls.primary}
+          disabled={overlaps.length > 0}
+        >
+          {s.save}
+        </button>
+      </PanelFoot>
+      {/* The week of whoever the form now names: an overlap there is seen before saving. */}
+      <PersonWeek week={week} userId={person.id} name={person.name} current={shift.id} />
     </Drawer>
   );
 }
@@ -572,6 +572,7 @@ export function AddShift({
   people,
   jobs,
   first,
+  keys,
   onClose,
   onAdded,
 }: {
@@ -587,6 +588,7 @@ export function AddShift({
   }[];
   // The employee and the day the form opens on, when a cell's own button opened it.
   first: { userId?: string; day?: string };
+  keys: readonly string[];
   onClose: (note: string | null) => void;
   // Every day asked for was added: what to say, and what takes the new shifts back as they
   // were made, which the screen offers.
@@ -749,63 +751,146 @@ export function AddShift({
   };
   const cannot = perDay.some(({ overlaps }) => overlaps.length > 0);
   return (
-    <Drawer title={s.addShift} onClose={() => onClose(null)} wide={userId !== ""}>
-      <div className={userId === "" ? undefined : styles.beside}>
-        <form onSubmit={submit} className={styles.form}>
-          <Field
+    <Drawer
+      title={s.addShift}
+      sub={s.weekOf(f.day(week.days[0] ?? ""), f.day(week.days.at(-1) ?? ""))}
+      opensFrom="shift"
+      keys={keys}
+      onClose={() => onClose(null)}
+    >
+      <form id={formId} onSubmit={submit} className={styles.form}>
+        <Field
+          id={`${formId}-person`}
+          label={s.person}
+          hint={filled && userId !== "" ? s.lastFilled : undefined}
+        >
+          <select
             id={`${formId}-person`}
-            label={s.person}
-            hint={filled && userId !== "" ? s.lastFilled : undefined}
+            className={controls.select}
+            required
+            value={userId}
+            onChange={(e) => choose(e.target.value)}
           >
-            <select
-              id={`${formId}-person`}
-              className={controls.select}
-              required
-              value={userId}
-              onChange={(e) => choose(e.target.value)}
+            <option value="" />
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id={`${formId}-job`} label={s.jobsite}>
+          <select
+            id={`${formId}-job`}
+            className={controls.select}
+            required
+            // Opened from a person's cell, the person and the day are already said: the
+            // jobsite is the one thing left to choose.
+            data-autofocus={first.userId !== undefined ? "" : undefined}
+            value={jobId}
+            onChange={(e) => {
+              setTyped((was) => ({ ...was, job: true }));
+              setJobId(e.target.value);
+            }}
+          >
+            <option value="" />
+            {jobs.map((j) => (
+              // A complete job still takes a shift (a touch-up), and says it is complete;
+              // one with no location says that too.
+              <option key={j.id} value={j.id}>
+                {jobOption(j.name, j.status, t, j.located ?? true)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <fieldset
+          className={styles.days}
+          aria-describedby={
+            fieldError?.field === "days" ? `${formId}-days-error` : undefined
+          }
+        >
+          <legend className={`label ${controls.caption}`}>{s.days}</legend>
+          {fieldError?.field === "days" && (
+            <p
+              id={`${formId}-days-error`}
+              className={`secondary ${controls.error}`}
+              role="alert"
             >
-              <option value="" />
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id={`${formId}-job`} label={s.jobsite}>
-            <select
-              id={`${formId}-job`}
-              className={controls.select}
+              <ToneIcon tone="problem" />
+              {fieldError.text}
+            </p>
+          )}
+          {week.days.map((day) => (
+            <label key={day} className={controls.check}>
+              <input
+                type="checkbox"
+                aria-invalid={refusals.has(day) || undefined}
+                aria-describedby={
+                  refusals.has(day) ? `${formId}-${day}-refused` : undefined
+                }
+                checked={days.includes(day)}
+                onChange={(e) =>
+                  setDays((current) =>
+                    e.target.checked
+                      ? [...current, day]
+                      : current.filter((d) => d !== day),
+                  )
+                }
+                onInput={() => {
+                  if (fieldError?.field === "days") setFieldError(null);
+                }}
+              />
+              <span>{f.weekDay(day)}</span>
+              {refusals.has(day) && (
+                <span
+                  id={`${formId}-${day}-refused`}
+                  className={`secondary ${controls.error}`}
+                  role="alert"
+                >
+                  <ToneIcon tone="problem" />
+                  {s.notAdded(f.weekDay(day), refusals.get(day)!)}
+                </span>
+              )}
+            </label>
+          ))}
+        </fieldset>
+        <div className={styles.times}>
+          <Field id={`${formId}-start`} label={s.start}>
+            <input
+              id={`${formId}-start`}
+              className={controls.input}
+              type="time"
               required
-              // Opened from a person's cell, the person and the day are already said: the
-              // jobsite is the one thing left to choose.
-              data-autofocus={first.userId !== undefined ? "" : undefined}
-              value={jobId}
+              value={start}
               onChange={(e) => {
-                setTyped((was) => ({ ...was, job: true }));
-                setJobId(e.target.value);
+                setTyped((was) => ({ ...was, hours: true }));
+                setStart(e.target.value);
+                // The End sentence follows the pair: a start moved before the end clears it.
+                if (fieldError?.field === "end" && end > e.target.value)
+                  setFieldError(null);
               }}
-            >
-              <option value="" />
-              {jobs.map((j) => (
-                // A complete job still takes a shift (a touch-up), and says it is complete;
-                // one with no location says that too.
-                <option key={j.id} value={j.id}>
-                  {jobOption(j.name, j.status, t, j.located ?? true)}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
-          <fieldset
-            className={styles.days}
-            aria-describedby={
-              fieldError?.field === "days" ? `${formId}-days-error` : undefined
-            }
-          >
-            <legend className={`label ${controls.caption}`}>{s.days}</legend>
-            {fieldError?.field === "days" && (
+          <Field id={`${formId}-end`} label={s.end}>
+            <input
+              id={`${formId}-end`}
+              className={controls.input}
+              type="time"
+              required
+              aria-invalid={fieldError?.field === "end" || undefined}
+              aria-describedby={
+                fieldError?.field === "end" ? `${formId}-end-error` : undefined
+              }
+              value={end}
+              onChange={(e) => {
+                setTyped((was) => ({ ...was, hours: true }));
+                setEnd(e.target.value);
+                if (fieldError?.field === "end") setFieldError(null);
+              }}
+            />
+            {fieldError?.field === "end" && (
               <p
-                id={`${formId}-days-error`}
+                id={`${formId}-end-error`}
                 className={`secondary ${controls.error}`}
                 role="alert"
               >
@@ -813,114 +898,38 @@ export function AddShift({
                 {fieldError.text}
               </p>
             )}
-            {week.days.map((day) => (
-              <label key={day} className={controls.check}>
-                <input
-                  type="checkbox"
-                  aria-invalid={refusals.has(day) || undefined}
-                  aria-describedby={
-                    refusals.has(day) ? `${formId}-${day}-refused` : undefined
-                  }
-                  checked={days.includes(day)}
-                  onChange={(e) =>
-                    setDays((current) =>
-                      e.target.checked
-                        ? [...current, day]
-                        : current.filter((d) => d !== day),
-                    )
-                  }
-                  onInput={() => {
-                    if (fieldError?.field === "days") setFieldError(null);
-                  }}
-                />
-                <span>{f.weekDay(day)}</span>
-                {refusals.has(day) && (
-                  <span
-                    id={`${formId}-${day}-refused`}
-                    className={`secondary ${controls.error}`}
-                    role="alert"
-                  >
-                    <ToneIcon tone="problem" />
-                    {s.notAdded(f.weekDay(day), refusals.get(day)!)}
-                  </span>
-                )}
-              </label>
-            ))}
-          </fieldset>
-          <div className={styles.times}>
-            <Field id={`${formId}-start`} label={s.start}>
-              <input
-                id={`${formId}-start`}
-                className={controls.input}
-                type="time"
-                required
-                value={start}
-                onChange={(e) => {
-                  setTyped((was) => ({ ...was, hours: true }));
-                  setStart(e.target.value);
-                  // The End sentence follows the pair: a start moved before the end clears it.
-                  if (fieldError?.field === "end" && end > e.target.value)
-                    setFieldError(null);
-                }}
-              />
-            </Field>
-            <Field id={`${formId}-end`} label={s.end}>
-              <input
-                id={`${formId}-end`}
-                className={controls.input}
-                type="time"
-                required
-                aria-invalid={fieldError?.field === "end" || undefined}
-                aria-describedby={
-                  fieldError?.field === "end" ? `${formId}-end-error` : undefined
-                }
-                value={end}
-                onChange={(e) => {
-                  setTyped((was) => ({ ...was, hours: true }));
-                  setEnd(e.target.value);
-                  if (fieldError?.field === "end") setFieldError(null);
-                }}
-              />
-              {fieldError?.field === "end" && (
-                <p
-                  id={`${formId}-end-error`}
-                  className={`secondary ${controls.error}`}
-                  role="alert"
-                >
-                  <ToneIcon tone="problem" />
-                  {fieldError.text}
-                </p>
-              )}
-            </Field>
-          </div>
-          {perDay
-            .filter(({ overlaps }) => overlaps.length > 0)
-            .map(({ day, overlaps }) => (
-              <div key={day}>
-                <p className="label">{f.weekDay(day)}</p>
-                <Overlaps overlaps={overlaps} />
-              </div>
-            ))}
-          <div className={controls.actions}>
-            <WriteButton
-              type="submit"
-              className={controls.primary}
-              pending={create.isPending}
-              disabled={cannot}
-            >
-              {days.length === 0 ? s.add : s.addShifts(days.length)}
-            </WriteButton>
-          </div>
-          <Note text={note} tone={noteTone} />
-        </form>
-        {userId !== "" && (
-          <PersonWeek
-            week={week}
-            userId={userId}
-            name={people.find((p) => p.id === userId)?.name ?? ""}
-          />
-        )}
-      </div>
+          </Field>
+        </div>
+        {perDay
+          .filter(({ overlaps }) => overlaps.length > 0)
+          .map(({ day, overlaps }) => (
+            <div key={day}>
+              <p className="label">{f.weekDay(day)}</p>
+              <Overlaps overlaps={overlaps} />
+            </div>
+          ))}
+      </form>
+      <PanelFoot
+        over={cannot ? <CannotSave /> : undefined}
+        note={<Note text={note} tone={noteTone} />}
+      >
+        <WriteButton
+          type="submit"
+          form={formId}
+          className={controls.primary}
+          pending={create.isPending}
+          disabled={cannot}
+        >
+          {days.length === 0 ? s.add : s.addShifts(days.length)}
+        </WriteButton>
+      </PanelFoot>
+      {userId !== "" && (
+        <PersonWeek
+          week={week}
+          userId={userId}
+          name={people.find((p) => p.id === userId)?.name ?? ""}
+        />
+      )}
     </Drawer>
   );
 }

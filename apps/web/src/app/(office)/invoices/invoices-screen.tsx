@@ -13,8 +13,7 @@
 import { OUTSTANDING } from "@trader/api/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
@@ -23,7 +22,9 @@ import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
 import { Note } from "../../note";
-import { CREATE_FORM_ID, PageHeader } from "../../page-header";
+import { PageHeader } from "../../page-header";
+import { PanelFoot } from "../../panel-foot";
+import { SidePanel } from "../../side-panel";
 import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
@@ -37,14 +38,17 @@ import { WriteButton } from "../../write-button";
 import table from "../../table.module.css";
 
 function NewDraft({
+  onStarted,
   jobs,
 }: {
+  // The draft there is: the page goes on to it.
+  onStarted: (id: string) => void;
   jobs: { id: string; name: string; status: "open" | "complete" | "archived" }[];
 }) {
   const { t } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
-  const router = useRouter();
+  const formId = useId();
   const [jobId, setJobId] = useState("");
   const [note, setNote] = useState<string | null>(null);
   // The draft's id: made for the job chosen and kept while it is the same, so a retry after
@@ -57,7 +61,7 @@ function NewDraft({
           setNote(t.requestFailed);
           return;
         }
-        router.push(`/invoices/${asked.id}`);
+        onStarted(asked.id);
       },
       onError: () => setNote(t.requestFailed),
     }),
@@ -76,12 +80,7 @@ function NewDraft({
     );
   };
   return (
-    <form
-      id={CREATE_FORM_ID}
-      className={controls.card}
-      onSubmit={submit}
-      aria-label={s.newDraft}
-    >
+    <form id={formId} onSubmit={submit} aria-label={s.newDraft}>
       <Field id="invoice-job" label={s.job}>
         <select
           id="invoice-job"
@@ -98,16 +97,16 @@ function NewDraft({
           ))}
         </select>
       </Field>
-      <div className={controls.actions}>
+      <PanelFoot note={<Note text={note} />}>
         <WriteButton
           type="submit"
+          form={formId}
           className={controls.primary}
           pending={create.isPending}
         >
           {s.start}
         </WriteButton>
-      </div>
-      <Note text={note} />
+      </PanelFoot>
     </form>
   );
 }
@@ -181,10 +180,8 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const list = useInvoices();
   const jobs = useQuery(trpc.job.list.queryOptions());
   const totals = useQuery(trpc.invoice.totals.queryOptions());
-  const [addingHere, setAdding] = useState(false);
-  // The command menu's New invoice asks for the same form by the address.
-  const [asked, clearAsked] = useAsked("invoice");
-  const adding = addingHere || asked;
+  // The form that starts a draft: its button's, and the command menu's New invoice.
+  const asked = useAsked("invoice");
   const [filters, setFilters] = useUrlFilters(INVOICE_FILTERS);
   // Said once, then dropped from the address, so a reload does not say it again.
   const [done] = useState(() => (filters.done === "removed" ? s.removed : null));
@@ -196,10 +193,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     : "all";
   const ready = list.data !== undefined && jobs.data !== undefined;
   const failed = blocking([list, jobs]);
-  const toggleAdding = () => {
-    setAdding(!adding);
-    clearAsked();
-  };
+  const add = () => asked.show();
   const columns: Column<Row>[] = [
     {
       key: "number",
@@ -299,14 +293,24 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
         }
         action={{
           label: s.newDraft,
-          open: adding,
+          opens: "invoice",
           held: !ready,
-          onToggle: toggleAdding,
+          onOpen: add,
         }}
       />
       <Note text={done} tone="saved" />
       <RefreshFailed reads={[list, jobs]} />
-      {adding && ready && jobs.data !== undefined && <NewDraft jobs={jobs.data} />}
+      {asked.open && ready && jobs.data !== undefined && (
+        <SidePanel
+          title={s.newDraft}
+          sub={s.newDraftExplain}
+          opensFrom="invoice"
+          keys={asked.keys}
+          onClose={asked.close}
+        >
+          <NewDraft jobs={jobs.data} onStarted={(id) => asked.goOn(`/invoices/${id}`)} />
+        </SidePanel>
+      )}
       {list.isPending || jobs.isPending ? (
         <LoadingRows names two />
       ) : failed !== undefined || !ready ? (
@@ -329,15 +333,9 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
             // None yet: the way on is the first. A filter that leaves none: every invoice.
             emptyAction={
               list.data.items.length === 0 ? (
-                adding ? undefined : (
-                  <button
-                    type="button"
-                    className={controls.secondary}
-                    onClick={toggleAdding}
-                  >
-                    {s.firstDraft}
-                  </button>
-                )
+                <button type="button" className={controls.secondary} onClick={add}>
+                  {s.firstDraft}
+                </button>
               ) : (
                 <button
                   type="button"

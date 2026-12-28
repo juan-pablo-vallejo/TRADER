@@ -1,10 +1,21 @@
 // The two pieces every editor is built from — a section, and the footer where a destructive
 // button stands last and alone — and the destructive action itself, which says what it will do
 // before it does it.
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { createPortal } from "react-dom";
 
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
+import { inFront, PanelContext, useSecondPress } from "./panel-foot";
 import table from "./table.module.css";
 
 // A section of an editor; the heading is for a section holding more than one field. `ref`
@@ -30,13 +41,12 @@ export function EditorFooter({ children }: { children: ReactNode }) {
   return <div className={table.footer}>{children}</div>;
 }
 
-// Two quick taps of a finger, at the most this far apart in ms.
-const DOUBLE_TAP_MS = 500;
-
 // A destructive action: ceremony matches consequence. The first press
 // only shows what will happen, in a sentence, with the action and a way out; the second does
 // it. Never a bare "Are you sure?". The second press of a double click, or of two quick taps,
-// is no answer: the question's own button may just have come to stand under it.
+// is no answer (panel-foot.tsx, useSecondPress). In a side panel the question stands in the
+// foot, in place of its buttons, with the act as the red one; the button that asked keeps its
+// room, unseen, until it is answered. Escape answers it with Cancel, wherever the focus is.
 // `quiet` is the text form, for removing one item of a list.
 // Focus moves to Cancel, the safe choice, so a held Enter cannot confirm; both buttons are
 // described by the sentence, so a screen reader reads the consequence with them; and focus
@@ -79,8 +89,9 @@ export function DestructiveAction({
   const effectId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
-  const openedAt = useRef(0);
-  const byTouch = useRef(false);
+  const second = useSecondPress();
+  const panel = useContext(PanelContext);
+  const group = useRef<HTMLDivElement>(null);
   // The act was confirmed here, and the button holds the focus while it is on its way.
   const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
@@ -89,43 +100,55 @@ export function DestructiveAction({
       trigger.current?.focus();
     }
   }, [asking]);
-  const close = () => {
-    returnFocus.current = true;
+  const close = useCallback((back = true) => {
+    returnFocus.current = back;
     setAsking(false);
     setTicked(false);
-  };
+  }, []);
+  const askIn = panel?.ask;
+  useEffect(() => {
+    if (!asking) return;
+    // In a panel, Escape is the panel's to hear (side-panel.tsx).
+    if (askIn !== undefined) return askIn(close);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !inFront(group.current)) return;
+      e.preventDefault();
+      close();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [asking, askIn, close]);
   const look = main
     ? controls.primary
     : plain
       ? controls.secondary
       : controls.destructive;
-  if (!asking) {
-    // After a confirmed act the button is the one that has the focus. Disabled, it would
-    // lose it to the page while the act is on its way, so it refuses the press itself
-    // and says so to a screen reader, as a button that writes does (write-button.tsx).
-    const held = disabled && confirmed;
-    return (
-      <button
-        ref={trigger}
-        type="button"
-        className={quiet ? controls.quiet : look}
-        disabled={disabled && !held}
-        aria-disabled={held || undefined}
-        onClick={(e) => {
-          if (disabled) return;
-          if (guard !== undefined && !guard()) return;
-          openedAt.current = e.timeStamp;
-          setConfirmed(false);
-          setAsking(true);
-        }}
-      >
-        {label}
-      </button>
-    );
-  }
-  return (
-    <div className={table.confirm} role="group" aria-label={label}>
-      <p id={effectId} className="secondary">
+  // After a confirmed act the button is the one that has the focus. Disabled, it would
+  // lose it to the page while the act is on its way, so it refuses the press itself
+  // and says so to a screen reader, as a button that writes does (write-button.tsx).
+  const held = disabled && confirmed;
+  const button = (
+    <button
+      ref={trigger}
+      type="button"
+      className={`${quiet ? controls.quiet : look} ${asking ? table.asked : ""}`.trim()}
+      disabled={disabled && !held}
+      aria-disabled={held || undefined}
+      onClick={(e) => {
+        if (disabled) return;
+        if (guard !== undefined && !guard()) return;
+        second.opened(e.timeStamp);
+        setConfirmed(false);
+        setAsking(true);
+      }}
+    >
+      {label}
+    </button>
+  );
+  if (!asking) return button;
+  const question = (
+    <div ref={group} className={table.confirm} role="group" aria-label={label}>
+      <p id={effectId} className={panel === null ? "secondary" : "body"}>
         {effect}
       </p>
       {acknowledge !== undefined && (
@@ -141,21 +164,15 @@ export function DestructiveAction({
       <div className={controls.actions}>
         <button
           type="button"
-          className={look}
+          className={panel === null ? look : controls.primary}
           disabled={disabled || (acknowledge !== undefined && !ticked)}
           aria-describedby={effectId}
-          onPointerDown={(e) => {
-            byTouch.current = e.pointerType === "touch";
-          }}
+          onPointerDown={second.onPointerDown}
           onClick={(e) => {
-            // A browser counts a mouse's presses. Safari on a phone calls every tap the
-            // first, so a finger's are told by the time since the question opened.
-            const again =
-              e.detail > 1 ||
-              (byTouch.current && e.timeStamp - openedAt.current < DOUBLE_TAP_MS);
-            if (again) return;
+            if (second.isSecond(e)) return;
             close();
             setConfirmed(true);
+            panel?.acted(trigger.current);
             onConfirm();
           }}
         >
@@ -166,11 +183,18 @@ export function DestructiveAction({
           autoFocus
           className={controls.textAction}
           aria-describedby={effectId}
-          onClick={close}
+          onClick={() => close()}
         >
           {t.cancel}
         </button>
       </div>
     </div>
+  );
+  if (panel === null || panel.question === null) return question;
+  return (
+    <>
+      {button}
+      {createPortal(question, panel.question)}
+    </>
   );
 }

@@ -16,6 +16,7 @@ import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
+import { PanelFoot } from "../../panel-foot";
 import { DestructiveAction } from "../../row-editor";
 import type { Formatters } from "../../format";
 import { useStrings } from "../../i18n";
@@ -31,10 +32,12 @@ const line = (f: Formatters, o: CopyPreview["create"][number]) =>
 export function CopyWeek({
   week,
   signInHref,
+  keys,
   onClose,
 }: {
   week: Week;
   signInHref: string;
+  keys: readonly string[];
   onClose: (note: string | null) => void;
 }) {
   const { t, f } = useStrings();
@@ -86,10 +89,16 @@ export function CopyWeek({
   );
   const copies = copiesIn(week.shifts);
   return (
-    <Drawer title={s.copyTitle} onClose={() => onClose(null)}>
-      <p className="secondary">
-        {s.copyExplain(f.weekDay(addDays(week.weekStart, -7)), f.weekDay(week.weekStart))}
-      </p>
+    <Drawer
+      title={s.copyTitle}
+      sub={s.copyExplain(
+        f.weekDay(addDays(week.weekStart, -7)),
+        f.weekDay(week.weekStart),
+      )}
+      opensFrom="copy"
+      keys={keys}
+      onClose={() => onClose(null)}
+    >
       <RefreshFailed reads={[asked]} />
       {asked.isPending ? (
         <LoadingRows rows={3} />
@@ -126,13 +135,20 @@ export function CopyWeek({
                 </ul>
               </>
             )}
-            <div className={controls.actions}>
-              {preview.create.length === 0 ? (
-                // With shifts left out, the list above says why; with none at all, this does.
+            {preview.create.length === 0 ? (
+              <>
+                {/* With shifts left out, the list above says why; with none at all, this does. */}
                 <p className="body">
                   {preview.leftOut.length === 0 ? s.copyNoSource : s.copyNothing}
                 </p>
-              ) : (
+                <Note text={note} tone={note === s.copyStale ? "info" : undefined} />
+              </>
+            ) : (
+              <PanelFoot
+                note={
+                  <Note text={note} tone={note === s.copyStale ? "info" : undefined} />
+                }
+              >
                 <WriteButton
                   type="button"
                   className={controls.primary}
@@ -148,9 +164,8 @@ export function CopyWeek({
                 >
                   {s.copyCreate(preview.create.length)}
                 </WriteButton>
-              )}
-            </div>
-            <Note text={note} tone={note === s.copyStale ? "info" : undefined} />
+              </PanelFoot>
+            )}
           </>
         )
       )}

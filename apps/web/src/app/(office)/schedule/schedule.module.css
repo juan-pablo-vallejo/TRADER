@@ -20,7 +20,6 @@
 }
 .days legend {
   padding: 0;
-  margin-bottom: var(--space-1);
 }
 /* The header's two buttons as one thing to hold back during the first load: no box of its
    own, so each button is still laid out as the header lays its actions out. */
@@ -237,16 +236,18 @@
 
 .form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
 .times {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 var(--space-4);
   font-variant-numeric: tabular-nums;
 }
+/* Its name stands nearer the first day than the field over it. */
 .days {
-  margin-bottom: var(--space-4);
+  margin: var(--space-2) 0 var(--space-4);
 }
 .overlaps {
   display: grid;
@@ -280,22 +281,11 @@
   line-height: var(--target);
 }
 
-/* The form and that person's week beside it; one under the other when the panel is the
-   whole narrow screen. */
-.beside {
-  display: grid;
-  gap: var(--space-4);
-}
-@media (min-width: 768px) {
-  .beside {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-  }
-}
+/* That person's week, under the form and a hairline. */
 .personWeek {
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--canvas);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--border);
 }
 .personWeek h3,
 .personWeek p,

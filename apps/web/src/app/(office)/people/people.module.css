@@ -2,11 +2,12 @@
    table itself is table.module.css. */
 .inviteGrid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0 var(--space-4);
 }
 @media (min-width: 768px) {
   .inviteGrid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

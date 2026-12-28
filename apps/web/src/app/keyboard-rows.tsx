@@ -8,11 +8,13 @@
 //
 // A key never acts while a field has the focus, nor with a modifier held. The arrows act
 // only once the focus is in a table: elsewhere an arrow scrolls the page. J and K also
-// start a table from the page, when the focus is on no control and the screen has one. While a panel is open the keys stay inside it. `?` in a table
+// start a table from the page, when the focus is on no control and the screen has one. While a panel covers the page the keys stay inside it; beside a record's panel they
+// move through its list. `?` in a table
 // lists the keys, and so does the account menu, from anywhere. Mounted by the office's
 // layout.
 import { useEffect, useState } from "react";
 
+import { isShown, STOP } from "./beside";
 import { useStrings } from "./i18n";
 import { MAIN_ID } from "./main-id";
 import { useChord } from "./mod-key";
@@ -37,16 +39,15 @@ export const KEYS = [
   [["?"], "help"],
 ] as const;
 
-const STOP = "a[href], button:not(:disabled)";
-const shown = (el: Element) => el instanceof HTMLElement && el.offsetParent !== null;
-
 // A table's stops as the page holds them now: for each row, each cell's stops.
 function stopsOf(table: Element): HTMLElement[][][] {
   return [...table.querySelectorAll("tbody > tr")]
-    .filter(shown)
+    .filter(isShown)
     .map((row) =>
       [...row.children].map((cell) =>
-        shown(cell) ? [...cell.querySelectorAll<HTMLElement>(STOP)].filter(shown) : [],
+        isShown(cell)
+          ? [...cell.querySelectorAll<HTMLElement>(STOP)].filter(isShown)
+          : [],
       ),
     );
 }
@@ -71,7 +72,7 @@ export function KeyboardRows() {
       if (event.defaultPrevented) return;
       const active = document.activeElement;
       if (isField(active)) return;
-      const dialog = document.querySelector("dialog[open]");
+      const dialog = document.querySelector("dialog:modal");
       const inside = active?.closest("[data-keys]") ?? null;
       if (inside === null) {
         // From the page itself, with the focus on no control: J or K starts at the first
@@ -87,7 +88,7 @@ export function KeyboardRows() {
           return;
         if (!/^[jk]$/i.test(event.key) || directionOf(event) === null) return;
         const within = dialog ?? document;
-        const tables = [...within.querySelectorAll("[data-keys]")].filter(shown);
+        const tables = [...within.querySelectorAll("[data-keys]")].filter(isShown);
         const first = tables.length === 1 ? stopsOf(tables[0]!).flat(2)[0] : undefined;
         if (first === undefined) return;
         event.preventDefault();

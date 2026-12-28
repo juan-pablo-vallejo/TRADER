@@ -16,7 +16,14 @@
 import { whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 
 import controls from "../../controls.module.css";
 import { WhatsAppMark } from "../../whatsapp-mark";
@@ -27,7 +34,8 @@ import { Note } from "../../note";
 import { DataTable, type Column } from "../../data-table";
 import { Email } from "../../email";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
-import { PageHeader, CREATE_FORM_ID } from "../../page-header";
+import { PageHeader } from "../../page-header";
+import { PanelFoot } from "../../panel-foot";
 import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
@@ -38,7 +46,8 @@ import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
 import { useRecordForm } from "../../use-record-form";
-import { useAsked, useUrlFilters } from "../../use-url-filters";
+import { useAsked, usePanel } from "../../use-url-filters";
+import { useWide } from "../../use-wide";
 import { uuidv7 } from "../../uuidv7";
 import { holderOf, sameAddress } from "./address-holder";
 import { invitationText } from "./invitation";
@@ -64,19 +73,18 @@ function useRefresh() {
 }
 
 // The person whose panel is open, in the address: a panel can be linked and reloaded.
-const PERSON_FILTERS = { person: "" };
+const PERSON_PANEL = { person: "" };
 
 export function PeopleScreen({ signInHref }: { signInHref: string }) {
   const { t } = useStrings();
   const list = usePeople();
-  const [addingHere, setAdding] = useState(false);
-  // The command menu's Invite a person asks for the same form by the address.
-  const [asked, clearAsked] = useAsked("invite");
-  const adding = addingHere || asked;
+  // The invite form: its button's, and the command menu's Invite a person.
+  const asked = useAsked("invite");
   // Who was just invited: the next thing to do is tell them where to get the app.
   const [invited, setInvited] = useState<string | null>(null);
-  const [filters, setFilters] = useUrlFilters(PERSON_FILTERS);
-  const opened = list.data?.find((row) => row.id === filters.person);
+  const panel = usePanel(PERSON_PANEL);
+  const opened = list.data?.find((row) => row.id === panel.values.person);
+  const wide = useWide();
   const justInvited = list.data?.find((row) => row.id === invited);
   // The form that held the focus is gone: it goes to what was done, and the next step.
   useEffect(() => {
@@ -99,14 +107,11 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         }
         action={{
           label: t.addPerson,
-          open: adding,
+          opens: "invite",
           held: !list.isSuccess,
           // The card for a person just invited holds the main button: the send that fits.
           quiet: justInvited !== undefined && justInvited.invited,
-          onToggle: () => {
-            setAdding(!adding);
-            clearAsked();
-          },
+          onOpen: () => asked.show(),
         }}
       />
       <RefreshFailed reads={[list]} />
@@ -120,15 +125,21 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         />
       ) : (
         <>
-          {adding && (
-            <InviteForm
-              people={list.data}
-              onDone={(userId) => {
-                setAdding(false);
-                clearAsked();
-                setInvited(userId);
-              }}
-            />
+          {asked.open && (
+            <SidePanel
+              title={t.addPerson}
+              opensFrom="invite"
+              keys={asked.keys}
+              onClose={asked.close}
+            >
+              <InviteForm
+                people={list.data}
+                onDone={(userId) => {
+                  asked.close();
+                  setInvited(userId);
+                }}
+              />
+            </SidePanel>
           )}
           {justInvited !== undefined && justInvited.invited && (
             <div id="just-invited" tabIndex={-1} className={controls.card} role="status">
@@ -138,15 +149,12 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
           )}
           <PeopleTable
             rows={list.data}
-            onOpen={(id) => setFilters({ person: id })}
+            current={wide ? opened?.id : undefined}
+            onOpen={(id) => panel.show({ person: id })}
             empty={t.emptyPeople}
           />
           {opened !== undefined && (
-            <PersonPanel
-              key={opened.id}
-              row={opened}
-              onClose={() => setFilters({ person: "" })}
-            />
+            <PersonPanel row={opened} keys={panel.keys} onClose={panel.close} />
           )}
         </>
       )}
@@ -184,6 +192,7 @@ function InviteForm({
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   // The invitation's id: the same invitation sent again keeps it, so a send whose
   // answer was lost is answered "invited" and not "taken"; anything changed is a new one.
   const minted = useRef<{ key: string; id: string } | null>(null);
@@ -269,14 +278,7 @@ function InviteForm({
     );
   };
   return (
-    <form
-      id={CREATE_FORM_ID}
-      aria-label={t.addPerson}
-      className={controls.card}
-      ref={formRef}
-      noValidate
-      onSubmit={submit}
-    >
+    <form id={formId} aria-label={t.addPerson} ref={formRef} noValidate onSubmit={submit}>
       <div className={styles.inviteGrid}>
         <Field
           id="invite-phone"
@@ -285,7 +287,6 @@ function InviteForm({
         >
           <input
             id="invite-phone"
-            autoFocus
             className={controls.input}
             type="tel"
             autoComplete="off"
@@ -342,20 +343,29 @@ function InviteForm({
         </Field>
       </div>
       <p className={`secondary ${controls.caption}`}>{t.inviteAddressHint}</p>
-      <WriteButton type="submit" className={controls.primary} pending={invite.isPending}>
-        {t.invite}
-      </WriteButton>
-      {invite.isError && <Note text={t.requestFailed} />}
+      <PanelFoot note={<Note text={invite.isError ? t.requestFailed : null} />}>
+        <WriteButton
+          type="submit"
+          form={formId}
+          className={controls.primary}
+          pending={invite.isPending}
+        >
+          {t.invite}
+        </WriteButton>
+      </PanelFoot>
     </form>
   );
 }
 
 function PeopleTable({
   rows,
+  current,
   onOpen,
   empty,
 }: {
   rows: Rows;
+  // The person open beside the list.
+  current: string | undefined;
   onOpen: (userId: string) => void;
   empty: string;
 }) {
@@ -403,15 +413,38 @@ function PeopleTable({
       columns={columns}
       rows={rows}
       rowKey={(row) => row.id}
+      current={current}
       empty={empty}
     />
   );
 }
 
-function PersonPanel({ row, onClose }: { row: Row; onClose: () => void }) {
+function PersonPanel({
+  row,
+  keys,
+  onClose,
+}: {
+  row: Row;
+  keys: readonly string[];
+  onClose: () => void;
+}) {
+  return (
+    <SidePanel
+      title={row.name}
+      onClose={onClose}
+      keys={keys}
+      returnTo={row.id}
+      opensAt="top"
+    >
+      <Person key={row.id} row={row} />
+    </SidePanel>
+  );
+}
+
+function Person({ row }: { row: Row }) {
   const { t } = useStrings();
   return (
-    <SidePanel title={row.name} onClose={onClose} returnTo={row.id} opensAt="top">
+    <>
       <p className={`secondary ${styles.line}`}>
         {t.roles[row.role]} · {statusOf(t, row)}
         {/* Their email, once, under their name: not again among the numbers. */}
@@ -440,7 +473,7 @@ function PersonPanel({ row, onClose }: { row: Row; onClose: () => void }) {
       <EditorFooter>
         <Access row={row} />
       </EditorFooter>
-    </SidePanel>
+    </>
   );
 }
 

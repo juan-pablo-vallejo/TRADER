@@ -25,7 +25,7 @@ import { Toast } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
 import { useFreshRows } from "../../use-fresh-rows";
-import { useAsked, useUrlFilters } from "../../use-url-filters";
+import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
 import { CopyWeek } from "./copy-dialog";
 import styles from "./schedule.module.css";
 import {
@@ -38,6 +38,7 @@ import {
   refusalText,
   SCHEDULE_FILTERS,
   scheduleOf,
+  SHIFT_PANEL,
   undoOfAdd,
   weekFilter,
   type Refusal,
@@ -60,13 +61,9 @@ import {
 } from "./optimistic";
 import { AddShift, EditShift, type Again } from "./shift-dialog";
 
-type Panel =
-  | { kind: "add"; userId?: string; day?: string }
-  // The shift as the panel was opened on it: what its form asks is worked out from this
-  // copy, whatever the week behind it reads meanwhile. `again` is a change that was not made.
-  | { kind: "edit"; shift: WeekShift; again?: Again }
-  | { kind: "copy" }
-  | null;
+// The shift as its panel was opened on it: what its form asks is worked out from this copy,
+// whatever the week behind it reads meanwhile. `again` is a change that was not made.
+type Editing = { shift: WeekShift; again?: Again };
 
 function ShiftCard({
   shift,
@@ -241,16 +238,29 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   const trpc = useTRPC();
   // The week, the day shown when narrow, the view and the person live in the address.
   const [filters, setFilters] = useUrlFilters(SCHEDULE_FILTERS);
+  // Its panels: Add shift, by its buttons, a day's own (`who` and `day`) and the command
+  // menu's New shift; Copy last week; and a shift's, by its id.
+  const adding = useAsked("shift");
+  const copying = useAsked("copy");
+  const chosen = usePanel(SHIFT_PANEL);
+  // Add shift says in the address whom and which day it is for, by the names the grid's own
+  // filters have there: while it stands, the grid stays by the filters it was opened over.
+  const adds = adding.open || adding.address.do === "shift";
+  const [behind, setBehind] = useState({
+    who: adds ? "" : filters.who,
+    day: filters.day,
+  });
+  if (!adds && (behind.who !== filters.who || behind.day !== filters.day))
+    setBehind({ who: filters.who, day: filters.day });
   // Today's calendar day, where the screen opens (no rule reads it), and the instant
   // today's column is found by: the request's, on the company's day, while the page is the
   // server's and at its first render in the browser, then the browser's own (now.tsx).
   const instant = useInstant();
   const today = () => instant.day;
-  const { weekStart, selected, view, only } = scheduleOf(filters, today());
-  const [opened, setPanel] = useState<Panel>(null);
-  // The command menu's New shift asks for the Add panel by the address.
-  const [asked, clearAsked] = useAsked("shift");
-  const panel: Panel = opened ?? (asked ? { kind: "add" } : null);
+  const { weekStart, selected, view, only } = scheduleOf(
+    adds ? { ...filters, ...behind } : filters,
+    today(),
+  );
 
   const listed = useQuery(trpc.people.list.queryOptions());
   const jobs = useQuery(trpc.job.list.queryOptions());
@@ -262,6 +272,15 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     ),
   );
   const queryClient = useQueryClient();
+  // Held from the first draw that has the week the address names, until it is closed.
+  const [held, setHeld] = useState<Editing | null>(null);
+  const wanted = chosen.values.shift;
+  const editing = held?.shift.id === wanted ? held : undefined;
+  if (wanted === "" && held !== null) setHeld(null);
+  else if (wanted !== "" && editing === undefined && !week.isPlaceholderData) {
+    const shift = week.data?.shifts.find((x) => x.id === wanted);
+    if (shift !== undefined) setHeld({ shift });
+  }
   // The week before the one shown, read once that one stands: Add shift offers a person's
   // last job and hours from both (shift-dialog.tsx), and early in a week the last ones are
   // there. Never waited for, and a failure is only an offer not made.
@@ -336,7 +355,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     const name = after.worker.name;
     const what = said(asked);
     const id = (toasts.current += 1);
-    setPanel(null);
+    chosen.close();
     const sent = attempt(cache, asked, () => send(asked));
     // Undo waits for the first answer: a change the server refused has nothing to undo.
     // The toast stays, busy, until the undo's answer, and then says it where it was. One
@@ -390,7 +409,8 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
         dismiss();
         // Its card is what the panel gives the focus back to.
         document.querySelector<HTMLElement>(`[data-shift="${shift.id}"]`)?.focus();
-        setPanel({ kind: "edit", shift, again: { id, note, ...rest } });
+        setHeld({ shift, again: { id, note, ...rest } });
+        chosen.show({ shift: shift.id });
       };
       setToast({ id, text: note, refused: true, again: gone ? undefined : again });
     });
@@ -410,17 +430,15 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   };
   // A drawer closed: what it did is said in the toast, as every other edit of the week
   // is, so nothing opens a line above the grid and pushes it down.
-  const closed = (result: string | null) => {
-    setPanel(null);
-    clearAsked();
+  const closed = (panel: { close: () => void }) => (result: string | null) => {
+    panel.close();
     if (result !== null) setToast({ id: (toasts.current += 1), text: result });
   };
   // Shifts added: said in the toast with Undo, as a change or a removal is. Undo removes
   // exactly the shifts this add made, as it made them; when one stays, why is said where the
   // toast was (someone has clocked in on it since, or changed it), until closed.
   const added = (text: string, made: Removal[]) => {
-    setPanel(null);
-    clearAsked();
+    adding.close();
     const id = (toasts.current += 1);
     const refresh = () => queryClient.invalidateQueries(trpc.shift.pathFilter());
     const undo = () => {
@@ -497,16 +515,18 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
               <button
                 type="button"
                 className={controls.secondary}
+                data-opens="copy"
                 disabled={stale}
-                onClick={() => setPanel({ kind: "copy" })}
+                onClick={() => copying.show()}
               >
                 {s.copyLastWeek}
               </button>
               <button
                 type="button"
                 className={controls.primary}
+                data-opens="shift"
                 disabled={stale}
-                onClick={() => setPanel({ kind: "add" })}
+                onClick={() => adding.show()}
               >
                 {s.addShift}
               </button>
@@ -618,6 +638,8 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     active: p.deactivatedAt === null,
     role: p.role,
   }));
+  // Active workers alone: an admin is never scheduled.
+  const workers = people.filter((p) => p.active && p.role === "worker");
   const all =
     view === "employee"
       ? byEmployee(week.data.shifts, people)
@@ -627,14 +649,14 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   const person = all.some((row) => row.id === only) ? only : "";
   const rows =
     view === "employee" && person !== "" ? all.filter((row) => row.id === person) : all;
-  const editing = panel?.kind === "edit" ? panel : undefined;
   // Someone has clocked in on it while its panel is open: shown as it is now, since what
   // the form asks can no longer be done.
   const started = week.data.shifts.find(
     (shift) => shift.id === editing?.shift.id && shift.locked,
   );
   // Offered while no panel is open: it would close the one that is, with what it holds.
-  const again = panel === null ? toast?.again : undefined;
+  const again =
+    adding.open || copying.open || editing !== undefined ? undefined : toast?.again;
   return (
     <>
       {header}
@@ -650,16 +672,18 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
               <button
                 type="button"
                 className={controls.primary}
+                data-opens="shift"
                 disabled={stale}
-                onClick={() => setPanel({ kind: "add" })}
+                onClick={() => adding.show()}
               >
                 {s.addShift}
               </button>
               <button
                 type="button"
                 className={controls.secondary}
+                data-opens="copy"
                 disabled={stale}
-                onClick={() => setPanel({ kind: "copy" })}
+                onClick={() => copying.show()}
               >
                 {s.copyLastWeek}
               </button>
@@ -676,20 +700,25 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           today={nowIn(week.data.timezone, new Date(instant.at)).day}
           busy={stale}
           editing={editing?.shift.id}
-          onOpen={(shift) => setPanel({ kind: "edit", shift })}
-          onAdd={(userId, day) => setPanel({ kind: "add", userId, day })}
+          onOpen={(shift) => chosen.show({ shift: shift.id })}
+          onAdd={(who, day) => adding.show({ who, day })}
         />
       )}
-      {panel?.kind === "add" && (
+      {adding.open && (
         <AddShift
+          key={`${adding.values.who} ${adding.values.day}`}
           week={week.data}
-          // Active workers alone: an admin is never scheduled.
-          people={people.filter((p) => p.active && p.role === "worker")}
+          people={workers}
           jobs={jobs.data
             .filter((j) => j.status !== "archived")
             .map((j) => ({ ...j, located: j.location !== null }))}
-          first={{ userId: panel.userId, day: panel.day }}
-          onClose={closed}
+          // Only whom and which day the form can offer: an address may name any.
+          first={{
+            userId: workers.find((p) => p.id === adding.values.who)?.id,
+            day: week.data.days.find((day) => day === adding.values.day),
+          }}
+          keys={adding.keys}
+          onClose={closed(adding)}
           onAdded={added}
         />
       )}
@@ -699,11 +728,12 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           shift={started ?? editing.shift}
           again={editing.again}
           week={week.data}
-          people={people.filter((p) => p.active && p.role === "worker")}
+          people={workers}
           jobs={jobs.data
             .filter((j) => j.status !== "archived")
             .map((j) => ({ ...j, located: j.location !== null }))}
-          onClose={closed}
+          keys={chosen.keys}
+          onClose={closed(chosen)}
           onChange={(asked) => change(asked, week.data)}
         />
       )}
@@ -724,8 +754,13 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           onDone={dismiss}
         />
       )}
-      {panel?.kind === "copy" && (
-        <CopyWeek week={week.data} signInHref={signInHref} onClose={closed} />
+      {copying.open && (
+        <CopyWeek
+          week={week.data}
+          signInHref={signInHref}
+          keys={copying.keys}
+          onClose={closed(copying)}
+        />
       )}
     </>
   );

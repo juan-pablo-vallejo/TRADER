@@ -112,9 +112,9 @@ async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
   }
   const s = t.invoices;
   await go(page, "/invoices?do=invoice");
-  const form = page.getByRole("form", { name: s.newDraft });
-  await form.locator("select").selectOption({ index: 1 });
-  await form.locator('button[type="submit"]').click();
+  const panel = page.getByRole("dialog", { name: s.newDraft });
+  await panel.locator("select").selectOption({ index: 1 });
+  await panel.locator('button[type="submit"]').click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
   await page.getByRole("button", { name: s.addLine }).click();
   // The line just added takes the focus a frame later; text typed before that lands in it.

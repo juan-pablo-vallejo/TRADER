@@ -46,3 +46,9 @@
     max(var(--toast-min), calc(100vw - var(--panel) - 2 * var(--space-4)))
   );
 }
+/* With no room beside the panel, over its buttons and not on them. */
+@media (width < 1024px) {
+  .inPanel {
+    bottom: calc(var(--foot, 0px) + var(--space-4));
+  }
+}

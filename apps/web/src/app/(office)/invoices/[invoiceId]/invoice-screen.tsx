@@ -20,7 +20,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import type { inferRouterOutputs } from "@trpc/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 
 import { uuidv7 } from "../../../uuidv7";
 import controls from "../../../controls.module.css";
@@ -30,6 +30,7 @@ import { Field, focusFirstRefused } from "../../../field";
 import { cents, formatters } from "../../../format";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
+import { PanelFoot } from "../../../panel-foot";
 import { DestructiveAction } from "../../../row-editor";
 import { useStrings } from "../../../i18n";
 import { en } from "../../../i18n/en";
@@ -40,8 +41,9 @@ import { INVOICE_LOOK } from "../../../status-look";
 import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
 import { useFreshRows } from "../../../use-fresh-rows";
-import { browserNavigation, guardLeaving, guardTraversal } from "../../../leave-guard";
 import { useCompanyZone } from "../../../use-company-zone";
+import { useUnsaved } from "../../../use-unsaved";
+import { useAsked } from "../../../use-url-filters";
 import {
   behind,
   billedOn,
@@ -294,41 +296,8 @@ function DraftEditor({
   // sent (its onMutate context) is what the screen holds when it answers, so an edit typed
   // while it was in flight is never called saved.
   const key = JSON.stringify({ lines, tax, dueOn });
-  const leaveQuestion = s.leaveUnsaved;
   // Leaving with lines not saved asks first.
-  useEffect(() => {
-    if (!dirty) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    // A link inside the office does not unload the page, so the browser asks nothing: the
-    // same question is asked here, before the link is followed. A link that opens
-    // elsewhere (a new tab, a download) leaves the draft where it is.
-    const askLink = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0) return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const link = (e.target as Element | null)?.closest?.("a[href]");
-      if (!(link instanceof HTMLAnchorElement)) return;
-      if (link.target === "_blank" || link.hasAttribute("download")) return;
-      const to = new URL(link.href, window.location.href);
-      if (to.origin !== window.location.origin) return;
-      if (to.pathname === window.location.pathname) return;
-      if (!window.confirm(leaveQuestion)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", ask);
-    document.addEventListener("click", askLink, true);
-    // The command menu leaves in code, with no link, and the browser's Back and Forward
-    // with neither: both ask the same question here.
-    const lift = guardLeaving(() => window.confirm(leaveQuestion));
-    const liftBack = guardTraversal(browserNavigation(), () => window.location.href);
-    return () => {
-      window.removeEventListener("beforeunload", ask);
-      document.removeEventListener("click", askLink, true);
-      liftBack();
-      lift();
-    };
-  }, [dirty, leaveQuestion]);
+  useUnsaved(dirty, s.leaveUnsaved);
   const subtotal = lines.reduce((n, l) => {
     const p = parsed(l);
     return p === null ? n : n + amountOf(p.quantity, p.unitPriceCents);
@@ -821,6 +790,8 @@ type WritePanel<Form> = {
   // Said of the act since the panel opened: a refusal of a try sent from a panel closed
   // before it came. The page says it too, but behind this one.
   told: Told;
+  // Its name in the address.
+  keys: readonly string[];
   onWrite: (next: (write: PanelWrite<Form>) => PanelWrite<Form>) => void;
   // The invoice read again, or undefined when that read failed too.
   readAgain: () => Promise<Invoice | undefined>;
@@ -894,22 +865,25 @@ function useRefusal(inPanel: (text: string) => void, onPage: (told: Told) => voi
 
 // Record a payment, in its panel: drawn only while it is open, so every opening starts
 // from what the invoice owes now and nothing typed before, unless a payment sent from here
-// is still unanswered: then it opens as that one was sent. `opened` is taken at the press
-// (invoices-view.ts, paymentOpened): the amount owed and today.
+// is still unanswered: then it opens as that one was sent. What it opens with is taken as it
+// opens (invoices-view.ts, paymentOpened): the amount owed and today.
 function PaymentForm({
   invoice,
-  opened,
   write,
   told,
+  keys,
   onWrite,
   readAgain,
   onClose,
   onEnd,
   onSaid,
-}: WritePanel<PaymentTyped> & { opened: { paid: string; paidOn: string } }) {
+}: WritePanel<PaymentTyped>) {
   const { t, f, language } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
+  const formId = useId();
+  const zone = useCompanyZone();
+  const [opened] = useState(() => paymentOpened(invoice.owedCents, new Date(), zone));
   const [paid, setPaid] = useState(write.sent?.paid ?? opened.paid);
   const [paidOn, setPaidOn] = useState(write.sent?.paidOn ?? opened.paidOn);
   // The method starts at the one this customer last paid with, and says so until the
@@ -921,7 +895,6 @@ function PaymentForm({
   const [byLast, setByLast] = useState(write.sent === null && offered.byLast);
   const [memo, setMemo] = useState(write.sent?.memo ?? "");
   const [note, setNote] = useState(write.lost ? s.unknownOutcome : null);
-  const zone = useCompanyZone();
   // A refused day and a refused amount, each said under its field. The server's refusal of
   // the amount puts the focus there.
   const [dayRefused, setDayRefused] = useState<string | null>(null);
@@ -963,9 +936,9 @@ function PaymentForm({
     }),
   );
   return (
-    <SidePanel title={s.recordPayment} onClose={onClose}>
+    <SidePanel title={s.recordPayment} opensFrom="pay" keys={keys} onClose={onClose}>
       <form
-        className={styles.payForm}
+        id={formId}
         aria-label={s.recordPayment}
         noValidate
         onSubmit={(e) => {
@@ -1055,16 +1028,16 @@ function PaymentForm({
             />
           </Field>
         </div>
-        <div className={controls.actions}>
+        <PanelFoot note={<Note text={note ?? refusalOf(told)} tone="error" />}>
           <WriteButton
             type="submit"
+            form={formId}
             className={controls.primary}
             pending={record.isPending}
           >
             {s.record}
           </WriteButton>
-        </div>
-        <Note text={note ?? refusalOf(told)} tone="error" />
+        </PanelFoot>
       </form>
     </SidePanel>
   );
@@ -1173,6 +1146,7 @@ function SendForm({
   invoice,
   write,
   told,
+  keys,
   onWrite,
   readAgain,
   onClose,
@@ -1182,6 +1156,7 @@ function SendForm({
   const { t } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
+  const formId = useId();
   const [to, setTo] = useState(write.sent ?? invoice.customerEmail ?? "");
   const [note, setNote] = useState(write.lost ? s.unknownOutcome : null);
   const refuse = useRefusal(setNote, onSaid);
@@ -1229,9 +1204,9 @@ function SendForm({
     }),
   );
   return (
-    <SidePanel title={s.send} onClose={onClose}>
+    <SidePanel title={s.send} opensFrom="send" keys={keys} onClose={onClose}>
       <form
-        className={styles.payForm}
+        id={formId}
         aria-label={s.send}
         onSubmit={(e) => {
           e.preventDefault();
@@ -1254,19 +1229,42 @@ function SendForm({
             onChange={(e) => setTo(e.target.value)}
           />
         </Field>
-        <div className={controls.actions}>
+        <PanelFoot note={<Note text={note ?? refusalOf(told)} tone="error" />}>
           <WriteButton
             type="submit"
+            form={formId}
             className={controls.primary}
             pending={send.isPending}
           >
             {s.send}
           </WriteButton>
-        </div>
-        <Note text={note ?? refusalOf(told)} tone="error" />
+        </PanelFoot>
       </form>
     </SidePanel>
   );
+}
+
+// The panel of an act, by its name in the address. Its button begins the act and opens it. An
+// act that went while its panel is open closes it, on this page or the one opened since; one
+// that had gone before the address opened the panel again is over, and another is begun.
+function useActPanel<Form>(
+  asked: ReturnType<typeof useAsked>,
+  act: ReturnType<typeof useAct<Form>>,
+  listed: readonly string[],
+  // Whether the invoice can take the act: asked as the panel opens, and not again.
+  able: boolean,
+): boolean {
+  const { write } = act;
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const opens = write.taken || (!able && drawn === null) ? drawn : write.id;
+  const now = asked.open ? opens : null;
+  if (now !== drawn) setDrawn(now);
+  useEffect(() => {
+    if (!asked.open || !write.taken) return;
+    if (drawn === write.id) asked.close();
+    else if (!behind(write, listed)) act.begin(listed);
+  });
+  return now !== null && !write.taken;
 }
 
 function Issued({ invoice }: { invoice: Invoice }) {
@@ -1276,17 +1274,17 @@ function Issued({ invoice }: { invoice: Invoice }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState<string | null>(null);
   const say = useContext(Said);
-  // The panel one of the bar's actions opened. A payment's carries what it opens with.
-  const [panel, setPanel] = useState<
-    null | { kind: "send" } | { kind: "pay"; opened: { paid: string; paidOn: string } }
-  >(null);
-  const zone = useCompanyZone();
   // The payment and the email each panel is on, kept outside it so that closing it before an
   // answer came, or with none, does not forget what was sent.
   const pay = useAct<PaymentTyped>("pay", invoice.id);
   const send = useAct<string>("send", invoice.id);
   const paid = invoice.payments.map((p) => p.id);
   const mailed = invoice.sends.map((x) => x.id);
+  const paying = useAsked("pay");
+  const sending = useAsked("send");
+  const issued = invoice.state === "issued";
+  const payOpen = useActPanel(paying, pay, paid, issued && invoice.owedCents > 0);
+  const sendOpen = useActPanel(sending, send, mailed, issued);
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
   const readAgain = async (): Promise<Invoice | undefined> => {
     await refresh();
@@ -1335,7 +1333,6 @@ function Issued({ invoice }: { invoice: Invoice }) {
       },
     }),
   );
-  const issued = invoice.state === "issued";
   // The invoice's next step is its bar's main button; the others stand beside it in the
   // same order whatever the step, so each is where it was the last time.
   const next = mainAction({
@@ -1354,13 +1351,11 @@ function Issued({ invoice }: { invoice: Invoice }) {
             <WriteButton
               type="button"
               className={look("record")}
+              data-opens="pay"
               pending={behind(pay.write, paid)}
               onClick={() => {
                 pay.begin(paid);
-                setPanel({
-                  kind: "pay",
-                  opened: paymentOpened(invoice.owedCents, new Date(), zone),
-                });
+                paying.show();
               }}
             >
               {s.recordPayment}
@@ -1369,10 +1364,11 @@ function Issued({ invoice }: { invoice: Invoice }) {
           <WriteButton
             type="button"
             className={look("send")}
+            data-opens="send"
             pending={behind(send.write, mailed)}
             onClick={() => {
               send.begin(mailed);
-              setPanel({ kind: "send" });
+              sending.show();
             }}
           >
             {s.send}
@@ -1380,27 +1376,28 @@ function Issued({ invoice }: { invoice: Invoice }) {
           <PdfFile invoiceId={invoice.id} beside />
         </div>
       )}
-      {panel?.kind === "pay" && !pay.write.taken && (
+      {payOpen && (
         <PaymentForm
           invoice={invoice}
-          opened={panel.opened}
           write={pay.write}
+          keys={paying.keys}
           told={pay.told}
           onWrite={pay.on}
           readAgain={readAgain}
-          onClose={() => setPanel(null)}
+          onClose={paying.close}
           onEnd={end(pay, paymentsOf(invoice.id))}
           onSaid={(told) => pay.is() && pay.say(told)}
         />
       )}
-      {panel?.kind === "send" && !send.write.taken && (
+      {sendOpen && (
         <SendForm
           invoice={invoice}
           write={send.write}
+          keys={sending.keys}
           told={send.told}
           onWrite={send.on}
           readAgain={readAgain}
-          onClose={() => setPanel(null)}
+          onClose={sending.close}
           onEnd={end(send, sendsOf(invoice.id))}
           onSaid={(told) => send.is() && send.say(told)}
         />

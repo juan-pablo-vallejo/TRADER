@@ -24,11 +24,12 @@ import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { useClerkOn } from "../../providers";
-import { pick } from "../../record-form";
+import { changedIn, pick } from "../../record-form";
 import { DestructiveAction } from "../../row-editor";
 import { StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useRecordForm } from "../../use-record-form";
+import { useUnsaved } from "../../use-unsaved";
 import { useRole } from "../../use-role";
 import { MeForm } from "./me-form";
 import styles from "./settings.module.css";
@@ -136,6 +137,10 @@ function Details({ company }: { company: Company }) {
   const [note, setNote] = useState<string | null>(null);
   const [badTerms, setBadTerms] = useState(false);
   const [badPhone, setBadPhone] = useState(false);
+  useUnsaved(
+    changedIn(draftOf(form.opened), fields).length > 0,
+    `${t.unsaved.said} ${t.unsaved.ask}`,
+  );
   const change = (patch: Partial<Draft>) => {
     setNote(null);
     setBadTerms(false);

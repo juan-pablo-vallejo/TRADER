@@ -16,6 +16,7 @@ import { Note } from "../../note";
 import { useStrings } from "../../i18n";
 import { LANGUAGES, type Language } from "../../i18n/language";
 import { useTRPC } from "../../trpc";
+import { useUnsaved } from "../../use-unsaved";
 import styles from "./settings.module.css";
 import { WriteButton } from "../../write-button";
 
@@ -29,6 +30,11 @@ export function MeForm({ signInHref }: { signInHref: string }) {
   // phone is not edited here; what the server holds goes back as it is.
   const [draft, setDraft] = useState<{ name: string; phone: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const stored = me.data;
+  useUnsaved(
+    draft !== null && stored !== undefined && draft.name.trim() !== stored.name,
+    `${t.unsaved.said} ${t.unsaved.ask}`,
+  );
   const save = useMutation(
     trpc.me.update.mutationOptions({
       onSuccess: async () => {

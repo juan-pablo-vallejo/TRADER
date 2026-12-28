@@ -265,7 +265,10 @@
 /* A row that opens something: the palest tint under the pointer, and a chevron at its end
    that points the way in, clear of the cell's words and of the column's name. Not a table of
    figures, whose cells each open their own. */
-.table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
+.table:not(.lines)
+  tbody
+  tr:not([aria-current]):has(> td:first-child :is(.cellOpen, .rowLink)):hover
+  > td {
   background: var(--brand-navy-tint);
 }
 .table:not(.lines):has(tbody td:first-child :is(.cellOpen, .rowLink))
@@ -300,6 +303,38 @@
   > td {
   border-color: transparent;
   background: none;
+}
+/* The row whose record is open beside the list (data-table.tsx, `current`): the tint of what
+   is chosen and a bar at its left edge. */
+.table tbody tr[aria-current] > td {
+  background: var(--action-tint);
+}
+.table tbody tr[aria-current] > td:first-child {
+  box-shadow: inset calc(var(--rule) + var(--hairline)) 0 0 var(--action);
+}
+/* A column the panel beside the list would cover or cut is left out whole, and its room is
+   kept, so the others stay where they are: only the row's ground and hairline, and the
+   names' own ground, go on to the panel's edge. */
+.table :is(th, td)[data-covered] {
+  visibility: hidden;
+}
+.table tbody td[data-covered] {
+  position: relative;
+}
+.table :is(th, td)[data-covered]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--hairline));
+  visibility: visible;
+  background: inherit;
+  border-bottom: var(--hairline) solid var(--border);
+}
+.table thead th[data-covered]::before {
+  background: var(--surface);
+}
+.table tbody tr:last-child > td[data-covered]::before {
+  bottom: 0;
+  border-bottom: 0;
 }
 /* A second fact under the first, small and grey (data-table.tsx, `under`): only while the
    window is under 1024 px and the rows are a table's. The column of its own is left out
@@ -481,9 +516,13 @@
 /* While a question is open, the note of the act before it is not shown under it: a
    question not yet answered carries no word of outcome. The note that follows the
    question, or follows the part that holds it. */
-.confirm ~ [role="status"] > p,
-:has(> .confirm) ~ [role="status"] > p {
+:is(.confirm, .asked) ~ [role="status"] > p,
+:has(> :is(.confirm, .asked)) ~ [role="status"] > p {
   display: none;
+}
+/* The button whose question stands in the panel's foot (row-editor.tsx): its room is kept. */
+.asked {
+  visibility: hidden;
 }
 
 /* Rows the narrow way whenever the table's own column is under 700 px: a phone, a small

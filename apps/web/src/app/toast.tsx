@@ -27,7 +27,7 @@ const TOAST_MS = 7000;
 
 // Where the toast is drawn: the last modal panel opened, or the page.
 function host(): Element {
-  const open = document.querySelectorAll("dialog[open]");
+  const open = document.querySelectorAll("dialog:modal");
   return open.length > 0 ? open[open.length - 1]! : document.body;
 }
 // Told whenever a panel opens, closes or leaves the page.

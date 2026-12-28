@@ -7,17 +7,46 @@
 // fact may stand under a first (`under`): it is drawn in both places, and the styles show
 // one, so nothing here waits to learn how wide the window is.
 // A row the person's own write just added fades in (use-fresh-rows.ts).
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 
+import { firstCovered } from "./beside";
 import { EmptyState } from "./empty-state";
 import { LoadingRows } from "./loading-rows";
 import table from "./table.module.css";
 import { useFreshRows } from "./use-fresh-rows";
 
-// The control that opens a row's record, by the row's key: where a panel opened by its
-// address hands the focus back (side-panel.tsx).
-export const rowOpener = (key: string): HTMLElement | null =>
-  document.querySelector<HTMLElement>(`[data-open="${CSS.escape(key)}"]`);
+// The columns that the panel beside the list would cover or cut, marked, each whole
+// (table.module.css, `data-covered`): the others stand where they stood. Marked on the page
+// itself after each draw, and again as the window changes.
+function useCovered(list: RefObject<HTMLTableElement | null>, on: boolean): void {
+  useLayoutEffect(() => {
+    const held = list.current;
+    if (held === null) return;
+    const mark = () => {
+      const panel = on ? document.querySelector<HTMLElement>("main dialog[open]") : null;
+      const heads = [...held.querySelectorAll("thead th")];
+      const from =
+        panel === null
+          ? heads.length
+          : firstCovered(
+              heads.map((th) => th.getBoundingClientRect().right),
+              document.documentElement.clientWidth - panel.offsetWidth,
+            );
+      for (const row of held.rows)
+        for (const [at, cell] of [...row.cells].entries())
+          cell.toggleAttribute("data-covered", at >= from);
+    };
+    mark();
+    if (!on) return;
+    const sized = new ResizeObserver(mark);
+    sized.observe(held);
+    window.addEventListener("resize", mark);
+    return () => {
+      sized.disconnect();
+      window.removeEventListener("resize", mark);
+    };
+  });
+}
 
 export type Column<Row> = {
   key: string;
@@ -64,6 +93,7 @@ export function DataTable<Row>({
   groupOf,
   totalLabel,
   lines = false,
+  current,
   className,
 }: {
   // Names the table; read by a screen reader, not drawn.
@@ -86,12 +116,15 @@ export function DataTable<Row>({
   totalLabel?: string;
   // A table of figures by column: a narrow row gives each cell its own line.
   lines?: boolean;
+  // The row whose record stands open beside the list (side-panel.tsx), by its key.
+  current?: string;
   // A screen's own class on the table: its stacked rows' lines (job-screen.tsx).
   className?: string;
 }) {
   const list = useRef<HTMLTableElement>(null);
   // The empty state is a drawn list with no rows: the first row added to it is new.
   useFreshRows(list, failed !== undefined || loading || busy ? null : rows.map(rowKey));
+  useCovered(list, current !== undefined);
   if (failed !== undefined) return <>{failed}</>;
   if (loading) return <LoadingRows names />;
   if (rows.length === 0) return <EmptyState text={empty} action={emptyAction} />;
@@ -167,7 +200,11 @@ export function DataTable<Row>({
             </tr>
           )}
           {group.rows.map((row) => (
-            <tr key={rowKey(row)} data-row={rowKey(row)}>
+            <tr
+              key={rowKey(row)}
+              data-row={rowKey(row)}
+              aria-current={rowKey(row) === current || undefined}
+            >
               {columns.map((c, index) => {
                 const opens = c.open?.(row) ?? null;
                 const content = c.cell(row);

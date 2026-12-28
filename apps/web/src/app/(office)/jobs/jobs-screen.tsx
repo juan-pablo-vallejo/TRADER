@@ -14,7 +14,7 @@ import { JOBSITE_RADIUS_M, pinUrl } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -26,12 +26,8 @@ import type { Catalog } from "../../i18n/en";
 import { JobsTabs } from "../../jobs-tabs";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
-import {
-  PageHeader,
-  CREATE_FORM_ID,
-  focusCreateAction,
-  focusCreateForm,
-} from "../../page-header";
+import { PageHeader } from "../../page-header";
+import { PanelFoot } from "../../panel-foot";
 import { changedIn, pick } from "../../record-form";
 import { DestructiveAction, EditorSection } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
@@ -39,7 +35,8 @@ import { StatusBadge, ToneIcon } from "../../status-badge";
 import { JOB_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useRecordForm } from "../../use-record-form";
-import { useAsked, useUrlFilters } from "../../use-url-filters";
+import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
+import { useWide } from "../../use-wide";
 import { type Facts, factsOf, factsSaid, factsSeen } from "./facts";
 import styles from "./jobs.module.css";
 import { locationOf, type LocationProblem } from "./location";
@@ -53,9 +50,10 @@ type Customers = NonNullable<ReturnType<typeof useCustomers>["data"]>;
 type Status = Row["status"];
 const STATUSES = ["open", "complete", "archived"] as const satisfies readonly Status[];
 
-// The status shown and the job whose panel is open, in the address.
+// The status shown, in the address, and the job whose panel is open.
 // `from`: "page" when the panel was opened from the job's own page (job-screen.tsx).
-const JOBS_FILTERS = { status: "open", job: "", from: "" };
+const JOBS_FILTERS = { status: "open" };
+const JOB_PANEL = { job: "", from: "" };
 
 // The customer select's own value for "add one here".
 const NEW_CUSTOMER = "new";
@@ -145,31 +143,36 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   const list = useJobs();
   const customers = useCustomers();
   const [filters, setFilters] = useUrlFilters(JOBS_FILTERS);
+  const panel = usePanel(JOB_PANEL);
   const router = useRouter();
-  const [addingHere, setAdding] = useState(false);
-  // The command menu's New job asks for the same form by the address.
-  const [asked, clearAsked] = useAsked("job");
-  const adding = addingHere || asked;
+  // The Add form: its button's, and the command menu's New job.
+  const asked = useAsked("job");
   const [note, setNote] = useState<string | null>(null);
   // What the last added job's lookup found, said under the note.
   const [added, setAdded] = useState<Lookup>(null);
   const failed = blocking([list, customers]);
   const ready = list.data !== undefined && customers.data !== undefined;
-  const toggleAdding = () => {
+  const add = () => {
     setNote(null);
     setAdded(null);
-    setAdding(!adding);
-    clearAsked();
+    asked.show();
   };
   const shown: Status | "all" =
     filters.status === "all" || (STATUSES as readonly string[]).includes(filters.status)
       ? (filters.status as Status | "all")
       : "open";
-  const opened = list.data?.find((row) => row.id === filters.job);
-  // The job whose panel is open stays in the table whatever the preset says: a status
-  // change under "Open" would otherwise take its row away behind the panel.
+  const opened = list.data?.find((row) => row.id === panel.values.job);
+  const wide = useWide();
+  // The open job as it was opened. Its row is in the list whatever the preset says, for one
+  // opened by its address too, until its status is changed under a preset that leaves it out.
+  const [was, setWas] = useState<{ id: string; status: Status } | null>(null);
+  if (opened === undefined ? was !== null : was?.id !== opened.id)
+    setWas(opened === undefined ? null : { id: opened.id, status: opened.status });
+  const changed = was !== null && opened !== undefined && opened.status !== was.status;
+  const left = changed && was.status === shown;
   const rows = (list.data ?? []).filter(
-    (j) => shown === "all" || j.status === shown || j.id === filters.job,
+    (j) =>
+      shown === "all" || j.status === shown || (j.id === panel.values.job && !changed),
   );
   return (
     <>
@@ -196,26 +199,31 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
         }
         action={{
           label: t.addJob,
-          open: adding,
+          opens: "job",
           held: !ready,
-          onToggle: toggleAdding,
+          onOpen: add,
         }}
       />
       <RefreshFailed reads={[list, customers]} />
-      {adding && customers.data !== undefined && list.data !== undefined && (
-        <CreateForm
-          customers={customers.data}
-          onDone={(name, lookup) => {
-            setAdding(false);
-            clearAsked();
-            // A new job is open: under a filter that hides open jobs the list changes to
-            // the one that shows it, so what was just added is on screen.
-            if (shown !== "open" && shown !== "all") setFilters({ status: "open" });
-            setNote(t.jobForm.added(name));
-            setAdded(lookup);
-            focusCreateAction();
-          }}
-        />
+      {asked.open && customers.data !== undefined && list.data !== undefined && (
+        <SidePanel
+          title={t.addJob}
+          opensFrom="job"
+          keys={asked.keys}
+          onClose={asked.close}
+        >
+          <CreateForm
+            customers={customers.data}
+            onDone={(name, lookup) => {
+              asked.close();
+              // A new job is open: under a filter that hides open jobs the list changes to
+              // the one that shows it, so what was just added is on screen.
+              if (shown !== "open" && shown !== "all") setFilters({ status: "open" });
+              setNote(t.jobForm.added(name));
+              setAdded(lookup);
+            }}
+          />
+        </SidePanel>
       )}
       <Note text={note} tone="saved" />
       <LookupResult lookup={added} />
@@ -232,21 +240,16 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
           <JobsTable
             rows={rows}
             every={shown === "all"}
-            onOpen={(id) => setFilters({ job: id })}
+            current={wide ? opened?.id : undefined}
+            onOpen={(id) => panel.show({ job: id })}
             // Nothing at all yet: the way on is the first job. A filter that leaves
             // nothing: the way out is every job.
             empty={(list.data ?? []).length === 0 ? t.noJobsYet : t.emptyJobs}
             emptyAction={
               (list.data ?? []).length === 0 ? (
-                adding ? undefined : (
-                  <button
-                    type="button"
-                    className={controls.secondary}
-                    onClick={toggleAdding}
-                  >
-                    {t.firstJob}
-                  </button>
-                )
+                <button type="button" className={controls.secondary} onClick={add}>
+                  {t.firstJob}
+                </button>
               ) : (
                 <button
                   type="button"
@@ -262,15 +265,32 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
             <SidePanel
               title={opened.name}
               returnTo={opened.id}
+              keys={panel.keys}
               // Opened from the job's own page, it goes back there: the person is where
               // they were. Opened from this list, it closes onto the list.
               onClose={() =>
-                filters.from === "page"
+                panel.values.from === "page"
                   ? router.push(`/jobs/${opened.id}`)
-                  : setFilters({ job: "" })
+                  : panel.close()
               }
-              wide
             >
+              {/* On the page before its words, so they are said as they come. */}
+              <div role="status">
+                {left && (
+                  <p className={`body ${styles.left}`}>
+                    <ToneIcon tone="done" />
+                    <span>
+                      <strong className="body-strong">
+                        {`${t.jobStatus[opened.status]}.`}
+                      </strong>{" "}
+                      {t.jobForm.leftList.gone(t.jobStatus[was.status])}{" "}
+                      <button type="button" onClick={() => setFilters({ status: "all" })}>
+                        {t.jobForm.leftList.show}
+                      </button>
+                    </span>
+                  </p>
+                )}
+              </div>
               <EditorSection heading={t.details}>
                 <FactsEditor key={opened.id} row={opened} customers={customers.data!} />
               </EditorSection>
@@ -286,6 +306,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
 function JobsTable({
   rows,
   every,
+  current,
   onOpen,
   empty,
   emptyAction,
@@ -293,6 +314,8 @@ function JobsTable({
   rows: Rows;
   // Jobs of every status: only then does the status say more than the filter chosen above.
   every: boolean;
+  // The job open beside the list.
+  current: string | undefined;
   onOpen: (jobId: string) => void;
   empty: string;
   emptyAction: React.ReactNode;
@@ -302,12 +325,19 @@ function JobsTable({
     {
       key: "job",
       header: t.job,
-      // A job's name, anywhere in the office, goes to its own page.
+      // A job's name, anywhere in the office, goes to its own page. With a job open beside
+      // the list, which covers Edit, a plain press on another's opens that one in its place.
       cell: (row) => (
         <Link
           className={table.rowLink}
           href={`/jobs/${row.id}`}
           aria-label={t.jobPage.openJob(row.name)}
+          onClick={(e) => {
+            if (current === undefined || current === row.id) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            onOpen(row.id);
+          }}
         >
           {row.name}
         </Link>
@@ -369,6 +399,7 @@ function JobsTable({
       columns={columns}
       rows={rows}
       rowKey={(row) => row.id}
+      current={current}
       empty={empty}
       emptyAction={emptyAction}
     />
@@ -546,8 +577,7 @@ function CreateForm({
   const [facts, setFacts] = useState<NewFacts>(EMPTY);
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
-  // Opened by the address (the command menu's New job), the form takes the focus itself.
-  useEffect(() => void focusCreateForm(), []);
+  const formId = useId();
   // A customer made by a first press and kept: if the job is then refused, a second press
   // does not make the customer twice.
   const [made, setMade] = useState<{ name: string; id: string } | null>(null);
@@ -618,13 +648,7 @@ function CreateForm({
     }
   };
   return (
-    <form
-      id={CREATE_FORM_ID}
-      aria-label={t.addJob}
-      className={controls.card}
-      noValidate
-      onSubmit={(e) => void submit(e)}
-    >
+    <form id={formId} aria-label={t.addJob} noValidate onSubmit={(e) => void submit(e)}>
       <FactsFields
         id="new-job"
         customers={customers}
@@ -636,10 +660,16 @@ function CreateForm({
         mayAddCustomer
         errors={problemAt(t, refused)}
       />
-      <WriteButton type="submit" className={controls.primary} pending={busy}>
-        {t.addJob}
-      </WriteButton>
-      <Note text={note} />
+      <PanelFoot note={<Note text={note} />}>
+        <WriteButton
+          type="submit"
+          form={formId}
+          className={controls.primary}
+          pending={busy}
+        >
+          {t.addJob}
+        </WriteButton>
+      </PanelFoot>
     </form>
   );
 }
@@ -652,6 +682,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<LocationProblem | null>(null);
   const [found, setFound] = useState<Lookup>(null);
+  const formId = useId();
   const save = useMutation(
     trpc.job.update.mutationOptions({
       onSuccess: async (answer) => {
@@ -699,7 +730,7 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
     });
   };
   return (
-    <form noValidate onSubmit={submit}>
+    <form id={formId} noValidate onSubmit={submit}>
       <FactsFields
         id={`job-${row.id}`}
         customers={customers}
@@ -712,11 +743,18 @@ function FactsEditor({ row, customers }: { row: Row; customers: Customers }) {
         mayAddCustomer={false}
         errors={{ ...form.errors, ...problemAt(t, refused) }}
       />
-      {/* The panel's one main button, as the add form's is. */}
-      <WriteButton type="submit" className={controls.primary} pending={save.isPending}>
-        {t.saveDetails}
-      </WriteButton>
-      <Note text={form.stopped ?? note} />
+      {/* The panel's one main button, as the add form's is. The status under this form is
+          set by itself, beside its own button. */}
+      <PanelFoot note={<Note text={form.stopped ?? note} />}>
+        <WriteButton
+          type="submit"
+          form={formId}
+          className={controls.primary}
+          pending={save.isPending}
+        >
+          {t.saveDetails}
+        </WriteButton>
+      </PanelFoot>
       <LookupResult lookup={found} />
     </form>
   );

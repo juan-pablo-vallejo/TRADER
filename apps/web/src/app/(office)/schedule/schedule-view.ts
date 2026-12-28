@@ -32,6 +32,8 @@ export type { Issue };
 export type View = "employee" | "jobsite";
 export const SCHEDULE_FILTERS = { week: "", day: "", view: "employee", who: "" };
 type ScheduleFilters = typeof SCHEDULE_FILTERS;
+// The shift whose panel is open, by its id.
+export const SHIFT_PANEL = { shift: "" };
 
 export function scheduleOf(
   filters: ScheduleFilters,

@@ -220,9 +220,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-4. The office's side panel: one of 512 px for every record and every Add, its buttons in a
-   foot that stays; from 1,024 px the list beside it stays in use; Back closes it first, and
-   typed text is asked about before it is lost.
 5. The office's motion: a record opens in 180 ms over 8 px and leaves in 120; old figures
    leave with the press, grey bars from 300 ms; Undo stays 8 s and fades; Schedule says
    "moved" only once the server has answered.

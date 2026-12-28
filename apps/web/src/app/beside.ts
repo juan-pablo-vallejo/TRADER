@@ -1,0 +1,82 @@
+// A list and the record open beside it (side-panel.tsx, data-table.tsx): where the panel
+// starts, which of the list's columns it leaves in sight, and how the focus goes between
+// the two. Where nothing is beside anything, only what is in sight and a row's control.
+
+// What takes the focus in a list, and in a panel.
+export const STOP = "a[href], button:not(:disabled)";
+const FIELD = ":is(input:not([type=hidden]), select, textarea):not(:disabled)";
+const STOPS = `${STOP}, ${FIELD}, summary, [tabindex="0"]`;
+
+// Whether it is in sight: drawn, and not in a column the panel covers.
+export const isShown = (el: Element | null): el is HTMLElement =>
+  el instanceof HTMLElement &&
+  el.offsetParent !== null &&
+  getComputedStyle(el).visibility !== "hidden";
+
+// The first of a table's columns that the panel would cover or cut, by where each column
+// ends and where the panel starts; as many as there are when it reaches none. The first
+// column names the row, and stays.
+export function firstCovered(ends: readonly number[], panel: number): number {
+  const at = ends.findIndex((end, index) => index > 0 && end > panel);
+  return at === -1 ? ends.length : at;
+}
+
+const rowsNow = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>("main tr[data-row]"),
+];
+const rowOf = (key: string): HTMLElement | undefined =>
+  rowsNow().find((row) => row.dataset.row === key);
+const stopsIn = (el: Element, stops: string): HTMLElement[] =>
+  [...el.querySelectorAll(stops)].filter(isShown);
+
+// Where a record's row stands in its list, from the top; -1 when it is not there.
+export const rowIndex = (key: string): number =>
+  rowsNow().findIndex((row) => row.dataset.row === key);
+// The control of a row that stands for its record: what opens it (data-table.tsx,
+// `data-open`), or, with that one covered, the row's first.
+const controlOf = (row: HTMLElement | undefined): HTMLElement | null => {
+  if (row === undefined) return null;
+  const opener = row.querySelector("[data-open]");
+  return isShown(opener) ? opener : (stopsIn(row, STOP)[0] ?? null);
+};
+export const rowControl = (key: string): HTMLElement | null => controlOf(rowOf(key));
+// The row that took the place of one that left the list: the last, where it was the last.
+export function controlAt(index: number): HTMLElement | null {
+  const rows = rowsNow();
+  return index === -1 ? null : controlOf(rows[Math.min(index, rows.length - 1)]);
+}
+
+// The top of the list as it stands in the window: under the header and the strip of
+// filters, which stay in view, and never over what stands between them and the list.
+export function listTop(): number {
+  const [header, strip, list] = ["header", "main > [data-strip]", "main [data-keys]"].map(
+    (at) => document.querySelector(at)?.getBoundingClientRect(),
+  );
+  return Math.max(0, header?.bottom ?? 0, strip?.bottom ?? 0, list?.top ?? 0);
+}
+
+// Where Tab goes, with a record's panel beside its list: from the record's row into the
+// panel, from the panel's last control on to the next row, and the same way back. Null
+// leaves it to the browser; "past" too, with the panel, which stands after the whole list
+// on the page, stepped over.
+export function tabFrom(
+  panel: HTMLElement,
+  key: string,
+  back: boolean,
+): HTMLElement | "past" | null {
+  const active = document.activeElement;
+  const inside = stopsIn(panel, STOPS);
+  const [first, last] = [inside[0] ?? null, inside.at(-1) ?? null];
+  const control = rowControl(key);
+  const next =
+    rowsNow()
+      .slice(rowIndex(key) + 1)
+      .flatMap((row) => stopsIn(row, STOP))[0] ?? null;
+  if (control !== null) {
+    if (!back && active === control) return first;
+    if (back && active === first) return control;
+    if (!back && active === last) return next;
+    if (back && next !== null && active === next) return last;
+  }
+  return panel.contains(active) ? null : "past";
+}

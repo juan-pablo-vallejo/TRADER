@@ -444,6 +444,7 @@ export const en = {
     explain:
       "A draft is yours to change. Issuing gives it the next number and freezes it; after that the only change is to void it.",
     newDraft: "New invoice",
+    newDraftExplain: "Starts a draft. Nothing is sent.",
     job: "Job",
     chooseJob: "Choose a job",
     firstDraft: "Start the first invoice",
@@ -739,8 +740,13 @@ export const en = {
   role: "Role",
   status: "Status",
   edit: "Edit",
-  unsavedInPanel:
-    "What you changed here is not saved. Save it, or press Escape again to discard it.",
+  // Asked before a panel, Settings or Me is left with something not saved.
+  unsaved: {
+    said: "What you changed here is not saved.",
+    ask: "Discard it?",
+    keep: "Keep editing",
+    discard: "Discard",
+  },
   close: "Close",
   emailTaken: "Another person already has that email.",
   phoneTaken: "Another person already has that mobile number.",
@@ -954,6 +960,7 @@ export const en = {
   // Customers
   emptyCustomers: "No customers yet.",
   addCustomer: "Add customer",
+  addCustomerPrinted: "Printed on their invoices, except the notes",
   customerAdded: (name: string) => `${name} added.`,
   address: "Address",
   phone: "Phone",
@@ -971,6 +978,12 @@ export const en = {
   jobForm: {
     open: (name: string) => `Open ${name}`,
     editShort: "Edit",
+    // A job set to a status the list does not show: said in its panel, by the words of the
+    // statuses themselves.
+    leftList: {
+      gone: (shown: string) => `It is no longer under ${shown}.`,
+      show: "Show it under All",
+    },
     added: (name: string) => `${name} added.`,
     newCustomer: "+ A new customer",
     newCustomerName: "New customer's name",

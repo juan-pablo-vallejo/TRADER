@@ -199,7 +199,7 @@ export function CommandMenu() {
       if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey)) return;
       if (event.altKey || event.shiftKey) return;
       // Over another panel it would be a second modal: that panel is finished first.
-      const other = document.querySelector("dialog[open]:not([data-command])");
+      const other = document.querySelector("dialog:modal:not([data-command])");
       if (other !== null) return;
       event.preventDefault();
       setOpen((o) => !o);

@@ -6,29 +6,30 @@
 // the history entry (a filter is not a page to go back through) and keeps the scroll. The
 // address alone changes: the browser reads what the filter asks for, and the page is not
 // asked of the server again.
-import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+//
+// The side panel a screen has open is in the address too, and is a step to go back through:
+// `usePanel` for a record's, `useAsked` for one that a button or the command menu opens.
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { mayLeave } from "./leave-guard";
+import {
+  claim,
+  isStep,
+  onTravel,
+  open,
+  put,
+  remember,
+  soon,
+  stepBack,
+} from "./panel-step";
 import { readFilters, writeFilters } from "./url-filters";
 
 export { readFilters, writeFilters };
 
-// What a screen was asked to open by the command menu, named in the address as `?do=`:
-// New shift, New invoice, Invite a person, Export hours. The screen opens its own form
-// while it is asked, and clears the asking when that form closes.
-const ASKED = { do: "" };
-export function useAsked(name: string): [boolean, () => void] {
-  const [filters, set] = useUrlFilters(ASKED);
-  const asked = filters.do === name;
-  const clear = useCallback(() => {
-    if (asked) set({ do: "" });
-  }, [asked, set]);
-  return [asked, clear];
-}
+type Change<K extends string> = Partial<Record<K, string>>;
 
-export function useUrlFilters<K extends string>(
-  defaults: Record<K, string>,
-): [Record<K, string>, (change: Partial<Record<K, string>>) => void] {
+function useAddress<K extends string>(defaults: Record<K, string>) {
   const path = usePathname();
   const params = useSearchParams();
   const fromAddress = useMemo(() => readFilters(defaults, params), [defaults, params]);
@@ -36,10 +37,7 @@ export function useUrlFilters<K extends string>(
   // look checked. When the address changes (the change landing, or the back button) it is
   // the truth again.
   const address = params.toString();
-  const [ahead, setAhead] = useState<{
-    at: string;
-    change: Partial<Record<K, string>>;
-  } | null>(null);
+  const [ahead, setAhead] = useState<{ at: string; change: Change<K> } | null>(null);
   if (ahead !== null && ahead.at !== address) setAhead(null);
   const filters = useMemo(
     () =>
@@ -48,24 +46,115 @@ export function useUrlFilters<K extends string>(
         : fromAddress,
     [ahead, address, fromAddress],
   );
+  // By the address drawn last: a toast's button may hold on to a screen drawn before it.
+  const drawn = useRef(address);
+  useEffect(() => {
+    drawn.current = address;
+  }, [address]);
+  const foresee = useCallback((change: Change<K>) => {
+    const at = drawn.current;
+    setAhead((held) => ({
+      at,
+      change: held?.at === at ? { ...held.change, ...change } : change,
+    }));
+  }, []);
+  useEffect(() => onTravel(() => setAhead(null)), []);
+  // The address with a change made to it as it stands then, not as it was last drawn: a
+  // second change may come before the first is drawn. Null once the screen was left: the
+  // address is another's.
+  const changed = useCallback(
+    (change: Change<K>) =>
+      window.location.pathname === path
+        ? `${path}${writeFilters(defaults, change, window.location.search)}`
+        : null,
+    [defaults, path],
+  );
+  useEffect(remember);
+  return { filters, fromAddress, foresee, changed };
+}
+
+export function useUrlFilters<K extends string>(
+  defaults: Record<K, string>,
+): [Record<K, string>, (change: Change<K>) => void] {
+  const { filters, foresee, changed } = useAddress(defaults);
   const set = useCallback(
-    (change: Partial<Record<K, string>>) => {
-      setAhead((held) => ({
-        at: address,
-        change: held?.at === address ? { ...held.change, ...change } : change,
-      }));
-      // Made on the address as it stands then, not as it was last drawn: a second change
-      // may come before the first is drawn. Next's router follows `replaceState` from its
-      // own effects on, which run after a screen's: a change a screen makes as the page
-      // loads waits for them.
-      queueMicrotask(() => {
-        // The screen was left meanwhile: the address is another's.
-        if (window.location.pathname !== path) return;
-        const query = writeFilters(defaults, change, window.location.search);
-        window.history.replaceState(null, "", `${path}${query}`);
+    (change: Change<K>) => {
+      foresee(change);
+      soon(() => {
+        const to = changed(change);
+        if (to !== null) put(to);
       });
     },
-    [address, defaults, path],
+    [foresee, changed],
   );
   return [filters, set];
+}
+
+// A side panel by its names in the address. It is open while the first of them is there.
+// `show` opens it, or opens another record in its place: the names it is not given go. It
+// asks first where that leaves something not saved (leave-guard.ts). `close` takes the step
+// it added out again (panel-step.ts), and `goOn` gives that step to another page, so Back
+// from there returns to the list. `keys` are the names, for the panel (side-panel.tsx).
+// `address`: the names as the address itself has them, which follows a moment later.
+export function usePanel<K extends string>(defaults: Record<K, string>) {
+  const router = useRouter();
+  const { filters: values, fromAddress, foresee, changed } = useAddress(defaults);
+  const keys = useMemo(() => Object.keys(defaults) as K[], [defaults]);
+  const isOpen = values[keys[0]!] !== defaults[keys[0]!];
+  useEffect(() => {
+    if (isOpen) claim(keys);
+  }, [isOpen, keys]);
+  const show = useCallback(
+    (change: Change<K>) => {
+      const next = { ...defaults, ...change };
+      const go = () => {
+        foresee(next);
+        soon(() => {
+          const to = changed(next);
+          if (to === null) return;
+          const there = new URLSearchParams(window.location.search).has(keys[0]!);
+          if (there) put(to);
+          else open(to, keys);
+        });
+      };
+      const to = changed(next);
+      if (to !== null && mayLeave(to, window.location.href, go)) go();
+    },
+    [changed, defaults, foresee, keys],
+  );
+  const close = useCallback(() => {
+    foresee(defaults);
+    soon(() => {
+      const to = changed(defaults);
+      if (to === null || !new URLSearchParams(window.location.search).has(keys[0]!))
+        return;
+      if (isStep(keys)) stepBack();
+      else put(to);
+    });
+  }, [changed, defaults, foresee, keys]);
+  const goOn = useCallback(
+    (href: string) => {
+      if (isStep(keys)) return router.replace(href);
+      const to = changed(defaults);
+      if (to !== null) put(to);
+      router.push(href);
+    },
+    [changed, defaults, keys, router],
+  );
+  return { values, address: fromAddress, open: isOpen, show, close, goOn, keys };
+}
+
+// What a screen was asked to open, named in the address as `?do=`: by its own button or by
+// the command menu (New shift, New invoice, Invite a person, Export hours). A new shift may
+// be for one person on one day.
+const ASKED: Record<string, string> = { do: "" };
+const PLANNED: Record<string, string> = { do: "", who: "", day: "" };
+export function useAsked(name: string) {
+  const panel = usePanel(name === "shift" ? PLANNED : ASKED);
+  const { show: showPanel } = panel;
+  const show = useCallback(
+    (of: { who?: string; day?: string } = {}) => showPanel({ do: name, ...of }),
+    [name, showPanel],
+  );
+  return { ...panel, open: panel.values.do === name, show };
 }

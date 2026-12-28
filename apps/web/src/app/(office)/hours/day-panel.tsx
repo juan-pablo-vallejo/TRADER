@@ -17,7 +17,14 @@
 // can be linked.
 import { dayIn, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 
 import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -28,7 +35,8 @@ import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../fail
 import { LoadingRows } from "../../loading-rows";
 import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
-import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
+import { PanelContext, PanelFoot } from "../../panel-foot";
+import { DestructiveAction, EditorSection } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { useInstant } from "../../now";
 import { SidePanel } from "../../side-panel";
@@ -121,12 +129,14 @@ export function DayPanel({
   workerId,
   day,
   signInHref,
+  keys,
   onClose,
   onTold,
 }: {
   workerId: string;
   day: string;
   signInHref: string;
+  keys: readonly string[];
   onClose: () => void;
   onTold: (told: Told) => void;
 }) {
@@ -145,7 +155,7 @@ export function DayPanel({
       ? f.weekDay(day)
       : t.dayOf(ledger.data.worker.name, f.weekDay(day));
   return (
-    <SidePanel title={title} onClose={onClose} wide>
+    <SidePanel title={title} keys={keys} onClose={onClose}>
       <Ledger asked={asked} signInHref={signInHref} onTold={onTold} />
     </SidePanel>
   );
@@ -284,9 +294,16 @@ function Ledger({
     trpc.shift.week.queryOptions({ weekStart: mondayOf(asked.from) }),
   );
   const queryClient = useQueryClient();
+  const panel = useContext(PanelContext);
   const [open, setOpen] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const panelOpen = useOnScreen();
+  // An editor that closes hands the focus back to what opened it, once that is drawn: Add
+  // missing hours is in the foot only while no editor is open.
+  const [back, setBack] = useState<string | null>(null);
+  useEffect(() => {
+    if (open === null && back !== null) document.getElementById(toggleId(back))?.focus();
+  }, [open, back]);
   if (ledger.isPending) return <LoadingRows rows={3} />;
   if (blocking([ledger]) !== undefined || ledger.data === undefined) {
     return (
@@ -313,9 +330,16 @@ function Ledger({
     status: j.status,
   }));
 
+  // One editor at a time, its buttons in the foot. Closed, the focus goes back to what
+  // opened it.
+  const close = (key: string) => {
+    setBack(key);
+    setOpen(null);
+  };
   const toggle = (key: string) => {
     setNotice(null);
-    setOpen((was) => (was === key ? null : key));
+    if (open === key) close(key);
+    else setOpen(key);
   };
   // A correction that was written closes its editor and hands focus back to what opened it; one
   // the ledger had moved under stays open on the ledger as it is now. Either way the ledger
@@ -349,8 +373,7 @@ function Ledger({
     const at = elsewhere === null ? key : MISSING;
     setNotice({ key: at, text, ok: saved });
     if (!saved || !inEditor) return;
-    setOpen(null);
-    document.getElementById(toggleId(at))?.focus();
+    close(at);
   };
   const noteFor = (key: string) => (
     <Note
@@ -377,19 +400,21 @@ function Ledger({
           <p className="body-strong">{t.hoursOpenSince(f.day(openElsewhere.day))}</p>
         </div>
       )}
-      <div className={styles.actions}>
-        <button
-          id={toggleId(MISSING)}
-          type="button"
-          className={controls.secondary}
-          aria-expanded={open === MISSING}
-          aria-controls={`correct-${MISSING}`}
-          onClick={() => toggle(MISSING)}
-        >
-          {t.addMissingHours}
-        </button>
-        {noteFor(MISSING)}
-      </div>
+      {/* While an editor has the foot, what is said of missing hours stands here. */}
+      {open === null ? (
+        <PanelFoot onCancel={null} note={noteFor(MISSING)}>
+          <button
+            id={toggleId(MISSING)}
+            type="button"
+            className={controls.secondary}
+            onClick={() => toggle(MISSING)}
+          >
+            {t.addMissingHours}
+          </button>
+        </PanelFoot>
+      ) : (
+        noteFor(MISSING)
+      )}
       {open === MISSING && (
         <MissingHours
           workerId={r.worker.id}
@@ -397,6 +422,7 @@ function Ledger({
           jobs={jobOptions}
           from={missingDraft(planned.data, r.worker.id, asked.from, jobOptions)}
           onDone={settle(MISSING)}
+          onCancel={() => toggle(MISSING)}
         />
       )}
       {r.sessions.length === 0 ? (
@@ -434,7 +460,7 @@ function Ledger({
                 className={controls.textAction}
                 aria-expanded={open === s.rootEventId}
                 aria-controls={`correct-${s.rootEventId}`}
-                onClick={() => toggle(s.rootEventId)}
+                onClick={() => panel?.leave(() => toggle(s.rootEventId))}
               >
                 {t.correct}
                 <span className="visually-hidden">{`: ${s.job.name}, ${f.stamp(s.startedAt, zone)}`}</span>
@@ -451,6 +477,7 @@ function Ledger({
                 zone={zone}
                 jobs={jobOptions}
                 onDone={settle(s.rootEventId)}
+                onCancel={() => toggle(s.rootEventId)}
               />
             )}
           </div>
@@ -628,12 +655,14 @@ function SessionCorrection({
   zone,
   jobs,
   onDone,
+  onCancel,
 }: {
   session: LedgerSession;
   workerId: string;
   zone: string;
   jobs: JobOption[];
   onDone: (outcome: Outcome, inEditor: boolean) => void;
+  onCancel: () => void;
 }) {
   const { t, f } = useStrings();
   const id = session.rootEventId;
@@ -771,22 +800,30 @@ function SessionCorrection({
           {t.addEntry}
         </button>
       </EditorSection>
-      <EditorSection>
-        <WriteButton type="submit" className={controls.secondary} pending={sending}>
+      <PanelFoot
+        onCancel={onCancel}
+        note={<Refusal text={refusal} />}
+        end={
+          voided ? undefined : (
+            <DestructiveAction
+              quiet
+              label={t.voidSession}
+              effect={t.voidSessionEffect}
+              disabled={sending}
+              onConfirm={() => send(voidOperation(session))}
+            />
+          )
+        }
+      >
+        <WriteButton
+          type="submit"
+          form={`correct-${id}`}
+          className={controls.primary}
+          pending={sending}
+        >
           {t.saveCorrection}
         </WriteButton>
-        <Refusal text={refusal} />
-      </EditorSection>
-      {!voided && (
-        <EditorFooter>
-          <DestructiveAction
-            label={t.voidSession}
-            effect={t.voidSessionEffect}
-            disabled={sending}
-            onConfirm={() => send(voidOperation(session))}
-          />
-        </EditorFooter>
-      )}
+      </PanelFoot>
     </form>
   );
 }
@@ -801,6 +838,7 @@ function MissingHours({
   jobs,
   from,
   onDone,
+  onCancel,
 }: {
   workerId: string;
   zone: string;
@@ -809,6 +847,7 @@ function MissingHours({
   // or the schedule not read yet.
   from: { jobId: string; start: string; end: string } | null;
   onDone: (outcome: Outcome, inEditor: boolean) => void;
+  onCancel: () => void;
 }) {
   const { t } = useStrings();
   const [held, setHeld] = useState(() => missingForm(null, from));
@@ -880,15 +919,17 @@ function MissingHours({
         />
       </div>
       <PreviewLine preview={missingPreview(draft, zone)} />
-      <WriteButton
-        type="submit"
-        className={controls.secondary}
-        pending={sending}
-        disabled={draft.jobId === ""}
-      >
-        {t.addHours}
-      </WriteButton>
-      <Refusal text={refusal} />
+      <PanelFoot onCancel={onCancel} note={<Refusal text={refusal} />}>
+        <WriteButton
+          type="submit"
+          form={`correct-${MISSING}`}
+          className={controls.primary}
+          pending={sending}
+          disabled={draft.jobId === ""}
+        >
+          {t.addHours}
+        </WriteButton>
+      </PanelFoot>
     </form>
   );
 }

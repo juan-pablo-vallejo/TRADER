@@ -36,13 +36,14 @@ import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
+import { PanelFoot } from "../../panel-foot";
 import { SidePanel } from "../../side-panel";
 import { FlagCount, FlagWords, StatusBadge, ToneIcon } from "../../status-badge";
 import { toHeading } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
 import { useCompanyZone } from "../../use-company-zone";
-import { useAsked, useUrlFilters } from "../../use-url-filters";
+import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
 import { DayPanel, type Told } from "./day-panel";
 import {
   DAY_FILTERS,
@@ -85,8 +86,8 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   const { day } = useInstant();
   const today = () => day;
   const [filters, setFilters] = useUrlFilters(HOURS_FILTERS);
-  const [dayFilters, setDay] = useUrlFilters(DAY_FILTERS);
-  const panel = panelOf(dayFilters);
+  const opened = usePanel(DAY_FILTERS);
+  const panel = panelOf(opened.values);
   const range = rangeOf(filters, today());
   const flagged = filters.flagged === "1";
   // The dates in the form: the range asked for until someone types others.
@@ -112,10 +113,9 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   if (arrived && JSON.stringify(answered) !== JSON.stringify(asking)) setAnswered(asking);
   const on = read.isPlaceholderData ? answered : asking;
   const failed = range !== null && blocking([read]) !== undefined;
-  const [exportingHere, setExporting] = useState(false);
-  // The command menu's Export hours asks for the same dialog by the address.
-  const [asked, clearAsked] = useAsked("export");
-  const exporting = exportingHere || asked;
+  // Export's panel: its button's, and the command menu's Export hours.
+  const asked = useAsked("export");
+  const exporting = asked.open;
   // What came of a correction whose day was closed before the answer: a line for each day,
   // until that day is opened again. Drawn once no panel covers the page, a day's or
   // Export's, and the closing one has given the focus back, two frames on (side-panel.tsx):
@@ -133,7 +133,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   }, [covered, told]);
   const openDay = (workerId: string, day: string) => {
     setTold((lines) => lines.filter((line) => line.key !== dayKey(workerId, day)));
-    setDay({ who: workerId, day });
+    opened.show({ who: workerId, day });
   };
   const [draft, setDraft] = useState<Range | null>(null);
   const typed = draft ?? shown;
@@ -304,10 +304,11 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           <button
             type="button"
             className={controls.primary}
+            data-opens="export"
             disabled={refused}
             onClick={() => {
               // Export takes the dates just typed, as Show would.
-              if (draft === null || apply() !== null) setExporting(true);
+              if (draft === null || apply() !== null) asked.show();
             }}
           >
             {t.week.export}
@@ -319,10 +320,8 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           range={range}
           said={said(range)}
           signInHref={signInHref}
-          onClose={() => {
-            setExporting(false);
-            clearAsked();
-          }}
+          keys={asked.keys}
+          onClose={asked.close}
         />
       )}
       {range !== null && (
@@ -342,7 +341,8 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           workerId={panel.workerId}
           day={panel.day}
           signInHref={signInHref}
-          onClose={() => setDay({ who: "", day: "" })}
+          keys={opened.keys}
+          onClose={opened.close}
           onTold={(line) => {
             const key = dayKey(panel.workerId, panel.day);
             setTold((lines) => [...lines.filter((l) => l.key !== key), { ...line, key }]);
@@ -629,11 +629,13 @@ function ExportDialog({
   range,
   said,
   signInHref,
+  keys,
   onClose,
 }: {
   range: Range;
   said: string;
   signInHref: string;
+  keys: readonly string[];
   onClose: () => void;
 }) {
   const { t } = useStrings();
@@ -677,8 +679,14 @@ function ExportDialog({
   };
   // The side panel every other form opens in (side-panel.tsx), with its own Close.
   return (
-    <SidePanel title={t.week.exportTitle} onClose={onClose} opensAt="top">
-      <p className="body-strong">{said}</p>
+    <SidePanel
+      title={t.week.exportTitle}
+      sub={said}
+      opensFrom="export"
+      keys={keys}
+      onClose={onClose}
+      opensAt="top"
+    >
       {failed !== null ? (
         <Failure
           error={failed}
@@ -699,12 +707,11 @@ function ExportDialog({
         </ul>
       )}
       <p className="secondary">{t.week.exportHolds}</p>
-      <Note text={note} tone="saved" />
-      <div className={controls.actions}>
-        {/* A file of its header alone is nothing to download: said, in the button's place. */}
-        {file !== null && file.csv.trim().split("\n").length <= 1 ? (
-          <p className="body">{t.week.exportNothing}</p>
-        ) : (
+      {/* A file of its header alone is nothing to download: said, with no button for it. */}
+      {file !== null && file.csv.trim().split("\n").length <= 1 ? (
+        <p className="body">{t.week.exportNothing}</p>
+      ) : (
+        <PanelFoot note={<Note text={note} tone="saved" />}>
           <button
             type="button"
             className={controls.primary}
@@ -713,8 +720,8 @@ function ExportDialog({
           >
             {t.week.download}
           </button>
-        )}
-      </div>
+        </PanelFoot>
+      )}
     </SidePanel>
   );
 }
