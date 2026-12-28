@@ -33,8 +33,8 @@ const PLACES = 5;
 
 // The columns that the panel beside the list would cover or cut, marked, each whole
 // (table.module.css, `data-covered`): the others stand where they stood. Marked on the page
-// itself after each draw, and again as the window changes.
-function useCovered(list: RefObject<HTMLTableElement | null>, on: boolean): void {
+// itself after each draw, and again as the window changes. Schedule's grid marks its own.
+export function useCovered(list: RefObject<HTMLTableElement | null>, on: boolean): void {
   useLayoutEffect(() => {
     const held = list.current;
     if (held === null) return;

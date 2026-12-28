@@ -24,7 +24,8 @@ import { FootBar } from "./foot-bar";
 
 type Fact = {
   label: string;
-  value: string;
+  // Words, or words that lead to what they count (Today's Owed).
+  value: ReactNode;
   live?: boolean;
   words?: boolean;
   awaited?: boolean;

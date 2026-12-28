@@ -218,11 +218,18 @@ describe("a time of day and a day", () => {
 
 describe("a Spanish sentence that names a time", () => {
   it("takes one period after a. m. or p. m., and the article the hour asks for", () => {
-    expect(es.todayScreen.late("Ana", "Obra", "7:00 a. m.")).toBe(
-      "Ana va tarde a Obra, que empezó a las 7:00 a. m.",
+    expect(es.todayScreen.shiftFrom("Obra", "7:00 a. m.")).toBe(
+      "Obra, turno desde las 7:00 a. m.",
     );
+    expect(es.todayScreen.since("1:15 p. m.")).toBe("desde la 1:15 p. m.");
     expect(es.todayScreen.asOf("1:15 p. m.")).toBe("A la 1:15 p. m.");
     expect(es.todayScreen.asOf("2:30 p. m.")).toBe("A las 2:30 p. m.");
+    expect(
+      es.schedule.endEarlyEffect("Ana", "Obra", "3:30 p. m.", "1:00 p. m."),
+    ).toContain("no a las 3:30 p. m. Las horas");
+    expect(
+      es.schedule.moveEffect("Ana", "Obra", "Casa", "9:00 a. m.", "3:30 p. m."),
+    ).toContain("termina a las 9:00 a. m. Cambia de obra");
     expect(es.schedule.did.changed("Ana", "7:00 a. m.–4:15 p. m.")).toBe(
       "El turno de Ana cambió a 7:00 a. m.–4:15 p. m.",
     );

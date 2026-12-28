@@ -1,129 +1,128 @@
-/* Today's board: three white cards, side by side from 1024 px of the page's column, one
-   under the other in reading order below that. No query decides it: each card's basis is
-   below zero once the column holds --board, so the three share the row, and far past the
-   row's width under it, so each takes a line of its own. */
+/* Today: what needs attention over who is where, and money under them; from 1,200 px beside
+   them, in a column of its own. */
 .asOf {
-  margin: 0 0 var(--space-4);
-  color: var(--ink-secondary);
+  margin: 0;
+  color: var(--on-brand-navy-soft);
+  font-size: var(--text-small);
+  line-height: var(--text-small-line);
+  font-variant-numeric: tabular-nums;
 }
-.board {
+.board,
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+@media (min-width: 1200px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr) var(--pane);
+    gap: var(--space-6);
+  }
+}
+.head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-4);
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
-.card {
-  flex: 1 1 calc((var(--board) - 100%) * 999);
-  min-width: 0;
-  box-sizing: border-box;
-  padding: var(--inside);
+.head h2 {
+  margin: 0;
+}
+.count {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+/* A card whose rows run from edge to edge, a hairline between them. */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   background: var(--surface);
   border-radius: var(--radius-card);
   box-shadow: var(--lift);
 }
-.cardHead {
+.list > li {
+  box-sizing: border-box;
+  padding: var(--space-3) var(--inside);
+}
+.list > li + li {
+  border-top: var(--hairline) solid var(--border);
+}
+/* One sentence where the rows would be, as tall as a row. */
+.alone {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-two);
+  box-sizing: border-box;
+  padding: 0 var(--inside);
+}
+/* What needs attention: the badge, whom or what it is about, and the one act that helps. In a
+   narrow column each on a line of its own, the act the last in every row; in a wide one three
+   columns, the second under the jobs' own (.who) and the act at the right edge. */
+.needs > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.what {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.what > p,
+.none {
+  margin: 0;
+}
+.what > p:last-child,
+.none {
+  color: var(--ink-secondary);
+}
+@container (min-width: 700px) {
+  .needs > li {
+    grid-template-columns: var(--first-column) minmax(0, 1fr) max-content;
+    min-height: var(--row-two);
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .who thead th:first-child {
+    width: calc(var(--inside) + var(--first-column));
+  }
+  .who td:last-child {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+/* Who is where: a heading over each group, as quiet as the columns' names and as tall. */
+.who th[scope="rowgroup"] {
+  height: var(--names);
+  background: none;
+  color: var(--ink-secondary);
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
+  font-weight: 600;
+}
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+/* The way on from a list, under it: small, and a full target. */
+.on {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-top: var(--space-1);
+}
+.money > li {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin: 0 0 var(--space-3);
-}
-.cardHead h2 {
-  margin: 0;
-}
-/* A card's count: a figure on the neutral tint. */
-.count {
-  flex: none;
-  min-width: var(--badge);
-  box-sizing: border-box;
-  padding: 0 var(--space-2);
-  border-radius: var(--badge);
-  background: var(--neutral-tint);
-  color: var(--neutral-ink);
-  font-size: var(--text-badge);
-  line-height: var(--badge);
-  font-weight: 600;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-/* Who and where's groups: on the clock, expected, done. */
-.group {
-  margin: var(--space-4) 0 var(--space-1);
-}
-.group:first-of-type {
-  margin-top: 0;
-}
-.groupCount {
-  color: var(--ink-secondary);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-.none {
-  margin: 0;
-}
-.clear {
-  margin: 0;
-}
-.rows,
-.people,
-.money {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.rows li,
-.people li,
-.money li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
   min-height: var(--row);
-  box-sizing: border-box;
-  padding: var(--space-2) 0;
-}
-.rows li + li,
-.people li + li,
-.money li + li {
-  border-top: var(--hairline) solid var(--border);
-}
-.grow {
-  flex: 1 1 var(--line-min);
-}
-/* A row's action (Correct, WhatsApp, Set the location); a job named in its sentence stays a
-   link in the line. */
-.rows li > a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--target);
-  text-decoration: none;
-}
-/* A person: the name over the job, and the time at the right. */
-.people li {
-  flex-wrap: nowrap;
-  justify-content: space-between;
-}
-.who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.jobLink {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  min-height: var(--target);
-  margin: calc(-1 * var(--space-2)) 0;
-}
-.time {
-  flex: none;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-/* Money: each figure named by its link at the left, the figure at the right. */
-.money li {
-  justify-content: space-between;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .money a {
   display: inline-flex;
@@ -135,12 +134,4 @@
   font-weight: 600;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-.more {
-  margin: var(--space-2) 0 0;
-}
-.more a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
 }

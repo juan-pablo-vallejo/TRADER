@@ -1,0 +1,71 @@
+/* The dates a screen shows, in its band: a step back, the dates, a step on, and this week. On
+   the navy a button is its edge and its words, in white; this week, while it is the one shown
+   and its button says so, has a chosen filter's ground. The dates keep one width from week to
+   week, so an arrow stays under the pointer that presses it. */
+.steps > .step:not([aria-pressed="true"]) {
+  color: var(--on-action);
+  background: none;
+  border-color: var(--on-brand-navy-soft);
+}
+.steps > .step:hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--on-navy-wash);
+}
+.steps > .step:active:not(:disabled, [aria-pressed="true"]) {
+  background: var(--on-navy-press);
+}
+.steps > .step[aria-pressed="true"] {
+  border-color: transparent;
+  box-shadow: none;
+}
+.steps svg {
+  display: block;
+}
+.steps > .step:last-child {
+  margin-left: var(--space-3);
+  padding: 0 var(--space-4);
+}
+.dates {
+  min-width: var(--name-column);
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+/* Narrow, they are the band's second line, as wide as it, each in its own place whichever of
+   them the dates have: This week beside the others where there is room, else under them.
+   Dates too long for one line take two, in the same height. */
+@media (width < 768px) {
+  .steps[role="group"] {
+    display: grid;
+    grid-template-columns: var(--target) minmax(0, 1fr) var(--target);
+    gap: var(--space-2);
+  }
+  .steps > .step[aria-label] {
+    display: grid;
+    place-content: center;
+    padding: 0;
+  }
+  .steps > .step:last-child {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .steps > .dates {
+    display: grid;
+    grid-column: 2;
+    align-content: center;
+    min-width: 0;
+    height: var(--target);
+    line-height: var(--text-small-line);
+    white-space: normal;
+  }
+  .year {
+    display: none;
+  }
+  @container (min-width: 336px) {
+    .steps[role="group"] {
+      grid-template-columns: var(--target) minmax(0, 1fr) var(--target) auto;
+    }
+    .steps > .step:last-child {
+      grid-column: 4;
+    }
+  }
+}

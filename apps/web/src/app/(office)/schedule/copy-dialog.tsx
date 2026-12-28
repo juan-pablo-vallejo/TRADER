@@ -1,12 +1,12 @@
 "use client";
 
-// Copy Last Week: a preview first — how many shifts will be created
-// and each one left out with why — then one primary button that states the count. All are
-// created or none: the confirmation names the preview by its fingerprint, and the server
-// writes nothing unless that is still the plan (api shifts/copy.ts). The copy's id is
-// minted once and kept, so a confirmation sent again creates nothing twice. Beneath: the
-// copies that have shifts in this week, each undone whole or, once someone has clocked in on
-// one of its shifts, not at all.
+// Copy Last Week: a preview first — the shifts left out with why, then how many will be
+// created, each person's jobs with their days — and one primary button that states the count.
+// All are created or none: the confirmation names the preview by its fingerprint, and the
+// server writes nothing unless that is still the plan (api shifts/copy.ts). The copy's id is
+// minted once and kept, so a confirmation sent again creates nothing twice. The copies that
+// have shifts in this week are undone from its foot, each whole or, once someone has clocked
+// in on one of its shifts, not at all.
 import { addDays } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -18,16 +18,47 @@ import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PanelFoot } from "../../panel-foot";
 import { DestructiveAction } from "../../row-editor";
-import type { Formatters } from "../../format";
 import { useStrings } from "../../i18n";
+import { ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { Drawer } from "./drawer";
 import styles from "./schedule.module.css";
-import { copiesIn, type CopyPreview, leftOutText, type Week } from "./schedule-view";
+import {
+  copiesIn,
+  copyGroups,
+  type CopyPreview,
+  daysText,
+  hoursOf,
+  leftOutText,
+  type Week,
+} from "./schedule-view";
 import { WriteButton } from "../../write-button";
 
-const line = (f: Formatters, o: CopyPreview["create"][number]) =>
-  `${o.worker.name} · ${o.job.name} · ${f.weekDay(o.workDate)} · ${f.span(o.expectedStart, o.expectedEnd)}`;
+// The shifts of a copy: a person, and each of their jobs with its days and hours.
+function Listed({ shifts }: { shifts: Parameters<typeof copyGroups>[0] }) {
+  const { t, f } = useStrings();
+  return (
+    <ul className={styles.copied}>
+      {copyGroups(shifts).map(({ person, jobs }) => (
+        <li key={person.id}>
+          <p className="body-strong">{person.name}</p>
+          <ul>
+            {jobs.map((job) => (
+              <li key={job.key}>
+                <p className="body">{job.name}</p>
+                <p className={`secondary ${styles.hours}`}>
+                  {daysText(job.days, f)} · {hoursOf(job, f)}
+                  {job.reason !== undefined &&
+                    ` · ${leftOutText(t.schedule, job.reason)}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function CopyWeek({
   week,
@@ -56,7 +87,6 @@ export function CopyWeek({
   // The plan the server answered a stale confirmation with takes the preview's place.
   const [newer, setNewer] = useState<CopyPreview | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [undoNote, setUndoNote] = useState<string | null>(null);
   const preview = newer ?? asked.data;
 
   const confirm = useMutation(
@@ -76,18 +106,26 @@ export function CopyWeek({
   );
   const undo = useMutation(
     trpc.shift.copyUndo.mutationOptions({
-      onSuccess: async (answer) => {
+      onSuccess: async (answer, { copyId }) => {
+        const count = copies.find((copy) => copy.copyId === copyId)?.count ?? 0;
         await refresh();
         if (answer.result === "rejected") {
-          setUndoNote(answer.code === "locked" ? s.refused.locked : s.refused.stale);
+          // Of the copy, which goes whole or not at all.
+          setNote(answer.code === "locked" ? s.undoLocked(count) : s.issue.changed);
           return;
         }
         onClose(answer.result === "undone" ? s.undone(answer.removed) : t.unchanged);
       },
-      onError: () => setUndoNote(t.requestFailed),
+      onError: () => setNote(t.requestFailed),
     }),
   );
   const copies = copiesIn(week.shifts);
+  const undoable = copies.filter((copy) => !copy.locked);
+  const unread = !asked.isPending && (blocking([asked]) !== undefined || !asked.data);
+  const creates =
+    !asked.isPending && !unread && preview !== undefined && preview.create.length > 0;
+  const said = <Note text={note} tone={note === s.copyStale ? "info" : undefined} />;
+  const hasFoot = creates || undoable.length > 0;
   return (
     <Drawer
       title={s.copyTitle}
@@ -102,7 +140,7 @@ export function CopyWeek({
       <RefreshFailed reads={[asked]} />
       {asked.isPending ? (
         <LoadingRows rows={3} />
-      ) : blocking([asked]) !== undefined || asked.data === undefined ? (
+      ) : unread ? (
         <Failure
           error={asked.error}
           signInHref={signInHref}
@@ -110,87 +148,76 @@ export function CopyWeek({
         />
       ) : (
         preview !== undefined && (
-          <>
-            {preview.create.length > 0 && (
-              <>
-                <h3 className="body-strong">{s.copyWillCreate(preview.create.length)}</h3>
-                <ul className={styles.copyList}>
-                  {preview.create.map((o) => (
-                    <li key={o.sourceId} className="secondary">
-                      {line(f, o)}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+          <div className={styles.plan}>
+            {/* First: the list under it can be longer than the panel. */}
             {preview.leftOut.length > 0 && (
-              <>
-                <h3 className="body-strong">{s.copyLeftOut(preview.leftOut.length)}</h3>
-                <ul className={styles.copyList}>
-                  {preview.leftOut.map((o) => (
-                    <li key={o.sourceId} className="secondary">
-                      {line(f, o)} — {leftOutText(s, o.reason)}
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <section>
+                <h3 className={`body-strong ${styles.leftOut}`}>
+                  <ToneIcon tone="attention" size={16} />
+                  {s.copyLeftOut(preview.leftOut.length)}
+                </h3>
+                <Listed shifts={preview.leftOut} />
+              </section>
             )}
-            {preview.create.length === 0 ? (
-              <>
-                {/* With shifts left out, the list above says why; with none at all, this does. */}
-                <p className="body">
-                  {preview.leftOut.length === 0 ? s.copyNoSource : s.copyNothing}
-                </p>
-                <Note text={note} tone={note === s.copyStale ? "info" : undefined} />
-              </>
+            {preview.create.length > 0 ? (
+              <section>
+                <h3 className="body-strong">{s.copyWillCreate(preview.create.length)}</h3>
+                <Listed shifts={preview.create} />
+              </section>
             ) : (
-              <PanelFoot
-                note={
-                  <Note text={note} tone={note === s.copyStale ? "info" : undefined} />
-                }
-              >
-                <WriteButton
-                  type="button"
-                  className={controls.primary}
-                  pending={confirm.isPending}
-                  onClick={() => {
-                    setNote(null);
-                    confirm.mutate({
-                      copyId,
-                      weekStart: week.weekStart,
-                      fingerprint: preview.fingerprint,
-                    });
-                  }}
-                >
-                  {s.copyCreate(preview.create.length)}
-                </WriteButton>
-              </PanelFoot>
+              // With shifts left out, the list above says why; with none at all, this does.
+              <p className="body">
+                {preview.leftOut.length === 0 ? s.copyNoSource : s.copyNothing}
+              </p>
             )}
-          </>
+          </div>
         )
       )}
-      {copies.length > 0 && (
-        <div className={styles.remove}>
-          {copies.map((copy) =>
-            copy.locked ? (
-              <p key={copy.copyId} className="secondary">
-                {s.undoLocked(copy.count)}
-              </p>
-            ) : (
-              <DestructiveAction
-                key={copy.copyId}
-                label={s.undoCopy(copy.count)}
-                effect={s.undoEffect(copy.count)}
-                disabled={undo.isPending}
-                onConfirm={() => {
-                  setUndoNote(null);
-                  undo.mutate({ copyId: copy.copyId });
-                }}
-              />
-            ),
+      {copies
+        .filter((copy) => copy.locked && s.undoLocked(copy.count) !== note)
+        .map((copy) => (
+          <p key={copy.copyId} className={`secondary ${styles.lockedCopy}`}>
+            {s.undoLocked(copy.count)}
+          </p>
+        ))}
+      {hasFoot ? (
+        <PanelFoot
+          onCancel={creates ? undefined : null}
+          note={said}
+          end={undoable.map((copy) => (
+            <DestructiveAction
+              key={copy.copyId}
+              label={s.undoCopy(copy.count)}
+              effect={s.undoEffect(copy.count)}
+              disabled={undo.isPending}
+              quiet
+              onConfirm={() => {
+                setNote(null);
+                undo.mutate({ copyId: copy.copyId });
+              }}
+            />
+          ))}
+        >
+          {creates && (
+            <WriteButton
+              type="button"
+              className={controls.primary}
+              pending={confirm.isPending}
+              onClick={() => {
+                setNote(null);
+                confirm.mutate({
+                  copyId,
+                  weekStart: week.weekStart,
+                  fingerprint: preview.fingerprint,
+                });
+              }}
+            >
+              {s.copyCreate(preview.create.length)}
+            </WriteButton>
           )}
-          <Note text={undoNote} />
-        </div>
+        </PanelFoot>
+      ) : (
+        said
       )}
     </Drawer>
   );

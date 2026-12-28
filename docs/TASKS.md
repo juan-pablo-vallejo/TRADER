@@ -223,12 +223,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-7. Schedule and Today: the week moves over beside an open shift, which shows its job's
-   address and notes; what asks for attention on one line each, its act at the end, a
-   forgotten clock-out's Correct among them.
-8. Jobs, Customers, People and Settings: Jobs and Customers as two titles, counts beside the
-   filters, a customer's jobs, each fact of a person with its own Change. A job's next step
-   is the first open one after the last reached; invoiced and unpaid, it says what is owed.
 9. Invoices: an invoice laid out as a document, its number in Inter, what is owed and the
    next act in a rail beside it from 1,200 px and on a card over it below that; the list
    with what is owed, overdue and paid this month. The PDF is not touched.

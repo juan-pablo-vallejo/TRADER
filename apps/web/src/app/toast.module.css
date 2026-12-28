@@ -20,6 +20,10 @@
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-overlay);
 }
+/* Of words alone, it has the same room at both ends. */
+.toast:not(:has(button)) {
+  padding-right: var(--space-4);
+}
 /* It rises into its place, so it is seen to arrive, and leaves where it stands, as a picture
    of itself (leaving.ts). `translate`, not `transform`, which places it. */
 .toast[data-enter] {
@@ -51,9 +55,10 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-/* Inside an open side panel: at the foot's left, beside the panel rather than over its
-   buttons, which sit at its foot and on its right. */
-.inPanel {
+/* Inside an open side panel, or on the page beside a record's: at the foot's left, beside the
+   panel rather than over its buttons, which sit at its foot and on its right. */
+.inPanel,
+body:has(main dialog[open]:not(:modal)) > .toast {
   left: var(--space-4);
   transform: none;
   /* The width a side panel (32rem, side-panel.module.css) leaves; a full-screen panel

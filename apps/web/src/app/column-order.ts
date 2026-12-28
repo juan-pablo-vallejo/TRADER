@@ -1,8 +1,8 @@
-// The week's day columns beside a day's panel (hours-screen.tsx): the panel covers the right
-// part of the table, so the days change place by whole columns, and by no more than it takes
-// for the opened day to stand whole between the names and the panel. The days before those
-// follow, under the panel. The order in the page is the order seen, for the keyboard and a
-// screen reader too.
+// A week's day columns beside the panel of what is open in one of them, a day in Hours or a
+// shift in Schedule (use-days-in-place.ts): the panel covers the right part of the table, so
+// the days change place by whole columns, and by no more than it takes for the opened day to
+// stand whole between the names and the panel. The days before those follow, under the panel.
+// The order in the page is the order seen, for the keyboard and a screen reader too.
 
 // How many whole days stand between the names and the panel: where the names end, where the
 // panel starts, and how wide a day is.

@@ -270,6 +270,8 @@ describe("the theme", () => {
         ].map((m) => [file, m[1]!.trim().replace(/\s+/g, " ")]),
       );
     expect(uses.sort()).toEqual([
+      // A refused day of a new shift, a checkbox drawn as a field.
+      ["(office)/schedule/schedule.module.css", '.chip:has([aria-invalid="true"])'],
       ["badge.module.css", ".problem"],
       ["controls.module.css", ".banner"],
       ["controls.module.css", ".error svg"],

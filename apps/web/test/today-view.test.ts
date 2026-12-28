@@ -9,6 +9,7 @@ import {
   bands,
   cardCounts,
   correctHref,
+  minuteOf,
   todayFigures,
   nextShift,
   type Person,
@@ -148,9 +149,37 @@ describe("who stands under which heading", () => {
       ]),
       "10:00",
     );
-    expect(sorted.working.map((p) => p.person.name)).toEqual(["Working", "On a break"]);
+    expect(sorted.working.map((p) => [p.person.name, p.paused])).toEqual([
+      ["On a break", true],
+      ["Working", false],
+    ]);
     expect(sorted.expected.map((p) => p.person.name)).toEqual(["Expected"]);
     expect(sorted.done.map((p) => p.person.name)).toEqual(["Done"]);
+  });
+
+  it("has a clock left open on an earlier day among those on the clock, once, with its day", () => {
+    const ana = left(1, "Ana", "2026-11-13");
+    const day = today(
+      [
+        // On today's schedule too, and still on Friday's clock.
+        person(1, "Ana", [[J, "07:00", false]], {
+          status: "working",
+          jobId: ana.jobId,
+          since: ana.since,
+          sinceDay: ana.sinceDay,
+        }),
+        person(3, "Cleo", [[J, "07:00", true]], on(J)),
+      ],
+      [ana, left(2, "Ben", "2026-11-14")],
+    );
+    expect(bands(day, "10:00").working.map((p) => [p.person.name, p.sinceDay])).toEqual([
+      ["Ana", "2026-11-13"],
+      ["Ben", "2026-11-14"],
+      ["Cleo", "2026-11-16"],
+    ]);
+    // The figure over the list counts the same people, never none beside one it names.
+    expect(todayFigures(day, "10:00").working).toBe(3);
+    expect(cardCounts(day, "10:00").people).toBe(3);
   });
 
   it("names the shift an expected person is expected on: the earliest still waiting", () => {
@@ -164,6 +193,18 @@ describe("who stands under which heading", () => {
       ),
     ).toMatchObject({ jobId: K, start: "11:00" });
     expect(nextShift(person(1, "Ana", [[J, "07:00", true]]))).toBeNull();
+  });
+});
+
+describe("the minute the page is read by", () => {
+  const day = today([person(1, "Ana", [[J, "07:00", false]])]);
+
+  it("is the clock's while the day is the answer's", () => {
+    expect(minuteOf(day, Date.parse("2026-11-16T12:15:00Z"))).toBe("07:15");
+  });
+
+  it("is the answer's own past midnight, until the next answer brings the new day", () => {
+    expect(minuteOf(day, Date.parse("2026-11-17T05:00:10Z"))).toBe("09:00");
   });
 });
 
@@ -181,6 +222,17 @@ describe("jobsites with no location", () => {
     expect(shown.places.map((p) => p.name)).toEqual(["Site 0", "Site 1"]);
     expect(shown.more).toBe(2);
     expect(shown.moreHref).toBe("/jobs");
+  });
+
+  it("stand by the numbers in their names, whichever ten are shown", () => {
+    const units = [1, 10, 11, 12, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+      id: id(300 + n),
+      name: `Unit ${n}`,
+    }));
+    const shown = attentionShown({ ...today([]), unlocated: units }, "10:00");
+    expect(shown.places.map((p) => p.name)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `Unit ${n}`),
+    );
   });
 
   it("are all there is when nobody needs anything, and lead to Jobs past ten", () => {
@@ -215,7 +267,7 @@ describe("the title row's figures and the cards' counts", () => {
 
   it("are on the clock now, expected, late and owed, as the cards below count them", () => {
     expect(todayFigures(day(), "10:00")).toEqual({
-      working: 2,
+      working: 3,
       expected: 1,
       late: 1,
       owed: [{ currency: "USD", cents: 50_000 }],
@@ -223,7 +275,7 @@ describe("the title row's figures and the cards' counts", () => {
   });
 
   it("count everything needing attention, hidden past ten included, and everyone of today", () => {
-    expect(cardCounts(day(), "10:00")).toEqual({ attention: 3, people: 4 });
+    expect(cardCounts(day(), "10:00")).toEqual({ attention: 3, people: 5 });
   });
 
   it("owe nothing as no amount, not as a currency the company may not use", () => {

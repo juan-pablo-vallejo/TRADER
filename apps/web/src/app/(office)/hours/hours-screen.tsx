@@ -39,14 +39,7 @@ import {
 } from "@tanstack/react-query";
 import { dayIn } from "@trader/api/contract";
 import Link from "next/link";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type RefObject,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -66,10 +59,8 @@ import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
 import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
-import { comesIn } from "../../use-wait";
-import { paneNow, wideNow } from "../../use-wide";
-import { Arrow } from "./arrow";
-import { daysBeside, daysInOrder } from "./column-order";
+import { useDaysInPlace } from "../../use-days-in-place";
+import { WeekSteps } from "../week-steps";
 import { DayPane } from "./day-pane";
 import { DayPanel, type Told } from "./day-panel";
 import {
@@ -246,62 +237,21 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
     apply();
   };
   const said = (r: Range) => f.range(r.from, r.to);
-  // This year, where the dates end with it: a narrow band has no room to say it.
-  const yearOf = (r: Range) => {
-    const bare = f.range(r.from, r.to, false);
-    return r.to.slice(0, 4) === today().slice(0, 4) && said(r).startsWith(bare)
-      ? said(r).slice(bare.length)
-      : "";
-  };
 
   return (
     <>
       <PageHeader
         title={t.hoursTitle}
         beside={
-          <div
-            className={`${controls.presets} ${styles.steps}`}
-            role="group"
-            aria-label={t.hoursTitle}
-          >
-            {before !== null && (
-              <button
-                type="button"
-                className={`${controls.secondary} ${styles.step}`}
-                aria-label={t.schedule.previousWeek}
-                onClick={() => choose(before)}
-              >
-                <Arrow to="before" />
-              </button>
-            )}
-            {/* On the page before its words change, and said when they do. */}
-            <p className={`name ${styles.dates}`} aria-live="polite">
-              {range !== null && (
-                <span>
-                  {said(range).slice(0, said(range).length - yearOf(range).length)}
-                  <span className={styles.year}>{yearOf(range)}</span>
-                </span>
-              )}
-            </p>
-            {after !== null && (
-              <button
-                type="button"
-                className={`${controls.secondary} ${styles.step}`}
-                aria-label={t.schedule.nextWeek}
-                onClick={() => choose(after)}
-              >
-                <Arrow to="after" />
-              </button>
-            )}
-            <button
-              ref={thisWeek}
-              type="button"
-              className={`${controls.secondary} ${styles.step}`}
-              onClick={() => choose({ range: "this", from: "", to: "" })}
-            >
-              {t.week.thisWeek}
-            </button>
-          </div>
+          <WeekSteps
+            label={t.hoursTitle}
+            range={range}
+            today={today()}
+            onBefore={before === null ? null : () => choose(before)}
+            onAfter={after === null ? null : () => choose(after)}
+            onThisWeek={() => choose({ range: "this", from: "", to: "" })}
+            thisWeek={thisWeek}
+          />
         }
         fact={
           range === null || (read.data === undefined && !read.isPending)
@@ -458,31 +408,6 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   );
 }
 
-// How many days stand whole between the names and a day's panel, as the table is drawn now:
-// null until it is measured, and as many as there are where no panel covers the table.
-function useDaysBeside(box: RefObject<HTMLElement | null>): number | null {
-  const [room, setRoom] = useState<number | null>(null);
-  useEffect(() => {
-    if (box.current === null) return;
-    const within = box.current;
-    const sized = new ResizeObserver(() => {
-      const [names, day] = [...within.querySelectorAll("thead th")].map((th) =>
-        th.getBoundingClientRect(),
-      );
-      if (!wideNow() || paneNow() || names === undefined || day === undefined)
-        return setRoom(Infinity);
-      const root = document.documentElement;
-      const look = getComputedStyle(root);
-      const panel =
-        parseFloat(look.getPropertyValue("--panel")) * parseFloat(look.fontSize);
-      setRoom(daysBeside(names.right, root.clientWidth - panel, day.width));
-    });
-    sized.observe(within);
-    return () => sized.disconnect();
-  }, [box]);
-  return room;
-}
-
 function Shown({
   read,
   on: { range, flagged, person },
@@ -516,20 +441,13 @@ function Shown({
   const inTable = failed ? <></> : undefined;
   const days = daysIn(range);
   const box = useRef<HTMLDivElement>(null);
-  const room = useDaysBeside(box);
   const chosen = opened === null ? undefined : dayKey(opened.workerId, opened.day);
-  const inPlace = isWeek(range)
-    ? daysInOrder(days, days.indexOf(opened?.day ?? ""), room ?? Infinity)
-    : days;
-  // The names stay and the figures under them come in anew, where the days changed place.
-  const first = days.indexOf(inPlace[0] ?? "");
-  const stood = useRef(first);
-  useLayoutEffect(() => {
-    if (stood.current === first) return;
-    stood.current = first;
-    const table = box.current?.querySelector("table");
-    if (table != null) comesIn(table, "cells");
-  }, [first]);
+  const { days: inPlace, settled } = useDaysInPlace(
+    box,
+    days,
+    isWeek(range) ? opened?.day : undefined,
+    true,
+  );
   // The company's day, by its own zone: a blank day after it is still to come, and a clock
   // running since a day before it asks for a correction.
   const today = answer === undefined ? "" : dayIn(new Date(at), answer.timezone);
@@ -624,7 +542,7 @@ function Shown({
       ref={box}
       className={styles.shown}
       data-columns
-      data-unsettled={opened !== null && room === null ? "" : undefined}
+      data-unsettled={settled ? undefined : ""}
       onFocus={(e) => {
         focused.current = e.target;
       }}

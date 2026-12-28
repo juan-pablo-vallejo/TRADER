@@ -160,6 +160,8 @@ export type Row = {
   active?: boolean;
   // By employee: an admin, whose row holds shifts left from before and takes no new one.
   admin?: boolean;
+  // By job: whether it has a location.
+  located?: boolean;
   // Each day's shifts, by start, end and id.
   days: Map<string, WeekShift[]>;
 };
@@ -221,8 +223,26 @@ export function byEmployee(
   );
 }
 
-export const byJobsite = (shifts: WeekShift[]): Row[] =>
-  rows(shifts, (shift) => shift.job);
+export function byJobsite(shifts: WeekShift[]): Row[] {
+  const nowhere = new Set(unlocatedIn(shifts).map((job) => job.id));
+  return rows(shifts, (shift) => shift.job).map((row) => ({
+    ...row,
+    located: !nowhere.has(row.id),
+  }));
+}
+
+// The jobs with a shift among these and no location, which the clock cannot find: each once,
+// by name.
+export function unlocatedIn(
+  shifts: readonly Pick<WeekShift, "job">[],
+): { id: string; name: string }[] {
+  const jobs = new Map(
+    shifts.filter((x) => !x.job.located).map((x) => [x.job.id, x.job] as const),
+  );
+  return [...jobs.values()].sort(
+    (a, b) => compareNames(a.name, b.name) || a.id.localeCompare(b.id),
+  );
+}
 
 // How many different people a jobsite has on a day.
 export const peopleOn = (row: Row, day: string) =>
@@ -324,6 +344,77 @@ export function undoOfAdd(
   return answers.some((answer) => answer.status === "rejected")
     ? { outcome: "failed", text: s.unknownOutcome }
     : { outcome: "done", text: s.undoneAdd };
+}
+
+// The shifts of a copy as its panel lists them: each person once, by name, and under them
+// each job with its days, together only where the job, the hours and what leaves them out are
+// the same; two hours of one person on one job are two lines.
+type Offered = CopyPreview["create"][number];
+type LeftOut = CopyPreview["leftOut"][number]["reason"];
+export type Copied = {
+  person: { id: string; name: string };
+  jobs: {
+    key: string;
+    name: string;
+    expectedStart: string;
+    expectedEnd: string;
+    reason?: LeftOut;
+    days: string[];
+  }[];
+};
+export function copyGroups(
+  offers: readonly (Offered & { reason?: LeftOut })[],
+): Copied[] {
+  const people = new Map<string, Copied>();
+  const ordered = [...offers].sort(
+    (a, b) =>
+      a.workDate.localeCompare(b.workDate) ||
+      a.expectedStart.localeCompare(b.expectedStart) ||
+      a.sourceId.localeCompare(b.sourceId),
+  );
+  for (const { worker, job, workDate, expectedStart, expectedEnd, reason } of ordered) {
+    const held = people.get(worker.id) ?? { person: worker, jobs: [] };
+    people.set(worker.id, held);
+    const key = [job.id, expectedStart, expectedEnd, reason ?? ""].join(" ");
+    const same = held.jobs.find((line) => line.key === key);
+    if (same === undefined)
+      held.jobs.push({
+        key,
+        name: job.name,
+        expectedStart,
+        expectedEnd,
+        reason,
+        days: [workDate],
+      });
+    else same.days.push(workDate);
+  }
+  return [...people.values()].sort(
+    (a, b) =>
+      compareNames(a.person.name, b.person.name) ||
+      a.person.id.localeCompare(b.person.id),
+  );
+}
+
+// Days of one week in words, every one of them named or between two that are: up to three one
+// by one, "Mon, Tue, Wed"; of more, three or more in a row by their ends, "Mon – Wed, Fri".
+export function daysText(
+  days: readonly string[],
+  f: Pick<Formatters, "weekColumn">,
+): string {
+  const name = (day: string) => f.weekColumn(day).split(/\s/)[0] ?? day;
+  const runs: string[][] = [];
+  for (const day of days) {
+    const run = runs.at(-1);
+    if (run !== undefined && addDays(run.at(-1)!, 1) === day) run.push(day);
+    else runs.push([day]);
+  }
+  return runs
+    .flatMap((run) =>
+      days.length > 3 && run.length > 2
+        ? [`${name(run[0]!)}\u00a0– ${name(run.at(-1)!)}`]
+        : run.map(name),
+    )
+    .join(", ");
 }
 
 export const leftOutText = (

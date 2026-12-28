@@ -1,12 +1,12 @@
 "use client";
 
-// The shift drawer of the Weekly Schedule: one shift opened to change its person, its
+// The shift panels of the Weekly Schedule: one shift opened to change its person, its
 // jobsite, its day, in any week, and its hours, or remove it, or a new shift for one
-// employee at one jobsite on several days of the week. A shift that would overlap another
-// of that person's day cannot be saved: the hours both cover are shown, and the server
-// refuses it again (api shifts/write.ts). That person's week, the one on screen, stands
-// beside the form, so an overlap is seen before saving; on a day outside it, the server's
-// answer alone says so.
+// employee at one jobsite on several days of the week. An open shift is a record beside its
+// week; a new one is a form over it. A shift that would overlap another of that person's day
+// cannot be saved: the hours both cover are shown, and the server refuses it again (api
+// shifts/write.ts). That person's week, the one on screen, stands under the form, so an
+// overlap is seen before saving; on a day outside it, the server's answer alone says so.
 //
 // A shift someone has clocked in on is started: its day and start are fixed, and it is
 // not read-only. It can end early, and the person can be moved to another jobsite from
@@ -14,7 +14,7 @@
 import { addDays, type ShiftPlan, WORK_DAYS } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
@@ -56,7 +56,69 @@ const labelOf = (shift: WeekShift, f: Pick<Formatters, "span">) =>
 
 type Overlap = ReturnType<typeof overlapsWith>[number];
 
-// That person's week, beside the form: every shift of theirs, day by day, with the one
+// A job as `job.list` has it: what a form can choose, and what stands under its choice.
+export type PlannedJob = {
+  id: string;
+  name: string;
+  status: "open" | "complete" | "archived";
+  located: boolean;
+  address: string | null;
+  notes: string | null;
+};
+
+// Under the job a form names, when it has no location: the clock cannot find it.
+function Nowhere() {
+  const { t } = useStrings();
+  return (
+    <span className={styles.jobNowhere}>
+      <ToneIcon tone="attention" />
+      {t.schedule.jobNowhere}
+    </span>
+  );
+}
+
+// The office's notes on their own lines, a few of them in view and the rest a scroll away,
+// by the keyboard too.
+function Notes({ text }: { text: string }) {
+  const { t } = useStrings();
+  const box = useRef<HTMLDivElement>(null);
+  const [longer, setLonger] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    const sized = new ResizeObserver(() =>
+      setLonger(el.scrollHeight > el.clientHeight + 1),
+    );
+    sized.observe(el);
+    return () => sized.disconnect();
+  }, []);
+  return (
+    <div
+      ref={box}
+      className={styles.notes}
+      {...(longer && { tabIndex: 0, role: "group", "aria-label": t.jobForm.notes })}
+    >
+      {text}
+    </div>
+  );
+}
+
+// What a planner would open the job's page for: where it is, and what the crew was told.
+function JobFacts({ job }: { job: Pick<PlannedJob, "address" | "notes"> }) {
+  const { t } = useStrings();
+  return (
+    <dl className={`secondary ${styles.facts}`}>
+      <dt>{t.address}</dt>
+      <dd>{job.address ?? t.jobPage.none}</dd>
+      <dt>{t.jobForm.notes}</dt>
+      <dd>
+        {job.notes === null ? t.jobPage.none : <Notes key={job.notes} text={job.notes} />}
+      </dd>
+    </dl>
+  );
+}
+
+// That person's week, under the form: every shift of theirs, day by day, with the one
 // being changed marked. Read-only: it is there to be looked at while the hours are typed.
 function PersonWeek({
   week,
@@ -74,7 +136,7 @@ function PersonWeek({
   const days = personWeek(week, userId);
   return (
     <aside className={styles.personWeek} aria-label={s.personWeek(name)}>
-      <h3 className="label">{s.personWeek(name)}</h3>
+      <h3 className="body-strong">{s.personWeek(name)}</h3>
       {days.every((d) => d.shifts.length === 0) ? (
         <p className="secondary">{s.personWeekEmpty}</p>
       ) : (
@@ -83,7 +145,15 @@ function PersonWeek({
             .filter((d) => d.shifts.length > 0)
             .map(({ day, shifts }) => (
               <div key={day}>
-                <dt className="secondary">{f.weekDay(day)}</dt>
+                <dt
+                  className={
+                    shifts.some((x) => x.id === current)
+                      ? "body-strong"
+                      : `body ${styles.dayOf}`
+                  }
+                >
+                  {f.weekDay(day)}
+                </dt>
                 {shifts.map((shift) => (
                   <dd
                     key={shift.id}
@@ -91,8 +161,13 @@ function PersonWeek({
                     aria-current={shift.id === current ? "true" : undefined}
                   >
                     <span className={styles.hours}>{hoursOf(shift, f)}</span>{" "}
-                    {shift.job.name}
-                    {shift.locked && <StatusBadge tone="active" label={s.locked} />}
+                    <span className={styles.on}>{shift.job.name}</span>
+                    {shift.locked && (
+                      <>
+                        {" "}
+                        <StatusBadge tone="active" label={s.locked} />
+                      </>
+                    )}
                   </dd>
                 ))}
               </div>
@@ -115,7 +190,7 @@ function Started({
 }: {
   shift: WeekShift;
   week: Week;
-  jobs: { id: string; name: string; status?: "open" | "complete" | "archived" }[];
+  jobs: PlannedJob[];
   onClose: (note: string | null) => void;
 }) {
   const { t, f } = useStrings();
@@ -187,40 +262,58 @@ function Started({
 
   return (
     <>
-      <p className="secondary">{s.lockedExplain}</p>
+      <h3 className={`body-strong ${styles.startedTitle}`}>
+        <ToneIcon tone="active" size={16} />
+        {s.locked}
+      </h3>
+      <p className={`secondary ${styles.explain}`}>{s.lockedExplain}</p>
+      <dl className={`body ${styles.facts} ${styles.fixed}`}>
+        <dt className="secondary">{s.jobsite}</dt>
+        <dd>{shift.job.name}</dd>
+        <dt className="secondary">{s.day}</dt>
+        <dd>{f.weekDay(shift.workDate)}</dd>
+        <dt className="secondary">{s.start}</dt>
+        <dd className={styles.hours}>{f.wall(shift.expectedStart)}</dd>
+        <dt className="secondary">{s.end}</dt>
+        <dd className={styles.hours}>{f.wall(shift.expectedEnd)}</dd>
+      </dl>
       <section className={styles.started} aria-label={s.endEarly}>
-        <Field
-          id={`${formId}-end`}
-          label={s.endEarlyAt}
-          error={endAt === shift.expectedEnd ? null : endProblem}
-        >
-          <input
+        <h3 className="body-strong">{s.endEarly}</h3>
+        <div className={styles.act}>
+          <Field
             id={`${formId}-end`}
-            className={controls.input}
-            type="time"
-            required
-            value={endAt}
-            max={shift.expectedEnd}
-            onChange={(e) => {
+            label={s.endEarlyAt}
+            className={styles.endAt}
+            error={endAt === shift.expectedEnd ? null : endProblem}
+          >
+            <input
+              id={`${formId}-end`}
+              className={controls.input}
+              type="time"
+              required
+              value={endAt}
+              max={shift.expectedEnd}
+              onChange={(e) => {
+                setNote(null);
+                setEndAt(e.target.value);
+              }}
+            />
+          </Field>
+          <DestructiveAction
+            label={s.endEarly}
+            effect={s.endEarlyEffect(
+              shift.worker.name,
+              shift.job.name,
+              f.wall(shift.expectedEnd),
+              f.wall(endAt),
+            )}
+            disabled={busy || endProblem !== null}
+            onConfirm={() => {
               setNote(null);
-              setEndAt(e.target.value);
+              endEarly.mutate({ shiftId: shift.id, expectedEnd: endAt });
             }}
           />
-        </Field>
-        <DestructiveAction
-          label={s.endEarly}
-          effect={s.endEarlyEffect(
-            shift.worker.name,
-            shift.job.name,
-            f.wall(shift.expectedEnd),
-            f.wall(endAt),
-          )}
-          disabled={busy || endProblem !== null}
-          onConfirm={() => {
-            setNote(null);
-            endEarly.mutate({ shiftId: shift.id, expectedEnd: endAt });
-          }}
-        />
+        </div>
       </section>
       <section className={styles.started} aria-label={s.move}>
         <h3 className="body-strong">{s.move}</h3>
@@ -229,67 +322,87 @@ function Started({
         ) : (
           <>
             <p className="secondary">{s.moveNow(f.wall(now.minute))}</p>
-            <Field id={`${formId}-job`} label={s.moveTo}>
-              <select
+            <div className={styles.act}>
+              <Field
                 id={`${formId}-job`}
-                className={controls.select}
-                value={jobId}
-                onChange={(e) => {
-                  setNote(null);
-                  setJobId(e.target.value);
-                }}
+                label={s.moveTo}
+                hint={target?.located === false ? <Nowhere /> : undefined}
               >
-                <option value="" />
-                {others.map((j) => (
-                  <option key={j.id} value={j.id}>
-                    {jobOption(j.name, j.status, t)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <DestructiveAction
-              label={s.move}
-              effect={s.moveEffect(
-                shift.worker.name,
-                shift.job.name,
-                target?.name ?? "",
-                f.wall(now.minute),
-                f.wall(shift.expectedEnd),
-              )}
-              disabled={busy || target === undefined}
-              onConfirm={() => {
-                setNote(null);
-                // The minute is read at the press, and the end always goes with it: the
-                // shift under way gives its own, and with none covering that minute by
-                // then the server still has one to use (`end_required` otherwise).
-                const at = nowIn(week.timezone).minute;
-                move.mutate({
-                  id: moveId,
-                  userId: shift.worker.id,
-                  jobId,
-                  at,
-                  expectedEnd: shift.expectedEnd > at ? shift.expectedEnd : "23:59",
-                });
-              }}
-            />
+                <select
+                  id={`${formId}-job`}
+                  className={controls.select}
+                  value={jobId}
+                  onChange={(e) => {
+                    setNote(null);
+                    setJobId(e.target.value);
+                  }}
+                >
+                  <option value="" />
+                  {others.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {jobOption(j.name, j.status, t)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <DestructiveAction
+                label={s.move}
+                effect={s.moveEffect(
+                  shift.worker.name,
+                  shift.job.name,
+                  target?.name ?? "",
+                  f.wall(now.minute),
+                  f.wall(shift.expectedEnd),
+                )}
+                disabled={busy || target === undefined}
+                onConfirm={() => {
+                  setNote(null);
+                  // The minute is read at the press, and the end always goes with it: the
+                  // shift under way gives its own, and with none covering that minute by
+                  // then the server still has one to use (`end_required` otherwise).
+                  const at = nowIn(week.timezone).minute;
+                  move.mutate({
+                    id: moveId,
+                    userId: shift.worker.id,
+                    jobId,
+                    at,
+                    expectedEnd: shift.expectedEnd > at ? shift.expectedEnd : "23:59",
+                  });
+                }}
+              />
+            </div>
           </>
         )}
       </section>
       <Note text={note} />
       <p className={styles.link}>
-        <Link href={correctHref(shift)}>{s.correctInLabor}</Link>
+        <Link className={controls.linkTarget} href={correctHref(shift)}>
+          {s.correctInLabor}
+        </Link>
       </p>
+      <PersonWeek
+        week={week}
+        userId={shift.worker.id}
+        name={shift.worker.name}
+        current={shift.id}
+      />
     </>
   );
 }
 
-// The shifts this one would overlap, and why it cannot be saved while it does.
-function Overlaps({ overlaps }: { overlaps: Overlap[] }) {
+// The shifts this one would overlap; of several days, each has its own, by name.
+function Overlaps({ overlaps, day }: { overlaps: Overlap[]; day?: string }) {
   const { t, f } = useStrings();
   const s = t.schedule;
   if (overlaps.length === 0) return null;
   return (
-    <section className={styles.overlaps} aria-label={s.overlapsHeading}>
+    <section
+      className={styles.overlaps}
+      aria-label={
+        day === undefined ? s.overlapsHeading : `${s.overlapsHeading}: ${f.weekDay(day)}`
+      }
+    >
+      {day !== undefined && <p className="label">{f.weekDay(day)}</p>}
       {overlaps.map(({ other, start, end }) => (
         <p key={other.id} className="body">
           {s.overlap(labelOf(other, f), f.span(start, end))}
@@ -302,11 +415,10 @@ function Overlaps({ overlaps }: { overlaps: Overlap[] }) {
 // Why the save waits, over its button, where a screen reader hears it change.
 function CannotSave() {
   const { t } = useStrings();
-  const s = t.schedule;
   return (
     <p className={`secondary ${controls.note} ${controls.error}`} role="status">
       <ToneIcon tone="problem" />
-      {s.cannotSave} {s.overlapRefused}
+      {t.schedule.overlapRefused}
     </p>
   );
 }
@@ -322,38 +434,80 @@ const holding = <T extends { id: string }>(list: T[], ...held: T[]): T[] =>
     list,
   );
 
-export function EditShift({
-  shift,
-  again,
-  week,
-  people,
-  jobs,
-  keys,
-  onClose,
-  onChange,
-}: {
+type Edited = {
   // As it was when the panel opened: what is saved is worked out from it.
   shift: WeekShift;
   again?: Again;
   week: Week;
   // Whom a shift nobody has started can be given to: the active workers.
   people: { id: string; name: string }[];
-  // The jobsites the shift can be put on, and a started shift's person moved to.
-  jobs: {
-    id: string;
-    name: string;
-    status: "open" | "complete" | "archived";
-    located: boolean;
-  }[];
-  keys: readonly string[];
+  // Every job, an archived one too: a shift can be put on those that are not, and a started
+  // shift's person moved to them.
+  jobs: PlannedJob[];
   onClose: (note: string | null) => void;
   // A change to a shift nobody has started: the screen draws it at once, sends it and
-  // offers Undo (optimistic.ts). This dialog only says what is wanted, and closes.
+  // offers Undo (optimistic.ts). This form only says what is wanted, and closes.
   onChange: (change: Change) => void;
-}) {
+};
+
+// One shift, beside its week where the window has the room: another one takes its place in the
+// same panel.
+export function EditShift({
+  keys,
+  onChange,
+  ...held
+}: Edited & { keys: readonly string[] }) {
+  const { t, f } = useStrings();
+  const s = t.schedule;
+  const { shift, again, week, jobs, onClose } = held;
+  return (
+    <Drawer
+      title={shift.worker.name}
+      says={`${shift.worker.name}, ${f.weekDay(shift.workDate)}, ${hoursOf(shift, f)}`}
+      sub={
+        <>
+          {s.shift} · {f.weekDay(shift.workDate)} ·{" "}
+          <Link href={`/jobs/${shift.job.id}`}>{s.openJob}</Link>
+        </>
+      }
+      keys={keys}
+      returnTo={shift.id}
+      refused={again !== undefined}
+      onClose={() => onClose(null)}
+    >
+      {shift.locked ? (
+        <Started
+          key={shift.id}
+          shift={shift}
+          week={week}
+          jobs={jobs.filter((j) => j.status !== "archived")}
+          onClose={onClose}
+        />
+      ) : (
+        <EditForm key={`${shift.id} ${again?.id ?? ""}`} {...held} onChange={onChange} />
+      )}
+    </Drawer>
+  );
+}
+
+function EditForm({ shift, again, week, people, jobs, onClose, onChange }: Edited) {
   const { t, f } = useStrings();
   const s = t.schedule;
   const formId = useId();
+  // Opened again on a change that was not made, the focus goes to what stopped it: beside its
+  // week a panel leaves the focus on the shift's card.
+  const form = useRef<HTMLFormElement>(null);
+  const reopened = again !== undefined;
+  useEffect(() => {
+    if (!reopened) return;
+    const frame = requestAnimationFrame(() =>
+      (
+        form.current?.querySelector<HTMLElement>("[data-autofocus]") ??
+        form.current?.querySelector<HTMLElement>("select")
+      )?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [reopened]);
   const from = again?.form ?? shift;
   const [workDate, setWorkDate] = useState(from.workDate);
   const [start, setStart] = useState(from.expectedStart);
@@ -362,7 +516,7 @@ export function EditShift({
   // while it is open, and one that has left them stays chosen. The server says why it cannot
   // be saved.
   const [person, setPerson] = useState<(typeof people)[number]>(from.worker);
-  const [job, setJob] = useState<(typeof jobs)[number]>(from.job);
+  const [job, setJob] = useState<WeekShift["job"]>(from.job);
   const [note, setNote] = useState<string | null>(again?.note ?? null);
   // The fields somebody else changed too: each says what it is stored as now, until it is
   // changed here again.
@@ -374,7 +528,14 @@ export function EditShift({
     setConflicts((now) => now.filter((x) => x !== field));
   // Keeping the shift's own person and jobsite is always allowed (api shifts/write.ts).
   const whom = holding(people, shift.worker, from.worker, person);
-  const where = holding(jobs, shift.job, from.job, job);
+  const where = holding<WeekShift["job"]>(
+    jobs.filter((j) => j.status !== "archived"),
+    shift.job,
+    from.job,
+    job,
+  );
+  // What stands under the job, as the list has it now.
+  const facts = jobs.find((j) => j.id === job.id);
 
   const dayShifts = week.shifts.filter(
     (other) => other.worker.id === person.id && other.workDate === workDate,
@@ -399,38 +560,9 @@ export function EditShift({
     if (Object.keys(to).length === 0) return onClose(t.unchanged);
     onChange({ kind: "update", shift, to });
   };
-  const title = s.shiftOf(shift.worker.name);
-
-  if (shift.locked) {
-    return (
-      <Drawer title={title} keys={keys} onClose={() => onClose(null)}>
-        <p className="body-strong">
-          <Link className={controls.linkTarget} href={`/jobs/${shift.job.id}`}>
-            {shift.job.name}
-          </Link>
-        </p>
-        <p className={`body ${styles.hours}`}>
-          {f.weekDay(shift.workDate)} · {hoursOf(shift, f)}{" "}
-          <StatusBadge tone="active" label={s.locked} />
-        </p>
-        <Started shift={shift} week={week} jobs={jobs} onClose={onClose} />
-        <PersonWeek
-          week={week}
-          userId={shift.worker.id}
-          name={shift.worker.name}
-          current={shift.id}
-        />
-      </Drawer>
-    );
-  }
   return (
-    <Drawer title={title} keys={keys} onClose={() => onClose(null)}>
-      <p className="body-strong">
-        <Link className={controls.linkTarget} href={`/jobs/${shift.job.id}`}>
-          {shift.job.name}
-        </Link>
-      </p>
-      <form id={formId} onSubmit={submit} className={styles.form}>
+    <>
+      <form ref={form} id={formId} onSubmit={submit} className={styles.form}>
         <Field
           id={`${formId}-person`}
           label={s.person}
@@ -453,51 +585,60 @@ export function EditShift({
             ))}
           </select>
         </Field>
-        <Field
-          id={`${formId}-job`}
-          label={s.jobsite}
-          error={theirs("jobId", shift.job.name)}
-        >
-          <select
+        <div className={styles.job}>
+          <Field
             id={`${formId}-job`}
-            className={controls.select}
-            data-autofocus={first("jobId")}
-            value={job.id}
-            onChange={(e) => {
-              settle("jobId");
-              setJob(where.find((j) => j.id === e.target.value) ?? job);
-            }}
+            label={s.jobsite}
+            error={theirs("jobId", shift.job.name)}
+            hint={(facts ?? job).located ? undefined : <Nowhere />}
           >
-            {where.map((j) => (
-              <option key={j.id} value={j.id}>
-                {jobOption(j.name, j.status, t, j.located)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field
-          id={`${formId}-day`}
-          label={s.day}
-          error={theirs("workDate", dayText(shift.workDate, week, f))}
-          // The weekday, which a date typed or picked does not say.
-          hint={workDate < WORK_DAYS.first ? undefined : f.weekDay(workDate)}
-        >
-          <input
+            <select
+              id={`${formId}-job`}
+              className={controls.select}
+              data-autofocus={first("jobId")}
+              value={job.id}
+              onChange={(e) => {
+                settle("jobId");
+                setJob(where.find((j) => j.id === e.target.value) ?? job);
+              }}
+            >
+              {where.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {jobOption(j.name, j.status, t, j.located)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {facts !== undefined && <JobFacts job={facts} />}
+        </div>
+        <div className={`${styles.times} ${styles.when}`}>
+          <Field
             id={`${formId}-day`}
-            className={controls.input}
-            type="date"
-            required
-            min={WORK_DAYS.first}
-            max={WORK_DAYS.last}
-            data-autofocus={first("workDate")}
-            value={workDate}
-            onChange={(e) => {
-              settle("workDate");
-              setWorkDate(e.target.value);
-            }}
-          />
-        </Field>
-        <div className={styles.times}>
+            label={s.day}
+            error={theirs("workDate", dayText(shift.workDate, week, f))}
+            // The weekday, which a date typed or picked does not say; of the shift's own day the
+            // line under the title does.
+            hint={
+              workDate === shift.workDate || workDate < WORK_DAYS.first
+                ? undefined
+                : f.weekDay(workDate)
+            }
+          >
+            <input
+              id={`${formId}-day`}
+              className={controls.input}
+              type="date"
+              required
+              min={WORK_DAYS.first}
+              max={WORK_DAYS.last}
+              data-autofocus={first("workDate")}
+              value={workDate}
+              onChange={(e) => {
+                settle("workDate");
+                setWorkDate(e.target.value);
+              }}
+            />
+          </Field>
           <Field
             id={`${formId}-start`}
             label={s.start}
@@ -563,7 +704,7 @@ export function EditShift({
       </PanelFoot>
       {/* The week of whoever the form now names: an overlap there is seen before saving. */}
       <PersonWeek week={week} userId={person.id} name={person.name} current={shift.id} />
-    </Drawer>
+    </>
   );
 }
 
@@ -578,14 +719,8 @@ export function AddShift({
 }: {
   week: Week;
   people: { id: string; name: string }[];
-  // `located`: false for a jobsite with no location, which its option then says: the
-  // clock cannot find it.
-  jobs: {
-    id: string;
-    name: string;
-    status?: "open" | "complete" | "archived";
-    located?: boolean;
-  }[];
+  // The jobsites a shift can be put on.
+  jobs: PlannedJob[];
   // The employee and the day the form opens on, when a cell's own button opened it.
   first: { userId?: string; day?: string };
   keys: readonly string[];
@@ -662,6 +797,10 @@ export function AddShift({
   // save sent again is the same shifts.
   const [ids] = useState(() => new Map(week.days.map((day) => [day, uuidv7()])));
   const idFor = (day: string) => ids.get(day) ?? "";
+  // A change to what was refused: what was said of the days is no longer about it.
+  const changed = () => {
+    if (refusals.size > 0) setRefusals(new Map());
+  };
 
   const perDay = [...days].sort().map((day) => {
     const dayShifts = week.shifts.filter(
@@ -674,9 +813,14 @@ export function AddShift({
         end > start ? overlapsWith({ id: idFor(day), start, end }, dayShifts) : [],
     };
   });
+  // A shift the server names, by the week as it was read again after its answer.
   const label = (id: string) => {
-    const other = week.shifts.find((x) => x.id === id);
-    return other === undefined ? s.thisShift : labelOf(other, f);
+    if ([...ids.values()].includes(id)) return s.thisShift;
+    const now = queryClient.getQueryData(
+      trpc.shift.week.queryKey({ weekStart: week.weekStart }),
+    );
+    const other = (now ?? week).shifts.find((x) => x.id === id);
+    return other === undefined ? s.anotherShift : labelOf(other, f);
   };
 
   const create = useMutation(
@@ -750,26 +894,27 @@ export function AddShift({
     });
   };
   const cannot = perDay.some(({ overlaps }) => overlaps.length > 0);
+  // Under the hours it speaks of.
+  const offers = filled && userId !== "";
   return (
     <Drawer
       title={s.addShift}
-      sub={s.weekOf(f.day(week.days[0] ?? ""), f.day(week.days.at(-1) ?? ""))}
+      sub={f.range(week.days[0] ?? "", week.days.at(-1) ?? "")}
       opensFrom="shift"
       keys={keys}
       onClose={() => onClose(null)}
     >
       <form id={formId} onSubmit={submit} className={styles.form}>
-        <Field
-          id={`${formId}-person`}
-          label={s.person}
-          hint={filled && userId !== "" ? s.lastFilled : undefined}
-        >
+        <Field id={`${formId}-person`} label={s.person}>
           <select
             id={`${formId}-person`}
             className={controls.select}
             required
             value={userId}
-            onChange={(e) => choose(e.target.value)}
+            onChange={(e) => {
+              changed();
+              choose(e.target.value);
+            }}
           >
             <option value="" />
             {people.map((p) => (
@@ -779,7 +924,13 @@ export function AddShift({
             ))}
           </select>
         </Field>
-        <Field id={`${formId}-job`} label={s.jobsite}>
+        <Field
+          id={`${formId}-job`}
+          label={s.jobsite}
+          hint={
+            jobs.find((j) => j.id === jobId)?.located === false ? <Nowhere /> : undefined
+          }
+        >
           <select
             id={`${formId}-job`}
             className={controls.select}
@@ -789,6 +940,7 @@ export function AddShift({
             data-autofocus={first.userId !== undefined ? "" : undefined}
             value={jobId}
             onChange={(e) => {
+              changed();
               setTyped((was) => ({ ...was, job: true }));
               setJobId(e.target.value);
             }}
@@ -798,7 +950,7 @@ export function AddShift({
               // A complete job still takes a shift (a touch-up), and says it is complete;
               // one with no location says that too.
               <option key={j.id} value={j.id}>
-                {jobOption(j.name, j.status, t, j.located ?? true)}
+                {jobOption(j.name, j.status, t, j.located)}
               </option>
             ))}
           </select>
@@ -810,6 +962,46 @@ export function AddShift({
           }
         >
           <legend className={`label ${controls.caption}`}>{s.days}</legend>
+          {/* Each a checkbox, drawn as the day it chooses and named with its whole date. */}
+          <div className={styles.chips}>
+            {week.days.map((day) => {
+              const [weekday, date] = f.weekColumn(day).split(/\s/);
+              const chosen = days.includes(day);
+              const refused = refusals.has(day);
+              return (
+                <label key={day} className={`${styles.chip} ${controls.press}`}>
+                  <span className="visually-hidden">{f.weekDay(day)}</span>
+                  <span aria-hidden="true" className="secondary">
+                    {weekday}
+                  </span>
+                  <span aria-hidden="true" className={styles.date}>
+                    <span className="body-strong">{date}</span>
+                    {chosen && <ToneIcon tone="done" />}
+                  </span>
+                  {/* Last, so that it lies over the words. */}
+                  <input
+                    type="checkbox"
+                    aria-invalid={refused || undefined}
+                    aria-describedby={refused ? `${formId}-${day}-refused` : undefined}
+                    checked={chosen}
+                    onChange={(e) => {
+                      // A day no longer asked for takes what was said of it along.
+                      if (refused)
+                        setRefusals(new Map([...refusals].filter(([d]) => d !== day)));
+                      setDays((current) =>
+                        e.target.checked
+                          ? [...current, day]
+                          : current.filter((d) => d !== day),
+                      );
+                    }}
+                    onInput={() => {
+                      if (fieldError?.field === "days") setFieldError(null);
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
           {fieldError?.field === "days" && (
             <p
               id={`${formId}-days-error`}
@@ -820,39 +1012,23 @@ export function AddShift({
               {fieldError.text}
             </p>
           )}
-          {week.days.map((day) => (
-            <label key={day} className={controls.check}>
-              <input
-                type="checkbox"
-                aria-invalid={refusals.has(day) || undefined}
-                aria-describedby={
-                  refusals.has(day) ? `${formId}-${day}-refused` : undefined
-                }
-                checked={days.includes(day)}
-                onChange={(e) =>
-                  setDays((current) =>
-                    e.target.checked
-                      ? [...current, day]
-                      : current.filter((d) => d !== day),
-                  )
-                }
-                onInput={() => {
-                  if (fieldError?.field === "days") setFieldError(null);
-                }}
-              />
-              <span>{f.weekDay(day)}</span>
-              {refusals.has(day) && (
-                <span
+          {week.days.map(
+            (day) =>
+              refusals.has(day) && (
+                <p
+                  key={day}
                   id={`${formId}-${day}-refused`}
-                  className={`secondary ${controls.error}`}
+                  className={`body ${controls.error}`}
                   role="alert"
                 >
                   <ToneIcon tone="problem" />
-                  {s.notAdded(f.weekDay(day), refusals.get(day)!)}
-                </span>
-              )}
-            </label>
-          ))}
+                  <span>
+                    <strong className="body-strong">{s.notAdded(f.weekDay(day))}</strong>{" "}
+                    {refusals.get(day)}
+                  </span>
+                </p>
+              ),
+          )}
         </fieldset>
         <div className={styles.times}>
           <Field id={`${formId}-start`} label={s.start}>
@@ -861,8 +1037,10 @@ export function AddShift({
               className={controls.input}
               type="time"
               required
+              aria-describedby={offers ? `${formId}-offered` : undefined}
               value={start}
               onChange={(e) => {
+                changed();
                 setTyped((was) => ({ ...was, hours: true }));
                 setStart(e.target.value);
                 // The End sentence follows the pair: a start moved before the end clears it.
@@ -883,6 +1061,7 @@ export function AddShift({
               }
               value={end}
               onChange={(e) => {
+                changed();
                 setTyped((was) => ({ ...was, hours: true }));
                 setEnd(e.target.value);
                 if (fieldError?.field === "end") setFieldError(null);
@@ -900,13 +1079,16 @@ export function AddShift({
             )}
           </Field>
         </div>
+        {offers && (
+          <p id={`${formId}-offered`} className={`secondary ${styles.offered}`}>
+            {s.lastFilled}
+          </p>
+        )}
+        {/* A day just refused has said it already. */}
         {perDay
-          .filter(({ overlaps }) => overlaps.length > 0)
+          .filter(({ day }) => !refusals.has(day))
           .map(({ day, overlaps }) => (
-            <div key={day}>
-              <p className="label">{f.weekDay(day)}</p>
-              <Overlaps overlaps={overlaps} />
-            </div>
+            <Overlaps key={day} day={day} overlaps={overlaps} />
           ))}
       </form>
       <PanelFoot

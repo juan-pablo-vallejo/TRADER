@@ -10,7 +10,9 @@ import {
   byEmployee,
   byJobsite,
   copiesIn,
+  copyGroups,
   correctHref,
+  daysText,
   dayText,
   issueText,
   nowIn,
@@ -23,6 +25,7 @@ import {
   SCHEDULE_FILTERS,
   scheduleOf,
   undoOfAdd,
+  unlocatedIn,
   weekFilter,
   type WeekShift,
 } from "../src/app/(office)/schedule/schedule-view";
@@ -118,6 +121,23 @@ describe("the week's rows", () => {
       ["Bea", false],
       ["Tom", true],
     ]);
+  });
+
+  it("name each job with no location once, by name, and mark its row", () => {
+    const attic = { ...porch, id: id(13), name: "Attic", located: false };
+    const bare = [
+      ...shifts,
+      shift(7, tom, { ...kitchen, located: false }, MON, "07:00", "11:00"),
+      shift(8, ana, attic, MON, "12:00", "15:00"),
+      shift(9, tom, attic, MON, "12:00", "15:00"),
+    ];
+    expect(unlocatedIn(bare).map((job) => job.name)).toEqual(["Attic", "Kitchen"]);
+    expect(byJobsite(bare).map((r) => [r.name, r.located])).toEqual([
+      ["Attic", false],
+      ["Kitchen", false],
+      ["Porch", true],
+    ]);
+    expect(unlocatedIn(shifts)).toEqual([]);
   });
 
   it("by jobsite: each with its shifts and the people it has each day", () => {
@@ -295,6 +315,84 @@ describe("Correct in Hours, on a started shift", () => {
     expect(correctHref(started)).toBe(
       `/hours?range=dates&from=2026-11-09&to=2026-11-15&who=${ana.id}&day=2026-11-15`,
     );
+  });
+});
+
+describe("a copy, as its panel lists it", () => {
+  const offer = (
+    n: number,
+    worker: typeof ana,
+    job: typeof kitchen,
+    workDate: string,
+    expectedStart: string,
+    expectedEnd: string,
+  ) => ({
+    sourceId: id(500 + n),
+    worker: { id: worker.id, name: worker.name },
+    job: { id: job.id, name: job.name },
+    workDate,
+    expectedStart,
+    expectedEnd,
+  });
+  const [mon, tue, wed] = [0, 1, 2].map((n) => addDays(MON, n)) as [
+    string,
+    string,
+    string,
+  ];
+
+  it("has each person once, by name, and a job once for all its days at the same hours", () => {
+    const groups = copyGroups([
+      offer(1, tom, porch, tue, "07:00", "15:30"),
+      offer(2, ana, kitchen, tue, "07:00", "15:30"),
+      offer(3, ana, kitchen, mon, "07:00", "15:30"),
+      offer(4, ana, porch, wed, "07:00", "15:30"),
+    ]);
+    expect(groups.map(({ person, jobs }) => [person.name, jobs.length])).toEqual([
+      ["Ana", 2],
+      ["Tom", 1],
+    ]);
+    expect(groups[0]!.jobs.map(({ name, days }) => [name, days])).toEqual([
+      ["Kitchen", [mon, tue]],
+      ["Porch", [wed]],
+    ]);
+  });
+
+  it("keeps two hours of one person on one job apart, and every shift counted", () => {
+    const offers = [
+      offer(1, ana, kitchen, mon, "13:00", "17:00"),
+      offer(2, ana, kitchen, mon, "07:00", "11:30"),
+      offer(3, ana, kitchen, tue, "07:00", "11:30"),
+    ];
+    const [group] = copyGroups(offers);
+    expect(group!.jobs.map((job) => [job.expectedStart, job.days])).toEqual([
+      ["07:00", [mon, tue]],
+      ["13:00", [mon]],
+    ]);
+    expect(group!.jobs.flatMap((job) => job.days)).toHaveLength(offers.length);
+  });
+
+  it("keeps shifts left out for different reasons apart", () => {
+    const [group] = copyGroups([
+      { ...offer(1, ana, kitchen, mon, "07:00", "11:30"), reason: "duplicate" },
+      { ...offer(2, ana, kitchen, tue, "07:00", "11:30"), reason: "overlap" },
+    ]);
+    expect(group!.jobs.map((job) => [job.reason, job.days])).toEqual([
+      ["duplicate", [mon]],
+      ["overlap", [tue]],
+    ]);
+  });
+
+  it("names its days: three or fewer one by one, a longer run by its ends", () => {
+    const said = (...days: number[]) =>
+      daysText(
+        days.map((n) => addDays(MON, n)),
+        F,
+      );
+    expect(said(0)).toBe("Mon");
+    expect(said(0, 1, 2)).toBe("Mon, Tue, Wed");
+    expect(said(0, 1, 2, 3, 4)).toBe("Mon\u00a0– Fri");
+    expect(said(0, 1, 2, 4)).toBe("Mon\u00a0– Wed, Fri");
+    expect(said(0, 1, 3, 4)).toBe("Mon, Tue, Thu, Fri");
   });
 });
 

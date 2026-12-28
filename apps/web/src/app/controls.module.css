@@ -518,6 +518,16 @@ textarea.input {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* A figure that leads somewhere (Today's Owed) is a full target in the row's own height; of
+   several amounts each stays whole. */
+.factValue a {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  align-items: center;
+  min-height: var(--target);
+  margin: calc((var(--text-fact-line) - var(--target)) / 2) 0;
+}
 /* A figure made of words (Schedule's week, two whole dates) is set as a name is while the
    window is under 1024: at a figure's size it would not share the line with the steps. On
    the narrowest screens it takes a line for each date. */

@@ -209,16 +209,9 @@ export const en = {
   schedule: {
     // One name, as the menu's link and the tab's title have it.
     title: "Schedule",
-    explain: "Planned shifts only. Hours worked and corrections are on the Hours screen.",
+    // The two arrows beside the week's dates.
     previousWeek: "Previous week",
     nextWeek: "Next week",
-    // The two steps as their buttons read; the names above are what a screen reader hears.
-    previous: "Previous",
-    next: "Next",
-    thisWeek: "This week",
-    // The band's fact: the week the grid shows.
-    week: "Week",
-    weekOf: (from: string, to: string) => `${from} – ${to}`,
     view: "View",
     byPerson: "By person",
     byJobsite: "By job",
@@ -228,11 +221,13 @@ export const en = {
     showPerson: "Show",
     day: "Day",
     addShift: "Add shift",
-    // Under the person, once their last job and hours stand in the form.
+    // Under the hours, once the person's last job and hours stand in the form.
     lastFilled: "Their last job and hours are filled in. Change what differs.",
     addShiftFor: (name: string, day: string) => `Add a shift for ${name} on ${day}`,
     copyLastWeek: "Copy last week",
     noShifts: "No shifts this week.",
+    // How many a day holds, in the strip of days.
+    shifts: (n: number) => (n === 1 ? "1 shift" : `${n} shifts`),
     people: (n: number) => (n === 1 ? "1 person" : `${n} people`),
     locked: "Started",
     lockedExplain:
@@ -255,7 +250,11 @@ export const en = {
     moveNotNow: "Moving is for a shift that is under way today.",
     sameJob: "They are already on that job.",
     correctInLabor: "Correct in Hours",
-    shiftOf: (name: string) => `Shift — ${name}`,
+    // Under the person's name, over their shift: "Shift · Fri, Dec 25 · Open the job page".
+    shift: "Shift",
+    openJob: "Open the job page",
+    // Under the job a form names, when the clock cannot find it.
+    jobNowhere: "This job has no location yet.",
     days: "Days",
     start: "Start",
     end: "End",
@@ -283,14 +282,14 @@ export const en = {
     added: (n: number) => (n === 1 ? "1 shift added." : `${n} shifts added.`),
     alreadyThere: (n: number) =>
       n === 1 ? " 1 was already there." : ` ${n} were already there.`,
-    notAdded: (day: string, why: string) => `${day}: not added. ${why}`,
+    // Before the reason.
+    notAdded: (day: string) => `${day}: not added.`,
     pickDay: "Choose at least one day.",
     endAfterStart: "The end must be after the start.",
     overlap: (other: string, hours: string) => `Overlaps ${other} during ${hours}.`,
     thisShift: "This shift",
     // One the week on screen does not hold.
     anotherShift: "another shift",
-    cannotSave: "This cannot be saved:",
     overlapRefused: "One person is on one job at a time. Change the hours or the day.",
     overlapsHeading: "Overlaps",
     issue: {
@@ -332,7 +331,7 @@ export const en = {
     undoEffect: (n: number) =>
       `${n === 1 ? "The 1 shift" : `All ${n} shifts`} this copy created will be removed, including any changed since.`,
     undoLocked: (n: number) =>
-      `A copy of ${n === 1 ? "1 shift" : `${n} shifts`} cannot be undone: someone has clocked in on one of them.`,
+      `A copy of ${n === 1 ? "1 shift" : `${n} shifts`} cannot be undone: someone has clocked in on ${n === 1 ? "it" : "one of them"}.`,
     undone: (n: number) => (n === 1 ? "Removed 1 shift." : `Removed ${n} shifts.`),
     leftOut: {
       user_inactive: "deactivated person",
@@ -351,21 +350,21 @@ export const en = {
     expected: "Expected",
     done: "Done",
   },
-  // Today, where the office opens: three bands, rows and counts.
+  // Today, where the office opens: what needs attention, who is where, and money.
   todayScreen: {
     title: "Today",
     attention: "Needs attention",
     attentionClear: "Nothing needs attention.",
-    // A jobsite on this week's schedule with no location: the clock cannot find it.
-    unlocated: (job: string) => `${job} is on this week's schedule and has no location.`,
+    // The line under a job with no location, which the clock cannot find.
+    onSchedule: "On this week's schedule",
     setLocation: "Set the location",
     setLocationOf: (job: string) => `Set the location of ${job}`,
-    stillOpen: (name: string, job: string, day: string) =>
-      `${name} is still on the clock at ${job} since ${day}.`,
+    // The line under a person: the job, and since when their clock is open or from when
+    // their shift is.
+    openSince: (job: string, day: string) => `${job}, since ${day}`,
+    shiftFrom: (job: string, start: string) => `${job}, shift from ${start}`,
     correct: "Correct",
     correctOf: (name: string) => `Correct ${name}'s time in Hours`,
-    late: (name: string, job: string, start: string) =>
-      `${name} is late for ${job}, which started at ${start}.`,
     whatsApp: "WhatsApp",
     whatsAppOf: (name: string) => `Message ${name} on WhatsApp`,
     noNumber: "No number",
@@ -381,13 +380,16 @@ export const en = {
     nobodyNow: "Nobody right now.",
     // The next step from an empty band: who is planned.
     seeSchedule: "See the schedule",
-    at: (job: string, since: string) => `${job}, since ${since}`,
+    // The column of times, read by a screen reader only, and the time of who is on the
+    // clock: of today, or with its day.
+    time: "Time",
+    since: (time: string) => `since ${time}`,
+    sinceDay: (stamp: string) => `since ${stamp}`,
     expected: "Expected",
     done: "Done for today",
     worked: (hours: string) => `${hours} worked`,
     money: "Money",
-    // The Money card's figures, each named by a link to its own list, and the title row's
-    // last figure.
+    // The title row's last figure, then the Money card's, each a link to its own list.
     owed: "Owed",
     overdue: "Overdue",
     drafts: "Drafts waiting",

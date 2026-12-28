@@ -95,7 +95,9 @@ describe("a refusal", () => {
 describe("Today", () => {
   it("flags a clock left open on an earlier day, and keeps the problem's mark for money overdue", () => {
     const today = read("(office)/today/today-screen.tsx");
-    expect(today).toContain('<StatusBadge tone="attention" label={t.stillOpen} />');
+    expect(today).toMatch(
+      /tone="attention"\s+label=\{row\.kind === "open" \? t\.stillOpen : t\.crewStatus\.late\}/,
+    );
     expect(today.match(/tone="problem"/g)).toHaveLength(1);
     expect(today).toContain('<StatusBadge tone="problem" label={f.money(');
   });

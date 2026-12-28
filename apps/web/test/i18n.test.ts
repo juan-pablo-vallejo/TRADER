@@ -40,7 +40,7 @@ const SAME = new Set([
   "dayOf",
   "duration",
   "hoursValue",
-  "schedule.weekOf",
+
   "invoices.total",
   "invoices.subtotal",
   "invoices.paymentLine",

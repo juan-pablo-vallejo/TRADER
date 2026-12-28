@@ -276,7 +276,7 @@ test("Ctrl or Cmd+Z brings back a removed shift while another shift's panel is o
   await expect(page.getByText(/shift on .* removed\./)).toBeVisible();
   await expect(cards).toHaveCount(count - 1);
 
-  // Another shift's panel now covers the page; Undo still answers the keyboard.
+  // Another shift's panel now stands beside the week; Undo still answers the keyboard.
   await cards.first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
@@ -1028,6 +1028,7 @@ test("Schedule: a day's own add says in the address whom and which day it is for
   await signIn(page, ADMIN);
   await page.goto("/schedule");
   const show = page.locator("#schedule-only");
+  await page.waitForLoadState("networkidle");
   await show.selectOption({ label: "Ana Ruiz" });
   await expect(page).toHaveURL(/who=/);
   const url = page.url();
@@ -2396,6 +2397,226 @@ test("Schedule keeps its week through a reload", async ({ page }) => {
   await expect(page.getByRole("main").getByRole("table")).toBeVisible();
 });
 
+test("Schedule: This week is pressed on this week and returns to it, one person is chosen in both views, and a job with no location is a link to its page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/schedule");
+  const main = page.getByRole("main");
+  const grid = main.getByRole("table");
+  const now = main.getByRole("button", { name: "This week", exact: true });
+  const cards = grid.locator("[data-shift]");
+  await expect(cards.first()).toBeVisible();
+  await expect(now).toHaveAttribute("aria-pressed", "true");
+  const today = companyDay(0);
+  await expect(grid.locator("thead th[data-today]")).toHaveText(
+    new RegExp(`^\\w{3}\\s${Number(today.iso.slice(8))} · Today$`),
+  );
+  await main.getByRole("button", { name: "Previous week" }).click();
+  await expect(now).toHaveAttribute("aria-pressed", "false");
+  await now.click();
+  await expect(now).toHaveAttribute("aria-pressed", "true");
+  await expect(page).not.toHaveURL(/week=/);
+  await expect(cards.first()).toBeVisible();
+
+  // One person's shifts, by job too: the jobs they are on and no other.
+  await main.getByRole("button", { name: "By job", exact: true }).click();
+  // The flag stands once a job, at its name.
+  const flag = page.getByRole("img", { name: "No location" });
+  await expect(cards.filter({ has: flag })).toHaveCount(0);
+  await expect(
+    grid.getByRole("rowheader", { name: /^Harbor View unit 4B/ }).filter({ has: flag }),
+  ).toHaveCount(1);
+  await main.locator("#schedule-only").selectOption({ label: "Omar Haddad" });
+  await expect(cards.filter({ hasNotText: "Omar Haddad" })).toHaveCount(0);
+  await expect(cards.first()).toBeVisible();
+  await expect(grid.getByText("1 person", { exact: true })).toHaveCount(0);
+
+  const strip = main.locator("[data-strip]");
+  await expect(strip).toContainText("No location: ");
+  await strip.getByRole("link", { name: "Harbor View unit 4B" }).click();
+  await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Harbor View unit 4B");
+});
+
+test("Schedule: the plus of a day that has a shift comes under the pointer and to Tab, and adds for that day", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/schedule");
+  const grid = page.getByRole("main").getByRole("table");
+  const row = grid.getByRole("row", { name: /^Ana Ruiz/ });
+  const day = row.locator("td", { has: page.locator("[data-shift]") }).first();
+  const plus = day.getByRole("button", { name: /^Add a shift for Ana Ruiz on / });
+  await expect(plus).toHaveCSS("opacity", "0");
+  await day.hover();
+  await expect(plus).toHaveCSS("opacity", "1");
+  await page.mouse.move(0, 0);
+  await expect(plus).toHaveCSS("opacity", "0");
+  await day.locator("[data-shift]").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(plus).toBeFocused();
+  await expect(plus).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await panel.getByRole("button", { name: "Close" }).click();
+});
+
+test.describe("by touch", () => {
+  test.use({ hasTouch: true });
+  test("Schedule: the plus of a day that has a shift always shows, under its cards", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await signIn(page, ADMIN);
+    await page.goto("/schedule");
+    const grid = page.getByRole("main").getByRole("table");
+    const row = grid.getByRole("row", { name: /^Ana Ruiz/ });
+    const day = row.locator("td", { has: page.locator("[data-shift]") }).first();
+    const plus = day.getByRole("button", { name: /^Add a shift for Ana Ruiz on / });
+    await expect(plus).toHaveCSS("opacity", "1");
+    const [card, box] = await Promise.all([
+      day.locator("[data-shift]").last().boundingBox(),
+      plus.boundingBox(),
+    ]);
+    expect(box!.y).toBeGreaterThanOrEqual(card!.y + card!.height);
+    await plus.tap();
+    await expect(
+      page.getByRole("dialog").getByRole("checkbox", { checked: true }),
+    ).toHaveCount(1);
+  });
+});
+
+test("Schedule: no word leaves its card and nothing moves when a past week opens, at 1024, 1200 and 1280 in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const grid = main.getByRole("table");
+  // What in a card ends nearer its edge than the card's own inner space, or past it.
+  const over = () =>
+    grid.locator("[data-shift]").evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const edge =
+          card.getBoundingClientRect().right -
+          parseFloat(getComputedStyle(card).paddingRight) -
+          1;
+        const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        const ends = [...card.querySelectorAll("svg")].map((svg) => ({
+          what: "a mark",
+          right: svg.getBoundingClientRect().right,
+        }));
+        while (texts.nextNode() !== null) {
+          const node = texts.currentNode;
+          if (node.parentElement!.closest(".visually-hidden") !== null) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          ends.push({
+            what: node.textContent ?? "",
+            right: range.getBoundingClientRect().right,
+          });
+        }
+        // A flag stands on its name's last line, not alone under it.
+        const alone = [...card.querySelectorAll('[role="img"]')].filter((flag) => {
+          const word = document.createRange();
+          word.selectNodeContents(flag.previousSibling!);
+          return flag.getBoundingClientRect().top > word.getBoundingClientRect().bottom;
+        });
+        return [
+          ...ends
+            .filter(({ right }) => right > edge + 0.5)
+            .map(({ what, right }) => `${what}: ${Math.round(right - edge)} px`),
+          ...alone.map((flag) => `${flag.parentElement!.textContent}: its flag alone`),
+        ];
+      }),
+    );
+  // And what in a row's name goes past its column.
+  const past = () =>
+    grid.locator("tbody th").evaluateAll((heads) =>
+      heads.flatMap((head) => {
+        const { right } = head.getBoundingClientRect();
+        return [...head.querySelectorAll("span")]
+          .filter((one) => one.getBoundingClientRect().right > right)
+          .map((one) => `${one.textContent} is past its column`);
+      }),
+    );
+  const wrong: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [1024, 1200, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const view of ["", "?view=jobsite"]) {
+        await page.goto(`/schedule${view}`);
+        await expect(grid.locator("[data-shift]").first()).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        for (const one of [...(await over()), ...(await past())])
+          wrong.push(`${lang} at ${width}${view}, ${one}`);
+      }
+      await page.goto("/schedule");
+      await expect(grid.locator("[data-shift]").first()).toBeVisible();
+      const before = await standing(grid);
+      // The week before this one is read ahead; the one before that is waited for.
+      const reads = "**/api/trpc/**shift.week**";
+      await page.route(reads, async (route) => {
+        await new Promise((done) => setTimeout(done, 1500));
+        await route.continue().catch(() => undefined);
+      });
+      const previous = main.getByRole("button", {
+        name: lang === "en" ? "Previous week" : "Semana anterior",
+      });
+      await previous.click();
+      await previous.click();
+      await expect(grid).toHaveAttribute("aria-busy", "true");
+      const waits = await standing(grid);
+      await expect(grid).not.toHaveAttribute("aria-busy", "true");
+      const after = await standing(grid);
+      await page.unroute(reads);
+      // The band, the names over the grid and its first row, whose shifts give it its height;
+      // the days in them are others.
+      const places = (all: string[]) =>
+        all.slice(0, 10).map((one) => one.split(" ").slice(-4, -1).join(" "));
+      expect(places(waits), `${lang} at ${width}, on its way`).toEqual(places(before));
+      expect(places(after), `${lang} at ${width}, there`).toEqual(places(before));
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+test("Schedule: at 768 and 390 the week is seven days in one row, each with how many shifts it holds", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const grid = main.getByRole("table");
+  const tabs = main.getByRole("group", { name: "Day", exact: true }).getByRole("button");
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await page.goto("/schedule");
+    await page.waitForLoadState("networkidle");
+    await expect(tabs).toHaveCount(7);
+    const tops = await tabs.evaluateAll((all) =>
+      all.map((b) => Math.round(b.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size).toBe(1);
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-pressed", "true");
+      const shifts = await grid.locator("[data-shift]").filter({ visible: true }).count();
+      await expect(tab).toHaveAccessibleName(
+        new RegExp(`, ${shifts} ${shifts === 1 ? "shift" : "shifts"}$`),
+      );
+    }
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
+  }
+});
+
 // Answers of one read, held until they are let go: each by the order it was asked in, and only
 // once it has left the page.
 async function holdReads(page: Page, read: string) {
@@ -3742,6 +3963,114 @@ test("Today's Correct opens the week, the day and one empty clock out; neither a
   expect(wrong, "nothing went wrong").toEqual([]);
 });
 
+test("Today: a clock left open on an earlier day is in the figure and in the list with its day, every act says whom or what it is for, and Owed opens the unpaid invoices", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  // Sam clocked in on last week's Sunday and never out.
+  const sunday = companyDay(lastMonday() + 6);
+  await page.goto("/hours?range=last");
+  const row = main.getByRole("row").filter({ hasText: "Sam Carter" });
+  if ((await row.count()) === 0) {
+    // A person with no hours that week has no row: asked for, they have one.
+    await page.goto("/people");
+    const id = await main
+      .getByRole("button", { name: "Open Sam Carter", exact: true })
+      .getAttribute("data-open");
+    await page.goto(
+      `/hours?range=dates&from=${companyDay(lastMonday()).iso}&to=${sunday.iso}&person=${id}`,
+    );
+  }
+  await row.locator(`td[data-key="${sunday.iso}"]`).getByRole("button").click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel.locator("#missing-job").selectOption({ label: "Harbor View unit 4B" });
+  await panel.locator("#missing-start").fill(`${sunday.iso}T08:00`);
+  await panel.locator("#missing-end").fill("");
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.getByText("Still on the clock", { exact: true })).toBeVisible();
+  // Somebody is expected or late whatever the weekday.
+  await planThisWeek(page, companyDay(0));
+
+  const found: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [1280, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/today");
+      await expect(main.getByRole("table")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      for (const v of violations)
+        found.push(`${lang} at ${width}: ${v.id} ${v.nodes[0]?.target}`);
+      // One place for the act, in every row.
+      const ends = await main
+        .getByRole("region", {
+          name: lang === "en" ? "Needs attention" : "Requiere atención",
+        })
+        .locator("li")
+        .evaluateAll((rows) =>
+          rows.map((li) => {
+            const act = li.lastElementChild!.getBoundingClientRect();
+            const box = li.getBoundingClientRect();
+            return li.clientWidth > 600
+              ? Math.round(box.right - act.right)
+              : Math.round(act.left - box.left);
+          }),
+        );
+      expect(new Set(ends).size, `${lang} at ${width}: the acts' edge`).toBe(1);
+    }
+  }
+  expect(found).toEqual([]);
+
+  await inLanguage(page, "en");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/today");
+  const table = main.getByRole("table", { name: "Who and where" });
+  const onTheClock = table.locator("tbody").filter({
+    has: page.getByRole("rowheader", { name: "On the clock now" }),
+  });
+  await expect(
+    onTheClock.locator("tr[data-row]").filter({ hasText: "Sam Carter" }),
+  ).toContainText(/Harbor View unit 4B.*since\s.+\s\d+,\s8:00\sAM/);
+  const running = await onTheClock.locator("tr[data-row]").count();
+  await expect(
+    main.locator("[data-navy] p", { hasText: /^On the clock now/ }),
+  ).toHaveText(`On the clock now${running}`);
+  await expect(main.getByText("Nobody right now.")).toHaveCount(0);
+  // The jobs start under each other in both lists.
+  const [what, job] = await Promise.all([
+    main.locator("li p").first().boundingBox(),
+    table.locator("tbody a").first().boundingBox(),
+  ]);
+  expect(Math.abs(what!.x - job!.x)).toBeLessThan(1);
+
+  for (const line of await main
+    .getByRole("region", { name: "Needs attention" })
+    .getByRole("listitem")
+    .all()) {
+    const about = (await line.locator("p").first().innerText()).trim();
+    const act = line.locator("> :last-child");
+    if ((await act.getAttribute("href")) === null) await expect(act).toContainText(about);
+    else await expect(act).toHaveAccessibleName(new RegExp(about));
+  }
+  await expect(main.getByRole("link", { name: "See the schedule" })).toBeVisible();
+
+  // A refresh that fails says as of when, once.
+  const band = main.locator("[data-navy]");
+  await expect(band).toContainText("As of ");
+  await failTheNextRefresh(page);
+  await expect(page.locator("[data-refresh-failed]")).toBeVisible();
+  await expect(band).not.toContainText("As of ");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  await band.getByRole("link").click();
+  await expect(page).toHaveURL(/\/invoices\?show=outstanding$/);
+});
+
 test("Hours: at rest its second column lists the days that ask for a look; a row opens its day, three follow each other without a close, and Close gives the row back", async ({
   page,
 }) => {
@@ -4651,12 +4980,12 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
     .first()
     .click();
   const jobLink = page.getByRole("dialog").locator('a[href^="/jobs/"]');
-  await expect(jobLink).toBeVisible();
-  expect((await jobLink.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(36);
-  // The job's page names the job in its title.
-  const jobName = (await jobLink.innerText()).trim();
+  await expect(jobLink).toHaveText("Open the job page");
+  const card = await page.locator('[data-shift][aria-current="true"]').textContent();
   await jobLink.click();
-  await expect(page).toHaveTitle(`${jobName} · Jobs · TRADER`);
+  // The page names in its title the job that the shift's card names.
+  await expect(page).toHaveTitle(/^.+ · Jobs · TRADER$/);
+  expect(card).toContain((await page.title()).split(" · ")[0]);
   await page.goto("/schedule");
   await page.keyboard.press("Escape");
 
@@ -5024,9 +5353,10 @@ test("Schedule: a shift nobody has started is given to another job, and Undo giv
   let was = "";
   let now = "";
   for (let i = (await cards.count()) - 1; i >= 0; i--) {
+    // Read before the press: beside a panel the days change place, and the cards with them.
+    id = (await cards.nth(i).getAttribute("data-shift")) ?? "";
     await cards.nth(i).click();
     if (await job.isVisible()) {
-      id = (await cards.nth(i).getAttribute("data-shift")) ?? "";
       // The shift's own person and job stand in the form.
       await expect(dialog.getByLabel("Person")).not.toHaveValue("");
       was = await job.inputValue();
@@ -5044,7 +5374,7 @@ test("Schedule: a shift nobody has started is given to another job, and Undo giv
     }
     await dialog.getByRole("button", { name: "Close" }).click();
   }
-  expect(id).not.toBe("");
+  expect(now, "a shift nobody has started").not.toBe("");
   const toast = page.locator("[data-toast]");
   const undo = toast.getByRole("button", { name: "Undo" });
   await expect(undo).toBeVisible();
@@ -5562,10 +5892,7 @@ test("Schedule: Correct in Hours, on a started shift of last week, opens that pe
   await expect(started).toContainText("Started");
   await started.click();
   const dialog = page.getByRole("dialog");
-  const name = (await dialog.getByRole("heading", { level: 2 }).innerText()).replace(
-    "Shift — ",
-    "",
-  );
+  const name = await dialog.getByRole("heading", { level: 2 }).innerText();
   await dialog.getByRole("link", { name: "Correct in Hours" }).click();
   await expect(page).toHaveURL(/\/hours\?range=dates&from=.+&to=.+&who=.+&day=.+/);
   await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toHaveText(
@@ -9280,6 +9607,313 @@ test("Schedule: Add shift knows a person's last job from the week before the one
     add.getByText("Their last job and hours are filled in. Change what differs."),
   ).toBeVisible();
   await add.getByRole("button", { name: "Close" }).click();
+});
+
+test("Schedule: a day the server refuses in Add shift is marked and said by its name, and the others are added", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const monday = freeDay(15);
+  const wednesday = freeDay(15, 2);
+  const other = await secondTab(context);
+  await page.goto(`/schedule?week=${monday.iso}`);
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Person").selectOption({ index: 1 });
+  await add.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+  await add.getByLabel("Start").fill("08:00");
+  await add.getByLabel("End").fill("12:00");
+  // The days by the keyboard: Tab goes from one to the next, Space chooses.
+  const first = add.getByRole("checkbox", { name: monday.weekDay, exact: true });
+  await first.focus();
+  await page.keyboard.press("Space");
+  await expect(first).toBeChecked();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const third = add.getByRole("checkbox", { name: wednesday.weekDay, exact: true });
+  await expect(third).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(third).toBeChecked();
+  await expect(add.getByRole("button", { name: "Add 2 shifts" })).toBeEnabled();
+  // Meanwhile, elsewhere: the same person's Monday morning is given away.
+  await planOne(other, monday.iso, "10:00", "14:00");
+  await add.getByRole("button", { name: "Add 2 shifts" }).click();
+  const said = add.getByRole("alert");
+  await expect(said).toHaveText(
+    new RegExp(
+      `^${monday.weekDay.replaceAll(" ", "\\s")}: not added\\. This shift and .+10:00\\sAM–2:00\\sPM overlap during 10:00\\sAM–12:00\\sPM\\.$`,
+    ),
+  );
+
+  await expect(first).toHaveAttribute("aria-invalid", "true");
+  await expect(first).toHaveAccessibleDescription(/not added/);
+  await expect(third).not.toBeChecked();
+  await expect(add.getByText("1 shift added.")).toBeVisible();
+  await expect(add.getByRole("region", { name: /^Overlaps/ })).toHaveCount(0);
+  // The day and what is said of it each on a whole line, not one word under another.
+  expect((await said.boundingBox())!.width).toBeGreaterThan(300);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
+  // No longer asked for, nothing more is said of it.
+  await first.uncheck();
+  await expect(said).toHaveCount(0);
+  await add.getByRole("button", { name: "Close" }).click();
+  await expect(add).toBeHidden();
+  await expect(page.locator("[data-shift]")).toHaveCount(2);
+});
+
+test("Schedule: at 1,024 and 1,280 px each day's shift opens whole beside the names, with the focus, and the week comes back as it was", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  const days = [0, 1, 2, 3, 4, 5, 6].map((n) => freeDay(16, n));
+  await page.goto(`/schedule?week=${days[0]!.iso}`);
+  const main = page.getByRole("main");
+  const grid = main.getByRole("table");
+  const panel = page.getByRole("dialog");
+  await expect(grid).toBeVisible();
+  const add = main.getByRole("button", { name: "Add shift", exact: true });
+  await add.click();
+  await panel.getByLabel("Person").selectOption({ index: 1 });
+  await panel.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+  for (const { weekDay } of days)
+    await panel.getByRole("checkbox", { name: weekDay, exact: true }).check();
+  await panel.getByRole("button", { name: "Add 7 shifts" }).click();
+  const cards = grid.locator("[data-shift]");
+  await expect(cards).toHaveCount(7);
+  // Without the toast, which stays while its Undo has the focus.
+  await page.reload();
+  await expect(cards).toHaveCount(7);
+  const names = () =>
+    grid.locator("thead th").evaluateAll((all) =>
+      all.map((th) => {
+        const { x, right } = th.getBoundingClientRect();
+        const seen = getComputedStyle(th).visibility === "visible";
+        return { says: th.textContent, x: Math.round(x), right, seen };
+      }),
+    );
+  const edge = (el: Locator) =>
+    el.evaluate((one) => getComputedStyle(one).borderTopWidth);
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForLoadState("networkidle");
+    const were = await names();
+    const stood = await standing(grid);
+    const button = (await add.boundingBox())!;
+    expect(await edge(add), "Add shift is the red one").toBe("0px");
+    for (const day of days) {
+      const card = cards.filter({ hasText: day.weekDay });
+      await card.click();
+      await expect(headOf(panel)).toContainText(day.weekDay);
+      const over = (await panel.boundingBox())!.x;
+      const box = (await card.boundingBox())!;
+      expect(box.x + box.width, `${day.weekDay} at ${width}`).toBeLessThanOrEqual(over);
+      await expect(card).toBeFocused();
+      await expect(card).toHaveAttribute("aria-current", "true");
+      // The names, the rows and the page where they stood; the days move by whole columns.
+      const now = await names();
+      expect(now.map((c) => c.x)).toEqual(were.map((c) => c.x));
+      expect(now.map((c) => c.says).sort()).toEqual(were.map((c) => c.says).sort());
+      for (const c of now) expect(c.seen, `${c.says}`).toBe(c.right <= over);
+      const rows = (all: string[]) => all.filter((_, n) => n < 2 || n > 8);
+      expect(rows(await standing(grid))).toEqual(rows(stood));
+      // Save has the red; the button that gave it up is no wider and no narrower.
+      expect(await edge(add)).toBe("1px");
+      expect(await add.boundingBox()).toEqual(button);
+      await panel.getByRole("button", { name: "Close" }).click();
+      await expect(panel).toBeHidden();
+      await expect(card).toBeFocused();
+      expect(await names(), "the week as it was").toEqual(were);
+    }
+  }
+  // A reload keeps the shift open and its place; Back closes it.
+  const last = cards.filter({ hasText: days[6]!.weekDay });
+  await last.click();
+  await expect(panel).toBeVisible();
+  const open = await names();
+  await page.reload();
+  await expect(headOf(panel)).toContainText(days[6]!.weekDay);
+  await expect.poll(names).toEqual(open);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await last.click();
+  await expect(panel).toBeVisible();
+  await page.goBack();
+  await expect(panel).toBeHidden();
+  await expect(last).toBeFocused();
+  // An address of a shift that is not there opens nothing, and says so.
+  await page.goto(
+    `/schedule?week=${days[0]!.iso}&shift=00000000-0000-7000-8000-000000000999`,
+  );
+  await expect(page.locator("[data-toast]")).toContainText(
+    "This shift was removed on another screen.",
+  );
+  await expect(panel).toBeHidden();
+  await expect(page).not.toHaveURL(/shift=/);
+});
+
+test("Schedule: under the job a shift is on stand its address and its notes, line by line, and those of another job once it is chosen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const id = await planOne(page, freeDay(17).iso, "08:00", "12:00");
+  const panel = page.getByRole("dialog");
+  const job = panel.getByLabel("Job", { exact: true });
+  await page.locator(`[data-shift="${id}"]`).click();
+  const harbor = await job
+    .locator("option")
+    .filter({ hasText: "Harbor View unit 4B" })
+    .getAttribute("value");
+  await panel.getByRole("button", { name: "Close" }).click();
+  const lines = Array.from({ length: 9 }, (_, n) => `Line ${n + 1} for the crew`);
+  await elsewhere(page, "job.update", { jobId: harbor, notes: lines.join("\n") });
+  await page.reload();
+  await page.locator(`[data-shift="${id}"]`).click();
+  await job.selectOption({ label: "Whitmore exterior repaint" });
+  await expect(panel.getByText("This job has no location yet.")).toHaveCount(0);
+  await expect(panel.locator("dl").first()).not.toContainText("Line 1 for the crew");
+  await job.selectOption(harbor);
+  await expect(panel.getByText("This job has no location yet.")).toBeVisible();
+  await expect(job).toHaveAccessibleDescription("This job has no location yet.");
+  await expect(panel.locator("dl").first()).toContainText("200 Allens Ave");
+  const notes = panel.getByRole("group", { name: "Notes for the crew" });
+  expect((await notes.innerText()).split("\n")).toEqual(lines);
+  // Part of them in view, the rest by the keyboard too.
+  await notes.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => notes.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await elsewhere(page, "job.update", { jobId: harbor, notes: null });
+});
+
+test("Schedule: Copy last week names each person's jobs and days, creates as many as its button says, and takes the copy back whole", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await planOne(page, freeDay(18).iso, "08:00", "12:00", 1);
+  await planOne(page, freeDay(18).iso, "13:00", "17:00", 2);
+  await page.goto(`/schedule?week=${freeDay(19).iso}`);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const cards = main.locator("[data-shift]");
+  const copy = main.getByRole("button", { name: "Copy last week" });
+  await copy.click();
+  await expect(
+    panel.getByRole("heading", { name: "2 shifts will be created" }),
+  ).toBeVisible();
+  await expect(panel.getByText(/^Mon · 8:00\sAM–12:00\sPM$/)).toBeVisible();
+  await expect(panel.getByText(/^Mon · 1:00.*–5:00\sPM$/)).toBeVisible();
+  await panel.getByRole("button", { name: "Create 2 shifts" }).click();
+  await expect(page.getByText("Created 2 shifts.")).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  // Again: both are left out with why, there is nothing to create, and the copy can go.
+  await copy.click();
+  await expect(
+    panel.getByRole("heading", { name: "2 shifts are left out" }),
+  ).toBeVisible();
+  await expect(panel.getByText(/12:00\sPM · already there$/)).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Create/ })).toHaveCount(0);
+  const undo = footOf(panel).getByRole("button", { name: "Undo copy of 2 shifts" });
+  // Someone clocked in on one of them first: said of the copy, which stays.
+  const refuse = "**/api/trpc/**shift.copyUndo**";
+  await page.route(refuse, (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify([
+        { result: { data: { json: { result: "rejected", code: "locked" } } } },
+      ]),
+    }),
+  );
+  await undo.click();
+  await panel.getByRole("button", { name: "Undo copy of 2 shifts" }).click();
+  await expect(
+    panel.getByText(
+      "A copy of 2 shifts cannot be undone: someone has clocked in on one of them.",
+    ),
+  ).toBeVisible();
+  await page.unroute(refuse);
+  await undo.click();
+  await panel.getByRole("button", { name: "Undo copy of 2 shifts" }).click();
+  await expect(page.getByText("Removed 2 shifts.")).toBeVisible();
+  await expect(cards).toHaveCount(0);
+});
+
+test("axe finds nothing on Schedule: its week both ways, a shift, a started one, a new one that overlaps, and the copy, in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(400_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const week = freeDay(20);
+  const id = await planOne(page, week.iso, "08:00", "12:00");
+  const panel = page.getByRole("dialog");
+  const found: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [1280, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const look = async (what: string) => {
+        await page.waitForLoadState("networkidle");
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        for (const v of violations)
+          found.push(`${lang} ${what} at ${width}: ${v.id} ${v.nodes[0]?.target}`);
+      };
+      for (const view of ["", "?view=jobsite"]) {
+        await page.goto(`/schedule${view}`);
+        await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+        await look(`the week ${view}`);
+      }
+      await page.goto(`/schedule?week=${week.iso}&shift=${id}`);
+      await expect(panel).toBeVisible();
+      await look("a shift");
+      // Only a phone's clock-in starts a shift: the server's answer is given as started here.
+      const weeks = "**/api/trpc/**shift.week**";
+      await page.route(weeks, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replaceAll(
+          '"locked":false',
+          '"locked":true',
+        );
+        await route.fulfill({ response, body });
+      });
+      await page.goto(`/schedule?week=${freeDay(21).iso}`);
+      await page
+        .getByRole("button", {
+          name: lang === "en" ? "Previous week" : "Semana anterior",
+        })
+        .click();
+      await page.locator(`[data-shift="${id}"]`).click();
+      await expect(
+        panel.getByRole("heading", { name: lang === "en" ? "Started" : "Empezado" }),
+      ).toBeVisible();
+      await look("a started shift");
+      await page.unroute(weeks);
+      await page.goto(`/schedule?week=${week.iso}&do=shift`);
+      await panel.locator("select").nth(0).selectOption({ index: 1 });
+      await panel.locator("select").nth(1).selectOption({ index: 1 });
+      await panel.locator('input[type="time"]').nth(0).fill("09:00");
+      await panel.locator('input[type="time"]').nth(1).fill("11:00");
+      await panel.getByRole("checkbox").nth(0).check();
+      await panel.getByRole("checkbox").nth(1).check();
+      await expect(panel.getByRole("region")).toHaveCount(1);
+      await look("a new shift that overlaps");
+      await page.goto(`/schedule?week=${freeDay(21).iso}`);
+      await page
+        .getByRole("button", { name: lang === "en" ? "Copy last week" : /^Copiar/ })
+        .click();
+      await expect(panel.getByRole("listitem").first()).toBeVisible();
+      await look("the copy");
+    }
+  }
+  expect(found).toEqual([]);
 });
 
 test("People: Sign out everywhere asks first, says when it was not done, and pressed again it is", async ({

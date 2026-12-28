@@ -1,52 +1,94 @@
-/* The Weekly Schedule: the week bar, the grid of seven
-   days, the shift card, and the drawer its forms open in. The grid reads the content column's
-   width (shell.module.css sets the container), not the viewport's: under 720 it shows one
-   day, chosen from the day buttons. */
-.bar {
-  display: grid;
-  gap: var(--space-3);
-}
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3) var(--space-6);
-}
-.days {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-.days legend {
-  padding: 0;
-}
-/* The header's two buttons as one thing to hold back when the week could not be read: no box of its
-   own, so each button is still laid out as the header lays its actions out. */
-.barActions {
+/* The Weekly Schedule: the strip of its choices, the grid of seven days, the shift card, and
+   what its panels' forms hold. The grid reads the content column's width (shell.module.css sets
+   the container), not the viewport's: under 720 it shows one day, chosen from the strip of
+   days. */
+
+/* What stands in the page's strip (page-header.tsx), as one thing to hold back when the week
+   could not be read: no box of its own, so each is laid out in the strip itself. The jobs with
+   no location have a line of their own under the rest, where one line cannot hold them all. */
+.strip {
   display: contents;
 }
-/* Show's select keeps one width from the first paint: the names that fill it later do not
-   widen it and move what stands beside it. */
-.only {
-  min-width: var(--menu-min);
-}
-/* View: its label over the pressed pair, as Show's is over its select. */
-.view {
-  display: grid;
-  gap: var(--space-1);
-  /* The field's own foot (controls.module.css, .field), so the pair and the select sit level. */
-  margin-bottom: var(--space-4);
-}
-.viewPair {
+div.strip > .view {
+  flex: 1 0 auto;
   margin: 0;
 }
-/* Today's column, said in its head under the day. */
-.todayWord {
-  display: block;
-  color: var(--action);
+/* One width from the first paint: the names that fill it later do not widen it and move what
+   stands beside it. */
+.only {
+  flex: 1 1 var(--customer-min);
 }
-.dayTabs {
+.copy,
+.add {
+  flex: 1 1 auto;
+}
+.nowhere {
+  display: flex;
+  flex: 1 1 100%;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--attention-ink);
+}
+.nowhere > svg {
+  flex: none;
+  height: var(--text-line);
+}
+.nowhere a {
+  color: inherit;
+  text-underline-offset: var(--underline-offset);
+}
+@media (width < 768px) {
+  .nowhere:empty {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  div.strip > .view,
+  .copy,
+  .add {
+    flex: none;
+  }
+  .only {
+    flex: 0 0 var(--menu-min);
+  }
+  .nowhere {
+    order: 2;
+    flex: 1 1 60%;
+    min-height: var(--text-line);
+  }
+  .add {
+    order: 1;
+    margin-left: auto;
+  }
+  .copy {
+    order: 3;
+    margin-left: auto;
+  }
+}
+@media (min-width: 1024px) {
+  .nowhere {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .copy,
+  .add {
+    order: 0;
+  }
+  .add {
+    margin-left: 0;
+  }
+}
+/* One line for all of it; the Spanish words are too long for that. */
+@media (min-width: 1200px) {
+  .nowhere:not(:lang(es)) {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* The strip of days and the chosen day's name: only where the grid shows one day. */
+.week {
   display: none;
 }
 
@@ -60,35 +102,30 @@
   background: var(--surface);
   border-radius: var(--radius-card);
   box-shadow: var(--lift);
-  /* The room at each side of a day and of a card in it: half as much while seven days share a
-     window under 1024 px, so a time stays whole. */
-  --side: var(--space-2);
-}
-@media (width < 1024px) {
-  .grid {
-    --side: var(--space-1);
-  }
-}
-@container (max-width: 719px) {
-  .grid {
-    --side: var(--space-2);
-  }
 }
 .grid th,
 .grid td {
   text-align: left;
   vertical-align: top;
-  padding: var(--space-2);
   border-bottom: var(--hairline) solid var(--border);
   border-left: var(--hairline) solid var(--border);
 }
 .grid td {
-  padding: var(--space-2) var(--side);
+  padding: calc(1.5 * var(--space-1)) var(--space-1);
+  background: var(--ground);
+}
+/* A day's name stands over the words in its cards. */
+.grid thead th {
+  padding: 0 0 0 var(--space-3);
 }
 .grid th:first-child {
   border-left: 0;
-  width: var(--name-column);
+  width: var(--who-column);
+  padding-left: var(--space-4);
   overflow-wrap: anywhere;
+}
+.grid tbody th {
+  padding: var(--space-3) var(--space-1) var(--space-2);
 }
 .grid tbody tr:last-child > * {
   border-bottom: 0;
@@ -96,11 +133,21 @@
 .grid thead th {
   position: relative;
   z-index: var(--z-sticky);
-  background: var(--surface);
+  background: var(--ground);
   color: var(--ink-secondary);
   vertical-align: middle;
   height: var(--day-line);
   box-sizing: border-box;
+}
+/* Today's column: its ground faintly their navy, and its name in it. */
+.grid :is(th, td) {
+  --ground: var(--surface);
+}
+.grid [data-today] {
+  --ground: color-mix(in srgb, var(--action) 2%, var(--surface));
+}
+.grid thead th[data-today] {
+  color: var(--action);
 }
 /* Its two upper corners, over the page's own ground, as a table's are (table.module.css);
    the one day a narrow column shows is its row's last. */
@@ -112,18 +159,13 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--surface);
+  background: var(--ground);
 }
 .grid thead th:first-child::before {
   border-top-left-radius: var(--radius-card);
 }
 .grid thead th:last-child::before {
   border-top-right-radius: var(--radius-card);
-}
-@container (max-width: 719px) {
-  .grid thead th[data-selected]::before {
-    border-top-right-radius: var(--radius-card);
-  }
 }
 [data-pinned] ~ .grid thead th::before {
   border-radius: 0;
@@ -149,7 +191,37 @@
     )
     0 var(--space-8);
 }
+/* Why a row takes no shift, under its name. */
+.off {
+  display: block;
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-1));
+}
+/* In a card the mark's own blank is the space beside it. */
+.card .off {
+  margin-top: 0;
+}
+.card .off > span {
+  gap: 0;
+}
+/* The names' column of the narrowest week has no room for the tint either. */
+@media (1024px <= width < 1200px) {
+  .off > span {
+    padding: 0;
+    background: none;
+  }
+}
 
+/* A day: its cards one under the other, and its plus. */
+.cell {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(1.5 * var(--space-1));
+}
 /* The card's edge meets 3:1 against its cell by a 1 pt border, whatever the fill. */
 .card {
   display: grid;
@@ -158,13 +230,13 @@
   justify-items: start;
   gap: calc(2 * var(--hairline));
   width: 100%;
-  min-height: var(--day-line);
-  margin-bottom: var(--space-2);
-  padding: var(--space-2) var(--side);
+  box-sizing: border-box;
+  min-height: var(--target);
+  padding: calc(var(--space-2) - var(--hairline));
   text-align: left;
   font: inherit;
   color: var(--ink);
-  background: color-mix(in srgb, var(--action) 6%, var(--surface));
+  background: color-mix(in srgb, var(--action) 7%, var(--surface));
   border: var(--hairline) solid var(--muted);
   border-radius: var(--radius-card);
   cursor: pointer;
@@ -182,81 +254,306 @@
   border-style: dashed;
   cursor: progress;
 }
-/* Up to three lines, never cut with an ellipsis. */
+/* As many lines as it takes, never cut with an ellipsis. */
 .cardName {
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
+/* A name's last word with the flag after it: room at the word's end, and the flag in it, the two
+   one box that no line breaks. */
+.flagged {
+  position: relative;
+  display: inline-block;
+  padding-right: calc(var(--space-2) + var(--space-3));
+}
+.flag {
+  position: absolute;
+  right: 0;
+  bottom: var(--hairline);
+  color: var(--attention-ink);
+}
+.flag svg {
+  display: block;
+}
 /* A span of time breaks after its dash alone. */
 .hours {
   font-variant-numeric: tabular-nums;
+}
+/* Seven days in a window under 1024 px: every pixel is the words'. */
+@media (width < 1024px) {
+  .grid thead th {
+    padding-left: var(--space-2);
+  }
+  .card {
+    padding: var(--space-1);
+  }
+}
+
+/* Beside a shift's panel, a day it would cover or cut is left out whole and its room kept
+   (data-table.tsx, `data-covered`): the rows' ground and their hairlines go on to its edge. */
+.grid [data-covered] {
+  visibility: hidden;
+}
+.grid tbody [data-covered] {
+  position: relative;
+}
+.grid [data-covered]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--hairline)) calc(-1 * var(--hairline));
+  visibility: visible;
+  background: var(--surface);
+  border-bottom: var(--hairline) solid var(--border);
+  border-left: var(--hairline) solid var(--border);
+}
+.grid tbody tr:last-child > [data-covered]::before {
+  bottom: 0;
+  border-bottom: 0;
+}
+/* A shift the address opens: until the page has measured which day stands where, none is seen
+   under a day it then leaves. */
+@media (min-width: 1024px) {
+  .grid[data-unsettled] tr > :not(:first-child) > * {
+    visibility: hidden;
+  }
+}
+/* Outlined, while a shift's Save is the red one: as wide as it was. */
+.strip > .outlined {
+  padding: 0 calc(var(--space-4) - var(--hairline));
+  font-weight: 600;
 }
 
 .none {
   margin: var(--space-4) 0 0;
 }
 .count {
-  margin: 0 0 var(--space-2);
+  margin: var(--space-1) 0 0 var(--space-2);
   color: var(--ink-secondary);
 }
+/* A day's plus is a sign, with no box. An empty day always shows it. */
 .addCell {
+  display: grid;
+  place-items: center;
   width: 100%;
-  min-height: var(--day-line);
-  font: inherit;
-  font-size: var(--text-name);
-  line-height: 1;
+  min-height: var(--target);
+  padding: 0;
   color: var(--action);
   background: none;
-  border: var(--hairline) dashed var(--muted);
+  border: 0;
   border-radius: var(--radius-card);
   cursor: pointer;
+}
+/* On a day that has a shift, a pointer finds it at the corner of the last card, over its edge
+   and under its words; the keyboard finds it there in its turn. A finger has no such way: there
+   it stands under the cards. */
+@media (hover: hover) {
+  .cards + .addCell {
+    position: absolute;
+    right: 0;
+    bottom: calc(-1.5 * var(--space-1));
+    width: var(--target);
+    place-items: end;
+    opacity: 0;
+  }
+  .cards + .addCell > svg {
+    padding: var(--space-1);
+    background: var(--surface);
+    border-radius: 50%;
+  }
+  .grid td:hover .addCell,
+  .addCell:focus-visible {
+    opacity: 1;
+  }
 }
 
 /* A day whose shifts are on their way: a row's least height, with a bar in it. */
 .awaited {
   display: grid;
   align-items: center;
-  min-height: var(--day-line);
+  min-height: var(--target);
 }
 .awaited > [data-bar] {
   width: 60%;
 }
 
+/* One day at a time. */
 @container (max-width: 719px) {
+  .week {
+    display: block;
+    margin-bottom: var(--space-3);
+  }
   .dayTabs {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-1);
   }
   .dayTab {
     min-height: var(--target);
+    padding: var(--space-1) 0;
     font: inherit;
     color: var(--ink);
     background: var(--surface);
     border: var(--hairline) solid var(--control-border);
     border-radius: var(--radius-card);
     cursor: pointer;
-    padding: 0 var(--space-1);
+  }
+  /* The day over its date, where a seventh of the column cannot hold the two on a line. */
+  .tabDay > span {
+    display: block;
+  }
+  .tabCount {
     font-size: var(--text-small);
+    line-height: var(--text-small-line);
+    font-weight: 400;
+    color: var(--ink-secondary);
+  }
+  .dayTab[aria-pressed="true"] .tabCount {
+    color: inherit;
+  }
+  .dayName {
+    display: none;
   }
   .grid [data-day]:not([data-selected]) {
     display: none;
   }
+  .grid [data-today] {
+    --ground: var(--surface);
+  }
+  .grid thead th[data-selected]::before {
+    border-top-right-radius: var(--radius-card);
+  }
   .grid th:first-child {
     width: 46%;
   }
-  .card,
-  .addCell,
-  .awaited {
-    min-height: var(--target);
+  .card {
+    padding: calc(var(--space-2) - var(--hairline));
+  }
+  .cell {
+    gap: calc(1.5 * var(--space-1));
+  }
+  .cards + .addCell {
+    position: static;
+    width: 100%;
+    place-items: center;
+    padding: 0;
+    opacity: 1;
+  }
+}
+/* The same from 768 px up: the day's name over the rows in place of the columns' names, and a
+   person, their shift and the plus on one line. */
+@media (min-width: 768px) {
+  @container (max-width: 719px) {
+    .dayTabs {
+      gap: var(--space-2);
+    }
+    .tabDay > span {
+      display: inline;
+    }
+    .dayName {
+      display: block;
+      margin: var(--space-6) 0 0;
+    }
+    .dayCount {
+      color: var(--ink-secondary);
+    }
+    .grid thead {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    .grid tbody th:first-child {
+      width: 30%;
+      padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
+      vertical-align: middle;
+    }
+    .grid td {
+      padding: var(--space-2) var(--space-3);
+      border-left: 0;
+    }
+    .off {
+      display: inline-block;
+      margin: 0;
+    }
+    .cell {
+      display: flex;
+      align-items: center;
+      min-height: calc(var(--target) + var(--space-2));
+    }
+    .cards {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .count {
+      margin: 0;
+    }
+    .card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--space-3);
+      min-height: calc(var(--target) + var(--space-2));
+      padding: var(--space-1) calc(var(--space-3) - var(--hairline));
+    }
+    .hours {
+      margin-left: auto;
+      font-size: var(--text);
+      line-height: var(--text-line);
+    }
+    .addCell,
+    .cards + .addCell {
+      flex: none;
+      width: var(--target);
+      margin-left: auto;
+    }
   }
 }
 
+/* What a shift's panel and the two forms over the week hold. */
 .form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+}
+/* A name and what it is, one under the other: a job's address and notes, a started shift's
+   fixed facts. */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(var(--label-column), max-content) minmax(0, 1fr);
+  gap: calc(var(--space-1) / 2) var(--space-3);
+  margin: 0;
+}
+.facts dt {
+  color: var(--ink-secondary);
+}
+.facts dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.fixed {
+  row-gap: var(--space-1);
+}
+/* Three lines and a half: the half says that there is more. */
+.notes {
+  max-height: calc(3.5 * var(--text-small-line));
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+/* What stands under a job is nearer to it than to the next field. */
+.job {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.job > :first-child {
+  margin-bottom: 0;
+}
+.jobNowhere {
+  display: flex;
+  gap: var(--space-1);
+  color: var(--attention-ink);
+}
+.jobNowhere > svg {
+  flex: none;
+  height: var(--text-small-line);
 }
 .times {
   display: grid;
@@ -264,71 +561,270 @@
   gap: 0 var(--space-4);
   font-variant-numeric: tabular-nums;
 }
-/* Its name stands nearer the first day than the field over it. */
-.days {
-  margin: var(--space-2) 0 var(--space-4);
+/* A shift's day over its hours, and beside them where the panel is not the whole screen. */
+.when > :first-child {
+  grid-column: 1 / -1;
 }
+@media (min-width: 768px) {
+  .when {
+    grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+  }
+  .when > :first-child {
+    grid-column: auto;
+  }
+}
+.offered {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  color: var(--ink-secondary);
+}
+
+/* Seven days in one row, each a checkbox drawn as the day it chooses: the box lies over all
+   of it, unseen, and takes the press and the focus. Its name stands nearer the days than the
+   field over it. */
+.days {
+  border: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  min-width: 0;
+}
+.days legend {
+  padding: 0;
+}
+.days > p {
+  margin: var(--space-2) 0 0;
+}
+
+.chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.chip {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: calc(var(--day-line) + var(--space-3));
+  padding: var(--space-1) 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: var(--hairline) solid var(--control-border);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+
+  cursor: pointer;
+}
+.chip:has(:focus-visible) {
+  outline: var(--rule) solid var(--action);
+  outline-offset: var(--rule);
+}
+/* The look of a pressed filter (controls.module.css, .pressed), and a tick. */
+.chip:has(:checked) {
+  color: var(--action);
+  background: var(--action-tint);
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 var(--hairline) var(--action);
+}
+.chip:has([aria-invalid="true"]) {
+  border-color: var(--problem-ink);
+  box-shadow: inset 0 0 0 var(--hairline) var(--problem-ink);
+}
+/* The date stands in the middle with the tick or without it. */
+.date {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.date > svg {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  height: var(--text-line);
+}
+/* A seventh of a phone has no room for the tick beside the date: it stands under it, in a room
+   every day keeps. */
+@media (width < 768px) {
+  .date {
+    display: grid;
+    justify-items: center;
+    padding-bottom: var(--text-badge-line);
+  }
+  .date > svg {
+    inset: auto auto 0;
+    height: var(--text-badge-line);
+  }
+}
+@media (min-width: 768px) {
+  .chips {
+    gap: calc(1.5 * var(--space-1));
+  }
+}
+
+/* The hours a shift would share with others of that person's. */
 .overlaps {
   display: grid;
-  gap: var(--space-3);
-  margin: var(--space-2) 0 var(--space-3);
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
   padding: var(--space-3);
   background: var(--canvas);
   border-radius: var(--radius-card);
 }
-.overlap p {
-  margin: 0 0 var(--space-2);
+.overlaps p {
+  margin: 0;
 }
 
-.preview ul,
-.copyList {
-  margin: var(--space-1) 0 0;
-  padding-left: var(--space-4);
-  font-variant-numeric: tabular-nums;
-}
-.copyList {
-  margin-bottom: var(--space-4);
-}
-.remove {
-  margin-top: var(--space-6);
-  padding-top: var(--space-4);
-  border-top: var(--hairline) solid var(--border);
-}
-.link a {
-  display: inline-block;
-  min-height: var(--target);
-  line-height: var(--target);
-}
-
-/* That person's week, under the form and a hairline. */
+/* That person's week, under the form and a hairline: a day, and a line for each of its shifts,
+   its hours and its job, whose columns every line shares. */
 .personWeek {
   margin-top: var(--space-4);
-  padding-top: var(--space-4);
+  padding-top: var(--space-3);
   border-top: var(--hairline) solid var(--border);
 }
-.personWeek h3,
-.personWeek p,
-.personWeek dl,
-.personWeek dd {
+.form + .personWeek {
+  margin-top: 0;
+}
+.personWeek :is(h3, p, dl, dd) {
   margin: 0;
 }
 .personWeek dl {
   display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: var(--space-3);
+  margin-top: var(--space-1);
 }
+.personWeek dl > div,
 .personWeek dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
-/* What can be done with a started shift: each its own block under a hairline. */
+.personWeek dt {
+  grid-column: 1 / -1;
+}
+.dayOf {
+  color: var(--ink-secondary);
+}
+/* A job's name goes on to the end where no badge stands there. */
+.on:last-child {
+  grid-column: 2 / -1;
+}
+.personWeek dd > :nth-child(3) {
+  align-self: start;
+}
+@media (min-width: 768px) {
+  .personWeek dl {
+    grid-template-columns: var(--label-column) max-content minmax(0, 1fr) max-content;
+  }
+  /* The Spanish hours are longer: the days' names give them the room. */
+  .personWeek dl:lang(es) {
+    grid-template-columns: repeat(2, max-content) minmax(0, 1fr) max-content;
+  }
+  .personWeek dt {
+    grid-column: 1;
+  }
+  .personWeek dd {
+    grid-column: 2 / -1;
+  }
+}
+
+/* A started shift: what is fixed and why, then what can still be done with it, each its own
+   part under a hairline, its button beside its field. */
+.startedTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.startedTitle > svg {
+  color: var(--active-ink);
+}
+.explain {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--ink-secondary);
+}
 .started {
   margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: var(--hairline) solid var(--border);
 }
-.started h3 {
-  margin: 0 0 var(--space-2);
+.started :is(h3, p) {
+  margin: 0;
+}
+.started h3 + p {
+  margin-top: var(--space-1);
+  color: var(--ink-secondary);
+}
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-2);
+}
+.act > :first-child {
+  flex: 1 1 var(--menu-min);
+  margin-bottom: 0;
+}
+.act > .endAt {
+  flex: 0 1 var(--menu-min);
+}
+/* In line with the field, whatever is said under it. */
+.act > button {
+  flex: none;
+  margin-top: calc(var(--text-label-line) + var(--space-1));
+}
+.link {
+  margin: var(--space-4) 0 0;
+}
+
+/* The copy: a person beside their jobs, a hairline between one and the next. */
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.plan :is(h3, p) {
+  margin: 0;
+}
+.leftOut {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.leftOut > svg {
+  color: var(--attention-ink);
+}
+.copied,
+.copied ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.copied > li {
+  display: grid;
+  grid-template-columns: var(--label-column) minmax(0, 1fr);
+  gap: 0 var(--space-4);
+  padding: var(--space-3) 0;
+  overflow-wrap: anywhere;
+}
+.copied > li + li {
+  border-top: var(--hairline) solid var(--border);
+}
+.copied ul {
+  display: grid;
+  gap: var(--space-2);
+}
+.copied ul p + p {
+  color: var(--ink-secondary);
+}
+.lockedCopy {
+  margin: var(--space-4) 0 0;
 }

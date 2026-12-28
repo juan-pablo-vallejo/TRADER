@@ -1,8 +1,8 @@
-// The week's days beside a day's panel: which stand between the names and the panel, and in
-// what order (hours/column-order.ts).
+// The week's days beside the panel of a day in Hours or a shift in Schedule: which stand
+// between the names and the panel, and in what order (column-order.ts).
 import { describe, expect, it } from "vitest";
 
-import { daysBeside, daysInOrder } from "../src/app/(office)/hours/column-order";
+import { daysBeside, daysInOrder } from "../src/app/column-order";
 
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -13,6 +13,12 @@ describe("how many days stand beside the panel", () => {
 
   it("counts whole ones alone", () => {
     expect([1024, 1100, 1199].map(at)).toEqual([3, 3, 3]);
+  });
+
+  it("is two or three of Schedule's, whose panel covers them at every width", () => {
+    const shift = (width: number, names: number) =>
+      daysBeside(32 + names, width - 512, (width - 64 - names) / 7);
+    expect([shift(1024, 124), shift(1200, 136), shift(1280, 136)]).toEqual([2, 3, 3]);
   });
 
   it("is one at the least", () => {

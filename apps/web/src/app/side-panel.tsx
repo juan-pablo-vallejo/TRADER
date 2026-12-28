@@ -118,6 +118,7 @@ export function SidePanel({
   onClose,
   keys,
   returnTo,
+  refused = false,
   opensFrom,
   opensAt = "field",
   pane = false,
@@ -139,6 +140,8 @@ export function SidePanel({
   // The key of the record's row (data-table.tsx, `data-open`), for a record's panel: with
   // another key it is another record's, in the same place.
   returnTo?: string;
+  // Opened again on a change that was refused: what stands in it is not saved.
+  refused?: boolean;
   // The page's button that opens it, by its `data-opens`: where the focus goes back when the
   // address opened the panel, or when the button that did has gone.
   opensFrom?: string;
@@ -297,9 +300,14 @@ export function SidePanel({
   // Opened again on a change that was refused: that is not saved either. Read once the foot is
   // drawn, where the refusal stands.
   useEffect(() => {
-    if (row !== null && ref.current?.matches(":modal, [data-whole]") === true)
-      touched.current ||= ref.current.querySelector(REFUSED) !== null;
-  }, [row]);
+    const dialog = ref.current;
+    if (
+      row !== null &&
+      dialog !== null &&
+      (refused || dialog.matches(":modal, [data-whole]"))
+    )
+      touched.current ||= dialog.querySelector(REFUSED) !== null;
+  }, [row, refused]);
   // Another record in its place: nothing of the one before is left, and it starts at its top.
   const held = useRef(returnTo);
   useEffect(() => {

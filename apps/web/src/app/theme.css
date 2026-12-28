@@ -139,19 +139,21 @@
   --on-navy-press: color-mix(in srgb, var(--on-action) 20%, transparent);
   --search-field: 15rem;
   --company-name: 14rem;
-  /* The least width of the page's column at which Today's three cards stand side by side
-     ((office)/today/today.module.css). */
-  --board: 1024px;
+  /* The first of the columns that Today's two parts share: a matter's badge over a person's
+     name ((office)/today/today.module.css). */
+  --first-column: 177px;
   --gutter: var(--space-4);
   --font-display: "Bodoni Moda", Georgia, "Times New Roman", serif;
   --text-fact: 24px;
   --text-fact-line: 30px;
   --text-band: 30px;
   --text-band-line: 36px;
-  /* The narrowest a line of words takes before its neighbour wraps under it (Today),
-     Schedule's column of names, and the least a customer's name keeps beside a job's. */
+  /* The narrowest a line of words takes before its neighbour wraps under it (Today), the
+     dates between a week's two arrows, Schedule's column of names, and the least a customer's
+     name keeps beside a job's. */
   --line-min: 12rem;
   --name-column: 9.5rem;
+  --who-column: 124px;
   --customer-min: 7rem;
   /* The office's fixed measures: a rule or an outline two hairlines strong, a link's
      underline set off from its words, the place a thing out of sight is put, a
@@ -265,7 +267,7 @@
    office is narrow, one column with its navigation in a menu; from it wide, a laptop, so
    15 px text and 36 px controls. 1,024 px: from it each fact of a list has a column of its
    own, and Hours' dates share one row with their controls; under it a second fact stands
-   under the first. 1,200 px: from it Hours has a second column. A list's own
+   under the first. 1,200 px: from it Hours and Today have a second column. A list's own
    column is asked one width, 700 px: a table from it, cards under it; and Hours' column a
    second, 336 px: a week's seven days in one row from it, four and three under it. A query
    cannot read a custom property, so each module writes the number; the sizes themselves change here and
@@ -300,6 +302,11 @@
   :root {
     --at-foot: var(--panel-now, var(--bar-now, 0px));
     scroll-padding-bottom: var(--at-foot);
+  }
+}
+@media (min-width: 1200px) {
+  :root {
+    --who-column: 136px;
   }
 }
 /* A window under 480 px high (a phone on its side, a laptop at a large zoom) has no room for

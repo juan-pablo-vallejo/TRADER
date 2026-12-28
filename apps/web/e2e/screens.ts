@@ -134,7 +134,9 @@ const shiftCard = (page: Page) =>
     .getByRole("button", { name: /\d:\d{2}/ })
     .filter({ visible: true });
 async function busyDay(page: Page): Promise<void> {
-  const tabs = main(page).locator("button[aria-pressed]");
+  const tabs = main(page)
+    .getByRole("group", { name: /^D[aí]/ })
+    .getByRole("button");
   for (
     let i = 0;
     i < (await tabs.count()) && (await shiftCard(page).count()) === 0;
