@@ -26,14 +26,18 @@
   border-bottom: var(--hairline) solid var(--border);
   vertical-align: middle;
 }
-/* A column's name stays on one line: the cells under it wrap instead. The names stay in
-   view, and the rows go under them. */
+/* A column's name is set as a field's label is, under the size of what it names, and stays
+   on one line: the cells under it wrap instead. The names stay in view, and the rows go
+   under them. */
 .table thead th {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
   background: var(--surface);
   color: var(--ink-secondary);
+  font-size: var(--text-label);
+  line-height: var(--text-label-line);
+  font-weight: 600;
   white-space: nowrap;
 }
 /* Except over a column of figures, whose cells are a few digits wide: its name takes a
@@ -133,7 +137,7 @@
 /* A cell with nothing in it that opens all the same (a day nobody recorded): the plus of
    Schedule's empty days, where the figure would stand. */
 .cellOpen > .plus {
-  font-size: var(--text-heading);
+  font-size: var(--text-name);
   line-height: 1;
   color: var(--action);
   text-decoration: none;

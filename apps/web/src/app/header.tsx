@@ -23,7 +23,7 @@ export function Header() {
         <span className={styles.mark}>
           <Image src={icon} alt="" width={32} height={32} priority />
         </span>
-        <CompanyName className={`heading ${styles.wordmark}`} />
+        <CompanyName className={`name ${styles.wordmark}`} />
         <Nav />
         <CommandMenu />
         <Account signInHref={signInPath(process.env)} />

@@ -168,7 +168,7 @@ export function SidePanel({
     >
       <div ref={head} className={styles.head}>
         <div className={styles.bar}>
-          <h2 id={titleId} className="heading">
+          <h2 id={titleId} className="name">
             {title}
           </h2>
           <button

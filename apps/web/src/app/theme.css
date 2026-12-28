@@ -162,7 +162,6 @@
   --reading-target: 48px;
   --totals: 24rem;
   --form-width: 44rem;
-  --tracking: 0.04em;
   /* Stacking, lowest first: a sticky heading, a menu, the toast. A modal dialog is above
      them all, in the browser's top layer. */
   --z-sticky: 1;
@@ -177,11 +176,16 @@
   --text-line: 24px;
   --text-small: 15px;
   --text-small-line: 20px;
-  --text-label: 13px;
+  --text-label: 15px;
+  --text-label-line: 20px;
   --text-title: 24px;
   --text-title-line: 30px;
   --text-heading: 20px;
   --text-heading-line: 26px;
+  /* A name in a row of controls: the company's in the header, a record's beside Close. The
+     plus of an empty day is drawn as large. */
+  --text-name: 20px;
+  --text-name-line: 26px;
 }
 
 /* The one breakpoint: 768 px. Below it the office is narrow: one column, navigation in a
@@ -198,11 +202,10 @@
     --text-line: 22px;
     --text-small: 13px;
     --text-small-line: 18px;
-    --text-label: 12px;
-    --text-title: 22px;
-    --text-title-line: 28px;
-    --text-heading: 17px;
-    --text-heading-line: 24px;
+    --text-label: 13px;
+    --text-label-line: 18px;
+    --text-name: 17px;
+    --text-name-line: 24px;
   }
 }
 
@@ -402,6 +405,11 @@ summary {
   line-height: var(--text-heading-line);
   font-weight: 600;
 }
+.name {
+  font-size: var(--text-name);
+  line-height: var(--text-name-line);
+  font-weight: 600;
+}
 .body {
   font-size: var(--text);
   line-height: var(--text-line);
@@ -419,10 +427,8 @@ summary {
 }
 .label {
   font-size: var(--text-label);
-  line-height: 16px;
+  line-height: var(--text-label-line);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 /* Shift card names on the office schedule only; nowhere else. */
 .compact {

@@ -802,7 +802,7 @@ export function AddShift({
               fieldError?.field === "days" ? `${formId}-days-error` : undefined
             }
           >
-            <legend className="label">{s.days}</legend>
+            <legend className={`label ${controls.caption}`}>{s.days}</legend>
             {fieldError?.field === "days" && (
               <p
                 id={`${formId}-days-error`}

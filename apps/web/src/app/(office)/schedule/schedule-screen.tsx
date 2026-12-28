@@ -527,7 +527,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       <div className={styles.choices}>
         {/* The pressed pair every filter group is (controls.module.css, .presets). */}
         <div className={styles.view}>
-          <span className="label" id="schedule-view">
+          <span className={`label ${controls.caption}`} id="schedule-view">
             {s.view}
           </span>
           <div

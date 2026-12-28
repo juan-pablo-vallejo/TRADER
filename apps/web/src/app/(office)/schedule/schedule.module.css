@@ -125,7 +125,7 @@
   width: 100%;
   min-height: var(--row);
   font: inherit;
-  font-size: var(--text-heading);
+  font-size: var(--text-name);
   line-height: 1;
   color: var(--action);
   background: none;

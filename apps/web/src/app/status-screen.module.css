@@ -16,8 +16,6 @@
   margin: 0;
   color: var(--ink-secondary);
   font-weight: 600;
-  letter-spacing: var(--tracking);
-  text-transform: uppercase;
 }
 .title {
   margin: 0;
