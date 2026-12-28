@@ -1,0 +1,19 @@
+# An email that was not sent, with the reason: the sweep's API has no mail service (phone.mjs).
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      notVisible:
+        id: "email-sheet"
+    commands:
+      - runFlow:
+          file: 52-invoice-email.yaml
+          env:
+            SHEET: none
+- waitForAnimationToEnd
+- tapOn:
+    id: "email-send"
+- extendedWaitUntil:
+    visible:
+      id: "email-problem"
+    timeout: 30000

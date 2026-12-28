@@ -84,9 +84,10 @@ import {
   type Social,
   type Step,
 } from "../sign-in-steps";
+import { signInRefused } from "../sync/failures";
 import { useLayout } from "../layout";
 import { deviceStore } from "../store/device";
-import { border, color, grows, icon, size, space, type } from "../theme";
+import { border, color, grows, icon, size, space, time, type } from "../theme";
 import { Button, Labelled, text } from "./controls";
 import { Mark } from "./mark";
 import { Field } from "./field";
@@ -164,8 +165,11 @@ export function PhoneSignIn({
   // foot, and the field alone is brought clear.
   const group = useRef<ComponentRef<typeof View>>(null);
   const { scroller, clear } = useClearField(at, huge ? undefined : group);
-  // Whether the code's field has the focus.
+  // Whether the person is at the code's field: a tap, a letter or a focus that comes to it. Not
+  // the focus Android hands back by itself, on a phone worked by keys, as the app puts the
+  // keyboard away.
   const [typing, setTyping] = useState(false);
+  const putAway = useRef(0);
   const room = useFootRoom();
   const words = (which: Note) => sentence(s, which, t.biometric.names[biometrics.name]);
   // Whether this phone holds a key that signs someone in: asked as the screen opens, and
@@ -230,7 +234,11 @@ export function PhoneSignIn({
         // Where typing again helps, a wrong code above all, the field keeps the keyboard;
         // where it cannot, the keyboard goes (sign-in-steps.ts, keepsKeyboard).
         if (keepsKeyboard(done.note)) codeField.current?.focus();
-        else Keyboard.dismiss();
+        else {
+          putAway.current = Date.now();
+          Keyboard.dismiss();
+          setTyping(false);
+        }
       }
       setNow(Date.now());
     } catch {
@@ -265,8 +273,7 @@ export function PhoneSignIn({
       const check = keyCheck(by, await deviceStore.read(KEY_MADE_AT));
       who = (await createApi(apiUrl, () => headersFor(session)).me.get.query(check)).id;
     } catch (error) {
-      const refused =
-        (error as { data?: { code?: string } } | null)?.data?.code === "UNAUTHORIZED";
+      const refused = signInRefused(error);
       if (refused) {
         if (revokesKey(by)) {
           await biometrics.revokeHere();
@@ -280,6 +287,9 @@ export function PhoneSignIn({
       announce(refused ? s.notAdded : s.failed);
       return;
     }
+    // Android can leave the keyboard up over the page that follows, its field gone; the
+    // iPhone takes it down with the field.
+    if (Platform.OS === "android") Keyboard.dismiss();
     await keep(session);
     // Admitted by a code: its address is offered here the next time.
     if (by === "code" && to !== null) await deviceStore.write(LAST_ADDRESS, keptOf(to));
@@ -406,7 +416,7 @@ export function PhoneSignIn({
   const withLock = keyReady && (
     <Button
       testID="sign-in-key"
-      kind={red === "key" ? "brand" : "secondary"}
+      kind={red === "key" ? "primary" : "secondary"}
       label={s.keySignIn(t.biometric.names[biometrics.name])}
       disabled={busy}
       onPress={() => void withKey()}
@@ -416,7 +426,7 @@ export function PhoneSignIn({
     kept !== null ? (
       <Button
         testID="sign-in-send-last"
-        kind={red === "send" ? "brand" : "secondary"}
+        kind={red === "send" ? "primary" : "secondary"}
         whole
         label={
           busy
@@ -436,7 +446,7 @@ export function PhoneSignIn({
     ) : (
       <Button
         testID="sign-in-send"
-        kind={red === "send" ? "brand" : "secondary"}
+        kind={red === "send" ? "primary" : "secondary"}
         label={busy ? s.sending : s.send}
         disabled={busy}
         onPress={send}
@@ -445,7 +455,6 @@ export function PhoneSignIn({
   const verify = (
     <Button
       testID="sign-in-verify"
-      kind="brand"
       label={busy && code.length === SIGN_IN_CODE_LENGTH ? s.checking : s.submit}
       disabled={busy || code.length < SIGN_IN_CODE_LENGTH}
       onPress={() => check(code)}
@@ -457,7 +466,6 @@ export function PhoneSignIn({
   const sendAnother = (
     <Button
       testID="sign-in-resend"
-      kind="brand"
       label={waiting > 0 ? s.resendIn(waiting) : s.resend}
       disabled={busy || waiting > 0}
       onPress={again}
@@ -466,7 +474,6 @@ export function PhoneSignIn({
   const submitDemo = (
     <Button
       testID="sign-in-demo-submit"
-      kind="brand"
       label={busy ? s.checking : s.demoSubmit}
       disabled={busy}
       onPress={demo}
@@ -664,7 +671,7 @@ export function PhoneSignIn({
                   </Text>
                 )}
                 <View ref={group} collapsable={false} style={grouped}>
-                  <View style={styles.labelled}>
+                  <View style={styles.close}>
                     <View style={styles.apart}>
                       <Text style={text.label}>{s.code}</Text>
                       {red === "verify" && (
@@ -682,14 +689,18 @@ export function PhoneSignIn({
                       // by `oneTimeCode`, Android by `sms-otp`.
                       style={[styles.input, styles.code, edge(code)]}
                       autoFocus
-                      onFocus={() => setTyping(true)}
+                      onFocus={() => {
+                        if (Date.now() - putAway.current > time.settle) setTyping(true);
+                      }}
                       onBlur={() => setTyping(false)}
+                      onPress={() => setTyping(true)}
                       maxLength={SIGN_IN_CODE_LENGTH}
                       value={code}
                       // Never made read-only while a code is checked: a field that is loses its
                       // focus, and the keyboard goes with it. What is typed meanwhile is ignored.
                       onChangeText={(entered) => {
                         if (busy) return;
+                        setTyping(true);
                         const digits = entered
                           .replace(/\D/g, "")
                           .slice(0, SIGN_IN_CODE_LENGTH);
@@ -823,7 +834,7 @@ export function PhoneSignIn({
               </View>
             )}
             {trouble && (
-              <View testID="sign-in-trouble-help" style={styles.trouble}>
+              <View testID="sign-in-trouble-help" style={styles.close}>
                 <Text style={text.secondary}>{s.troubleNoCode}</Text>
                 <Text style={text.secondary}>{s.troubleNewPhone}</Text>
                 <Text style={text.secondary}>{s.troubleNeverInvited}</Text>
@@ -868,7 +879,11 @@ function OtherLanguage() {
       accessibilityRole="button"
       accessibilityLabel={name}
       accessibilityLanguage={speechLanguage(other)}
-      onPress={() => setLanguage(other)}
+      // The whole page is seen in its new language, with its button, not half of it over the keys.
+      onPress={() => {
+        Keyboard.dismiss();
+        setLanguage(other);
+      }}
       ring="white"
       style={({ pressed }) => [styles.language, pressed && styles.languagePressed]}
     >
@@ -986,7 +1001,7 @@ const styles = StyleSheet.create({
   groupLow: { gap: space[3] },
   ways: { gap: space[3] },
   waysLow: { gap: space[2] },
-  labelled: { gap: space[2] },
+  close: { gap: space[2] },
   apart: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1022,7 +1037,12 @@ const styles = StyleSheet.create({
     columnGap: space[4],
   },
   wait: { minHeight: size.target, justifyContent: "center" },
-  waitWords: { ...(type.body as TextStyle), color: color.inkSecondary },
+  // Figures of one width: as it counts, the line does not wrap and unwrap over the links.
+  waitWords: {
+    ...(type.body as TextStyle),
+    color: color.inkSecondary,
+    fontVariant: ["tabular-nums"],
+  },
   // A word or two that reads as a link, on a 48-point target both ways: "Back" alone is
   // narrower than that.
   textButton: {
@@ -1039,7 +1059,6 @@ const styles = StyleSheet.create({
   // Disabled while a request is out: muted, and still underlined, so the link looks the same
   // once it comes back (Android redraws it without its underline).
   textButtonDisabled: { color: color.muted },
-  trouble: { gap: space[2] },
   // Google's "G" at its own assets' size, 20 pt, in a secondary button (size.target).
   googleG: { width: icon.line, height: icon.line },
   apple: { minHeight: size.target },

@@ -53,9 +53,11 @@ appId: app.jpteq.trader
       - assertVisible:
           id: "arrival-me-why-key"
       - takeScreenshot: arrival-me-needs-key
+      # Its switch is above, with the sign-in's own rows.
       - scrollUntilVisible:
           element:
             id: "biometric-me-off"
+          direction: UP
           centerElement: true
       - tapOn:
           id: "biometric-me-off"

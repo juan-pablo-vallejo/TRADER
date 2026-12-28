@@ -1,0 +1,16 @@
+# Crew with nobody scheduled today.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-crew"
+      - extendedWaitUntil:
+          visible:
+            id: "crew"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "crew-empty.*"
+    timeout: 30000

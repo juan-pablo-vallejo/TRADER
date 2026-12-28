@@ -205,7 +205,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       code={t.fallback.errorCode}
       title={t.fallback.errorTitle}
       body={t.fallback.errorBody}
-      action={{ label: t.fallback.tryAgain, onPress: () => void retry() }}
+      action={{ label: t.retry, onPress: () => void retry() }}
       reference={`${t.fallback.reference}: ${failureReference(reported, error)}`}
     />
   );

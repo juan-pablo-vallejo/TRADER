@@ -1,0 +1,11 @@
+# An invoice partly paid: what is left is owed.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bill-open.yaml
+    env:
+      ROW: "1"
+- extendedWaitUntil:
+    visible:
+      id: "invoice-title.*"
+    timeout: 30000

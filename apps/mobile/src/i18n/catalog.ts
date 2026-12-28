@@ -1,9 +1,8 @@
-// Every string a worker reads, as one typed shape (every such string goes
-// through the i18n layer with English and Spanish entries). A catalog is a plain object of
-// this type, so a key missing from either language does not compile, and a test holds the
-// two to the same keys with nothing left blank (test/i18n.test.ts). No library: two objects.
+// Every string a person reads on the phone, as one typed shape: each goes through the i18n
+// layer with an English and a Spanish entry. A catalog is a plain object of this type, so a
+// key missing from either language does not compile, and a test holds the two to the same
+// keys with nothing left blank (test/i18n.test.ts). No library: two objects.
 export type Catalog = {
-  appName: string;
   loading: string;
   // A write in flight: the act named, never "Loading…".
   saving: string;
@@ -20,6 +19,8 @@ export type Catalog = {
     kept: string;
     // Before it over a form that offers the way back in itself (ui/sign-in-act.tsx).
     signInEnded: string;
+    // A form's way out, beside its act.
+    cancel: string;
   };
   // The sign-in screen (ui/phone-sign-in.tsx, sign-in-steps.ts). The same thing has the
   // same words as the office's form (apps/web/src/app/i18n, signInForm).
@@ -27,9 +28,9 @@ export type Catalog = {
     title: string;
     // Under the field.
     helper: string;
-    // Above the field: Google's and Apple's own words for their buttons, and the phone's lock.
+    // Above the field: Google's own words for its button (Apple's button brings its own), and
+    // the phone's lock.
     google: string;
-    apple: string;
     or: string;
     keySignIn: (name: string) => string;
     address: string;
@@ -99,6 +100,7 @@ export type Catalog = {
     // Under Me's switch, the first word where it stands.
     meOn: string;
     meOff: string;
+    meKept: string;
   };
   // A worker's tabs are Today, Week and Me; an admin's Today, Schedule, Invoices, Crew, Me.
   tabs: {
@@ -112,14 +114,16 @@ export type Catalog = {
   // An admin's screen with no connection, showing the last answer it kept and its time
   // (admin/kept.ts): with the day too when that answer is not today's.
   kept: {
-    // Under a button that changes something, greyed while the office is not reached.
+    // Why the answer shown is an older one, on a phone that has a connection; on one that has
+    // none it is sync.offline. It stands under a greyed button too.
+    noAnswer: string;
+    // When that answer arrived: today, or on another day.
+    stood: (time: string) => string;
+    stoodOn: (day: string, time: string) => string;
+    // After it, on a phone with no connection.
+    readsAgain: string;
+    // Under a button that changes something, greyed on a phone with no connection.
     needsConnection: string;
-    // After sync.offline, "No connection."
-    asOf: (time: string) => string;
-    asOfDay: (day: string, time: string) => string;
-    // The same where the server refused the sign-in, above the button that signs in again.
-    refusedAsOf: (time: string) => string;
-    refusedAsOfDay: (day: string, time: string) => string;
   };
   // Schedule, admins only: the crew's week a day at a time (app/(tabs)/schedule.tsx). A
   // change is said in a toast with Undo, in the office's words (apps/web's schedule).
@@ -277,7 +281,6 @@ export type Catalog = {
       id_conflict: string;
       failed: string;
     };
-    cancel: string;
   };
   today: {
     title: string;
@@ -298,8 +301,6 @@ export type Catalog = {
       signIn: string;
     };
     off: string;
-    working: (job: string, since: string) => string;
-    paused: (job: string) => string;
     clockIn: string;
     clockInAt: (job: string) => string;
     pickToClockIn: string;
@@ -311,13 +312,11 @@ export type Catalog = {
     // The running timer as a screen reader says it.
     timerSpoken: (hours: number, minutes: number) => string;
     // Under the weekly schedule.
-    shiftNow: (job: string, start: string, end: string) => string;
     shiftLater: (job: string, start: string) => string;
     noMoreShifts: string;
     noShift: string;
     // Over tomorrow's shift, on a day with none left.
     tomorrow: (day: string) => string;
-    attention: string;
     // The clock's card: one card, one button.
     shiftHours: (start: string, end: string) => string;
     onTheClock: string;
@@ -576,7 +575,8 @@ export type Catalog = {
     noShift: string;
     earlierTitle: string;
     earlierRow: (job: string, day: string) => string;
-    addAny: string;
+    // On Crew, on Schedule's today and in a person's sheet, and over the form it opens.
+    addToday: string;
     person: {
       shifts: string;
       noShifts: string;
@@ -585,7 +585,6 @@ export type Catalog = {
       whatsApp: string;
       whatsAppSpoken: (name: string) => string;
       noPhone: string;
-      add: string;
       move: string;
     };
     form: {
@@ -601,7 +600,6 @@ export type Catalog = {
       end: string;
       earlier: (what: string) => string;
       later: (what: string) => string;
-      addTitle: string;
       addSave: string;
       added: string;
       moveTitle: (name: string) => string;
@@ -610,7 +608,6 @@ export type Catalog = {
       moveTell: string;
       moveSave: string;
       moved: string;
-      cancel: string;
       // Over the button: what is still to be chosen. The last two also at their own list.
       pickBoth: string;
       pickPerson: string;
@@ -679,7 +676,6 @@ export type Catalog = {
     adding: string;
     again: string;
     other: string;
-    cancel: string;
     added: string;
     refused: {
       company_closed: string;
@@ -724,7 +720,6 @@ export type Catalog = {
     errorTitle: string;
     errorBody: string;
     goToToday: string;
-    tryAgain: string;
     reference: string;
   };
   me: {

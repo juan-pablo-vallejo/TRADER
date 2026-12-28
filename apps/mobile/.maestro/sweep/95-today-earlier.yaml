@@ -1,0 +1,12 @@
+# Today for someone still on the clock from yesterday: which day and jobsite, and the way to the
+# office.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: read-again.yaml
+- scrollUntilVisible:
+    element:
+      id: "today-earlier"
+    # Under the clock at the largest text, and taller there than a small phone's room.
+    visibilityPercentage: 10
+    timeout: 90000

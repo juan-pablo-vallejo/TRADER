@@ -2,6 +2,8 @@
 // flow; above the default text, a stop each time a drag toward the screen's foot changes the
 // tree. matrix.sh sets the text size and hands each cell here.
 //
+// A step that flows.json gives to some cells alone is passed over in the others.
+//
 //   node scripts/sweep/phone.mjs <cell folder> --platform ios|android --device <id>
 //     --text default|mid|largest --lang en|es --profile <name>
 //
@@ -19,6 +21,7 @@
 // cell on the same tree keeps its done flows and starts the app again (00-start) before its
 // first flow not done; an unfinished cell of another tree (a harness edit since) starts
 // over. Exit 0 when every flow is done.
+import { Buffer } from "node:buffer";
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -41,7 +44,7 @@ import { setTimeout } from "node:timers";
 
 import { cliDriver } from "./cli.mjs";
 import { mcpDriver } from "./mcp.mjs";
-import { middleOf, nextFlows, sameShape } from "./record.mjs";
+import { flowsOf, middleOf, nextFlows, sameShape } from "./record.mjs";
 
 const console = new Console(process.stdout, process.stderr);
 const { fetch, AbortSignal } = globalThis;
@@ -76,10 +79,13 @@ const db = env.TRADER_SWEEP_DB ?? "trader_demo_sweep";
 const tree = env.SWEEP_TREE ?? "unknown";
 const fingerprint = env.SWEEP_FINGERPRINT ?? "unknown";
 const cell = `${platform}-${profile}-${text}-${lang}`;
+const flows = flowsOf(plan, cell);
 mkdirSync(cellDir, { recursive: true });
 
 const PEOPLE = {
   LUIS: "luis.herrera@demo.invalid",
+  ANA: "ana.ruiz@demo.invalid",
+  ELENA: "elena.petrov@demo.invalid",
   SAM: "sam.carter@demo.invalid",
   TOM: "tom.nguyen@demo.invalid",
   OMAR: "omar.haddad@demo.invalid",
@@ -116,8 +122,107 @@ const SHARED = `
   where u.id = a.user_id and c.id = u.company_id and u.email = '${PEOPLE.SAM}'
     and a.work_date = (now() at time zone c.timezone)::date;`;
 
+const named = (who) => `'${who}' in (u.email, u.name)`;
 const today = (who) => `a.user_id = u.id and c.id = u.company_id and u.email = '${who}'
   and a.work_date = (now() at time zone c.timezone)::date`;
+// A person's shift of today, from and to so many minutes from now, kept inside the day.
+const shift = (who, job, from, to) => `
+  insert into shifts (company_id, user_id, job_id, work_date, expected_start, expected_end)
+  select u.company_id, u.id, j.id, l.t::date,
+    time '00:00' + make_interval(mins => greatest(least(l.m + ${from}, 1438), 0)),
+    time '00:00' + make_interval(mins => least(greatest(l.m + ${to}, 1), 1439))
+  from users u
+  join companies c on c.id = u.company_id
+  join jobs j on j.company_id = c.id and j.name = '${job}'
+  cross join lateral (select now() at time zone c.timezone as t) n
+  cross join lateral (select n.t,
+    (extract(hour from n.t) * 60 + extract(minute from n.t))::int as m) l
+  where ${named(who)};`;
+// A worker's own entries, each so long ago, as their phone would have sent them (suite.sh's
+// earlier-day).
+const entries = (who, sent) => `
+  insert into entries
+    (id, company_id, worker_id, job_id, type, client_timestamp, server_timestamp,
+     clock_skewed, clock_skew_ms, schema_version, time_set_by_user, captured_offline,
+     initiator_user_id)
+  select uuidv7(), u.company_id, u.id, j.id, t.type::entry_type, now() - t.ago,
+    now() - t.ago, false, 0, 1, false, false, u.id
+  from users u
+  join jobs j on j.company_id = u.company_id and j.name = 'Whitmore exterior repaint'
+  cross join (values ${sent.map(([type, ago]) => `('${type}', interval '${ago}')`).join(", ")}) t(type, ago)
+  where ${named(who)}
+  order by t.ago desc;`;
+// The same on their shift of today, which the clock-in locks. The entries first: a shift is
+// locked only by a clock-in of its own, which the lock names (the shifts table's trigger,
+// check_shift_mutation).
+const onShift = (who, sent) => `${entries(who, sent)}
+  update shifts a set locked_at = e.server_timestamp, locked_by_event_id = e.id
+    from users u, companies c, entries e
+    where ${today(who)} and e.worker_id = u.id and e.type = 'started'
+      and e.client_timestamp > now() - interval '1 hour';`;
+// Nobody is on today's schedule, whatever day of the week the demo was built on.
+const NOBODY = `
+  delete from shifts a using companies c
+  where c.id = a.company_id and a.work_date = (now() at time zone c.timezone)::date;`;
+const OUTSIDE = "Whitmore exterior repaint";
+const UNIT = "Harbor View unit 4B";
+const SCHOOL = "Greenfield hallway repaint";
+// The invoices of an office at work, issued in this order, so the list has them from the last
+// up: a draft, one partly paid whose customer has no email, a void one, one paid, one not
+// sent, three paid, two overdue, eight paid. `due` is in days from today.
+const PAID = ["paid", null];
+const BILLS = [
+  ...Array(8).fill(PAID),
+  ["sent", -3],
+  ["failed", -20],
+  ...Array(3).fill(PAID),
+  ["unsent", 30],
+  PAID,
+  ["void", 30],
+  ["part", 12],
+  ["draft", null],
+].map(([stands, due], i) => ({
+  stands,
+  due,
+  job: stands === "part" ? OUTSIDE : i % 2 === 0 ? SCHOOL : UNIT,
+  cents: 48500 + 13750 * i,
+}));
+const bill = ({ stands, due, job, cents }) => {
+  const paid = (cents, more = "") => `
+    insert into invoice_payments (id, company_id, invoice_id, currency, amount_cents,
+                                  paid_on, method, recorded_by_user_id${more && ", reverses_payment_id"})
+    values (uuidv7(), office.company_id, bill, 'USD', ${cents}, today, 'check', office.id${more})
+    returning id into payment;`;
+  const to = job === UNIT ? "manager@harborview.invalid" : "office@customer.invalid";
+  const sent = (outcome, failure) => `
+    insert into invoice_sends (id, company_id, invoice_id, recipient, outcome, failure,
+                               sent_by_user_id)
+    values (uuidv7(), office.company_id, bill, '${to}', '${outcome}', ${failure}, office.id);`;
+  const mailed = sent("sent", "null");
+  const since = {
+    draft: "",
+    unsent: "",
+    sent: mailed,
+    paid: mailed + paid(cents),
+    part: mailed + paid(20000),
+    void: `${mailed}
+    update invoices set voided_at = now(), voided_by_user_id = office.id where id = bill;`,
+    failed: `${sent("failed", "'provider_refused'")}${paid(15000)}${paid(15000, ", payment")}`,
+  }[stands];
+  return `
+    insert into invoices (company_id, customer_id, job_id, currency, tax_cents, due_on)
+    select j.company_id, j.customer_id, j.id, 'USD', 0, today + ${due === null ? "null::int" : `(${due})`}
+    from jobs j where j.name = '${job}'
+    returning id into bill;
+    insert into invoice_line_items (company_id, invoice_id, currency, position, description,
+                                    quantity, unit, unit_price_cents, amount_cents)
+    values (office.company_id, bill, 'USD', 1, 'Interior repaint', 1, null, ${cents}, ${cents});${
+      stands === "draft"
+        ? ""
+        : `
+    update invoices set issued_at = now(), issued_by_user_id = office.id where id = bill;${since}`
+    }`;
+};
 // What a flow or a step changes in the database.
 const FIXTURES = {
   "luis-shift": () => lib("shift_now", PEOPLE.LUIS),
@@ -130,24 +235,10 @@ const FIXTURES = {
   "luis-on-break": () =>
     lib(
       "sql",
-      // The entries first: a shift is locked only by a clock-in of its own, which the lock
-      // names (the shifts table's trigger, check_shift_mutation).
-      `insert into entries
-         (id, company_id, worker_id, job_id, type, client_timestamp, server_timestamp,
-          clock_skewed, clock_skew_ms, schema_version, time_set_by_user, captured_offline,
-          initiator_user_id)
-       select uuidv7(), u.company_id, u.id, j.id, t.type::entry_type, now() - t.ago,
-         now() - t.ago, false, 0, 1, false, false, u.id
-       from users u
-       join jobs j on j.company_id = u.company_id and j.name = 'Whitmore exterior repaint'
-       cross join (values ('started', interval '20 minutes'),
-                          ('paused', interval '5 minutes')) t(type, ago)
-       where u.email = '${PEOPLE.LUIS}'
-       order by t.ago desc;
-       update shifts a set locked_at = e.server_timestamp, locked_by_event_id = e.id
-         from users u, companies c, entries e
-         where ${today(PEOPLE.LUIS)} and e.worker_id = u.id and e.type = 'started'
-           and e.client_timestamp > now() - interval '1 hour';`,
+      onShift(PEOPLE.LUIS, [
+        ["started", "20 minutes"],
+        ["paused", "5 minutes"],
+      ]),
     ),
   // Without the schedule a person on the clock may switch to any open jobsite.
   "schedule-off": () => lib("sql", "update companies set schedule_enforced = false;"),
@@ -177,32 +268,151 @@ const FIXTURES = {
               issued_by_user_id = (select id from users where email = '${PEOPLE.OFFICE}')
        where issued_at is null;`,
     ),
+  // A day at work, the same on any day of the week: two on the clock, two late, one of them
+  // with no number and late the longest, two expected at a jobsite with nobody there yet,
+  // no address and no location, and Sam still on the clock since yesterday.
+  "crew-day": () =>
+    lib(
+      "sql",
+      `${NOBODY}
+       update users set phone = null, sign_in_phone = null where email = '${PEOPLE.OMAR}';
+       update jobs set address = null where name = '${SCHOOL}';${[
+         shift(PEOPLE.LUIS, OUTSIDE, -60, 120),
+         shift(PEOPLE.ANA, OUTSIDE, -60, 120),
+         shift(PEOPLE.TOM, OUTSIDE, -60, 120),
+         shift(PEOPLE.OMAR, OUTSIDE, -90, 120),
+         shift(PEOPLE.ELENA, SCHOOL, 60, 240),
+         shift("Number Sign-in", SCHOOL, 90, 240),
+         onShift(PEOPLE.LUIS, [
+           ["started", "20 minutes"],
+           ["paused", "5 minutes"],
+         ]),
+         onShift(PEOPLE.ANA, [["started", "30 minutes"]]),
+         entries(PEOPLE.SAM, [["started", "26 hours"]]),
+       ].join("")}`,
+    ),
+  // Four more shifts later in that day, more than Schedule has room for.
+  "day-full": () =>
+    lib(
+      "sql",
+      [PEOPLE.LUIS, PEOPLE.ANA, PEOPLE.TOM, PEOPLE.OMAR]
+        .map((person) => shift(person, UNIT, 130, 240))
+        .join(""),
+    ),
+  "nobody-today": () => lib("sql", NOBODY),
+  // No jobsite is open, so a shift has none to name.
+  "no-open-job": () =>
+    lib("sql", "update jobs set status = 'complete' where status = 'open';"),
+  // Sam's schedule, read again by his phone between two pictures.
+  "sam-later": () =>
+    lib(
+      "sql",
+      `delete from shifts a using users u, companies c where ${today(PEOPLE.SAM)};
+       ${shift(PEOPLE.SAM, OUTSIDE, 120, 240)}`,
+    ),
+  "sam-tomorrow": () =>
+    lib(
+      "sql",
+      `delete from shifts a using users u, companies c where ${today(PEOPLE.SAM)};
+       ${shift(PEOPLE.SAM, OUTSIDE, -240, -60)}
+       insert into shifts (company_id, user_id, job_id, work_date, expected_start,
+                           expected_end)
+       select a.company_id, a.user_id, a.job_id, a.work_date + 1, time '08:00', time '16:30'
+       from shifts a, users u, companies c where ${today(PEOPLE.SAM)};`,
+    ),
+  // He forgot to clock out yesterday.
+  "sam-open": () => lib("sql", entries(PEOPLE.SAM, [["started", "26 hours"]])),
+  bills: () =>
+    lib(
+      "sql",
+      `do $$
+       declare
+         office users;
+         today date;
+         bill uuid;
+         payment uuid;
+       begin
+         select * into office from users where email = '${PEOPLE.OFFICE}';
+         select (now() at time zone timezone)::date into today
+           from companies where id = office.company_id;${BILLS.map(bill).join("")}
+       end $$;`,
+    ),
+  // More invoices than the list has room for (packages/api, invoices/read.ts, LIST_LIMIT).
+  "bills-many": () =>
+    lib(
+      "sql",
+      `insert into invoices (company_id, customer_id, job_id, currency, tax_cents)
+       select j.company_id, j.customer_id, j.id, 'USD', 0
+       from jobs j, generate_series(1, 501) where j.name = '${UNIT}';`,
+    ),
 };
 
 // The proxy the phone talks to. Cut off, it refuses connections, as a server that is not
-// there does; the API behind it keeps running.
+// there does; held, it takes them and passes nothing on until the API is given back, as one
+// that is slow to answer does, and the phone gives each call up at its own deadline
+// (src/api.ts). The API behind it keeps running. One call is answered while it is held: who the
+// person is (me.get), which a sign-in waits for before any screen of theirs opens.
 const sockets = new Set();
+// The connections taken and not passed on, or null while nothing is held.
+let held = null;
 let server = null;
+function pass(c) {
+  const up = net.connect(apiPort, "127.0.0.1");
+  sockets.add(up);
+  c.pipe(up).pipe(c);
+  const end = () => {
+    c.destroy();
+    up.destroy();
+    sockets.delete(up);
+  };
+  c.on("error", end).on("close", end);
+  up.on("error", end).on("close", end);
+}
+const WHO = /^GET \/api\/trpc\/me\.get[?\s]/;
+// A connection taken while the API is held: known by the first call on it. The one that asks who
+// the person is is passed on for that call alone: the server is told to close it after.
+function hold(c) {
+  c.once("data", (first) => {
+    c.pause();
+    const call = first.toString("latin1");
+    const who = held !== null && WHO.test(call);
+    c.unshift(
+      who
+        ? Buffer.from(
+            call
+              .replace(/\r\nconnection:[^\r\n]*/i, "")
+              .replace("\r\n", "\r\nConnection: close\r\n"),
+            "latin1",
+          )
+        : first,
+    );
+    if (held === null || who) pass(c);
+    else held.push(c);
+  });
+}
 function apiBack() {
+  const waiting = held ?? [];
+  held = null;
+  for (const c of waiting) if (!c.destroyed) pass(c);
   if (server) return Promise.resolve();
   server = net.createServer((c) => {
-    const up = net.connect(apiPort, "127.0.0.1");
-    sockets.add(c).add(up);
-    c.pipe(up).pipe(c);
-    const end = () => {
-      c.destroy();
-      up.destroy();
-      sockets.delete(c);
-      sockets.delete(up);
-    };
-    c.on("error", end).on("close", end);
-    up.on("error", end).on("close", end);
+    sockets.add(c);
+    c.on("error", () => c.destroy()).on("close", () => sockets.delete(c));
+    if (held === null) pass(c);
+    else hold(c);
   });
   return new Promise((ok, fail) =>
     server.once("error", fail).listen(phonePort, "127.0.0.1", ok),
   );
 }
+// A connection the phone kept open would pass its next call on: closed first, all of them.
+async function apiHeld() {
+  await apiCut();
+  await apiBack();
+  held = [];
+}
 function apiCut() {
+  held = null;
   if (!server) return Promise.resolve();
   const s = server;
   server = null;
@@ -219,6 +429,14 @@ const statusUrl = `http://127.0.0.1:${apiPort}/api/trpc/status.get?input=${encod
   JSON.stringify({ json: { protocolVersion: 1, platform, build: 1 } }),
 )}`;
 let apiMode = null;
+// The states the API can be started in, by the settings it reads (packages/api,
+// core/status.ts): paused, or asking for a build that no phone has.
+const NO_BUILD = "999999999";
+const MODES = {
+  normal: {},
+  paused: { TRADER_SYNC_MODE: "paused" },
+  update_required: { TRADER_MIN_BUILD_IOS: NO_BUILD, TRADER_MIN_BUILD_ANDROID: NO_BUILD },
+};
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function apiStop() {
   lib("api_down");
@@ -252,9 +470,12 @@ async function apiAs(mode) {
           POSTGRES_DB: db,
           DATABASE_URL: "",
           TRADER_DEV_IDENTITY: "enabled",
-          // No key of Google's: the sweep asks Google nothing, whatever `.env` holds.
+          // No key of Google's and no mail service: the sweep asks Google nothing and what
+          // it sends reaches nobody, whatever `.env` holds.
           GOOGLE_MAPS_KEY: "",
-          ...(mode === "paused" ? { TRADER_SYNC_MODE: "paused" } : {}),
+          RESEND_API_KEY: "",
+          MAIL_FROM: "",
+          ...MODES[mode],
         },
       },
     ).unref();
@@ -274,7 +495,9 @@ async function before(what) {
   for (const w of (what ?? "").split(" ").filter(Boolean)) {
     if (w === "api-cut") await apiCut();
     else if (w === "api-back") await apiBack();
+    else if (w === "api-held") await apiHeld();
     else if (w === "api-paused") await apiAs("paused");
+    else if (w === "api-update") await apiAs("update_required");
     else FIXTURES[w]();
   }
 }
@@ -301,7 +524,7 @@ const save = () => {
 };
 const todo = nextFlows(
   record,
-  plan.flows.map((f) => f.name),
+  flows.map((f) => f.name),
   tree,
 );
 if (todo.restart) {
@@ -312,10 +535,10 @@ if (todo.restart) {
 const asked = (env.MATRIX_STEPS ?? "all").split(/\s+/).filter(Boolean);
 if (!asked.includes("all"))
   todo.flows = todo.flows.filter((name) =>
-    plan.flows.find((f) => f.name === name).steps.some((s) => asked.includes(s.step)),
+    flows.find((f) => f.name === name).steps.some((s) => asked.includes(s.step)),
   );
 if (todo.flows.length === 0) {
-  console.log(`${cell}: done already, ${record.screens} screens`);
+  console.log(`${cell}: nothing left to run, ${record.screens ?? 0} screens`);
   process.exit(0);
 }
 
@@ -339,8 +562,14 @@ const timed = async (what, fn) => {
 
 // The phone's state, as the runner knows it: what the flows' variables say. `answered` is
 // who last said "Not now" to the key: the app keeps that one person, and offers it again to
-// anyone else who signs in (src/biometric-rules.ts).
-const phone = { started: false, answered: null, signedIn: false, sheet: "none" };
+// anyone else who signs in (src/biometric-rules.ts), but `keyed`, who has turned it on.
+const phone = {
+  started: false,
+  answered: null,
+  keyed: null,
+  signedIn: false,
+  sheet: "none",
+};
 // The app cleared and started on sign-in, twice at most: Maestro's driver can drop as it
 // starts beside another simulator's. A Spanish cell's start signs Omar in, so a database and
 // the API come first.
@@ -358,6 +587,7 @@ async function start() {
     throw new Error(`${cell}: 00-start failed (${join(cellDir, "00-start.log")})`);
   phone.started = true;
   phone.answered = lang === "es" ? "OMAR" : null;
+  phone.keyed = null;
   phone.signedIn = false;
   phone.sheet = "none";
 }
@@ -368,7 +598,8 @@ const vars = (extra) => ({
   SIGNED_IN: phone.signedIn ? "yes" : "no",
   ...extra,
 });
-const offer = (who) => (who && phone.answered !== who ? "yes" : "no");
+const offer = (who) =>
+  who && ![phone.answered, phone.keyed].includes(who) ? "yes" : "no";
 
 // Above the default text: dragged toward the foot, a stop kept each time the tree changes,
 // eleven at most, then back to the top if it moved.
@@ -466,6 +697,7 @@ async function runFlow(flow) {
     if (who) phone.answered = who;
     if (s.signsIn) phone.signedIn = true;
     if (s.step === "26-sign-in-refused") phone.signedIn = false;
+    if (s.step === "44-arrival-page") phone.keyed = flow.opening.address;
     phone.sheet = s.leaves ?? "none";
     await timed(`${s.step}-look`, () => driver.look(join(cellDir, s.step)));
     screens += 1;
@@ -486,7 +718,7 @@ process.on("SIGINT", () => cleanup().then(() => process.exit(130)));
 try {
   lib("tpl_build", fingerprint, SHARED);
   for (const name of todo.flows) {
-    const flow = plan.flows.find((f) => f.name === name);
+    const flow = flows.find((f) => f.name === name);
     const was = record.flows[name] ?? { tries: 0, spans: [] };
     let tries = 0;
     let result;
@@ -522,7 +754,7 @@ try {
 } finally {
   await cleanup();
 }
-const states = plan.flows.map((f) => record.flows[f.name]?.state ?? "not run");
+const states = flows.map((f) => record.flows[f.name]?.state ?? "not run");
 console.log(
   `${cell}: ${record.screens} screens, flows ${states.join(" ")}, ${record.seconds} s`,
 );

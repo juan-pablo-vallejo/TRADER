@@ -2,12 +2,16 @@
 appId: app.jpteq.trader
 ---
 # A phone someone signed in on by code offers that address again in place of the field: a
-# flow that types its own asks for a different one first.
+# flow that types its own asks for a different one first. That button is the last of the
+# three, and can stand below the screen's edge.
 - runFlow:
     when:
       visible:
-        id: "sign-in-different"
+        id: "sign-in-last|sign-in-different"
     commands:
+      - scrollUntilVisible:
+          element:
+            id: "sign-in-different"
       - tapOn:
           id: "sign-in-different"
 - tapOn:

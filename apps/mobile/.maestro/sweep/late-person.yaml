@@ -1,0 +1,35 @@
+# The sheet of the person who is late the longest, from their row on the admin's Today: the
+# second under Needs attention, after the one left open from an earlier day (phone.mjs,
+# crew-day). Left as it is where the step before has it open.
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      notVisible:
+        id: "person-sheet"
+    commands:
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "tab-today"
+            - extendedWaitUntil:
+                visible:
+                  id: "admin-today"
+                timeout: 10000
+            - runFlow:
+                file: scroll-top.yaml
+                env:
+                  SHEET: none
+            - runFlow:
+                file: over-foot.yaml
+                env:
+                  NAME: "attention-1-name.*"
+                  TAB: "tab-today"
+            - tapOn:
+                id: "attention-1-name.*"
+                point: "50%,0%"
+            - extendedWaitUntil:
+                visible:
+                  id: "person-sheet"
+                timeout: 10000

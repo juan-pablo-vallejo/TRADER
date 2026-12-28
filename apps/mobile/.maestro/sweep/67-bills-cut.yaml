@@ -1,0 +1,12 @@
+# The list cut at the most it shows, which it says over its first row. On Android alone: an
+# iPhone's tree holds every row, on the screen or not, and Maestro would read five hundred.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bills-list.yaml
+- tapOn:
+    id: "invoices-refresh"
+- extendedWaitUntil:
+    visible:
+      id: "invoices-newest.*"
+    timeout: 90000

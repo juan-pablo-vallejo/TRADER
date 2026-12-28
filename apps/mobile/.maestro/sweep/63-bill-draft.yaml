@@ -1,0 +1,11 @@
+# A draft, which only the office finishes.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bill-open.yaml
+    env:
+      ROW: "0"
+- extendedWaitUntil:
+    visible:
+      id: "invoice-draft.*"
+    timeout: 30000

@@ -1,0 +1,25 @@
+# Today before its first answer: the runner holds what the phone sends, as a slow office does, until
+# the phone gives up at its own 25 seconds. The code was sent before the hold (the step before), and
+# who it signs in is the one thing still answered (phone.mjs, `hold`).
+appId: app.jpteq.trader
+---
+- tapOn:
+    id: "sign-in-code"
+- inputText: "123456"
+- extendedWaitUntil:
+    visible:
+      id: "biometric-offer|today"
+    timeout: 20000
+- runFlow:
+    when:
+      true: ${OFFER == "yes"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "biometric-not-now"
+      - tapOn:
+          id: "biometric-not-now"
+- extendedWaitUntil:
+    visible:
+      id: "today-loading"
+    timeout: 20000

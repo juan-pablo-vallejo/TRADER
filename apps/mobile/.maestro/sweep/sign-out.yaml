@@ -2,7 +2,8 @@
 # with `retry` in place of `repeat: while` for the tab). A tab tap made while a screen
 # settles can land on its neighbour. Me's page runs under the tab bar, where Sign out counts
 # as in view though a tap there lands on a tab: the page is dragged to its foot, two drags
-# more once it is in view, as one can be lost.
+# more once it is in view, as one can be lost. They run in the page's margin, where they press
+# nothing.
 appId: app.jpteq.trader
 ---
 - retry:
@@ -21,20 +22,20 @@ appId: app.jpteq.trader
               id: "sign-out"
           commands:
             - swipe:
-                start: 50%, 55%
-                end: 50%, 15%
+                start: 3%, 55%
+                end: 3%, 15%
                 duration: 800
             - swipe:
-                start: 50%, 40%
-                end: 50%, 10%
+                start: 3%, 40%
+                end: 3%, 10%
                 duration: 800
       - swipe:
-          start: 50%, 55%
-          end: 50%, 15%
+          start: 3%, 55%
+          end: 3%, 15%
           duration: 800
       - swipe:
-          start: 50%, 40%
-          end: 50%, 10%
+          start: 3%, 40%
+          end: 3%, 10%
           duration: 800
       - tapOn:
           id: "sign-out"

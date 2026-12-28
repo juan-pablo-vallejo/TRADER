@@ -1,0 +1,19 @@
+# The add form opened from that person's sheet, which fills in their last job. Left as it is
+# where the step before has it open.
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      notVisible:
+        id: "add-sheet"
+    commands:
+      - runFlow:
+          file: late-person.yaml
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "person-add"
+      - extendedWaitUntil:
+          visible:
+            id: "add-sheet"
+          timeout: 10000
+- waitForAnimationToEnd

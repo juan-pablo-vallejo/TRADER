@@ -1,0 +1,33 @@
+# A worker's Today, once the phone has asked the office again: from Week, whose own Check now
+# asks as the chip's sheet does and leaves nothing open. What the answer changes, the step
+# that includes this waits for: with a tap lost, the app's own minute brings it.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-week"
+      - extendedWaitUntil:
+          visible:
+            id: "week"
+          timeout: 10000
+      - scrollUntilVisible:
+          element:
+            id: "week-refresh"
+            above:
+              id: "tab-week"
+          timeout: 30000
+      - tapOn:
+          id: "week-refresh"
+      - extendedWaitUntil:
+          notVisible:
+            id: "week-refresh"
+            enabled: false
+          timeout: 40000
+      - tapOn:
+          id: "tab-today"
+      - extendedWaitUntil:
+          visible:
+            id: "today"
+          timeout: 10000

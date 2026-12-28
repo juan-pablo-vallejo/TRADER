@@ -1,0 +1,22 @@
+# Crew on that day: who was left on the clock from an earlier day, then everybody, the late first.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-crew"
+      - extendedWaitUntil:
+          visible:
+            id: "crew"
+          timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "crew-earlier"
+    timeout: 60000
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none

@@ -1,5 +1,5 @@
-# The admin's Today with no connection (the runner has cut the API off): what it says in
-# place of the office at a glance.
+# The admin's Today with the office out of reach (the runner has cut the API off): what it
+# says in place of the office at a glance.
 appId: app.jpteq.trader
 ---
 # Crew reloads as the connection goes, which can close the sheet 23 left: looked for first.

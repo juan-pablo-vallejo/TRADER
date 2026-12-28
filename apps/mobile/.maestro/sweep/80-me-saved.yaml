@@ -1,0 +1,23 @@
+# Me, as an admin, once Save was answered.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-me"
+      - extendedWaitUntil:
+          visible:
+            id: "me"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "me-save"
+      enabled: true
+    timeout: 30000
+- tapOn:
+    id: "me-save"
+- extendedWaitUntil:
+    visible:
+      id: "me-saved.*"
+    timeout: 30000

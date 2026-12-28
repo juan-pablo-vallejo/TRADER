@@ -7,7 +7,7 @@ import { en } from "../../src/i18n/en";
 import { es } from "../../src/i18n/es";
 import type { ClockState } from "../../src/sync/clock";
 import type { EntryState } from "../../src/sync/day-entries";
-import { entryNote, entryWhen, whyRefused } from "../../src/sync/entry";
+import { entryNote, whyRefused } from "../../src/sync/entry";
 import type { OutboxRecord, Standing } from "../../src/sync/types";
 
 const ME = "01900000-0000-7000-8000-000000000001";
@@ -70,40 +70,6 @@ const CODES: readonly string[] = [
   ...LABOR_REJECTION_CODES.filter((code) => !OFFICE_ONLY.has(code)),
   "invalid_record",
 ];
-
-// What was tapped, and when: a refused entry stays for days, so its day is part of it.
-describe("which entry it is", () => {
-  const when = (zone: string, language: "en" | "es") =>
-    entryWhen(entry("rejected"), zone, language, (language === "en" ? en : es).entry).map(
-      (part) => part.replace(/[\u00a0\u202f]/g, " "),
-    );
-
-  it("is said by its tap, its day and its time, in both languages", () => {
-    expect(when("America/New_York", "en")).toEqual([
-      "Clock in",
-      "Mon, Nov 16",
-      "7:10 AM",
-    ]);
-    expect(when("America/New_York", "es")).toEqual([
-      "Entrada",
-      "lun, 16 nov",
-      "7:10 a. m.",
-    ]);
-  });
-
-  it("is on the company's calendar and clock, not the phone's", () => {
-    expect(when("Pacific/Auckland", "en")).toEqual([
-      "Clock in",
-      "Tue, Nov 17",
-      "1:10 AM",
-    ]);
-    expect(when("Pacific/Honolulu", "en")).toEqual([
-      "Clock in",
-      "Mon, Nov 16",
-      "2:10 AM",
-    ]);
-  });
-});
 
 describe("why an entry was refused", () => {
   it("is said in plain words for every code a phone's own entry can get, in both languages", () => {

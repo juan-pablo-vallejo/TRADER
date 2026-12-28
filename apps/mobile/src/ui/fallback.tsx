@@ -1,9 +1,9 @@
 // What stands in for a screen that could not be shown: a link to no screen (app/+not-found),
 // or a screen that threw (the ErrorBoundary of app/_layout and app/(tabs)/_layout). It opens
 // as every screen does, under the navy head with its heading in the display face; below it
-// a short label, one sentence, the way on, and a reference for support: the address asked
-// for, or the error's own words. The page scrolls, so at the largest text nothing runs off
-// its foot, and it starts under the head, never under the clock.
+// a short label, one sentence and a reference for support: the address asked for, or the
+// error's own words. The way on stands at the foot of the screen, within the thumb's reach at
+// every text size; what is over it scrolls, and starts under the head, never under the clock.
 import { StyleSheet } from "react-native";
 
 import { border, color, space } from "../theme";
@@ -28,16 +28,22 @@ export function Fallback({
   reference: string | null;
 }) {
   return (
-    <Screen testID={testID} band={<Band title={title} />}>
-      <Page>
-        <Labelled label={code}>
-          <Text style={text.body}>{body}</Text>
-        </Labelled>
+    <Screen
+      testID={testID}
+      band={<Band title={title} />}
+      alone
+      foot={
         <Button
           testID={`${testID}-action`}
           label={action.label}
           onPress={action.onPress}
         />
+      }
+    >
+      <Page>
+        <Labelled label={code}>
+          <Text style={text.body}>{body}</Text>
+        </Labelled>
         {reference !== null && (
           <Text style={[text.secondary, styles.reference]} selectable>
             {reference}

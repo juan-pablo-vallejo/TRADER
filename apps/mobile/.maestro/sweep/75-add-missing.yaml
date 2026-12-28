@@ -1,0 +1,12 @@
+# Adding a shift with nothing chosen: what lacks is said over the button and at each list.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: 17-crew-add.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: "form-save"
+- extendedWaitUntil:
+    visible:
+      id: "form-missing"
+    timeout: 10000

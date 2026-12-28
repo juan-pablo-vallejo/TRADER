@@ -2,6 +2,16 @@
 // and their tests (record.test.mjs).
 import { readFileSync } from "node:fs";
 
+// The flows of flows.json that are a cell's own, each with the steps that are: a step runs in
+// every cell, or, where its `on` names one of the plan's lists of cells, in those alone. A
+// flow left with no step is not the cell's.
+export function flowsOf(plan, cell) {
+  const own = (s) => s.on === undefined || plan.cells[s.on].includes(cell);
+  return plan.flows
+    .map((f) => ({ ...f, steps: f.steps.filter(own) }))
+    .filter((f) => f.steps.length > 0);
+}
+
 // What a cell has left to run, from its record. A done cell (every flow done) has nothing;
 // an unfinished cell on the same tree goes on from its flows not done; an unfinished cell of
 // another tree starts over, so every cell's record names one tree.

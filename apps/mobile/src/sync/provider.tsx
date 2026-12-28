@@ -2,12 +2,11 @@
 // still on the phone, the clock's state, and `tap`, which writes to the store and returns.
 // Cycles run when someone signs in, when the app comes forward, every minute, when the
 // network comes back (each of these only while the app is in front), after each capture
-// and when a person asks; they
-// coalesce, and one that ended well seconds ago answers the asks that may wait (engine.ts,
-// createSyncer). Nothing here is on the capture
-// path but the store. The chip turning to Needs attention is felt and said here, once for
-// the whole app: a refusal by the cycle that heard it, anything else by what the person
-// must do (today.ts, attentionNews).
+// and when a person asks; they coalesce, and one that ended well seconds ago answers the
+// asks that may wait (engine.ts, createSyncer). Nothing here is on the capture path but the
+// store. The chip turning to Needs attention is felt and said here, once for the whole app:
+// a refusal by the cycle that heard it, anything else by what the person must do (today.ts,
+// attentionNews).
 import {
   createContext,
   useCallback,

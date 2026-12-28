@@ -3,7 +3,10 @@
 # Spanish: every screen and state, its picture and its view tree saved after each step, for
 # scripts/sweep/check.mjs and for a person to look at. A cell (a device, a text size, a
 # language) is scripts/sweep/phone.mjs's, which runs sweep/flows.json flow by flow, records
-# each in the cell's cell.json, and goes on where a stopped run left off. Metro must be
+# each in the cell's cell.json, and goes on where a stopped run left off. Some steps run in
+# a few cells alone, which flows.json names (`cells`, and a step's `on`): the states that are
+# no screen of their own, on the smallest phone at the largest text in Spanish and on the
+# ordinary one at the default size in English. Another cell is whole without them. Metro must be
 # running (see run.sh) and nothing else may hold the API's ports. Never in CI.
 #
 #   .maestro/matrix.sh ios <simulator udid>...
@@ -13,7 +16,8 @@
 #   MATRIX_TEXT        the text sizes, of default, mid and largest ("default largest")
 #   MATRIX_LANG        the languages ("en es")
 #   MATRIX_STEPS       the steps a batch's change can break (affected.sh), or "all" (the
-#                      default): the flows that hold them run, whole
+#                      default): the flows that hold them run, whole. One that runs in a few
+#                      cells alone needs one of them among the devices, texts and languages
 #   TRADER_API_PORT    the port the phone asks (3000); the API itself runs 1000 above it,
 #                      behind phone.mjs's proxy. Metro's EXPO_PUBLIC_API_URL must name it
 #   TRADER_API_DIR     the folder the API runs from (apps/web; lib.sh says why)

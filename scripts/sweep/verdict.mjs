@@ -24,7 +24,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { check, fromMaestro } from "./check.mjs";
-import { unionSeconds, whole } from "./record.mjs";
+import { flowsOf, unionSeconds, whole } from "./record.mjs";
 
 const console = new Console(process.stdout, process.stderr);
 
@@ -55,13 +55,12 @@ try {
 }
 
 // The run's folder is named by the app's fingerprint (trader-ws sweep); a cell recorded under
-// another is refused. A phone cell's screens are the steps of flows.json.
+// another is refused. A phone cell's screens are the steps of flows.json that are its own
+// (record.mjs, flowsOf).
 const fingerprint = basename(run);
 const plan = JSON.parse(
   readFileSync(join(here, "../../apps/mobile/.maestro/sweep/flows.json"), "utf8"),
 );
-const flowNames = plan.flows.map((f) => f.name);
-const steps = plan.flows.flatMap((f) => f.steps.map((s) => s.step));
 
 const found = [];
 let screensTotal = 0;
@@ -94,8 +93,14 @@ for (const cell of cells) {
   // Whole: every flow done on one tree and every screen of its manifest with a tree; a web
   // cell, every entry it set out to picture, in each of its passes.
   const isPhone = cell.startsWith("ios-") || cell.startsWith("android-");
+  const flows = isPhone ? flowsOf(plan, cell) : [];
   const w = isPhone
-    ? whole(meta, flowNames, steps, files)
+    ? whole(
+        meta,
+        flows.map((f) => f.name),
+        flows.flatMap((f) => f.steps.map((s) => s.step)),
+        files,
+      )
     : {
         // A web pass is done when it did every entry it set out to.
         notDone: Object.entries(meta.passes ?? {})

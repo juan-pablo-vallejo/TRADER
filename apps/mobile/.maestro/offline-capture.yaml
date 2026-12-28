@@ -31,8 +31,10 @@ appId: app.jpteq.trader
     id: "clock-out-confirm"
 - assertVisible:
     id: "clock-off"
+# Near the chip's start: the app was opened again (deliver.yaml says why).
 - tapOn:
     id: "sync-pending"
+    point: "15%,50%"
 - assertVisible:
     id: "entry-unsent-1"
 - takeScreenshot: today-waiting-sheet

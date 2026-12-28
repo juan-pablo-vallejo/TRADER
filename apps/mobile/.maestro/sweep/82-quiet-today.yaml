@@ -1,0 +1,7 @@
+# The admin's Today with nobody scheduled: nothing needs attention, and each list says so.
+appId: app.jpteq.trader
+---
+- extendedWaitUntil:
+    visible:
+      id: "attention-clear.*"
+    timeout: 30000

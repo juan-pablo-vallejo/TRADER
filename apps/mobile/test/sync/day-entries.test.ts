@@ -4,7 +4,6 @@ import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import { timeOfDay } from "../../src/format";
-import { en } from "../../src/i18n/en";
 import { clockState, type ClockState, recordsFor } from "../../src/sync/clock";
 import {
   clockEntry,
@@ -12,7 +11,6 @@ import {
   dayEntries,
   entryState,
 } from "../../src/sync/day-entries";
-import { entryWhen } from "../../src/sync/entry";
 import { sendingNow } from "../../src/sync/today";
 import type { NewRecord, OutboxRecord, Standing } from "../../src/sync/types";
 import { memoryStore } from "../memory-store";
@@ -367,8 +365,7 @@ describe("which day an entry is of", () => {
     const ahead = record(1, "started", T0 + 26 * HOUR, "rejected");
     const [row] = listed(snapshot(), [ahead], T0 + 2 * HOUR);
     expect(row).toMatchObject({ state: "refused", day: "2026-11-17" });
-    const [, , time] = entryWhen(ahead, ZONE, "en", en.entry);
-    expect(timeOfDay(row!.at, ZONE, "en")).toBe(time);
+    expect(row!.at).toEqual(ahead.payload.clientTimestamp);
   });
 });
 

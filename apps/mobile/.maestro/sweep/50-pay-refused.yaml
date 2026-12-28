@@ -1,0 +1,20 @@
+# A payment refused: more than is owed, said at the amount. The number pad goes with a tap on the
+# day, beside the controls (admin-invoices.yaml).
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: pay-over.yaml
+- tapOn:
+    id: "pay-day"
+- waitForAnimationToEnd
+- tapOn:
+    id: "pay-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "pay-save"
+      enabled: false
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "pay-amount-problem"
+    timeout: 10000

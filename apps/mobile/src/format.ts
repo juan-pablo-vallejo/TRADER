@@ -1,9 +1,13 @@
 // How the phone app writes a time, a length of time and an age. Times are the company's wall
 // clock, whatever zone the phone is in: it is the clock the schedule is written on.
+import { dayIn } from "@trader/api/contract";
+
 import type { Catalog } from "./i18n/catalog";
 
 // A space no line breaks at; alone, it holds an empty line open.
 export const NBSP = String.fromCharCode(0xa0);
+// Between two facts on one line. Where the line wraps, the dot stays with the first.
+export const DOT = `${NBSP}· `;
 
 // A time of day on a 12-hour clock in both languages, as the office writes it: "2:30 PM",
 // "2:30 p. m.".
@@ -24,14 +28,19 @@ export function wallTime(wall: string, language: string): string {
   return timeOfDay(at, "UTC", language);
 }
 
+// A date's day and its month, which end it, never part at a line's end.
+const held = (date: string) => date.replace(/ (?=\S+$)/, NBSP);
+
 // A calendar day worked or planned, `YYYY-MM-DD`, as the office writes one: "Mon, Nov 16".
 export function dayName(day: string, language: string): string {
-  return new Intl.DateTimeFormat(language, {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(`${day}T12:00:00Z`));
+  return held(
+    new Intl.DateTimeFormat(language, {
+      timeZone: "UTC",
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    }).format(new Date(`${day}T12:00:00Z`)),
+  );
 }
 
 // An email address with one place to break, after its @ (a zero-width space, unseen and not
@@ -39,16 +48,20 @@ export function dayName(day: string, language: string): string {
 const ZWSP = String.fromCharCode(0x200b);
 export const breakable = (address: string): string => address.replace("@", `@${ZWSP}`);
 
-// The days from one to another, the month written once where they share it: "Dec 14 – 20",
-// "14–20 dic", "Nov 30 – Dec 6". One day alone is that day. Written out here: the phone's own
-// formatter has no span.
+// The days from one to another, as short as each language writes them, the month once where
+// they share it: "Dec 14 – 20", "14–20 dic", "Nov 30 – Dec 6". One day alone is that day.
+// Written out here: the phone's own formatter has no span.
 export function daySpan(from: string, to: string, language: string): string {
   const named = (day: string) =>
-    new Intl.DateTimeFormat(language, {
-      timeZone: "UTC",
-      month: "short",
-      day: "numeric",
-    }).format(new Date(`${day}T12:00:00Z`));
+    held(
+      new Intl.DateTimeFormat(language, {
+        timeZone: "UTC",
+        month: "short",
+        day: "numeric",
+      })
+        .format(new Date(`${day}T12:00:00Z`))
+        .replace(/\.$/, ""),
+    );
   const date = (day: string) => String(Number(day.slice(8)));
   if (from === to) return named(from);
   if (from.slice(0, 7) !== to.slice(0, 7)) return `${named(from)} – ${named(to)}`;
@@ -71,24 +84,6 @@ export function dayParts(
   };
 }
 
-// Monday to Sunday, from the Monday, as short as each language writes it: "Dec 21 – 27",
-// "21–27 dic", and with both months where the week crosses into the next one.
-export function weekSpan(monday: string, language: string): string {
-  const [from, to] = [0, 6].map((later) => {
-    const at = new Date(`${monday}T12:00:00Z`);
-    at.setUTCDate(at.getUTCDate() + later);
-    const month = new Intl.DateTimeFormat(language, { timeZone: "UTC", month: "short" });
-    return { day: at.getUTCDate(), month: month.format(at).replace(/\.$/, "") };
-  }) as [{ day: number; month: string }, { day: number; month: string }];
-  const one = from.month === to.month;
-  if (language === "es") {
-    const last = `${to.day} ${to.month}`;
-    return one ? `${from.day}–${last}` : `${from.day} ${from.month} – ${last}`;
-  }
-  const first = `${from.month} ${from.day}`;
-  return `${first} – ${one ? to.day : `${to.month} ${to.day}`}`;
-}
-
 // Hours and minutes, rounded down to the minute: `7 h 05 min`.
 export function duration(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 60_000));
@@ -101,6 +96,22 @@ export function age(ms: number, t: Catalog["age"]): string {
   if (minutes < 60) return t.minutes(minutes);
   if (minutes < 48 * 60) return t.hours(Math.floor(minutes / 60));
   return t.days(Math.floor(minutes / (24 * 60)));
+}
+
+// How old an answer kept on this phone is, as a sentence: the time it arrived, with its day
+// where that is not today's, on the company's calendar and clock.
+export function asItStood(
+  at: number,
+  now: number,
+  timeZone: string,
+  language: string,
+  t: Pick<Catalog["kept"], "stood" | "stoodOn">,
+): string {
+  const time = timeOfDay(new Date(at), timeZone, language);
+  const day = dayIn(new Date(at), timeZone);
+  return day === dayIn(new Date(now), timeZone)
+    ? t.stood(time)
+    : t.stoodOn(dayName(day, language), time);
 }
 
 // What money is written with, "$", to stand before an amount that is typed.

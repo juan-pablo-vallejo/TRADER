@@ -113,23 +113,27 @@ describe("the week's strip", () => {
     expect(stripColumns(320, 1)).toBe(4);
   });
 
-  it("goes to four a row at a large text, and two at the largest", () => {
+  it("goes to four a row at any larger text", () => {
     expect(stripColumns(430, 1.3)).toBe(4);
-    expect(stripColumns(430, 1.8)).toBe(2);
-    expect(stripColumns(320, 3)).toBe(2);
+    expect(stripColumns(430, 1.8)).toBe(4);
+    expect(stripColumns(320, 3)).toBe(4);
   });
 
   // The failure: the space between the days was left out of the sum, so from 375 to 414 pt,
   // most iPhones, Sunday stood past the page's edge, and nothing scrolls it into reach.
   it("ends its last day inside the page's edge on every phone", () => {
     for (const width of [320, 360, 375, 390, 393, 402, 414, 430, 440]) {
-      const columns = stripColumns(width, 1);
-      const row = columns * 48 + (columns - 1) * stripGap(width, columns);
-      expect(row, `${width} pt`).toBeLessThanOrEqual(width - 32);
+      for (const scale of [1, 1.3, 2, 3.1]) {
+        const columns = stripColumns(width, scale);
+        const row = columns * 48 + (columns - 1) * stripGap(width, scale);
+        expect(row, `${width} pt, text ${scale}`).toBeLessThanOrEqual(width - 32);
+      }
     }
-    // Where there is room the days stand as far apart as anything else on the page.
-    expect(stripGap(430, 7)).toBe(8);
-    expect(stripGap(360, 4)).toBe(8);
+    // Where there is room the days stand as far apart as anything else on the page; at the
+    // largest text half as far, so a day's name has its room.
+    expect(stripGap(430, 1)).toBe(8);
+    expect(stripGap(360, 1)).toBe(8);
+    expect(stripGap(360, 2)).toBe(4);
   });
 });
 

@@ -4,11 +4,14 @@
 // the phone already talks to (the office's `/get`, which sends a phone to its own store). A
 // worker may go on clocking on this build: their entries are saved here and go out once it
 // is updated. An admin has nothing to carry on with here, so theirs has Sign out in its
-// place: the way off this phone, which Me would otherwise be.
+// place: the way off this phone, which Me would otherwise be. Its two buttons stand at the
+// foot of the screen, the update in red, last; at the largest text that one alone, and the
+// other after the words.
 import { Linking } from "react-native";
 
 import { apiUrl } from "../config";
 import { useStrings } from "../i18n";
+import { useLayout } from "../layout";
 import { useSession } from "../session";
 import { Band } from "./band";
 import { Button, Page, Screen, text } from "./controls";
@@ -24,8 +27,40 @@ export function UpdateRequired({
   const { t } = useStrings();
   const { signOut } = useSession();
   const s = t.update;
+  const huge = useLayout().text === "huge";
+  const other = (
+    <>
+      {update.keep && (
+        <Button testID="update-keep" kind="secondary" label={s.keep} onPress={onKeep} />
+      )}
+      {update.for === "admin" && (
+        <Button
+          testID="update-sign-out"
+          kind="secondary"
+          label={t.me.signOut}
+          onPress={() => void signOut()}
+        />
+      )}
+    </>
+  );
   return (
-    <Screen testID="update-required" band={<Band title={s.title} />}>
+    <Screen
+      testID="update-required"
+      band={<Band title={s.title} />}
+      alone
+      foot={
+        <>
+          {!huge && other}
+          {apiUrl !== null && (
+            <Button
+              testID="update-get"
+              label={s.get}
+              onPress={() => void Linking.openURL(`${apiUrl}/get`).catch(() => undefined)}
+            />
+          )}
+        </>
+      }
+    >
       <Page>
         <Text testID="update-why" style={text.body}>
           {update.for === "admin" ? s.admin : s.worker}
@@ -35,24 +70,7 @@ export function UpdateRequired({
             {s.waiting(update.waiting)}
           </Text>
         )}
-        {apiUrl !== null && (
-          <Button
-            testID="update-get"
-            label={s.get}
-            onPress={() => void Linking.openURL(`${apiUrl}/get`).catch(() => undefined)}
-          />
-        )}
-        {update.keep && (
-          <Button testID="update-keep" kind="secondary" label={s.keep} onPress={onKeep} />
-        )}
-        {update.for === "admin" && (
-          <Button
-            testID="update-sign-out"
-            kind="secondary"
-            label={t.me.signOut}
-            onPress={() => void signOut()}
-          />
-        )}
+        {huge && other}
       </Page>
     </Screen>
   );

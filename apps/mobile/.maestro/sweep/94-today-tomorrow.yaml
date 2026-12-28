@@ -1,0 +1,11 @@
+# Today once the day's shift is over: no more shifts, and tomorrow's jobsite. At the largest
+# text its card is taller than the room a small phone leaves it, so a part of it will do.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: read-again.yaml
+- scrollUntilVisible:
+    element:
+      id: "today-tomorrow"
+    visibilityPercentage: 10
+    timeout: 90000

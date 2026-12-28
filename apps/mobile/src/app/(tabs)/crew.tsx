@@ -17,7 +17,7 @@ import { Redirect } from "expo-router";
 import { useState } from "react";
 import { Linking, Platform, StyleSheet, View } from "react-native";
 
-import { bandCounts, READS } from "../../admin/kept";
+import { bandCounts, greyedWhy, READS } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import { announce, felt } from "../../feedback";
 import { dayName } from "../../format";
@@ -31,7 +31,7 @@ import { useLayout } from "../../layout";
 import { color, icon, space } from "../../theme";
 import { AdminBand, AdminHead, Figures } from "../../ui/admin-band";
 import { Pill } from "../../ui/choice";
-import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
+import { Button, Labelled, Page, Pair, Screen, text } from "../../ui/controls";
 import { KeptRest } from "../../ui/kept-offline";
 import { Notice } from "../../ui/notice";
 import { statusBadge } from "../../ui/person-row";
@@ -58,7 +58,7 @@ export default function CrewTab() {
   // From a large text size a status goes under the name it belongs to: beside it, the
   // pill takes the line and the name is pressed to a letter a line (layout.ts).
   const stacked = layout.text !== "default";
-  const { snapshot, refused, heard } = useSync();
+  const { snapshot, refused, online, heard } = useSync();
   const [view, setView] = useState<"person" | "job">("person");
   const [open, setOpen] = useState<Open>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -124,8 +124,8 @@ export default function CrewTab() {
 
   const head = { name: "crew", kept, onRefresh: () => void kept.refresh() };
   const figures = <Figures name="crew" figures={bandCounts(counts, t.crew.status)} />;
-  // The screen's main button, at its foot; at the largest text after the list. With no
-  // connection, or a sign-in the server refuses, nothing can be changed: greyed, and said why.
+  // The screen's main button, at its foot; at the largest text after the list. Where
+  // the crew could not be read nothing can be changed: greyed, and said why.
   const pinned = layout.text !== "huge";
   const add = crew !== null && (
     <>
@@ -134,12 +134,12 @@ export default function CrewTab() {
           testID="crew-needs-connection"
           style={[text.secondary, pinned && styles.why]}
         >
-          {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
+          {greyedWhy({ refused, online }, t)}
         </Text>
       )}
       <Button
         testID="crew-add"
-        label={t.crew.addAny}
+        label={t.crew.addToday}
         disabled={kept.failed}
         onPress={() => people.add(null)}
       />
@@ -192,26 +192,28 @@ export default function CrewTab() {
             </>
           )}
         </Labelled>
-        {group.job.location === null ? (
-          // Something to set right, and the button under it does.
-          <Notice flag testID="job-not-located">
-            {t.crew.job.notLocated}
-          </Notice>
-        ) : (
-          <Text testID="job-located" style={text.secondary}>
-            {t.crew.job.located}
-          </Text>
-        )}
-        <Button
-          testID="job-set-location"
-          kind="secondary"
-          label={t.crew.job.setLocation}
-          disabled={kept.failed}
-          onPress={() => {
-            setProblem(null);
-            setOpen({ kind: "locate", id: group.job.id });
-          }}
-        />
+        <View style={styles.set}>
+          {group.job.location === null ? (
+            // Something to set right, and the button under it does.
+            <Notice flag testID="job-not-located">
+              {t.crew.job.notLocated}
+            </Notice>
+          ) : (
+            <Text testID="job-located" style={text.secondary}>
+              {t.crew.job.located}
+            </Text>
+          )}
+          <Button
+            testID="job-set-location"
+            kind="secondary"
+            label={t.crew.job.setLocation}
+            disabled={kept.failed}
+            onPress={() => {
+              setProblem(null);
+              setOpen({ kind: "locate", id: group.job.id });
+            }}
+          />
+        </View>
       </SheetPage>
     ) : (
       <SheetPage
@@ -219,7 +221,7 @@ export default function CrewTab() {
         title={t.crew.job.confirmTitle}
         closeID="locate-close"
         form={{
-          cancel: { testID: "locate-cancel", label: t.crew.form.cancel },
+          cancel: { testID: "locate-cancel" },
           act: {
             testID: "locate-confirm",
             label: saving ? t.crew.job.locating : t.crew.job.confirm,
@@ -273,8 +275,8 @@ export default function CrewTab() {
                   {crew.earlier.map((e, i) => {
                     const chat = whatsAppLink(e.person.phone);
                     return (
-                      <Row key={e.person.id} style={styles.wraps}>
-                        <View style={styles.fill}>
+                      <Row key={e.person.id} style={!layout.roomy && styles.under}>
+                        <View style={layout.roomy && styles.fill}>
                           <Text style={text.bodyStrong}>{e.person.name}</Text>
                           <Text style={text.secondary}>
                             {t.crew.earlierRow(
@@ -299,21 +301,14 @@ export default function CrewTab() {
               </View>
             )}
 
-            {/* The shared pair: side by side, and one above the other at the largest text,
-                so "Por persona" is never broken inside itself. */}
-            <Pair>
-              {(["person", "job"] as const).map((which) => (
-                <Side key={which}>
-                  <Button
-                    testID={`crew-view-${which}`}
-                    kind={view === which ? "primary" : "secondary"}
-                    selected={view === which}
-                    label={which === "person" ? t.crew.byPerson : t.crew.byJob}
-                    onPress={() => setView(which)}
-                  />
-                </Side>
-              ))}
-            </Pair>
+            <Pair
+              sides={(["person", "job"] as const).map((which) => ({
+                testID: `crew-view-${which}`,
+                label: which === "person" ? t.crew.byPerson : t.crew.byJob,
+                selected: view === which,
+                onPress: () => setView(which),
+              }))}
+            />
 
             {crew.people.length === 0 && (
               <Card>
@@ -357,7 +352,7 @@ export default function CrewTab() {
                       }}
                       style={styles.job}
                     >
-                      <View style={styles.jobHead}>
+                      <View style={styles.jobLine}>
                         {/* Its own id, as a person row's name has: a flow taps it, never the
                             middle of a card that can be taller than the screen. */}
                         <Text
@@ -371,7 +366,7 @@ export default function CrewTab() {
                       {there.map(({ person, status }) => (
                         <View
                           key={person.person.id}
-                          style={stacked ? styles.jobPersonStacked : styles.jobPerson}
+                          style={stacked ? styles.jobPersonStacked : styles.jobLine}
                         >
                           <Text style={[text.body, !stacked && styles.fill]}>
                             {person.person.name}
@@ -407,15 +402,15 @@ export default function CrewTab() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   attention: { color: color.attentionInk },
+  set: { gap: space[2] },
   earlier: { gap: space[2] },
   earlierHead: { flexDirection: "row", gap: space[2] },
-  // The button's logo grows with the text: where it no longer fits beside the name it goes
-  // under it.
-  wraps: { flexWrap: "wrap" },
+  // The button's logo grows with the text: where that leaves the words too little it goes
+  // under them.
+  under: { flexDirection: "column", alignItems: "stretch" },
   // A job's own line, then a line a person.
   job: { flexDirection: "column", alignItems: "stretch" },
-  jobHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  jobPerson: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  jobLine: { flexDirection: "row", alignItems: "center", gap: space[2] },
   jobPersonStacked: { alignItems: "flex-start", gap: space[1] },
   why: { textAlign: "center" },
 });

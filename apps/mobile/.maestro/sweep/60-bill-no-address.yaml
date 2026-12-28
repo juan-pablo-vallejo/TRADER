@@ -1,0 +1,13 @@
+# Email it, for a customer with no email on file: Send with the field empty says so, and asks the
+# server nothing.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: 52-invoice-email.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: "email-send"
+- extendedWaitUntil:
+    visible:
+      id: "email-to-problem"
+    timeout: 10000

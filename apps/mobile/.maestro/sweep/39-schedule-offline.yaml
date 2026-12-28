@@ -1,4 +1,5 @@
-# Schedule with no connection: the week it kept, under a card that says when it was read.
+# Schedule with the office out of reach: the week it kept, under a card that says when it
+# was read.
 appId: app.jpteq.trader
 ---
 - retry:
@@ -12,13 +13,24 @@ appId: app.jpteq.trader
           timeout: 10000
 # The kept week is read again on Check now, which fails and puts the card up. It stands at the
 # right end of the band's title or, at the largest text, first on the page: from the page's
-# top a plain tap finds it.
+# top a plain tap finds it. Where the page's own read came first the card is up already, with
+# that button in it, which a small phone has under its tab bar: nothing is tapped then.
 - runFlow:
-    file: scroll-top.yaml
-    env:
-      SHEET: none
-- tapOn:
-    id: "schedule-refresh"
+    when:
+      notVisible:
+        id: "schedule-offline"
+    commands:
+      - runFlow:
+          file: scroll-top.yaml
+          env:
+            SHEET: none
+      - runFlow:
+          when:
+            notVisible:
+              id: "schedule-offline"
+          commands:
+            - tapOn:
+                id: "schedule-refresh"
 - extendedWaitUntil:
     visible:
       id: "schedule-offline"

@@ -1,0 +1,24 @@
+# A break started with no connection: saved on the phone, over the clock-in that was sent. The
+# button is found as 09-today-break.yaml finds it.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: second-act.yaml
+    env:
+      NAME: "clock-pause"
+- tapOn:
+    id: "clock-pause"
+- scrollUntilVisible:
+    element:
+      id: "clock-paused"
+    direction: UP
+    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: "sync-pending"
+    timeout: 40000
+- runFlow:
+    file: over-foot.yaml
+    env:
+      NAME: "today-entry-0"
+      TAB: "tab-today"

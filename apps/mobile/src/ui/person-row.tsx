@@ -1,7 +1,8 @@
 // One person on one job, the same row on an admin's Today, Schedule and Crew: the name and
 // at the line's end the hours, or since when they are on the clock; under them the job and
 // how they stand; and an arrow, as it opens. On a phone of 360 points or less and at a large
-// text one stands under the other, the badge beside the name where it fits there: a badge
+// text (`shared` in layout.ts) one stands under the other, the badge beside the name where it
+// fits there: a badge
 // never takes a line of its own while it has room on another.
 import type { Ionicons } from "@expo/vector-icons";
 import type { CrewStatus } from "@trader/api/contract";
@@ -57,7 +58,7 @@ export function PersonRow({
 }) {
   const layout = useLayout();
   const huge = layout.text === "huge";
-  const under = layout.narrow || layout.text !== "default";
+  const under = !layout.shared;
   const marks = badges.map((badge) => <Pill key={badge.testID} {...badge} />);
   const when = hours !== undefined && (
     <Text style={[text.said, styles.hours]}>{hours}</Text>

@@ -2,11 +2,11 @@
 // Who is an active worker from the kept `people.list` (an admin is never scheduled); the
 // job is an open one, the person's last offered and chosen already (admin/schedule.ts,
 // offeredShift, over the weeks this phone has kept, the day's own week read as the form
-// opens), with that shift's hours. Its id is minted when the form opens
-// and kept across tries with what it sent (sync/crew.ts, nextSend): a try again with
-// nothing changed is the same shift. Online only: a write that gets no answer says so, and
-// that it may have been made. Its button is live from the start: pressed with somebody or
-// something still to choose, it says what, at the list and over the button.
+// opens), with that shift's hours. Its id is minted when the form opens and kept across tries
+// with what it sent (sync/crew.ts, nextSend): a try again with nothing changed is the same
+// shift. Online only: a write that gets no answer says so, and that it may have been made. Its
+// button is live from the start: pressed with somebody or something still to choose, it says
+// what, at the list and over the button.
 //
 // It is a sheet's page (ui/sheet.tsx). A refusal is said over its button, felt and spoken;
 // the saved verdict is the screen's. Where the sign-in ended it is kept while the admin signs
@@ -16,7 +16,7 @@ import * as Crypto from "expo-crypto";
 import { useRef, useState } from "react";
 
 import type { AddFields, FormTab, LeftAdd } from "../admin/left-form";
-import { READS } from "../admin/kept";
+import { isWeek, READS } from "../admin/kept";
 import { useAdminApi, useKept, useKeptAll, useWrote } from "../admin/kept-provider";
 import {
   lacking,
@@ -26,7 +26,7 @@ import {
   writeRefusal,
 } from "../admin/schedule";
 import { announce, felt } from "../feedback";
-import { wallTime } from "../format";
+import { DOT, wallTime } from "../format";
 import { useStrings } from "../i18n";
 import { createMinter } from "../ids";
 import { changed } from "../sheet-rules";
@@ -49,7 +49,6 @@ import { useSignInAct } from "./sign-in-act";
 import { Text } from "./text";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
-const isWeek = (key: string) => key.startsWith("shift.week:");
 
 type Problem = Refusal | "unknown";
 
@@ -243,7 +242,7 @@ export function AddShiftForm({
       closeID="form-close"
       tall
       form={{
-        cancel: { testID: "form-cancel", label: t.crew.form.cancel },
+        cancel: { testID: "form-cancel" },
         act: {
           testID: "form-save",
           label: saving ? t.saving : t.crew.form.addSave,
@@ -255,7 +254,7 @@ export function AddShiftForm({
             ? t.crew.form[lacks]
             : name === "" || job === undefined
               ? null
-              : `${name} · ${job.name}\n${hours}`,
+              : `${name}${DOT}${job.name}\n${hours}`,
         problem:
           tried && lacks !== null ? (
             <Notice testID="form-missing">{t.crew.form[lacks]}</Notice>

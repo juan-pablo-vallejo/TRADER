@@ -1,0 +1,21 @@
+# Invoices with one in each state, the newest first: a draft, one partly paid, a void one, one
+# paid, one not sent (phone.mjs, bills); the overdue sum is a button under what is owed.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-invoices"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices"
+          timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "invoices-row-0-title.*"
+    timeout: 60000
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none

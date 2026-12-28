@@ -13,13 +13,5 @@ appId: app.jpteq.trader
     visible:
       id: "me"
     timeout: 10000
-- scrollUntilVisible:
-    element:
-      id: "add-email"
-    centerElement: true
-- tapOn:
-    id: "add-email"
-- extendedWaitUntil:
-    visible:
-      id: "add-email-sheet"
-    timeout: 10000
+- runFlow:
+    file: add-email-open.yaml

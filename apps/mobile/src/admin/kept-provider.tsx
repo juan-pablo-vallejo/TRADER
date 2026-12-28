@@ -83,7 +83,7 @@ export function useKept<T>(
   latest: () => T | null;
 } {
   const { store, api } = useKeptContext();
-  const { refused, heard } = useSync();
+  const { refused, online, heard } = useSync();
   const view = useSyncExternalStore(store.subscribe, () => store.get<T>(key ?? NOTHING));
   // This key's own query: a write reads the key again when the screen may have moved on to
   // another (kept.ts, invalidate).
@@ -110,9 +110,9 @@ export function useKept<T>(
       if (every === undefined) return undefined;
       const timer = setInterval(() => void read(), every);
       return () => clearInterval(timer);
-      // Read again as a refused sign-in is taken again, so the card does not go on to blame
-      // the connection.
-    }, [key, read, every, refused]),
+      // Read again as a refused sign-in is taken again, and as the phone's connection comes
+      // or goes: the card then does not go on to blame the office's system.
+    }, [key, read, every, refused, online === false]),
   );
   const refresh = useCallback(() => read(true), [read]);
   const latest = useCallback(() => store.get<T>(key ?? NOTHING).value, [key, store]);

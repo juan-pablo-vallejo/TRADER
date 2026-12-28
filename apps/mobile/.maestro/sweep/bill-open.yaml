@@ -1,0 +1,24 @@
+# The invoice of the list's row ${ROW}, from wherever the step before left the tab. The
+# customer's name is tapped on its top edge (16-crew-person.yaml says why). What the page
+# then says is the step's to wait for: with no connection it can have no title.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          file: bills-list.yaml
+      - runFlow:
+          file: over-foot.yaml
+          env:
+            NAME: "invoices-row-${ROW}-title.*"
+            TAB: "tab-invoices"
+      - tapOn:
+          id: "invoices-row-${ROW}-title.*"
+          point: "50%,0%"
+      - extendedWaitUntil:
+          visible:
+            id: "invoice-back"
+          timeout: 10000

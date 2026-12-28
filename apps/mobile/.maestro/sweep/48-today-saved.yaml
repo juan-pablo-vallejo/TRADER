@@ -1,0 +1,30 @@
+# The day's list with entries saved on the phone: a start and an end tapped with no connection,
+# while the office takes the shift away again. Each button takes no press for a second after a
+# tap was saved, so the way out is asked for until its question shows.
+appId: app.jpteq.trader
+---
+- tapOn:
+    id: "clock-in"
+- extendedWaitUntil:
+    visible:
+      id: "clock-out"
+    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          file: 30-clock-out.yaml
+          env:
+            SHEET: none
+- waitForAnimationToEnd
+- tapOn:
+    id: "clock-out-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "clock-in"
+    timeout: 10000
+- runFlow:
+    file: over-foot.yaml
+    env:
+      NAME: "today-entry-1"
+      TAB: "tab-today"

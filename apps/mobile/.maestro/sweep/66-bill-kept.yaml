@@ -1,0 +1,18 @@
+# One opened before, with no answer: as it was read, its two writes greyed with the reason, and the
+# PDF, which was asked for and did not open.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bill-open.yaml
+    env:
+      ROW: "8"
+- extendedWaitUntil:
+    visible:
+      id: "invoice-needs-connection"
+    timeout: 60000
+- tapOn:
+    id: "invoice-pdf"
+- extendedWaitUntil:
+    visible:
+      id: "toast-text"
+    timeout: 60000

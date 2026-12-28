@@ -1,9 +1,15 @@
-// The shift forms' pieces, shared by Crew and Schedule: one of a few as a radio button
-// reads, several of them in one or two columns, a choice made that opens its list again, a
-// time of day stepped by quarter hours, and a tone's pill.
+// The forms' pieces, shared by Crew, Schedule and an invoice's payment: one of a few as a
+// radio button reads, several of them in one or two columns, a choice made that opens its list
+// again, a value stepped between two arrows, a time of day by quarter hours, and a tone's pill.
 import { Ionicons } from "@expo/vector-icons";
-import { Children, isValidElement, type ReactNode, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import {
+  Children,
+  type ComponentProps,
+  isValidElement,
+  type ReactNode,
+  useState,
+} from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { announce } from "../feedback";
 import { wallTime } from "../format";
@@ -59,7 +65,7 @@ export function Choice({
 }
 
 // A group of `Choice`s, one under the other. `two`: names, short enough for two columns, read
-// across; a phone of 360 points or less and a larger text give each the whole width.
+// across; where they have no room there (layout.ts) each has the whole width.
 export function Choices({
   two = false,
   children,
@@ -69,7 +75,7 @@ export function Choices({
 }) {
   const layout = useLayout();
   const each = Children.toArray(children);
-  const paired = two && !layout.narrow && layout.text === "default";
+  const paired = two && layout.paired;
   return (
     <View accessibilityRole="radiogroup" style={styles.choices}>
       {paired
@@ -132,6 +138,67 @@ export function PickRow({
   );
 }
 
+// A value moved between its two arrows, in one edge; at the largest text the value stands over
+// them. `last`: there is none after it, and the later arrow is greyed.
+export function Stepper({
+  testID,
+  label,
+  shown,
+  style,
+  earlier,
+  later,
+  last = false,
+  onStep,
+}: {
+  testID: string;
+  label: string;
+  shown: string;
+  style: ComponentProps<typeof Text>["style"];
+  earlier: string;
+  later: string;
+  last?: boolean;
+  onStep: (by: -1 | 1) => void;
+}) {
+  const huge = useLayout().text === "huge";
+  const value = (
+    <Text
+      testID={testID}
+      style={[style, styles.shown, !huge && styles.fill]}
+      accessibilityLabel={`${label}: ${shown}`}
+    >
+      {shown}
+    </Text>
+  );
+  const arrow = (which: "earlier" | "later", spoken: string, off: boolean) => (
+    <Press
+      testID={`${testID}-${which}`}
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      accessibilityState={{ disabled: off }}
+      disabled={off}
+      ring="inside"
+      onPress={() => onStep(which === "later" ? 1 : -1)}
+      style={[styles.step, huge && styles.fill]}
+    >
+      <Ionicons
+        name={which === "later" ? "add" : "remove"}
+        size={icon.control}
+        color={off ? color.muted : color.ink}
+      />
+    </Press>
+  );
+  return (
+    <>
+      {huge && value}
+      <View style={styles.box}>
+        {arrow("earlier", earlier, false)}
+        {!huge && value}
+        {arrow("later", later, last)}
+      </View>
+    </>
+  );
+}
+
 // A time of day moved a quarter hour at a tap: no keyboard, and nothing to mistype with
 // paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move. Its
 // word stands before it, and over it on a phone of 360 points or less or at a large text. At
@@ -154,49 +221,27 @@ export function TimeStepper({
   later: string;
   onChange: (next: string) => void;
 }) {
-  const layout = useLayout();
-  const huge = layout.text === "huge";
-  const beside = !layout.narrow && layout.text === "default";
-  const step = (quarters: number) => {
-    const next = stepTime(value, quarters);
-    onChange(next);
-    announce(`${label}: ${wallTime(next, language)}`);
-  };
-  const time = (
-    <Text
-      testID={testID}
-      style={[text.heading, styles.time, !huge && styles.fill]}
-      accessibilityLabel={`${label}: ${wallTime(value, language)}`}
-    >
-      {wallTime(value, language)}
-    </Text>
-  );
+  const beside = useLayout().paired;
+  const grown = Math.max(1, useWindowDimensions().fontScale);
   return (
     <View style={beside ? styles.beside : styles.stepper}>
-      <Text style={[text.label, beside && styles.word]}>{label}</Text>
-      {huge && time}
-      <View style={[styles.box, beside && styles.fill]}>
-        <Press
-          testID={`${testID}-earlier`}
-          accessibilityRole="button"
-          accessibilityLabel={earlier}
-          ring="inside"
-          onPress={() => step(-1)}
-          style={[styles.step, huge && styles.fill]}
-        >
-          <Ionicons name="remove" size={icon.control} color={color.ink} />
-        </Press>
-        {!huge && time}
-        <Press
-          testID={`${testID}-later`}
-          accessibilityRole="button"
-          accessibilityLabel={later}
-          ring="inside"
-          onPress={() => step(1)}
-          style={[styles.step, huge && styles.fill]}
-        >
-          <Ionicons name="add" size={icon.control} color={color.ink} />
-        </Press>
+      <Text style={[text.label, beside && { width: size.stepLabel * grown }]}>
+        {label}
+      </Text>
+      <View style={beside ? styles.fill : styles.stepper}>
+        <Stepper
+          testID={testID}
+          label={label}
+          shown={wallTime(value, language)}
+          style={styles.time}
+          earlier={earlier}
+          later={later}
+          onStep={(by) => {
+            const next = stepTime(value, by);
+            onChange(next);
+            announce(`${label}: ${wallTime(next, language)}`);
+          }}
+        />
       </View>
     </View>
   );
@@ -251,8 +296,7 @@ const styles = StyleSheet.create({
   opened: { gap: space[2], paddingHorizontal: space[4], paddingBottom: space[3] },
   stepper: { gap: space[1] },
   beside: { flexDirection: "row", alignItems: "center", gap: space[3] },
-  word: { width: size.stepLabel },
-  // One edge around the time and its two arrows.
+  // One edge around the value and its two arrows.
   box: {
     flexDirection: "row",
     alignItems: "center",
@@ -268,7 +312,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: size.radiusPrimary,
   },
-  time: { textAlign: "center", fontVariant: ["tabular-nums"] },
+  shown: { textAlign: "center" },
+  time: { ...text.heading, fontVariant: ["tabular-nums"] },
   // A pill never runs past the screen: at the largest text its words wrap inside it.
   pill: {
     maxWidth: "100%",

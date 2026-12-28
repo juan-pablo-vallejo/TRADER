@@ -1,0 +1,11 @@
+# An invoice never opened on this phone, with no answer: nothing is kept to show.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bill-open.yaml
+    env:
+      ROW: "4"
+- extendedWaitUntil:
+    visible:
+      id: "invoice-offline"
+    timeout: 60000

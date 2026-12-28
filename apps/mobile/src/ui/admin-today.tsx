@@ -67,14 +67,11 @@ export function AdminToday() {
       <WhatsAppButton testID={`attention-whatsapp-${person.id}`} {...chat} />
     );
   };
+  // A group with nobody and nothing in it: one plain line, with no box around it.
   const none = (testID: string, said: string) => (
-    <Card>
-      <Row>
-        <Text testID={testID} style={[text.body, styles.fill]}>
-          {said}
-        </Text>
-      </Row>
-    </Card>
+    <Text testID={testID} style={text.body}>
+      {said}
+    </Text>
   );
   // Each heading stands from the start, over a still card until the first answer.
   const part = (title: string, card: ReactNode) => (

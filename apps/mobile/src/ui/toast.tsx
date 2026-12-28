@@ -4,9 +4,10 @@
 // until the screen gives the outcome, which it then says in the same place. A refusal stays
 // until closed, and so does every toast while a screen reader is on: nobody loses the action
 // while reaching for it. What it says is announced by the screen that raised it (feedback.ts).
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, StyleSheet } from "react-native";
 
+import { useScreenReader } from "../feedback";
 import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
 import { useFade } from "../motion";
@@ -32,18 +33,7 @@ export function Toast({
 }) {
   const { t } = useStrings();
   const huge = useLayout().text === "huge";
-  const [reader, setReader] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((on) => {
-      if (live) setReader(on);
-    });
-    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setReader);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
+  const reader = useScreenReader();
   const id = wanted?.id;
   const held = wanted === null || wanted.busy === true || wanted.stays === true || reader;
   useEffect(() => {

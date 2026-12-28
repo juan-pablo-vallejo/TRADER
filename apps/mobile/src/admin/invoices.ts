@@ -11,7 +11,7 @@ import {
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
-import { dayName } from "../format";
+import { dayName, DOT } from "../format";
 import type { Catalog } from "../i18n/catalog";
 import { noVerdict } from "../sync/crew";
 
@@ -63,7 +63,7 @@ export function rowLine(
     ...(row.number === null ? [] : [s.number(row.number)]),
     ...(row.dueOn === null ? [] : [s.dueOn(dayName(row.dueOn, language))]),
   ];
-  return parts.length === 0 ? null : parts.join(" · ");
+  return parts.length === 0 ? null : parts.join(DOT);
 }
 
 // The invoice's next step, which its main button is: the office's own rule
@@ -123,7 +123,7 @@ export const paidDay = (
   language: string,
   todayWord: string,
 ): string =>
-  day === today ? `${todayWord} · ${dayName(day, language)}` : dayName(day, language);
+  day === today ? `${todayWord}${DOT}${dayName(day, language)}` : dayName(day, language);
 
 // The day paid, a day earlier or later at a tap, never after the company's today: a
 // payment is a note of money that has arrived.

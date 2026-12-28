@@ -2,10 +2,11 @@
 // they stand, their hours and shifts, WhatsApp, and what can be done for them, a shift added
 // today or a move to another job. Both screens read the same answer (admin/kept.ts); this is
 // the minute it is read at, a person's row over it, and the pages of the one sheet the row
-// opens (`PeopleSheet`), which closed leaves the screen where it was. Every write is the office's own procedure, made with a connection, and reads again
-// what it changed; what it came to is said in the toast. The move form always carries an end
-// time: `shift.moveToday` answers `end_required` without one when no shift covers the minute.
-// A form whose sign-in ended opens again once its admin is back (admin/left-form.ts).
+// opens (`PeopleSheet`), which closed leaves the screen where it was. Every write is the
+// office's own procedure, made with a connection, and reads again what it changed; what it
+// came to is said in the toast. The move form always carries an end time: `shift.moveToday`
+// answers `end_required` without one when no shift covers the minute. A form whose sign-in
+// ended opens again once its admin is back (admin/left-form.ts).
 import {
   compareNames,
   crewStatus,
@@ -21,7 +22,7 @@ import type { Kept, Write } from "../admin/kept";
 import { type FormTab, type LeftAdd, leftForm, type LeftMove } from "../admin/left-form";
 import { useAdminApi, useWrote } from "../admin/kept-provider";
 import { announce, felt } from "../feedback";
-import { duration, wallTime } from "../format";
+import { DOT, duration, wallTime } from "../format";
 import { useStrings } from "../i18n";
 import { createMinter } from "../ids";
 import { useLayout } from "../layout";
@@ -277,7 +278,7 @@ export function usePeople(
           </View>
           {person.clock.status !== "off" && (
             <Text style={text.secondary}>
-              {`${t.crew.person.at(nameOf(person.clock.jobId))} · ${clockSince(person.clock, zone, language, t)}`}
+              {`${t.crew.person.at(nameOf(person.clock.jobId))}${DOT}${clockSince(person.clock, zone, language, t)}`}
             </Text>
           )}
         </View>
@@ -294,27 +295,29 @@ export function usePeople(
             ))
           )}
         </Labelled>
-        {write === null ? (
-          <Text testID="person-no-phone" style={text.secondary}>
-            {t.crew.person.noPhone}
-          </Text>
-        ) : (
-          <WhatsAppButton testID="person-whatsapp" {...write} />
-        )}
-        <Button
-          testID="person-add"
-          kind="secondary"
-          label={t.crew.person.add}
-          disabled={kept.failed}
-          onPress={() => add({ id: person.person.id, name: person.person.name })}
-        />
-        <Button
-          testID="person-move"
-          kind="secondary"
-          label={t.crew.person.move}
-          disabled={kept.failed}
-          onPress={() => openMove(person)}
-        />
+        <View style={styles.acts}>
+          {write === null ? (
+            <Text testID="person-no-phone" style={text.secondary}>
+              {t.crew.person.noPhone}
+            </Text>
+          ) : (
+            <WhatsAppButton testID="person-whatsapp" {...write} />
+          )}
+          <Button
+            testID="person-add"
+            kind="secondary"
+            label={t.crew.addToday}
+            disabled={kept.failed}
+            onPress={() => add({ id: person.person.id, name: person.person.name })}
+          />
+          <Button
+            testID="person-move"
+            kind="secondary"
+            label={t.crew.person.move}
+            disabled={kept.failed}
+            onPress={() => openMove(person)}
+          />
+        </View>
       </SheetPage>
     );
   };
@@ -351,7 +354,7 @@ export function usePeople(
         }
         closeID="form-close"
         form={{
-          cancel: { testID: "form-cancel", label: t.crew.form.cancel },
+          cancel: { testID: "form-cancel" },
           act: {
             testID: "form-save",
             label: saving ? t.saving : t.crew.form.moveSave,
@@ -362,7 +365,7 @@ export function usePeople(
           says:
             jobId === null
               ? null
-              : `${person.person.name} · ${nameOf(jobId)}\n${timeRange(minute, covering?.end ?? end)}`,
+              : `${person.person.name}${DOT}${nameOf(jobId)}\n${timeRange(minute, covering?.end ?? end)}`,
           problem: problem !== null && (
             <Notice
               flag={problem === "unknown"}
@@ -425,7 +428,7 @@ export function usePeople(
     open?.kind === "add" ? (
       // Schedule's own form, for today (ui/add-shift.tsx).
       <AddShiftForm
-        title={t.crew.form.addTitle}
+        title={t.crew.addToday}
         day={today}
         now={{ day: today, minute }}
         person={open.person}
@@ -480,6 +483,7 @@ export function PeopleSheet({
 
 const styles = StyleSheet.create({
   standing: { gap: space[2] },
+  acts: { gap: space[2] },
   beside: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   stacked: { alignItems: "flex-start", gap: space[2] },
 });

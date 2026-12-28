@@ -1,0 +1,28 @@
+# A jobsite's sheet with people there, the late under them, its address, and its location set.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          file: scroll-top.yaml
+          env:
+            SHEET: none
+      - runFlow:
+          file: over-foot.yaml
+          env:
+            NAME: "crew-job-1-name.*"
+            TAB: "tab-crew"
+      - tapOn:
+          id: "crew-job-1-name.*"
+          point: "50%,0%"
+      - extendedWaitUntil:
+          visible:
+            id: "crew-job-sheet"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "job-here-0.*"
+    timeout: 10000

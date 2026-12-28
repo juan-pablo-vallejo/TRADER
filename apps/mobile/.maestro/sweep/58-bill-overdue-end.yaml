@@ -1,0 +1,7 @@
+# The same, down to its payments and emails.
+appId: app.jpteq.trader
+---
+- scrollUntilVisible:
+    element:
+      id: "invoice-send-0"
+    timeout: 30000

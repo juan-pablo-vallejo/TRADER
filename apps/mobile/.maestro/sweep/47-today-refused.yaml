@@ -1,0 +1,20 @@
+# Today with a refused entry nobody has answered: the card over the page says why, and writes to
+# the office. The office has given Tom his shift back, which the next step starts on.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- runFlow:
+    file: read-again.yaml
+- extendedWaitUntil:
+    visible:
+      id: "clock-in"
+    timeout: 90000
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none
+- extendedWaitUntil:
+    visible:
+      id: "today-refused"
+    timeout: 10000

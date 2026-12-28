@@ -4,8 +4,9 @@
 // does, unless its style is a function and answers the press itself. Reached by a keyboard,
 // a switch or Android's focus, it wears a ring, so the focus never rests on the system's
 // square highlight alone: navy, around its corners, as wide as the gap between the two;
-// white on the navy band; inside its own edge in a card, whose corners would cut it. Every
-// control is one, the app's buttons too; a test holds them to it (test/styles.test.ts).
+// white on the navy band; inside its own edge in a card, whose corners would cut it, and
+// further in where two controls share one frame. Every control is one, the app's buttons
+// too; a test holds them to it (test/styles.test.ts).
 import { type ComponentProps, useState } from "react";
 import { Pressable, type PressableStateCallbackType, StyleSheet } from "react-native";
 
@@ -47,8 +48,11 @@ const around = {
   outlineColor: color.controlBorder,
   outlineStyle: "solid",
 } as const;
+const within = { ...around, outlineOffset: -2 * border.focus } as const;
 const RING = StyleSheet.create({
   navy: around,
   white: { ...around, outlineColor: color.onAction },
   inside: { ...around, outlineOffset: -border.focus, borderRadius: size.radiusCard },
+  within,
+  withinWhite: { ...within, outlineColor: color.onAction },
 });

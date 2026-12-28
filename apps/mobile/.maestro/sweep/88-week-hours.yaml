@@ -1,0 +1,16 @@
+# Week's hours: a whole week with its total, and one the phone holds a part of. The demonstration's
+# two weeks at work end the Friday before this one and the phone holds fourteen days, so a run at
+# the weekend has the whole week alone.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: 10-week.yaml
+- scrollUntilVisible:
+    element:
+      id: "hours-total-.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "hours-part-.*"
+    timeout: 10000
+    optional: true

@@ -1,0 +1,19 @@
+# Schedule on that day, with four shifts more, scrolled past its first row: the band shut to one
+# line. Read again first, as the phone may have the day from before them.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: 35-schedule.yaml
+- tapOn:
+    id: "schedule-refresh"
+- extendedWaitUntil:
+    visible: ".*, 10 (shifts|turnos)"
+    timeout: 60000
+- swipe:
+    start: 50%, 70%
+    end: 50%, 30%
+    duration: 800
+- extendedWaitUntil:
+    notVisible:
+      id: "schedule-refresh"
+    timeout: 20000

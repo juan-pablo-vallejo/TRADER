@@ -1,0 +1,13 @@
+# A payment nobody answered (the runner has cut the API off): the sheet stays, says so, and the
+# same payment can be sent again.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: 42-invoice-pay.yaml
+- waitForAnimationToEnd
+- tapOn:
+    id: "pay-save"
+- extendedWaitUntil:
+    visible:
+      id: "pay-problem"
+    timeout: 40000

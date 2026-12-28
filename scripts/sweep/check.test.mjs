@@ -1,4 +1,5 @@
-// check.mjs's rule for a word on two lines.
+// check.mjs's rules for a word on two lines, for what stands over a page that scrolls, and for
+// what is cut short.
 //   node --test scripts/sweep/*.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -31,9 +32,9 @@ test("an address longer than the line is cut where the line ends, and is no faul
   assert.deepEqual(faults("We emailed it to luis.herrera@demo.invalid."), []);
 });
 
-// Words a page has under what does not move: the phone draws only the part over the foot,
-// and an iPhone's tree still says where the rest would stand.
-test("words that scroll under a foot or a sheet's head are no fault, elsewhere they are", () => {
+// Words a page has under what does not move: the phone draws only the part over the foot, or
+// under the band, open or shut, and an iPhone's tree still says where the rest would stand.
+test("words that scroll under a band, a foot, a sheet's head or a toast are no fault, elsewhere they are", () => {
   const at = (id, y, text) => ({
     attributes: { "resource-id": id, bounds: `[16,${y}][386,${y + 24}]`, text },
     children: [],
@@ -51,5 +52,66 @@ test("words that scroll under a foot or a sheet's head are no fault, elsewhere t
   const found = (foot) => check(fromMaestro(page(foot), "ios", 1)).map((f) => f.what);
   assert.deepEqual(found("foot"), []);
   assert.deepEqual(found("sheet-head"), []);
+  assert.deepEqual(found("band"), []);
+  assert.deepEqual(found("toast"), []);
   assert.deepEqual(found(""), ['overlapping: "Marcus Bell" and "Add a shift today"']);
+});
+
+// The page that asks for a newer build stands over the tabs, whose words Android still lists.
+test("what a page over the tabs covers is not judged, and is where nothing covers it", () => {
+  const text = (id, y, words, read) => ({
+    attributes: {
+      "resource-id": id,
+      bounds: `[16,${y}][386,${y + 40}]`,
+      text: words,
+      "important-for-accessibility": read,
+    },
+    children: [],
+  });
+  const page = (id) => ({
+    attributes: { "resource-id": id, bounds: "[0,0][402,874]" },
+    children: [
+      text("clock-since", 200, "Since 7:00 AM", "false"),
+      text("update-why", 210, "Update TRADER", "true"),
+    ],
+  });
+  const found = (id) => check(fromMaestro(page(id), "android", 1)).map((f) => f.what);
+  assert.deepEqual(found("update-required"), []);
+  assert.deepEqual(found("today"), ['overlapping: "Since 7:00 AM" and "Update TRADER"']);
+});
+
+// Android's tree of an invoice scrolled a little: React Native lays the band, a painted view,
+// under its own words, so they stand after it, beside it, and not in it.
+test("a band's words stay put where the tree has them beside it, and only what is in its box", () => {
+  const node = (id, bounds, text, children = [], more = {}) => ({
+    attributes: { "resource-id": id, bounds, text, ...more },
+    children,
+  });
+  const page = (figure) =>
+    node("", "[0,0][400,800]", "", [
+      node("", "[0,0][400,180]", "", [
+        node("band", "[0,0][400,180]", ""),
+        node("", figure, "$556.40 owed"),
+      ]),
+      node("", "[0,100][400,700]", "", [node("", "[30,130][130,160]", "Customer")], {
+        scrollable: "true",
+      }),
+    ]);
+  const found = (figure) =>
+    check(fromMaestro(page(figure), "android", 1)).map((f) => f.what);
+  assert.deepEqual(found("[16,134][180,164]"), []);
+  assert.deepEqual(found("[16,134][180,200]"), [
+    'overlapping: "$556.40 owed" and "Customer"',
+  ]);
+});
+
+test("what the phone says while it waits may end in an ellipsis, other words may not", () => {
+  const cut = (text) => {
+    const tree = drawn(text);
+    tree.children[0].attributes["resource-id"] = "";
+    return check(fromMaestro(tree, "ios", 1)).length;
+  };
+  assert.equal(cut("Sending…"), 0);
+  assert.equal(cut("Actualizado a las 9:50 a. m. Revisando…"), 0);
+  assert.equal(cut("Whitmore exterior rep…"), 1);
 });

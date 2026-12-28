@@ -19,7 +19,7 @@ appId: app.jpteq.trader
     id: "sign-in-wait"
 - assertNotVisible:
     id: "sign-in-resend"
-- assertVisible: "Send another code in \\d+ s"
+- assertVisible: "Send another code in \\d+.s"
 - tapOn:
     id: "sign-in-code"
 - inputText: "111111"
@@ -55,7 +55,7 @@ appId: app.jpteq.trader
 - tapOn:
     id: "sign-in-resend"
 - extendedWaitUntil:
-    visible: "Send another code in \\d+ s"
+    visible: "Send another code in \\d+.s"
     timeout: 15000
 - tapOn:
     id: "sign-in-code"

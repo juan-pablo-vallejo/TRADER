@@ -68,9 +68,10 @@ db_reset() {
 # TRADER_SYNC_MODE). Next's own binary, not `pnpm exec`, which checks the install first and
 # in a copy of apps/web sets out to install it again.
 api_up() {
-  # No key of Google's: a flow asks Google nothing, whatever this machine's .env holds.
+  # No key of Google's and no mail service: a flow asks Google nothing and what it sends
+  # reaches nobody, whatever this machine's .env holds.
   (cd "$api_dir" && exec env POSTGRES_DB="$DB" DATABASE_URL= TRADER_DEV_IDENTITY=enabled \
-    GOOGLE_MAPS_KEY= "$@" \
+    GOOGLE_MAPS_KEY= RESEND_API_KEY= MAIL_FROM= "$@" \
     ./node_modules/.bin/next dev --webpack -H 127.0.0.1 -p "$api_port" \
     >"${TMPDIR:-/tmp}/trader-e2e-api-$api_port.log" 2>&1) &
   api_pid=$!

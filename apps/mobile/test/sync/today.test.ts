@@ -29,6 +29,7 @@ import {
   fromEarlierDay,
   heldWords,
   mapsLink,
+  noAnswerCame,
   noShiftWords,
   nothingLoaded,
   sendNowHeld,
@@ -503,6 +504,7 @@ describe("what Today says where the schedule gives no clock-in", () => {
   // 7:00 AM in New York.
   const NOW = T0;
   const HOUR = 60 * MIN;
+  const ZONE = "America/New_York";
   const shift = (start: string, end: string): PullOutput["shifts"][number] => ({
     id: id(1),
     workDate: "2026-11-16",
@@ -516,12 +518,14 @@ describe("what Today says where the schedule gives no clock-in", () => {
     [language, t]: readonly ["en" | "es", typeof en | typeof es],
     shifts: PullOutput["shifts"],
     pulledAt: number,
-    refused = false,
+    { refused = false, unanswered = false } = {},
   ) => {
     const offer = offerAt(shifts, "2026-11-16", "07:00");
     if (offer.kind === "eligible") throw new Error("there is a clock-in");
-    const words = noShiftWords(offer, { pulledAt, now: NOW, refused }, language, t);
-    return [words.kind, words.said.replace(/[\u00a0\u202f]/g, " "), words.old];
+    const schedule = { pulledAt, now: NOW, timeZone: ZONE, refused, unanswered };
+    const words = noShiftWords(offer, schedule, language, t);
+    const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+    return [words.kind, plain(words.said), words.old && plain(words.old)];
   };
   const EN = ["en", en] as const;
   const ES = ["es", es] as const;
@@ -557,21 +561,64 @@ describe("what Today says where the schedule gives no clock-in", () => {
   // The failure: signed out from the office on a phone with a good signal, a worker was told
   // to connect.
   it("says to sign in again while the server refuses the sign-in, as Week does", () => {
-    const old = { pulledAt: NOW - 14 * HOUR, now: NOW, refused: true };
-    expect(said(EN, [], old.pulledAt, true)[2]).toBe(
-      "This may be out of date. Sign in again to check it.",
+    const pulledAt = NOW - 14 * HOUR;
+    for (const unanswered of [false, true]) {
+      const how = { refused: true, unanswered };
+      const old = { pulledAt, now: NOW, timeZone: ZONE, ...how };
+      expect(said(EN, [], pulledAt, how)[2]).toBe(
+        "This may be out of date. Sign in again to check it.",
+      );
+      expect(staleWords(old, ...EN)).toBe(en.week.staleSignIn);
+      expect(said(ES, [], pulledAt, how)[2]).toBe(
+        "Puede estar desactualizado. Inicia sesión de nuevo para revisarlo.",
+      );
+      expect(staleWords(old, ...ES)).toBe(es.week.staleSignIn);
+    }
+  });
+
+  // The failure: with a good signal and the office's system down, a worker was told to
+  // connect.
+  it("says the office's system did not answer a phone that has a connection", () => {
+    const how = { unanswered: true };
+    expect(said(EN, [], NOW - 14 * HOUR, how)[2]).toBe(
+      "The office's system did not answer. This is how it stood on Sun, Nov 15 at 5:00 PM.",
     );
-    expect(staleWords(old, en)).toBe(en.week.staleSignIn);
-    expect(said(ES, [], old.pulledAt, true)[2]).toBe(
-      "Puede estar desactualizado. Inicia sesión de nuevo para revisarlo.",
+    expect(said(ES, [], NOW - 2 * HOUR, how)[2]).toBe(
+      "El sistema de la oficina no respondió. Así estaba a las 5:00 a. m.",
     );
-    expect(staleWords(old, es)).toBe(es.week.staleSignIn);
+    expect(said(EN, [], NOW - HOUR, how)[2]).toBeNull();
+  });
+
+  it("tells a system that did not answer from no connection, and from one that did", () => {
+    const pulled = (ok: boolean): CycleResult => ({
+      outcome: "synced",
+      state: "normal",
+      settled: 0,
+      rejected: 0,
+      drained: true,
+      pulled: ok,
+      clockSkewMs: null,
+    });
+    const unreachable: CycleResult = { outcome: "unreachable" };
+    for (const online of [true, null]) {
+      expect(noAnswerCame(unreachable, online)).toBe(true);
+      expect(noAnswerCame(pulled(false), online)).toBe(true);
+      expect(noAnswerCame(pulled(true), online)).toBe(false);
+      expect(noAnswerCame({ outcome: "held", state: "paused" }, online)).toBe(false);
+      // No cycle has ended: nothing has been asked yet.
+      expect(noAnswerCame(null, online)).toBe(false);
+    }
+    expect(noAnswerCame(unreachable, false)).toBe(false);
+    expect(noAnswerCame(pulled(false), false)).toBe(false);
   });
 
   it("says nothing of its age within the hour, nor on a clock set back since the pull", () => {
     // As Week says it.
     const week = (pulledAt: number, refused = false) =>
-      staleWords({ pulledAt, now: NOW, refused }, en);
+      staleWords(
+        { pulledAt, now: NOW, timeZone: ZONE, refused, unanswered: false },
+        ...EN,
+      );
     for (const pulledAt of [NOW, NOW - HOUR, NOW + 3 * HOUR]) {
       expect(said(EN, [], pulledAt)[2]).toBeNull();
       expect(week(pulledAt)).toBeNull();

@@ -198,11 +198,28 @@ appId: app.jpteq.trader
       - assertNotVisible:
           id: "email-to"
           text: "manager@harborview.invalid"
-      # Two quick taps on the X: the question stands, and nothing was discarded.
+      # Two quick taps on the X never discard: the second does nothing while the question has
+      # stood for under half a second, and past that it goes back to the form. A pair that came
+      # that slowly finds the form as it was, and the X asks again.
       - tapOn:
           id: "email-close"
           repeat: 2
           delay: 200
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: "email-sheet"
+      - runFlow:
+          when:
+            notVisible:
+              id: "sheet-ask"
+          commands:
+            - assertVisible:
+                id: "email-to"
+            - assertNotVisible:
+                id: "email-to"
+                text: "manager@harborview.invalid"
+            - tapOn:
+                id: "email-close"
       - assertVisible:
           id: "sheet-ask"
       - waitForAnimationToEnd
@@ -217,6 +234,8 @@ appId: app.jpteq.trader
       - assertVisible:
           id: "email-to"
           text: "manager@harborview.invalid"
+      # Send takes no press until the sheet has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "email-send"
       - extendedWaitUntil:

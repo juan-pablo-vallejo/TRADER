@@ -1,9 +1,9 @@
 // A sheet from the bottom of the screen: one question, or one thing's details, over the
 // screen that asked. The system's own modal, so the Android back button closes it; so do a
 // screen reader's escape and a tap on the dimmed screen behind it (ui/shade.tsx, which stays
-// in place while the sheet slides). The sheet stands on the
-// keyboard. An Android window drawn edge to edge does not shrink for the keyboard, so it is
-// done here on both; where a window does shrink, there is nothing left to add.
+// in place while the sheet slides). The sheet stands on the keyboard. An Android window drawn
+// edge to edge does not shrink for the keyboard, so it is done here on both; where a window
+// does shrink, there is nothing left to add.
 //
 // `Sheet` is the modal, one a screen, whose content changes: two modals trading places do not
 // both show. Its content is a `SheetPage`: a head that stays, with what the sheet is and its X;
@@ -111,30 +111,32 @@ export function Sheet({
   );
 }
 
-// What does what the sheet is for takes no press until the sheet, or the question it answers,
-// has stood for half a second (sheet-rules.ts, settled).
-function useSettled(act: () => void): () => void {
+// What stands in a sheet's foot takes no press until it has stood for half a second
+// (sheet-rules.ts, settled): since the sheet opened, since the question it answers, or since it
+// took another's place, as Sign in again does Save's when the sign-in ends. `which` is its id.
+function useSettled(act: () => void, which: string | undefined): () => void {
   const since = useRef<number | null>(null);
   useEffect(() => {
     since.current = Date.now();
-  }, []);
+  }, [which]);
   return () => {
     if (settled(since.current, Date.now())) act();
   };
 }
 export function SheetAct({ onPress, ...props }: ComponentProps<typeof Button>) {
-  return <Button {...props} onPress={useSettled(onPress)} />;
+  return <Button {...props} onPress={useSettled(onPress, props.testID)} />;
 }
 // The same as a row of a list, where the press on one is the answer.
 export function SheetRow({
   onPress,
   ...props
 }: ComponentProps<typeof Row> & { onPress: () => void }) {
-  return <Row {...props} onPress={useSettled(onPress)} />;
+  return <Row {...props} onPress={useSettled(onPress, props.testID)} />;
 }
 
 export type SheetForm = {
-  cancel: { testID: string; label: string };
+  // Cancel, or its own word where there is nothing to cancel.
+  cancel: { testID: string; label?: string };
   act: Pick<ComponentProps<typeof Button>, "testID" | "label" | "disabled" | "onPress">;
   // What will be saved, where the form has more than one choice and each is made.
   says?: string | null;
@@ -158,7 +160,7 @@ export function SheetPage({
 }: {
   testID: string;
   title: string;
-  // Under the title: what the sheet is about.
+  // What the sheet is about, under the title.
   about?: string;
   // The X's id. A question has none: its two answers are the ways out.
   closeID?: string;
@@ -218,6 +220,10 @@ export function SheetPage({
       </Text>
     ) : null;
 
+  // Under the title, or at the largest text the first thing that scrolls: with the title it would
+  // leave a small phone room for one choice at a time.
+  const lead = about !== undefined && <Text style={text.secondary}>{about}</Text>;
+
   // Side by side, or on the smallest phone and at the largest text one over the other.
   const stacked = huge || layout.width === "compact";
   const question = (
@@ -227,7 +233,7 @@ export function SheetPage({
       </Text>
       <View style={!stacked && styles.row}>
         <View style={stacked ? styles.above : styles.wide}>
-          <Button
+          <SheetAct
             testID="sheet-keep"
             kind="secondary"
             tall
@@ -259,10 +265,11 @@ export function SheetPage({
           {/* At the largest text the two do not fit side by side, and the X is the way out. */}
           {!huge && (
             <View style={layout.width !== "compact" && styles.cancel}>
-              <Button
-                {...form.cancel}
+              <SheetAct
+                testID={form.cancel.testID}
                 kind="secondary"
                 tall
+                label={form.cancel.label ?? t.sheet.cancel}
                 disabled={busy}
                 onPress={goOut}
               />
@@ -292,7 +299,7 @@ export function SheetPage({
           <Text style={text.heading} accessibilityRole="header">
             {title}
           </Text>
-          {about !== undefined && <Text style={text.secondary}>{about}</Text>}
+          {!huge && lead}
         </View>
         {closeID !== undefined && (
           <Press
@@ -332,6 +339,7 @@ export function SheetPage({
           onFocus={clear}
           style={[styles.content, form !== undefined && styles.fields]}
         >
+          {huge && lead}
           {children}
           {huge && over}
         </View>
@@ -341,6 +349,7 @@ export function SheetPage({
           {stands}
         </Foot>
       )}
+      <View style={styles.under} />
     </View>
   );
 }
@@ -354,6 +363,15 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderTopLeftRadius: size.radiusSheet,
     borderTopRightRadius: size.radiusSheet,
+  },
+  // Its ground goes on under the keyboard, which an iPhone draws as glass with round corners.
+  under: {
+    position: "absolute",
+    top: "100%",
+    left: 0,
+    right: 0,
+    height: "200%",
+    backgroundColor: color.surface,
   },
   most: { maxHeight: sheetShare },
   whole: { height: sheetShare },

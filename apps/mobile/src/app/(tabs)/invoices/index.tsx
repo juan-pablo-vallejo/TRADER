@@ -61,7 +61,8 @@ export default function Invoices() {
     rows.map((r) => money(r.cents, r.currency, language)).join(" + ");
   // The band's fact, as the office's header has it: what is owed, and what of it is late.
   const { outstanding, overdue } = totals.value ?? { outstanding: [], overdue: [] };
-  const unread = totals.value === null && totals.failed;
+  // Said in the band where the list itself was read: where it was not, the page's box says it.
+  const unread = totals.value === null && totals.failed && !list.failed;
   const items = list.value?.items ?? [];
   const late = items.findIndex((row) => row.status === "overdue");
   const figures = (
@@ -111,7 +112,7 @@ export default function Invoices() {
           {figures}
         </AdminHead>
         {list.value?.truncated === true && (
-          <Text testID="invoices-truncated" style={text.secondary}>
+          <Text testID="invoices-newest" style={text.secondary}>
             {s.truncated(items.length)}
           </Text>
         )}
@@ -158,15 +159,15 @@ function InvoiceRow({
   const s = t.invoices;
   const layout = useLayout();
   const { name } = invoice.customer;
-  // The figure on a line of its own, under the customer.
-  const under =
-    name.length > LONG ||
-    layout.text === "huge" ||
-    (layout.narrow && layout.text !== "default");
   const line = rowLine(invoice, language, s);
   const unsent = notSent(invoice);
   const figure = rowFigure(invoice);
   const amount = figure && money(figure.cents, invoice.currency, language);
+  // The figure on a line of its own, under the customer.
+  const under =
+    name.length > LONG ||
+    (layout.narrow && layout.text !== "default") ||
+    !layout.level(name, amount ?? "");
   const draft = figure?.unit === "total";
   const unit = draft ? s.draftTotal : s.outstanding;
   const sum = (

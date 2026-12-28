@@ -1,0 +1,23 @@
+# A newer app asked for (the runner started the API with a least build no phone has): it stands
+# over the tabs, says how many entries wait, and lets a worker go on. The phone hears it on
+# Week's Check now, or within its own minute.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: "update-required"
+          commands:
+            - tapOn:
+                id: "tab-week"
+                optional: true
+            - tapOn:
+                id: "week-refresh"
+                optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "update-required"
+          timeout: 30000

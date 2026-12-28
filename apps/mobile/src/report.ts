@@ -19,7 +19,7 @@ import { BUILD, environment, sentryDsn } from "./config";
 import { onPurposeAllowed, scrubEvent, screenTag } from "./report-event";
 import type { Stage } from "./sync/failures";
 
-export const reporting = sentryDsn !== null;
+const reporting = sentryDsn !== null;
 
 export function startReporting(): void {
   if (sentryDsn === null) return;

@@ -1,5 +1,15 @@
 {
-  "about": "The sweep's steps in eight flows (scripts/sweep/phone.mjs runs them). Each flow starts from a copy of the demo's template plus its own fixture (phone.mjs, FIXTURES), from the sign-in screen, and rests on no other flow's writes; its steps run in order, a picture and a view tree after each. A flow's `opening` signs a person in before its first step; `look` comes first, as 04-key-offer is the worker's first sign-in on a cleared app; `number` comes last, as it leaves its refused address in the sign-in field, which a flow after it would type into. A step's `leaves` is the sheet, or the page over the tabs, it leaves open (the next step's SHEET, and where a scroll drags); `signsIn` the person it signs in, who is offered Face ID unless they were the last to say Not now (OFFER); `before` what the runner changes behind the phone first: the API cut off or back (a proxy in front of it, so the API stays warm), the API started paused, or a statement.",
+  "about": "The sweep's steps in flows (scripts/sweep/phone.mjs runs them). Each flow starts from a copy of the demo's template plus its own fixture (phone.mjs, FIXTURES), from the sign-in screen, and rests on no other flow's writes; its steps run in order, a picture and a view tree after each. A flow's `opening` signs a person in before its first step; `look` comes first, as 04-key-offer is the worker's first sign-in on a cleared app; `number` comes last, as it leaves its refused address in the sign-in field, which a flow after it would type into. A step's `leaves` is the sheet, or the page over the tabs, it leaves open (the next step's SHEET, and where a scroll drags); `signsIn` the person it signs in, who is offered Face ID unless they were the last to say Not now (OFFER); `before` what the runner changes behind the phone first: the API cut off or back (a proxy in front of it, so the API stays warm), the API held (it takes what the phone sends and answers nothing), the API started paused or asking for a newer app, or a statement. `on` names one of the lists of `cells` and gives the step to those cells alone: a step with none runs in every cell, a flow left with none is passed over, and a cell is whole with the steps that are its own (scripts/sweep/record.mjs, flowsOf). `states` is the smallest phone at the largest text in Spanish and the ordinary one at the default size in English, on each system; `words` the ordinary ones alone, for a state that changes only what is said; `long` one phone.",
+  "cells": {
+    "states": [
+      "ios-iphone-se-3rd-generation-largest-es",
+      "ios-iphone-17-default-en",
+      "android-trader-compact-largest-es",
+      "android-trader-default-en"
+    ],
+    "words": ["ios-iphone-17-default-en", "android-trader-default-en"],
+    "long": ["android-trader-default-en"]
+  },
   "sheets": {
     "job-sheet": "job-close",
     "sync-sheet": "sync-close",
@@ -14,7 +24,9 @@
     "pay-sheet": "pay-close",
     "email-sheet": "email-close",
     "add-email-sheet": "add-email-close",
-    "location-page": "location-page-not-now"
+    "location-page": "location-page-not-now",
+    "sheet-ask": "sheet-discard",
+    "update-required": "update-keep"
   },
   "flows": [
     {
@@ -181,6 +193,32 @@
         {
           "step": "42-invoice-pay",
           "leaves": "pay-sheet"
+        },
+        {
+          "step": "50-pay-refused",
+          "on": "words",
+          "leaves": "pay-sheet"
+        },
+        {
+          "step": "51-pay-ask",
+          "on": "states",
+          "leaves": "sheet-ask"
+        },
+        {
+          "step": "52-invoice-email",
+          "on": "states",
+          "leaves": "email-sheet"
+        },
+        {
+          "step": "53-email-refused",
+          "on": "words",
+          "leaves": "email-sheet"
+        },
+        {
+          "step": "54-pay-unanswered",
+          "on": "words",
+          "before": "api-cut",
+          "leaves": "pay-sheet"
         }
       ]
     },
@@ -204,6 +242,21 @@
           "step": "33-sync-refused",
           "before": "api-back",
           "leaves": "sync-sheet"
+        },
+        {
+          "step": "47-today-refused",
+          "on": "states",
+          "before": "tom-shift"
+        },
+        {
+          "step": "48-today-saved",
+          "on": "words",
+          "before": "api-cut tom-shift-gone"
+        },
+        {
+          "step": "49-today-refused-list",
+          "on": "words",
+          "before": "api-back"
         },
         {
           "step": "34-sync-paused",
@@ -232,6 +285,253 @@
         {
           "step": "46-location-page",
           "leaves": "location-page"
+        }
+      ]
+    },
+    {
+      "name": "bills",
+      "fixture": ["bills"],
+      "opening": {
+        "address": "OFFICE",
+        "lands": "admin-today"
+      },
+      "steps": [
+        {
+          "step": "55-bills",
+          "on": "states"
+        },
+        {
+          "step": "56-bills-overdue",
+          "on": "words"
+        },
+        {
+          "step": "57-bill-overdue",
+          "on": "states"
+        },
+        {
+          "step": "58-bill-overdue-end",
+          "on": "words"
+        },
+        {
+          "step": "59-bill-part-paid",
+          "on": "words"
+        },
+        {
+          "step": "60-bill-no-address",
+          "on": "words",
+          "leaves": "email-sheet"
+        },
+        {
+          "step": "61-bill-paid",
+          "on": "words"
+        },
+        {
+          "step": "62-bill-void",
+          "on": "words"
+        },
+        {
+          "step": "63-bill-draft",
+          "on": "words"
+        },
+        {
+          "step": "64-bills-offline",
+          "on": "words",
+          "before": "api-cut"
+        },
+        {
+          "step": "65-bill-unread",
+          "on": "words"
+        },
+        {
+          "step": "66-bill-kept",
+          "on": "words"
+        },
+        {
+          "step": "67-bills-cut",
+          "on": "long",
+          "before": "api-back bills-many"
+        }
+      ]
+    },
+    {
+      "name": "office",
+      "fixture": ["crew-day", "bills"],
+      "opening": {
+        "address": "OFFICE",
+        "lands": "admin-today"
+      },
+      "steps": [
+        {
+          "step": "68-office-today",
+          "on": "states"
+        },
+        {
+          "step": "69-office-today-shut",
+          "on": "words"
+        },
+        {
+          "step": "70-office-late",
+          "on": "words",
+          "leaves": "person-sheet"
+        },
+        {
+          "step": "71-add-refused",
+          "on": "words",
+          "leaves": "add-sheet"
+        },
+        {
+          "step": "72-add-ask",
+          "on": "words",
+          "leaves": "sheet-ask"
+        },
+        {
+          "step": "73-office-crew",
+          "on": "states"
+        },
+        {
+          "step": "74-office-crew-shut",
+          "on": "words"
+        },
+        {
+          "step": "75-add-missing",
+          "on": "states",
+          "leaves": "add-sheet"
+        },
+        {
+          "step": "76-job-nobody",
+          "on": "words",
+          "leaves": "crew-job-sheet"
+        },
+        {
+          "step": "77-job-here",
+          "on": "words",
+          "leaves": "crew-job-sheet"
+        },
+        {
+          "step": "78-office-schedule-shut",
+          "on": "words",
+          "before": "day-full"
+        },
+        {
+          "step": "79-schedule-empty",
+          "on": "words"
+        },
+        {
+          "step": "80-me-saved",
+          "on": "words"
+        },
+        {
+          "step": "81-me-not-saved",
+          "on": "words",
+          "before": "api-cut"
+        }
+      ]
+    },
+    {
+      "name": "quiet",
+      "fixture": ["nobody-today", "no-open-job"],
+      "opening": {
+        "address": "OFFICE",
+        "lands": "admin-today"
+      },
+      "steps": [
+        {
+          "step": "82-quiet-today",
+          "on": "words"
+        },
+        {
+          "step": "83-quiet-crew",
+          "on": "words"
+        },
+        {
+          "step": "84-quiet-add",
+          "on": "words",
+          "leaves": "add-sheet"
+        }
+      ]
+    },
+    {
+      "name": "first",
+      "fixture": ["luis-shift"],
+      "steps": [
+        {
+          "step": "85-sign-in-language",
+          "on": "words"
+        },
+        {
+          "step": "96-sign-in-code-wrong",
+          "on": "words"
+        },
+        {
+          "step": "86-today-loading",
+          "on": "words",
+          "before": "api-held",
+          "signsIn": "LUIS"
+        },
+        {
+          "step": "87-today-not-loaded",
+          "on": "words",
+          "before": "api-cut"
+        }
+      ]
+    },
+    {
+      "name": "entries",
+      "fixture": ["luis-shift"],
+      "opening": {
+        "address": "LUIS",
+        "lands": "today"
+      },
+      "steps": [
+        {
+          "step": "88-week-hours",
+          "on": "words"
+        },
+        {
+          "step": "89-entry-sending",
+          "on": "words",
+          "before": "api-held"
+        },
+        {
+          "step": "90-entry-sent",
+          "on": "states",
+          "before": "api-back"
+        },
+        {
+          "step": "91-entry-kept",
+          "on": "states",
+          "before": "api-cut"
+        },
+        {
+          "step": "92-update-required",
+          "on": "states",
+          "before": "api-update",
+          "leaves": "update-required"
+        }
+      ]
+    },
+    {
+      "name": "offers",
+      "fixture": [],
+      "opening": {
+        "address": "SAM",
+        "lands": "today"
+      },
+      "steps": [
+        {
+          "step": "93-today-later",
+          "on": "words",
+          "before": "sam-later"
+        },
+        {
+          "step": "94-today-tomorrow",
+          "on": "states",
+          "before": "sam-tomorrow"
+        },
+        {
+          "step": "95-today-earlier",
+          "on": "states",
+          "before": "sam-open"
         }
       ]
     },

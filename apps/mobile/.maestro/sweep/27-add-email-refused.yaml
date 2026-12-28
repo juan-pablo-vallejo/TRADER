@@ -10,20 +10,26 @@ appId: app.jpteq.trader
       notVisible:
         id: "add-email-sheet"
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "add-email"
-          centerElement: true
-      - tapOn:
-          id: "add-email"
-      - extendedWaitUntil:
-          visible:
-            id: "add-email-sheet"
-          timeout: 10000
+      - runFlow:
+          file: add-email-open.yaml
 - scrollUntilVisible:
     element:
       id: "add-email-address"
     timeout: 20000
+# At the largest text (its foot has no Cancel) the field is the last of what scrolls, and may
+# lie behind the foot, which Maestro counts as in view: down to the end.
+- runFlow:
+    when:
+      notVisible:
+        id: "add-email-cancel"
+    commands:
+      - repeat:
+          times: 2
+          commands:
+            - swipe:
+                start: 3%, 50%
+                end: 3%, 30%
+                duration: 500
 # A tap made as the sheet settles can leave the field without focus, and the address typed
 # goes nowhere (the iPhone 17 Pro Max at the largest text): typed again until it is there.
 - retry:
@@ -32,7 +38,9 @@ appId: app.jpteq.trader
       - tapOn:
           id: "add-email-address"
       - eraseText: 60
-      - inputText: ${LUIS}
+      # Not a name with two r's together: typed into a sheet, Android's development build takes
+      # them for its own "reload" (React Native's modal passes its keys to the app's window).
+      - inputText: ${TOM}
       # On the iPhone; Android's keyboard comes up over the field, and the address typed
       # into it is out of view.
       - runFlow:
@@ -40,7 +48,7 @@ appId: app.jpteq.trader
             platform: iOS
           commands:
             - assertVisible:
-                text: ".*luis\\.herrera@demo.*"
+                text: ".*tom\\.nguyen@demo.*"
 - pressKey: Enter
 - extendedWaitUntil:
     visible:

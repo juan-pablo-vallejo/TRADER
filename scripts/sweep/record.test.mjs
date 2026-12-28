@@ -5,7 +5,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
 
-import { drag, middle, nextFlows, swipe, toTop, unionSeconds, whole } from "./record.mjs";
+import {
+  drag,
+  flowsOf,
+  middle,
+  nextFlows,
+  swipe,
+  toTop,
+  unionSeconds,
+  whole,
+} from "./record.mjs";
 
 const names = ["look", "clock", "admin"];
 const rec = (tree, states) => ({
@@ -53,6 +62,47 @@ test("a cell is whole when every flow is done and every screen has a tree", () =
   assert.deepEqual([missing.whole, missing.missing], [false, ["02-b"]]);
   const notDone = whole(rec("t1", { look: "done" }), names, [], []);
   assert.deepEqual(notDone.notDone, ["clock", "admin"]);
+});
+
+test("a step of named cells is theirs alone, and a cell is whole without another's", () => {
+  const plan = {
+    cells: { few: ["se"] },
+    flows: [
+      { name: "look", steps: [{ step: "01-a" }, { step: "02-b", on: "few" }] },
+      { name: "bills", steps: [{ step: "03-c", on: "few" }] },
+    ],
+  };
+  const held = (cell) =>
+    flowsOf(plan, cell).map((f) => [f.name, f.steps.map((s) => s.step)]);
+  assert.deepEqual(held("se"), [
+    ["look", ["01-a", "02-b"]],
+    ["bills", ["03-c"]],
+  ]);
+  assert.deepEqual(held("pro-max"), [["look", ["01-a"]]]);
+  const [look] = flowsOf(plan, "pro-max");
+  const steps = look.steps.map((s) => s.step);
+  const r = rec("t1", { look: "done" });
+  assert.equal(whole(r, [look.name], steps, ["01-a.json"]).whole, true);
+});
+
+// A name mistyped in the plan would be a step that no cell runs and none misses.
+test("the plan's lists are cells of the sweep, and its steps are files", () => {
+  const sweep = new URL("../../apps/mobile/.maestro/sweep/", import.meta.url);
+  const read = (url) => JSON.parse(readFileSync(url, "utf8"));
+  const plan = read(new URL("flows.json", sweep));
+  const { cells } = read(new URL("cells.json", import.meta.url));
+  for (const cell of Object.values(plan.cells).flat())
+    assert.ok(cells.includes(cell), cell);
+  const steps = plan.flows.flatMap((f) => f.steps);
+  for (const s of steps) {
+    assert.ok(s.on === undefined || plan.cells[s.on], `${s.step}: on ${s.on}`);
+    assert.ok(s.leaves === undefined || plan.sheets[s.leaves], `${s.step}: ${s.leaves}`);
+  }
+  // 00-start is the runner's own, before the first flow (phone.mjs).
+  const files = readdirSync(sweep).filter((f) => /^(?!00)\d\d-.*\.yaml$/.test(f));
+  assert.deepEqual(steps.map((s) => `${s.step}.yaml`).sort(), files.sort());
+  const flows = plan.flows.map((f) => f.name);
+  assert.deepEqual([flows[0], flows.at(-1)], ["look", "number"]);
 });
 
 test("a tree's shape leaves out another app's window and the words", async () => {

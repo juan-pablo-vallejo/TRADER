@@ -16,8 +16,16 @@ appId: app.jpteq.trader
       visible:
         id: "sign-in-different"
     commands:
-      - tapOn:
-          id: "sign-in-different"
+      # A tap while the page still settles can be lost, and the field is looked for downwards.
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "sign-in-different"
+            - extendedWaitUntil:
+                notVisible:
+                  id: "sign-in-different"
+                timeout: 5000
 - scrollUntilVisible:
     element:
       id: "sign-in-address"
@@ -34,11 +42,19 @@ appId: app.jpteq.trader
     when:
       true: ${OFFER == "yes"}
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "biometric-not-now"
-      - tapOn:
-          id: "biometric-not-now"
+      # As above: a tap while the page still comes in can be lost.
+      - retry:
+          maxRetries: 2
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: "biometric-not-now"
+            - tapOn:
+                id: "biometric-not-now"
+            - extendedWaitUntil:
+                notVisible:
+                  id: "biometric-offer"
+                timeout: 5000
 - extendedWaitUntil:
     visible:
       id: ${LANDS_ON}

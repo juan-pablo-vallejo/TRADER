@@ -1,9 +1,8 @@
 // What Week works out from the last pull and the entries still on this phone: the shifts
 // ahead, and the person's hours by week and by day, each day with the flags the office may
-// look at. Pure. A
-// closed session's hours are the server's own fold (`sessions`); the open one, and any
-// begun on this phone since the pull, count the running clock from the marks the timer
-// reads (today.ts, liveSessions).
+// look at. Pure. A closed session's hours are the server's own fold (`sessions`); the open
+// one, and any begun on this phone since the pull, count the running clock from the marks the
+// timer reads (today.ts, liveSessions).
 import {
   addDays,
   mondayOf,

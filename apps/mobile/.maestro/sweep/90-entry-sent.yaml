@@ -1,0 +1,33 @@
+# The clock-in sent. Tapped here where the step before did not run; where it did, it goes with the
+# app's next try, a minute away at most.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-today"
+      - extendedWaitUntil:
+          visible:
+            id: "today"
+          timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "clock-in"
+    commands:
+      - tapOn:
+          id: "clock-in"
+- extendedWaitUntil:
+    visible:
+      id: "clock-out"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "sync-synced"
+    timeout: 90000
+- runFlow:
+    file: over-foot.yaml
+    env:
+      NAME: "today-entry-0"
+      TAB: "tab-today"

@@ -35,6 +35,7 @@ appId: app.jpteq.trader
           id: "admin-today-offline-words"
           text: ".*did not accept this sign-in.*"
       - assertNotVisible: ".*No connection.*"
+      - assertNotVisible: ".*did not answer.*"
       - assertVisible:
           id: "attention-clear|attention-list"
       - takeScreenshot: admin-today-sign-in-ended
@@ -93,10 +94,9 @@ appId: app.jpteq.trader
     when:
       true: ${STEP == "held"}
     commands:
-      # Saved, or refused by a read of the page's own a moment before: the same foot.
-      - tapOn:
-          id: "form-save"
-          optional: true
+      # The page's own next read is refused within a cycle, and the foot is then the way back
+      # in. Save is not pressed first: the read can come between the look and the touch, which
+      # would then land on that way.
       - extendedWaitUntil:
           visible:
             id: "form-sign-in-again"
@@ -128,7 +128,7 @@ appId: app.jpteq.trader
       - extendedWaitUntil:
           visible:
             id: "sheet-says"
-            text: "Sam Carter · Harbor View unit 4B[\\s\\S]*"
+            text: "Sam Carter[\\s\\S]*Harbor View unit 4B[\\s\\S]*"
           timeout: 30000
       - takeScreenshot: schedule-add-signed-in-again
       - tapOn:

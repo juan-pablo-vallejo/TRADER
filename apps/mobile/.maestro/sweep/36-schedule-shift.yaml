@@ -8,6 +8,7 @@ appId: app.jpteq.trader
       TAB: "tab-schedule"
 - tapOn:
     id: "schedule-shift-0-name"
+    point: "50%,0%"
 - extendedWaitUntil:
     visible:
       id: "shift-sheet"

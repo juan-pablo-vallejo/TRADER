@@ -1,7 +1,9 @@
 # Today's ${NAME}, which stands over Clock out: the break's button at the page's foot, or at
-# the largest text on the page; Switch in the job's card. There it is scrolled down to until it starts above Clock out, and an eighth of the
-# screen more, which brings all of it clear: Maestro counts a button behind the foot as in
-# view, and the tap at its middle would press Clock out. At the foot neither moves it.
+# the largest text on the page; Switch in the job's card. There it is scrolled down to until it
+# starts above Clock out, and an eighth of the screen more, which brings all of it clear:
+# Maestro counts a button behind the foot as in view, and the tap at its middle would press
+# Clock out. At the foot neither moves it. The drag runs in the page's margin: over the job's
+# card, on a page with nothing left to scroll, it would open the job.
 appId: app.jpteq.trader
 ---
 - scrollUntilVisible:
@@ -11,6 +13,6 @@ appId: app.jpteq.trader
         id: "clock-out"
     timeout: 60000
 - swipe:
-    start: 50%, 50%
-    end: 50%, 38%
+    start: 3%, 50%
+    end: 3%, 38%
     duration: 800

@@ -19,6 +19,7 @@ import { color, grows, icon, size, space } from "../theme";
 import { Band, type Sign } from "./band";
 import { Button, Labelled, Page, Screen, text } from "./controls";
 import { useFootRoom } from "./foot";
+import { NoticeBox, noticeText } from "./notice";
 import { Card, Row } from "./rows";
 import { Text } from "./text";
 
@@ -132,23 +133,16 @@ export function Disclosure({
       }
     >
       {refused !== null && (
-        <View style={styles.refused}>
-          <Ionicons
-            name="flag"
-            size={icon.line}
-            color={color.attentionInk}
-            allowFontScaling
-            maxFontSizeMultiplier={grows.mark}
-          />
+        <NoticeBox>
           <Text
             testID={`${testID}-refused`}
-            style={[text.body, styles.why]}
+            style={noticeText.words}
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
           >
             {refused.why}
           </Text>
-        </View>
+        </NoticeBox>
       )}
       {refused !== null && asks.length > 0 && <Asks testID={testID} asks={asks} stands />}
       <View testID={`${testID}-body`} style={styles.words}>
@@ -221,15 +215,6 @@ function Asks({
 const styles = StyleSheet.create({
   answers: { gap: space[2] },
   words: { gap: space[3] },
-  refused: {
-    flexDirection: "row",
-    gap: space[3],
-    paddingVertical: space[3],
-    paddingHorizontal: space[4],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.attentionTint,
-  },
-  why: { flex: 1, color: color.attentionInk },
   // A row wraps at a large text size: the word that says where it stands goes under.
   stand: { flexWrap: "wrap" },
   asked: { flexGrow: 1, flexShrink: 1 },

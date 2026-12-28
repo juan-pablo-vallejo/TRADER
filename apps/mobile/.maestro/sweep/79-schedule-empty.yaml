@@ -1,0 +1,13 @@
+# A day with no shift: next week, which the demonstration leaves empty.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none
+- tapOn:
+    id: "schedule-week-next"
+- extendedWaitUntil:
+    visible:
+      id: "schedule-empty.*"
+    timeout: 30000

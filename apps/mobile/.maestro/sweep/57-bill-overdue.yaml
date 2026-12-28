@@ -1,0 +1,11 @@
+# An overdue invoice whose email failed and whose one payment was reversed.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bill-open.yaml
+    env:
+      ROW: "8"
+- extendedWaitUntil:
+    visible:
+      id: "invoice-title.*"
+    timeout: 30000

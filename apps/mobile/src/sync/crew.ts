@@ -17,14 +17,15 @@ export type Crew = Awaited<ReturnType<Api["overview"]["today"]["query"]>>;
 export type CrewPerson = Crew["people"][number];
 type CrewJob = Crew["jobs"][number];
 
-const QUARTER = 15;
+export const QUARTER = 15;
 // The last quarter hour of a day, and its last minute: a shift ends the day it starts.
 const LAST_QUARTER = 23 * 60 + 45;
 const LAST_MINUTE = 23 * 60 + 59;
 
-const minutes = (wall: string) =>
+// A wall time as minutes of its day, and back.
+export const minutes = (wall: string) =>
   Number(wall.slice(0, 2)) * 60 + Number(wall.slice(3, 5));
-const wall = (total: number) =>
+export const wall = (total: number) =>
   `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 
 // The quarter hour at or after a minute: where a shift added now starts.

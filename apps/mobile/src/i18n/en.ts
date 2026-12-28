@@ -3,10 +3,12 @@ import type { Catalog } from "./catalog";
 
 // A time held to one line: "5:00 PM" never parts from its "PM".
 const NBSP = String.fromCharCode(0xa0);
+// Seconds as they count down: one figure keeps the room of two, so that its line never moves.
+const FIGURE = String.fromCharCode(0x2007);
+const counted = (seconds: number) => String(seconds).padStart(2, FIGURE);
 const nb = (time: string) => String(time).replace(/ /g, NBSP);
 
 export const en: Catalog = {
-  appName: "TRADER",
   loading: "Loading…",
   saving: "Saving…",
   retry: "Try again",
@@ -17,11 +19,11 @@ export const en: Catalog = {
     discard: "Discard",
     kept: "What you chose stays here.",
     signInEnded: "The office's system did not accept this sign-in.",
+    cancel: "Cancel",
   },
   signIn: {
     title: "Team sign-in",
     google: "Continue with Google",
-    apple: "Continue with Apple",
     or: "or",
     keySignIn: (name) => `Sign in with ${name}`,
     helper: "We will send you a code.",
@@ -37,7 +39,7 @@ export const en: Catalog = {
     checking: "Checking…",
     submit: "Sign in",
     resend: "Send another code",
-    resendIn: (seconds) => `Send another code in ${seconds} s`,
+    resendIn: (seconds) => `Send another code in ${counted(seconds)}${NBSP}s`,
     change: "Use a different number or email",
     lastNumber: "Last time on this phone you signed in with this number.",
     lastEmail: "Last time on this phone you signed in with this email.",
@@ -80,8 +82,9 @@ export const en: Catalog = {
     notNow: "Not now",
     failed: "That did not go through. You can turn it on later in Me.",
     meLabel: (name) => `Sign in with ${name}`,
-    meOn: "On. Only on this phone. Signing out keeps it.",
-    meOff: "Off. Only on this phone. Signing out keeps it.",
+    meOn: "On.",
+    meOff: "Off.",
+    meKept: "Only on this phone. Signing out keeps it.",
   },
   tabs: {
     today: "Today",
@@ -92,15 +95,11 @@ export const en: Catalog = {
     me: "Me",
   },
   kept: {
+    noAnswer: "The office's system did not answer.",
+    stood: (time) => `This is how it stood at ${nb(time)}.`,
+    stoodOn: (day, time) => `This is how it stood on ${day} at ${nb(time)}.`,
+    readsAgain: "It reads again when this phone reaches the office.",
     needsConnection: "A change needs a connection.",
-    asOf: (time) =>
-      `This is how it stood at ${nb(time)}. It reads again when this phone reaches the office.`,
-    asOfDay: (day, time) =>
-      `This is how it stood on ${day} at ${nb(time)}. It reads again when this phone reaches the office.`,
-    refusedAsOf: (time) =>
-      `The office's system did not accept this sign-in. This is how it stood at ${nb(time)}.`,
-    refusedAsOfDay: (day, time) =>
-      `The office's system did not accept this sign-in. This is how it stood on ${day} at ${nb(time)}.`,
   },
   schedule: {
     title: "Schedule",
@@ -176,11 +175,11 @@ export const en: Catalog = {
     subtotal: "Subtotal",
     tax: "Tax",
     total: "Total",
-    owed: (amount) => `${amount} owed`,
+    owed: (amount) => `${amount}${NBSP}owed`,
     paidInFull: "Paid in full",
     payments: "Payments",
     noPayments: "No payment recorded yet.",
-    paymentLine: (amount, day, method) => `${amount} · ${day} · ${method}`,
+    paymentLine: (amount, day, method) => `${amount}${NBSP}· ${day}${NBSP}· ${method}`,
     reversal: "Reversal",
     reversed: "Reversed",
     sends: "Emails",
@@ -189,17 +188,18 @@ export const en: Catalog = {
     sentTo: (to, day, time) => `Sent to ${to} on ${day} at ${time}.`,
     failedTo: (to, day, time) => `Failed: not sent to ${to} on ${day} at ${time}.`,
     pdf: "PDF",
-    pdfOpening: "Opening the PDF…",
+    pdfOpening: "Opening…",
     pdfFailed: "The PDF could not be opened. Try again, or download it in the office.",
     email: "Email to customer",
-    emailOf: (n) => `Email invoice ${n}`,
+    emailOf: (n) => `Email invoice${NBSP}${n}`,
     emailExplain:
       "Sends this invoice as a PDF. Each send is kept here, whether it went or not.",
     sendTo: "Send to",
     send: "Send invoice",
     sending: "Sending…",
     sent: (to) => `Sent to ${to}.`,
-    badAddress: "Enter an email address, like name@example.com.",
+    // The example on a line of its own: Android parts an address at its dot.
+    badAddress: "Enter an email address, like\nname@example.com.",
     sendProblem: {
       mail_not_configured: "Email is not set up for this office yet. Nothing was sent.",
       recipient_not_allowed:
@@ -218,7 +218,7 @@ export const en: Catalog = {
         "No answer came back. Check this phone's connection and try again: the same email is never sent twice.",
     },
     pay: "Record a payment",
-    payOf: (n) => `Record a payment on invoice ${n}`,
+    payOf: (n) => `Record a payment on invoice${NBSP}${n}`,
     payExplain:
       "A note of money the customer paid. TRADER takes no payment and moves no money.",
     amount: "Amount",
@@ -237,7 +237,7 @@ export const en: Catalog = {
     note: "Note (optional)",
     record: "Record payment",
     recording: "Recording…",
-    recorded: (amount, n) => `Payment of ${amount} recorded on invoice ${n}.`,
+    recorded: (amount, n) => `Payment of ${amount} recorded on invoice${NBSP}${n}.`,
     payProblem: {
       bad_amount: "Enter the amount paid, above zero.",
       overpaid: (owed) => `That is more than the ${owed} still owed.`,
@@ -248,7 +248,6 @@ export const en: Catalog = {
       failed:
         "No answer came back. Check this phone's connection and try again: the same payment is never recorded twice.",
     },
-    cancel: "Cancel",
   },
   today: {
     title: "Today",
@@ -265,8 +264,6 @@ export const en: Catalog = {
       signIn: "The office's system did not accept this sign-in. Sign in again.",
     },
     off: "You are off the clock.",
-    working: (job, since) => `On the clock at ${job} since ${since}.`,
-    paused: (job) => `On a break at ${job}.`,
     clockIn: "Clock in",
     clockInAt: (job) => `Clock in at ${job}`,
     pickToClockIn: "Choose a job above to clock in.",
@@ -277,13 +274,11 @@ export const en: Catalog = {
     hoursToday: (hours) => `${hours} worked today`,
     timerSpoken: (hours, minutes) =>
       `${hours} ${hours === 1 ? "hour" : "hours"}, ${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
-    shiftNow: (job, start, end) => `Your shift: ${job}, ${start}–${end}.`,
     shiftLater: (job, start) =>
       `Your next shift is at ${job} at ${start}. You can clock in ${EARLY_MINUTES} minutes before.`,
     noMoreShifts: "You have no more shifts today.",
     noShift: "You have no shift today.",
-    tomorrow: (day) => `Tomorrow · ${day}`,
-    attention: "Needs attention",
+    tomorrow: (day) => `Tomorrow${NBSP}· ${day}`,
     // One piece that breaks only between its two times, after the dash.
     shiftHours: (start, end) => `${nb(start)}${NBSP}– ${nb(end)}`,
     onTheClock: "On the clock",
@@ -517,7 +512,7 @@ export const en: Catalog = {
     noShift: "No shift today",
     earlierTitle: "Still on the clock from an earlier day",
     earlierRow: (job, day) => `At ${job} since ${day}.`,
-    addAny: "Add a shift today",
+    addToday: "Add a shift today",
     person: {
       shifts: "Today's shifts",
       noShifts: "No shift today.",
@@ -525,7 +520,6 @@ export const en: Catalog = {
       whatsApp: "Message on WhatsApp",
       whatsAppSpoken: (name) => `Message ${name} on WhatsApp`,
       noPhone: "No phone number for this person.",
-      add: "Add a shift today",
       move: "Move to another job",
     },
     form: {
@@ -539,7 +533,6 @@ export const en: Catalog = {
       end: "Ends",
       earlier: (what) => `${what}: 15 minutes earlier`,
       later: (what) => `${what}: 15 minutes later`,
-      addTitle: "Add a shift today",
       addSave: "Add the shift",
       added: "Shift added.",
       moveTitle: (name) => `Move ${name}`,
@@ -548,7 +541,6 @@ export const en: Catalog = {
       moveTell: "Tell them: they switch job on their own phone.",
       moveSave: "Move them",
       moved: "Moved.",
-      cancel: "Cancel",
       pickBoth: "Choose a person and a job.",
       pickPerson: "Choose a person.",
       pickJob: "Choose a job.",
@@ -584,7 +576,7 @@ export const en: Catalog = {
       setLocation: "Set the jobsite's location here",
       confirmTitle: "Set the location here?",
       confirmBody: (job, metres) =>
-        `Where you are standing becomes the location of ${job}. A clock-in more than ${metres} m away is flagged for the office.`,
+        `Where you are standing becomes the location of ${job}. A clock-in more than ${metres}${NBSP}m away is flagged for the office.`,
       confirm: "Set it here",
       locating: "Finding where you are…",
       noFix:
@@ -612,7 +604,6 @@ export const en: Catalog = {
     adding: "Adding…",
     again: "Send another code",
     other: "Use another email",
-    cancel: "Cancel",
     added: "Added. You can sign in with this email too.",
     refused: {
       company_closed: "The demo company cannot add an email.",
@@ -671,7 +662,6 @@ export const en: Catalog = {
     errorBody:
       "Nothing on this phone was lost: your hours are kept and sent as usual. Try again.",
     goToToday: "Go to Today",
-    tryAgain: "Try again",
     reference: "Reference",
   },
   me: {

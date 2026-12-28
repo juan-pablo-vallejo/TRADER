@@ -24,7 +24,7 @@ import { Redirect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
-import { READS } from "../../admin/kept";
+import { greyedWhy, READS } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import {
   carriedOn,
@@ -49,7 +49,7 @@ import {
 } from "../../admin/schedule";
 import { type LeftAdd, leftForm, type LeftShift } from "../../admin/left-form";
 import { announce, felt } from "../../feedback";
-import { dayName, dayParts, NBSP, wallTime, weekSpan } from "../../format";
+import { dayName, dayParts, daySpan, DOT, NBSP, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
@@ -96,7 +96,7 @@ export default function Schedule() {
   const { t, language } = useStrings();
   const s = t.schedule;
   const huge = useLayout().text === "huge";
-  const { snapshot, refused, heard } = useSync();
+  const { snapshot, refused, online, heard } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
   const admin = snapshot?.data.me.role === "admin";
@@ -437,12 +437,12 @@ export default function Schedule() {
   const saysOf = (x: WeekShift) => {
     const who = nameIn(whom(x), userId) ?? x.worker.name;
     const at = nameIn(where(x), jobId) ?? x.job.name;
-    return `${who} · ${at}\n${dayName(workDate, language)} · ${hours(form)}`;
+    return `${who}${DOT}${at}\n${dayName(workDate, language)}${DOT}${hours(form)}`;
   };
   const head = { name: "schedule", kept, onRefresh: () => void kept.refresh() };
-  const chosenDay = `${day === today ? `${s.today} · ` : ""}${dayName(day, language)}`;
-  // The screen's main button, at its foot; at the largest text after the day's shifts. With no
-  // connection, or a sign-in the server refuses, nothing can be changed: greyed, and said why.
+  const chosenDay = `${day === today ? `${s.today}${DOT}` : ""}${dayName(day, language)}`;
+  // The screen's main button, at its foot; at the largest text after the day's shifts.
+  // Where the week could not be read nothing can be changed: greyed, and said why.
   const add = (
     <>
       {kept.failed && (
@@ -450,12 +450,12 @@ export default function Schedule() {
           testID="schedule-needs-connection"
           style={[text.secondary, !huge && styles.centre]}
         >
-          {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
+          {greyedWhy({ refused, online }, t)}
         </Text>
       )}
       <Button
         testID="schedule-add"
-        label={day === today ? t.crew.addAny : s.addOn(dayName(day, language))}
+        label={day === today ? t.crew.addToday : s.addOn(dayName(day, language))}
         disabled={kept.failed}
         onPress={() => {
           setProblem(null);
@@ -555,7 +555,7 @@ export default function Schedule() {
       <Sheet visible={open?.kind === "add" || opened !== null} onClose={close}>
         {open?.kind === "add" && (
           <AddShiftForm
-            title={day === today ? t.crew.form.addTitle : s.addOn(dayName(day, language))}
+            title={day === today ? t.crew.addToday : s.addOn(dayName(day, language))}
             day={day}
             now={wall}
             person={null}
@@ -608,10 +608,10 @@ export default function Schedule() {
                 {opened.job.name}
               </Text>
               <Text style={[text.body, styles.figures]}>
-                {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
+                {`${dayName(opened.workDate, language)}${DOT}${hours(opened)}`}
               </Text>
               {/* A pill its own width, under the words it belongs to. */}
-              <View style={styles.own}>
+              <View style={styles.row}>
                 <Pill {...STARTED} testID="shift-started" label={s.started} />
               </View>
               <Text style={text.secondary}>{s.lockedExplain}</Text>
@@ -634,7 +634,7 @@ export default function Schedule() {
             closeID="shift-close"
             tall
             form={{
-              cancel: { testID: "shift-cancel", label: t.crew.form.cancel },
+              cancel: { testID: "shift-cancel" },
               act: {
                 testID: "shift-save",
                 label: saving ? t.saving : s.save,
@@ -761,7 +761,7 @@ function WeekSteps({
   onStep: (by: -7 | 7) => void;
 }) {
   const { t, language } = useStrings();
-  const span = weekSpan(monday, language);
+  const span = daySpan(monday, addDays(monday, 6), language);
   const many = shifts === null ? null : t.schedule.shifts(shifts);
   return (
     <View style={styles.weekHead}>
@@ -818,9 +818,9 @@ function DayStrip({
   const { t, language } = useStrings();
   const s = t.schedule;
   const { width, fontScale } = useWindowDimensions();
-  const huge = useLayout().text === "huge";
   const days = weekDays(monday);
   const columns = stripColumns(width, fontScale);
+  const gap = stripGap(width, fontScale);
   const strip: (string | null)[][] = [];
   for (let i = 0; i < days.length; i += columns) {
     const row: (string | null)[] = days.slice(i, i + columns);
@@ -829,11 +829,11 @@ function DayStrip({
     strip.push(row);
   }
   return (
-    <View accessibilityRole="radiogroup" style={styles.strip}>
+    <View accessibilityRole="radiogroup" style={{ gap }}>
       {strip.map((row, r) => (
-        <View key={r} style={[styles.stripRow, { gap: stripGap(width, columns) }]}>
+        <View key={r} style={[styles.row, { gap }]}>
           {row.map((d, c) => {
-            if (d === null) return <View key={`gap-${c}`} style={styles.fill} />;
+            if (d === null) return <View key={`gap-${c}`} style={styles.noDay} />;
             const chosen = d === day;
             const parts = dayParts(d, language);
             const shifts = shiftsOf?.(d) ?? null;
@@ -851,22 +851,28 @@ function DayStrip({
                 onPress={() => onPick(d)}
                 style={[styles.day, d === today && styles.today, chosen && styles.chosen]}
               >
+                {/* At the largest text "Wed" may be a hair wider than its day: it is fitted. */}
                 <Text
                   style={[
                     text.secondary,
                     d === today && styles.weekdayNow,
                     chosen && styles.onChosen,
                   ]}
-                  numberOfLines={huge ? undefined : 1}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
                   {parts.weekday}
                 </Text>
                 <Text style={[text.bodyStrong, chosen && styles.onChosen]}>
                   {parts.date}
                 </Text>
-                {/* A day with none, or not read, keeps the place empty. */}
+                {/* A day with none, or not read, keeps the place empty. A count that comes is a view of
+                    its own: Android gives a tint added to an unpainted one square corners. */}
                 {shiftsOf !== undefined && (
-                  <View style={[styles.count, Boolean(shifts) && styles.counted]}>
+                  <View
+                    key={shifts ? "count" : "none"}
+                    style={[styles.count, Boolean(shifts) && styles.counted]}
+                  >
                     <Text style={[text.secondary, styles.number]}>
                       {shifts ? String(shifts) : NBSP}
                     </Text>
@@ -893,8 +899,7 @@ const styles = StyleSheet.create({
     borderColor: color.controlBorder,
     backgroundColor: color.surface,
   },
-  strip: { gap: space[2] },
-  stripRow: { flexDirection: "row" },
+  row: { flexDirection: "row" },
   day: {
     flex: 1,
     alignItems: "center",
@@ -905,6 +910,8 @@ const styles = StyleSheet.create({
     borderColor: color.controlBorder,
     backgroundColor: color.surface,
   },
+  // As wide as a day: a row shares out what its days' least width (ui/press.tsx) leaves.
+  noDay: { flex: 1, minWidth: size.target },
   // Today: an edge as wide as a focus ring, its weekday in ink; chosen: their navy, as a
   // chosen side is.
   today: { borderWidth: border.focus },
@@ -924,7 +931,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontVariant: ["tabular-nums"],
   },
-  own: { flexDirection: "row" },
   figures: { fontVariant: ["tabular-nums"] },
   group: { gap: space[2] },
 });

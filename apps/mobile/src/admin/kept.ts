@@ -1,18 +1,18 @@
-// The admin's kept reads: each of an admin's server reads (`overview.today`, `people.list`,
-// a week of `shift.week`, `invoice.list`, `invoice.totals`, one `invoice.read`) held once for the whole app with the time its answer arrived, so
-// Today and Crew share one answer and a tab change never shows a blank frame. Pure: the
-// screens reach it through admin/kept-provider.tsx.
+// The admin's kept reads: each of an admin's server reads (READS, below) held once for the
+// whole app with the time its answer arrived, so Today and Crew share one answer and a tab
+// change never shows a blank frame. Pure: the screens reach it through
+// admin/kept-provider.tsx.
 //
 // An answer is fresh for 30 seconds, and a screen that comes forward inside them reads
 // nothing. Older, it is shown at once and read again behind it. Two screens asking at once
-// make one call. A read that fails keeps the last answer and its time, marked failed, so a
-// phone with no signal shows how things stood and says when. A write marks the reads it
+// make one call. A read that fails keeps the last answer and its time, marked failed, so the
+// screen shows how things stood and says when. A write marks the reads it
 // changed stale and reads them again at once (`invalidate`). An answer that lands after a
 // newer one is dropped; one that lands after `clear` (sign-out, another person) is someone
 // else's and dropped too.
-import { type CrewStatus, dayIn } from "@trader/api/contract";
+import type { CrewStatus } from "@trader/api/contract";
 
-import { dayName, timeOfDay } from "../format";
+import { asItStood } from "../format";
 import type { Catalog, Language } from "../i18n/catalog";
 
 export const FRESH_MS = 30_000;
@@ -28,7 +28,7 @@ export const READS = {
   // The admin's own name, contact phone and sign-in addresses, as Me shows them.
   me: "me.get",
 } as const;
-const isWeek = (key: string) => key.startsWith("shift.week:");
+export const isWeek = (key: string) => key.startsWith("shift.week:");
 const isInvoice = (key: string) => key.startsWith("invoice.read:");
 
 export type Kept<T> = {
@@ -83,12 +83,6 @@ export function signedAs(
   };
 }
 
-// The company's day an answer arrived on, when it is not today's: said beside its time.
-export function keptDay(at: number, now: number, timeZone: string): string | null {
-  const day = dayIn(new Date(at), timeZone);
-  return day === dayIn(new Date(now), timeZone) ? null : day;
-}
-
 // A kept read as a screen is given it (kept-provider.tsx). While the server refuses the
 // sign-in every read counts as failed, whichever call heard it first: the card stands over
 // the screen at once, and no write is offered under it.
@@ -96,36 +90,46 @@ export const underSignIn = <T>(view: Kept<T>, refused: boolean): Kept<T> =>
   refused ? { ...view, failed: true } : view;
 
 // What the card over a screen that could not be read says (ui/kept-offline.tsx): why, and as
-// of when the answer kept under it is; "No connection." stands first, apart. A sign-in the
-// server refused is never said to be the connection. With no answer kept: the screen's own
-// sentence that it needs a connection, or the one Today says of a refused sign-in with
-// nothing loaded.
+// of when the answer kept under it is. Why stands first, apart: that the phone has no
+// connection, only where the phone itself says so; else that the office's system did not
+// answer, which is all that is known before the phone has said either. A sign-in the server
+// refused is neither. With no answer kept: the screen's own sentence that it needs a
+// connection, or the one Today says of a refused sign-in with nothing loaded.
 export function cardWords(
   card: {
-    // The server would not take this sign-in (sync/provider.tsx).
+    // The server would not take this sign-in, and whether the phone has a connection, null
+    // while it has not said (sync/provider.tsx).
     refused: boolean;
+    online: boolean | null;
     at: number | null;
     now: number;
     timeZone: string;
     language: Language;
     nothing: string;
   },
-  t: Pick<Catalog, "kept" | "sync" | "today">,
+  t: Pick<Catalog, "kept" | "sheet" | "sync" | "today">,
 ): { first: string | null; rest: string } {
-  const { refused, at, timeZone, language } = card;
+  const { refused, at } = card;
   if (at === null) {
     return { first: null, rest: refused ? t.today.nothingLoaded.signIn : card.nothing };
   }
-  const time = timeOfDay(new Date(at), timeZone, language);
-  const day = keptDay(at, card.now, timeZone);
-  const { asOf, asOfDay } = refused
-    ? { asOf: t.kept.refusedAsOf, asOfDay: t.kept.refusedAsOfDay }
-    : t.kept;
-  return {
-    first: refused ? null : t.sync.offline,
-    rest: day === null ? asOf(time) : asOfDay(dayName(day, language), time),
-  };
+  const stood = asItStood(at, card.now, card.timeZone, card.language, t.kept);
+  if (refused) return { first: null, rest: `${t.sheet.signInEnded} ${stood}` };
+  return card.online === false
+    ? { first: t.sync.offline, rest: `${stood} ${t.kept.readsAgain}` }
+    : { first: t.kept.noAnswer, rest: stood };
 }
+
+// Why a button that changes something is greyed under such a card: the card's own reason.
+export const greyedWhy = (
+  { refused, online }: { refused: boolean; online: boolean | null },
+  t: Pick<Catalog, "kept" | "today">,
+): string =>
+  refused
+    ? t.today.nothingLoaded.signIn
+    : online === false
+      ? t.kept.needsConnection
+      : t.kept.noAnswer;
 
 type Entry = {
   value: unknown;

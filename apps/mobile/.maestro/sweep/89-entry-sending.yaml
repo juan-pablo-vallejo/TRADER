@@ -1,0 +1,18 @@
+# A clock-in on its way: the runner holds what the phone sends, and the entry says Sending until the
+# phone gives up at its own 25 seconds.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-today"
+      - extendedWaitUntil:
+          visible:
+            id: "today"
+          timeout: 10000
+- tapOn:
+    id: "clock-in"
+- extendedWaitUntil:
+    visible: ".*(Sending|Enviando).*"
+    timeout: 10000

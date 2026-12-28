@@ -1,10 +1,12 @@
-# Crew turned to ${VIEW}, "person" or "job", from any tab and down to its first name. The counts
-# come first, and at the largest text the switch is at the screen's foot, one half above the
-# other. Not centred: that took it up under the band. From the page's top, until the lower half
-# starts above the tab bar, and a tenth of the screen more, which brings all of it clear:
-# Maestro counts a button behind the bar or the band as in view, and the tap at its middle
-# opened Invoices (in Spanish, on the iPhone 17). Each try begins at the tab, so one that
-# landed elsewhere is made again.
+# Crew turned to ${VIEW}, "person" or "job", from any tab and down to its first name. The switch
+# is near the page's top, and stands clear above the page's foot. But at the largest text, where
+# the page has no foot of its own, the counts come first and the switch is low on the screen,
+# one half above the other: down until the lower half starts above the tab bar, and a
+# tenth of the screen more, which brings all of it clear. Maestro counts a button behind the bar
+# or the band as in view, and the tap at its middle opened Invoices (in Spanish, on the iPhone
+# 17). Not centred: that took it up under the band. The drag runs in the page's margin: a page
+# with one person on it is too short to scroll, and a drag over their row opened their sheet.
+# Each try begins at the tab, so one that landed elsewhere is made again.
 appId: app.jpteq.trader
 ---
 - retry:
@@ -20,16 +22,37 @@ appId: app.jpteq.trader
           file: scroll-top.yaml
           env:
             SHEET: none
+      # The page has its foot once its answer is in, with the switch.
       - scrollUntilVisible:
           element:
             id: "crew-view-job"
-            above:
-              id: "tab-crew"
           timeout: 30000
-      - swipe:
-          start: 50%, 55%
-          end: 50%, 45%
-          duration: 800
+      - runFlow:
+          when:
+            visible:
+              id: "foot"
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: "crew-view-job"
+                  above:
+                    id: "foot"
+                timeout: 30000
+      - runFlow:
+          when:
+            notVisible:
+              id: "foot"
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: "crew-view-job"
+                  above:
+                    id: "tab-crew"
+                timeout: 30000
+            - swipe:
+                start: 3%, 55%
+                end: 3%, 45%
+                duration: 800
       - tapOn:
           id: "crew-view-${VIEW}"
       - scrollUntilVisible:

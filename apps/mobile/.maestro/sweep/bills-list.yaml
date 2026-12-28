@@ -1,0 +1,23 @@
+# The list of invoices, at its top, from an invoice's page or another tab.
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      visible:
+        id: "invoice-back"
+    commands:
+      - tapOn:
+          id: "invoice-back"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-invoices"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices"
+          timeout: 10000
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none

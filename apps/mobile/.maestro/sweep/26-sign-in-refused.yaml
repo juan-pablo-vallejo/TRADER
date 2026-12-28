@@ -3,9 +3,9 @@
 # the person signed in by number: the sign-in screen opens with its field empty.
 appId: app.jpteq.trader
 ---
-# 27 leaves the keyboard up, which moves the sheet as it goes: put away first. On Android,
+# 27 can leave the keyboard up, which moves the sheet as it goes: put away first. On Android,
 # where hideKeyboard is sure (Maestro's own warning is for iOS); the iPhone's closes as Enter
-# sends.
+# sends. It is Android's Back: where the keyboard was down already, the sheet takes it and asks.
 - runFlow:
     when:
       platform: Android
@@ -18,8 +18,13 @@ appId: app.jpteq.trader
       visible:
         id: "add-email-sheet"
     commands:
-      - tapOn:
-          id: "add-email-close"
+      - runFlow:
+          when:
+            notVisible:
+              id: "sheet-discard"
+          commands:
+            - tapOn:
+                id: "add-email-close"
       - extendedWaitUntil:
           visible:
             id: "sheet-discard"

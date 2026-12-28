@@ -17,6 +17,9 @@
 #   FLOW_DEADLINE         the seconds one flow may take (600) before it is stopped (run.sh)
 #   SUITE_DEADLINE        the seconds the whole run may take; none when unset
 #   SUITE_TIMINGS         the file each flow's seconds are added to
+#   SUITE_PICTURES        a folder: the pictures the run's flows took (takeScreenshot, none of
+#                         Maestro's own) are copied there as it ends, green or not, each
+#                         named by when its flow ran, the flow and the picture. None when unset
 #
 # A flow that fails after a fresh start is run once more, alone; one that resumes rests on
 # what the flow before it left, and is not. A section that fails is named and left, and the
@@ -66,6 +69,7 @@ case $(uname) in
 esac
 timings=${SUITE_TIMINGS:-$timings}
 mkdir -p "$(dirname "$timings")"
+began=$(date +%Y-%m-%d_%H%M%S)
 # when, platform, flow, how it started, its answer (124: stopped at the deadline), seconds
 timed() {
   flow_began=$(date +%s)
@@ -689,6 +693,8 @@ minute=${EXPO_PUBLIC_CYCLE_MS:-60000}
 case $minute in '' | *[!0-9]*) minute=60000 ;; esac
 if [ "$platform" = android ] && [ "$minute" -ge 60000 ]; then
   echo "— the network's return sends what waited for it"
+  # A job is chosen from the list here, which an enforced schedule takes away.
+  sql "update companies set schedule_enforced = false;"
   had=$(sql "$(events_of $LUIS)")
   flow reconnect fresh allow $LUIS
   expect "the clock-in arrived, once" "$(events_of $LUIS)" $((had + 1))
@@ -700,6 +706,19 @@ section_done $? "reconnect"
 set -e
 fi
 
+# Maestro keeps a run at tests/<when>/<flow>/takeScreenshot/<picture>.png.
+if [ -n "${SUITE_PICTURES:-}" ]; then
+  mkdir -p "$SUITE_PICTURES"
+  find "$HOME/.maestro/tests" -path '*/takeScreenshot/*.png' | while IFS= read -r picture; do
+    from=${picture#"$HOME/.maestro/tests/"}
+    when=${from%%/*}
+    # Not an earlier run's, which one that failed leaves there.
+    expr "$when" \>= "$began" >/dev/null || continue
+    from=${from#*/}
+    cp "$picture" "$SUITE_PICTURES/$when-${from%%/*}-${picture##*/}"
+  done
+  echo "pictures: $SUITE_PICTURES"
+fi
 if [ -n "$failed" ]; then
   echo "FAILED on $platform, the sections of:$failed" >&2
   exit 1

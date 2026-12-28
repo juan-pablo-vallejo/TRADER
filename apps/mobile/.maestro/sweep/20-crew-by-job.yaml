@@ -2,10 +2,6 @@
 # back to Today, then Crew.
 appId: app.jpteq.trader
 ---
-- scrollUntilVisible:
-    element:
-      id: "not-found-action"
-    centerElement: true
 - tapOn:
     id: "not-found-action"
 - extendedWaitUntil:

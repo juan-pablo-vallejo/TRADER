@@ -13,10 +13,10 @@ import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { dayName, daySpan, duration, wallTime } from "../../format";
+import { dayName, daySpan, DOT, duration, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { useSync } from "../../sync/provider";
-import { staleWords } from "../../sync/today";
+import { noAnswerCame, staleWords } from "../../sync/today";
 import { hoursByWeek, nextShift, shiftsAhead } from "../../sync/week";
 import { color, grows, icon, size, space } from "../../theme";
 import { AgeLine } from "../../ui/age-line";
@@ -35,7 +35,7 @@ export default function Week() {
   const { t, language } = useStrings();
   const layout = useLayout();
   const huge = layout.text === "huge";
-  const { snapshot, records, refused, sync, syncing } = useSync();
+  const { snapshot, records, last, online, refused, sync, syncing } = useSync();
   const [opened, setOpened] = useState<JobFacts | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -50,14 +50,24 @@ export default function Week() {
   const stale =
     snapshot === null
       ? null
-      : staleWords({ pulledAt: snapshot.pulledAt, now, refused }, t);
+      : staleWords(
+          {
+            pulledAt: snapshot.pulledAt,
+            now,
+            timeZone: snapshot.data.company.timezone,
+            refused,
+            unanswered: noAnswerCame(last, online),
+          },
+          language,
+          t,
+        );
   const at = data === null ? null : wallClock(new Date(now), data.company.timezone);
   const ahead = data === null || at === null ? [] : shiftsAhead(data, at);
   const [first, ...later] = ahead;
   const hoursOf = (shift: PullOutput["shifts"][number]) =>
     [wallTime(shift.start, language), wallTime(shift.end, language)] as const;
   const dayOf = (shift: PullOutput["shifts"][number]) =>
-    `${shift.workDate === at?.day ? `${t.week.today} · ` : ""}${dayName(shift.workDate, language)}`;
+    `${shift.workDate === at?.day ? `${t.week.today}${DOT}` : ""}${dayName(shift.workDate, language)}`;
   // The band's line: today's shift until it is over, then the next one, or that none is
   // ahead. Its place is held while no pull has reached this phone.
   const next = data === null || at === null ? null : nextShift(data, at);

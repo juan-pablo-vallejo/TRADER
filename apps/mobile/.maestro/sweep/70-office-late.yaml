@@ -1,0 +1,9 @@
+# A late person's sheet, opened from their row: no number on file.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: late-person.yaml
+- extendedWaitUntil:
+    visible:
+      id: "person-no-phone.*"
+    timeout: 10000

@@ -3,20 +3,31 @@ appId: app.jpteq.trader
 ---
 - runFlow:
     file: close-sheets.yaml
-# At the page's foot; at the largest text on the page, under the bill: down until it starts
-# above the tab bar, and an eighth of the screen more, which brings all of it clear.
+# At the page's foot, over Email to customer; at the largest text that one alone is there, and
+# this one on the page, under the bill: down until it starts above it. Pressed at its top edge, the
+# one part sure to be clear of the foot; where the foot's own margin still hides that, a short drag
+# brings more of it. The drag runs in the page's margin, where there is nothing to press.
 - scrollUntilVisible:
     element:
       id: "invoice-pay"
       above:
-        id: "tab-invoices"
+        id: "invoice-email"
     timeout: 60000
-- swipe:
-    start: 50%, 50%
-    end: 50%, 38%
-    duration: 800
 - tapOn:
     id: "invoice-pay"
+    point: "50%,5%"
+- runFlow:
+    when:
+      notVisible:
+        id: "pay-sheet"
+    commands:
+      - swipe:
+          start: 3%, 50%
+          end: 3%, 45%
+          duration: 800
+      - tapOn:
+          id: "invoice-pay"
+          point: "50%,5%"
 - extendedWaitUntil:
     visible:
       id: "pay-sheet"

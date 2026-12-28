@@ -1,11 +1,12 @@
 // What a sheet does with a press (ui/sheet.tsx). Pure, so a test holds each rule.
 import { time } from "./theme";
 
-// Whether a sheet that has stood since `since` takes a press on its act. The page's own
+// Whether a sheet that has stood since `since` takes a press in its foot. The page's own
 // button stood under the finger a moment before, and the second of two quick taps must not
-// answer the question the first one opened: Clock out would pass "Clock out?" unread. Both
-// times are the phone's clock: one set back meanwhile holds nothing, so an act never stays
-// dead. What only leaves the sheet, Keep working or its X, waits for nothing.
+// answer the question the first one opened: Clock out would pass "Clock out?" unread, and
+// Keep working would take it away unread. Both times are the phone's clock: one set back
+// meanwhile holds nothing, so no button stays dead. The X, a press outside and Back wait for
+// nothing.
 export const settled = (since: number | null, now: number): boolean =>
   since !== null && (now < since || now - since >= time.settle);
 

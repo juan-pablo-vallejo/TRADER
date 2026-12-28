@@ -2,15 +2,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  asItStood,
   breakable,
   dayName,
   dayParts,
   daySpan,
   moneySign,
+  NBSP,
   timeOfDay,
   wallTime,
-  weekSpan,
 } from "../src/format";
+import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
 
 // Intl writes a no-break space before "PM" and inside "p. m."; compared as plain spaces.
@@ -26,12 +28,37 @@ describe("a time of day and a day on the phone", () => {
   });
 
   it("reads a day worked as the office does", () => {
-    expect(dayName("2026-11-16", "en")).toBe("Mon, Nov 16");
+    expect(plain(dayName("2026-11-16", "en"))).toBe("Mon, Nov 16");
+    expect(plain(dayName("2026-11-16", "es"))).toBe("lun, 16 nov");
+  });
+
+  it("keeps a date's day and month on one line", () => {
+    expect(dayName("2026-11-16", "en")).toBe(`Mon, Nov${NBSP}16`);
+    expect(dayName("2026-11-16", "es")).toBe(`lun, 16${NBSP}nov`);
+    expect(daySpan("2026-11-30", "2026-12-06", "en")).toBe(`Nov${NBSP}30 – Dec${NBSP}6`);
+    expect(daySpan("2026-12-14", "2026-12-20", "es")).toBe(`14–20${NBSP}dic`);
   });
 
   it("splits a day into its weekday and its date, for the week's strip", () => {
     expect(dayParts("2026-12-14", "en")).toEqual({ weekday: "Mon", date: "14" });
     expect(dayParts("2026-12-20", "es")).toEqual({ weekday: "dom", date: "20" });
+  });
+});
+
+describe("how old a kept answer is", () => {
+  const now = Date.UTC(2026, 11, 14, 20, 0);
+  const said = (at: number) =>
+    plain(asItStood(at, now, "America/New_York", "en", en.kept));
+
+  it("is its time when it arrived today, in the company's zone", () => {
+    expect(said(Date.UTC(2026, 11, 14, 14, 50))).toBe("This is how it stood at 9:50 AM.");
+  });
+
+  it("has its day when it arrived on another", () => {
+    // 03:00 UTC on the 14th is the evening of the 13th in New York.
+    expect(said(Date.UTC(2026, 11, 14, 3, 0))).toBe(
+      "This is how it stood on Sun, Dec 13 at 10:00 PM.",
+    );
   });
 });
 
@@ -64,15 +91,15 @@ describe("the sign before an amount that is typed", () => {
 
 describe("a week by its first and last days", () => {
   it("names its month once, in both languages", () => {
-    expect(weekSpan("2026-12-21", "en")).toBe("Dec 21 – 27");
-    expect(weekSpan("2026-12-21", "es")).toBe("21–27 dic");
+    expect(plain(daySpan("2026-12-21", "2026-12-27", "en"))).toBe("Dec 21 – 27");
+    expect(plain(daySpan("2026-12-21", "2026-12-27", "es"))).toBe("21–27 dic");
   });
 
   it("names both months across a month's end and a year's", () => {
-    expect(weekSpan("2026-11-30", "en")).toBe("Nov 30 – Dec 6");
-    expect(weekSpan("2026-11-30", "es")).toBe("30 nov – 6 dic");
-    expect(weekSpan("2026-12-28", "en")).toBe("Dec 28 – Jan 3");
-    expect(weekSpan("2026-12-28", "es")).toBe("28 dic – 3 ene");
+    expect(plain(daySpan("2026-11-30", "2026-12-06", "en"))).toBe("Nov 30 – Dec 6");
+    expect(plain(daySpan("2026-11-30", "2026-12-06", "es"))).toBe("30 nov – 6 dic");
+    expect(plain(daySpan("2026-12-28", "2027-01-03", "en"))).toBe("Dec 28 – Jan 3");
+    expect(plain(daySpan("2026-12-28", "2027-01-03", "es"))).toBe("28 dic – 3 ene");
   });
 });
 

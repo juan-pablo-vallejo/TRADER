@@ -1,0 +1,11 @@
+# The question over typed text: the X of a form changed by hand asks before it closes.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: pay-over.yaml
+- tapOn:
+    id: "pay-close"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-ask"
+    timeout: 10000

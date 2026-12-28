@@ -1,4 +1,4 @@
-# Crew with no connection: its card in place of the list.
+# Crew with the office out of reach: its card in place of the list.
 appId: app.jpteq.trader
 ---
 - retry:

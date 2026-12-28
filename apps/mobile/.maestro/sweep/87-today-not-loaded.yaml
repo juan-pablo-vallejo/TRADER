@@ -1,0 +1,7 @@
+# Today with no answer and nothing kept: why, and the way to try again.
+appId: app.jpteq.trader
+---
+- extendedWaitUntil:
+    visible:
+      id: "today-failed-.*"
+    timeout: 40000

@@ -50,7 +50,7 @@ import { useLayout } from "../../layout";
 import { border, color, size, space, type } from "../../theme";
 import { Band, Fact } from "../../ui/band";
 import { KeptOffline } from "../../ui/kept-offline";
-import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
+import { Button, Labelled, Page, Pair, Screen, text } from "../../ui/controls";
 import { AddEmail } from "../../ui/add-email";
 import { Card, Chevron, Row } from "../../ui/rows";
 import { Notice } from "../../ui/notice";
@@ -60,7 +60,7 @@ import { Field } from "../../ui/field";
 import { Text } from "../../ui/text";
 
 // What the person reads and cannot change: a line, its name at the left and what it is at the
-// right, or under it where the two do not fit. An address breaks after its @ alone.
+// right, or at the largest text under it. An address breaks after its @ alone.
 function FactRow({
   testID,
   label,
@@ -72,6 +72,7 @@ function FactRow({
   value: string;
   help?: string;
 }) {
+  const huge = useLayout().text === "huge";
   return (
     <Row
       testID={testID}
@@ -79,9 +80,9 @@ function FactRow({
       accessibilityLabel={[`${label}: ${value}`, help].filter(Boolean).join(". ")}
       style={styles.factRow}
     >
-      <View style={styles.fact}>
+      <View style={!huge && styles.fact}>
         <Text style={styles.factName}>{label}</Text>
-        <Text style={[text.body, styles.factValue]}>{breakable(value)}</Text>
+        <Text style={[text.body, !huge && styles.factValue]}>{breakable(value)}</Text>
       </View>
       {help !== undefined && <Text style={text.secondary}>{help}</Text>}
     </Row>
@@ -149,7 +150,7 @@ export default function Me() {
     void readKey();
   }, [readKey]);
   const setKeyOn = async (on: boolean) => {
-    if (who === null || session === null || session === undefined) return;
+    if (keyBusy || who === null || session === null || session === undefined) return;
     setKeyBusy(true);
     setKeyFailed(false);
     if (on) {
@@ -272,7 +273,7 @@ export default function Me() {
           scroll view's own insets; on Android, where that prop does nothing, by padding the
           keyboard's height under the page. */}
       <KeyboardAvoidingView
-        style={styles.room}
+        style={styles.fill}
         behavior={Platform.OS === "android" ? "padding" : undefined}
       >
         <Page
@@ -288,19 +289,14 @@ export default function Me() {
               </Text>
             )}
             <Labelled label={t.me.language}>
-              <Pair>
-                {languagePair(language).map(({ value, selected }) => (
-                  <Side key={value}>
-                    <Button
-                      testID={`language-${value}`}
-                      kind={selected ? "primary" : "secondary"}
-                      selected={selected}
-                      label={value === "en" ? t.me.english : t.me.spanish}
-                      onPress={() => setLanguage(value)}
-                    />
-                  </Side>
-                ))}
-              </Pair>
+              <Pair
+                sides={languagePair(language).map(({ value, selected }) => ({
+                  testID: `language-${value}`,
+                  label: value === "en" ? t.me.english : t.me.spanish,
+                  selected,
+                  onPress: () => setLanguage(value),
+                }))}
+              />
             </Labelled>
 
             {admin && (
@@ -362,7 +358,9 @@ export default function Me() {
                       label={row.kind === "phone" ? t.me.number : t.me.email}
                       value={row.value}
                       help={
-                        row.changedBy === "support" ? t.me.signInBySupport : undefined
+                        row.changedBy === "support"
+                          ? breakable(t.me.signInBySupport)
+                          : undefined
                       }
                     />
                   ))}
@@ -378,28 +376,41 @@ export default function Me() {
                       <Chevron />
                     </Row>
                   )}
+                  {/* The whole row is the switch, its id where it stands: the phone's own, at
+                      its end, is under the size of a target and only drawn. */}
                   {key !== "absent" && (
-                    <Row style={styles.lock}>
+                    <Row
+                      testID={`biometric-me-${key}`}
+                      accessibilityRole="switch"
+                      accessibilityLabel={lock}
+                      accessibilityHint={t.biometric.meKept}
+                      accessibilityState={{ checked: key === "on", disabled: keyBusy }}
+                      onPress={() => void setKeyOn(key !== "on")}
+                      style={styles.lock}
+                    >
                       <View style={styles.lockLine}>
                         <Text style={[text.body, styles.fill]}>{lock}</Text>
-                        {/* The phone's own switch, its id where it stands. */}
-                        <Switch
-                          testID={`biometric-me-${key}`}
-                          accessibilityLabel={lock}
-                          accessibilityLanguage={speech}
-                          value={key === "on"}
-                          disabled={keyBusy}
-                          onValueChange={(on) => void setKeyOn(on)}
-                          trackColor={SWITCH.track}
-                          thumbColor={SWITCH.thumb}
-                        />
+                        <View
+                          pointerEvents="none"
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                        >
+                          <Switch
+                            value={key === "on"}
+                            disabled={keyBusy}
+                            trackColor={SWITCH.track}
+                            thumbColor={SWITCH.thumb}
+                          />
+                        </View>
                       </View>
                       <Text style={text.secondary}>
-                        {key === "on" ? t.biometric.meOn : t.biometric.meOff}
+                        {`${key === "on" ? t.biometric.meOn : t.biometric.meOff} ${t.biometric.meKept}`}
                       </Text>
-                      {keyFailed && (
-                        <Notice testID="biometric-me-failed">{t.biometric.failed}</Notice>
-                      )}
+                    </Row>
+                  )}
+                  {keyFailed && (
+                    <Row style={styles.lock}>
+                      <Notice testID="biometric-me-failed">{t.biometric.failed}</Notice>
                     </Row>
                   )}
                 </Card>
@@ -570,7 +581,6 @@ const SWITCH = {
 };
 
 const styles = StyleSheet.create({
-  room: { flex: 1 },
   fill: { flex: 1 },
   groups: { gap: space[6] },
   group: { gap: space[2] },
@@ -579,6 +589,7 @@ const styles = StyleSheet.create({
   saveUnder: { paddingTop: space[2] },
   input: {
     minHeight: size.target,
+    paddingVertical: space[2],
     paddingHorizontal: space[3],
     borderRadius: size.radiusCard,
     borderWidth: border.hairline,

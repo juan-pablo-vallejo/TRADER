@@ -1,6 +1,5 @@
-// The phone app's tokens: color, type, layout and spacing. Light theme
-// only. Text is never under `secondary`
-// (15 pt), a target never under 48 pt, the primary button 56 pt.
+// The phone app's tokens: color, type, layout and spacing. Light theme only. Text is never
+// under `secondary` (15 pt), a target never under 48 pt, the primary button 56 pt.
 // Color: where a name is the office's too (apps/web/src/app/theme.css), the same value; a
 // test fails when the two differ (apps/web/test/theme.test.ts). The phone is on D'Sierra's
 // own scheme, as their homepage and sign-in are: their red for an action, their navy for
@@ -60,12 +59,14 @@ export const lift = {
 // A tab's word grows half again at most: an admin's five share a small phone's width, and the
 // bar grows by the same measure so the word is never squeezed out under its icon.
 // A mark grows with the words it leads until it is as large as they are.
+// The clock's timer a quarter: "10:00:00" grown further would run past the screen.
 export const grows = {
   body: 2.3,
   heading: 2,
   display: 1.5,
   tab: 1.5,
   mark: 1.7,
+  timer: 1.25,
 } as const;
 
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24 } as const;
@@ -102,9 +103,9 @@ export const size = {
   bandTallest: 500,
   sign: 96,
   signLow: 64,
-  // The words beside the timer on a break, on two lines.
-  besideTimer: 128,
-  // A short act beside a long one: "PDF", and a form's "Cancel" at least.
+  // The words beside the timer on a break, on two lines: the longer is "trabajadas antes".
+  besideTimer: 120,
+  // A short act beside a long one, at least: "PDF", and a form's "Cancel".
   beside: 112,
   cancel: 104,
   // The word before a time's own arrows, so two of them line up.

@@ -78,8 +78,10 @@ appId: app.jpteq.trader
     id: "clock-in"
 - assertVisible:
     id: "clock-working"
+# Near the chip's start: the app was opened again (deliver.yaml says why).
 - tapOn:
     id: "sync-attention"
+    point: "15%,50%"
 - assertVisible:
     id: "entry-unsent-0"
 - takeScreenshot: update-clocked

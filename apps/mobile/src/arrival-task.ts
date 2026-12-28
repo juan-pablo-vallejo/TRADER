@@ -52,8 +52,8 @@ import {
 import { readSnapshot } from "./sync/engine";
 import { color } from "./theme";
 
-export const ARRIVAL_TASK = "trader-arrival";
-export const ARRIVAL_CHANNEL = "arrival";
+const ARRIVAL_TASK = "trader-arrival";
+const ARRIVAL_CHANNEL = "arrival";
 // The regions last handed to the phone, so the same set is not registered again.
 const REGIONS_KEY = "arrival-regions";
 
@@ -94,7 +94,7 @@ export async function backgroundAllowed(): Promise<boolean> {
 // session that entry stays on the phone and the server takes nothing from it until they sign
 // in again; under a revoked key the session still holds, and the entry is theirs, as a tap on
 // the button would be.
-export async function enabledHere(me: string): Promise<Enabled> {
+async function enabledHere(me: string): Promise<Enabled> {
   return enabledFrom({
     me,
     keyFor: await deviceStore.read(KEY_FOR),

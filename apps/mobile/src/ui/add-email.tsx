@@ -105,7 +105,7 @@ function AddEmailPage({ api, onAdded, onClose }: Ways) {
       title={a.title}
       closeID="add-email-close"
       form={{
-        cancel: { testID: "add-email-cancel", label: a.cancel },
+        cancel: { testID: "add-email-cancel" },
         act:
           step === "email"
             ? {
@@ -195,6 +195,7 @@ function AddEmailPage({ api, onAdded, onClose }: Ways) {
 const styles = StyleSheet.create({
   input: {
     minHeight: size.target,
+    paddingVertical: space[2],
     paddingHorizontal: space[3],
     borderRadius: size.radiusCard,
     borderWidth: border.hairline,

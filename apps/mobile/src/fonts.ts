@@ -1,7 +1,8 @@
 // The app's fonts: Inter, the office's, shipped in the app one file per weight, and the
-// sign-in heading's Bodoni Moda, all loaded before the first screen (app/_layout.tsx). A style names a weight; `fontFor` gives it the
-// file for that weight and clears the weight, so no phone draws a fake bold it did not
-// measure (ui/text.tsx). A weight with no file here takes the nearest heavier one.
+// sign-in heading's Bodoni Moda, all loaded before the first screen (app/_layout.tsx). A
+// style names a weight; `fontFor` gives it the file for that weight and clears the weight, so
+// no phone draws a fake bold it did not measure (ui/text.tsx). A weight with no file here
+// takes the nearest heavier one.
 import { BodoniModa_700Bold } from "@expo-google-fonts/bodoni-moda";
 import {
   Inter_400Regular,

@@ -54,6 +54,7 @@ export function BandFrame({
   testID,
   band,
   foot,
+  alone,
   tall,
   children,
 }: {
@@ -61,6 +62,8 @@ export function BandFrame({
   band: ReactNode;
   // What stands still under the page: nothing, where a screen has none just then.
   foot?: ReactNode;
+  // No tabs under it: its foot ends clear of the home bar.
+  alone?: boolean;
   // The tall band's greatest height.
   tall?: number;
   children: ReactNode;
@@ -129,7 +132,11 @@ export function BandFrame({
           edges={["left", "right"]}
         >
           {children}
-          {stands && <Foot below={below}>{foot}</Foot>}
+          {stands && (
+            <Foot below={below} room={alone === true ? room : undefined}>
+              {foot}
+            </Foot>
+          )}
         </SafeAreaView>
       </View>
     </FrameContext.Provider>

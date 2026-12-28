@@ -34,7 +34,7 @@ type Shift = PullOutput["shifts"][number];
 export const MAX_REGIONS = 20;
 // An offer made on arriving at a shift, or on leaving a job, is never shown twice inside
 // this long, nor inside it after the end's offer showed for that job.
-export const AGAIN_MS = 10 * 60_000;
+const AGAIN_MS = 10 * 60_000;
 const EARLY_MS = EARLY_MINUTES * 60_000;
 
 // As expo-location's LocationRegion takes it; the identifier is the shift's id.
@@ -117,7 +117,7 @@ export type Notice =
   | { do: "schedule"; offer: Offer }
   | { do: "remove"; id: string };
 
-export const offerId = (act: Act, o: { shiftId: string; jobId: string }) =>
+const offerId = (act: Act, o: { shiftId: string; jobId: string }) =>
   act === "in" ? `arrival-in:${o.shiftId}` : `arrival-out:${o.jobId}`;
 const endId = (shiftId: string) => `arrival-end:${shiftId}`;
 const usedKey = (act: Act, shiftId: string) => `${act}:${shiftId}`;
@@ -912,7 +912,7 @@ export const opensPage = (
 
 // What the page says the phone will ask for: only what was not allowed as the page opened,
 // in the order it is asked, each with whether it is allowed since: said after a refusal.
-export const ASKS = ["notifications", "whileUsing", "always"] as const;
+const ASKS = ["notifications", "whileUsing", "always"] as const;
 export type Ask = (typeof ASKS)[number];
 export type Allowed = Record<Ask, boolean>;
 export function pageAsks(

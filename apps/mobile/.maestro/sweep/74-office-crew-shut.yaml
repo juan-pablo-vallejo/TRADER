@@ -1,0 +1,11 @@
+# The same scrolled past its first row: the band shut to one line.
+appId: app.jpteq.trader
+---
+- swipe:
+    start: 50%, 70%
+    end: 50%, 30%
+    duration: 800
+- extendedWaitUntil:
+    notVisible:
+      id: "crew-refresh"
+    timeout: 20000

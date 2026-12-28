@@ -1,0 +1,14 @@
+# The overdue sum pressed: the page goes to the newest late one, nine rows down, and the band
+# shuts over it.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "invoices-under"
+      - extendedWaitUntil:
+          visible:
+            id: "invoices-row-8-title.*"
+          timeout: 10000
+- waitForAnimationToEnd

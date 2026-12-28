@@ -1,0 +1,18 @@
+# Invoices when the office's system does not answer (the runner has cut the API off): the list it
+# kept, under the card that says when it was read.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: bills-list.yaml
+# Up already where the page's own read came first.
+- runFlow:
+    when:
+      notVisible:
+        id: "invoices-offline"
+    commands:
+      - tapOn:
+          id: "invoices-refresh"
+- extendedWaitUntil:
+    visible:
+      id: "invoices-offline"
+    timeout: 60000

@@ -29,6 +29,7 @@ import {
   dayHours,
   jobOffered,
   jobsToStart,
+  noAnswerCame,
   noShiftWords,
   nothingLoaded,
   oneTapSwitch,
@@ -40,7 +41,7 @@ import {
   unanswered,
 } from "../../sync/today";
 import { tomorrowShift } from "../../sync/week";
-import { border, color, icon, size, space, type } from "../../theme";
+import { border, color, grows, icon, size, space, type } from "../../theme";
 import { useLayout } from "../../layout";
 import { AdminToday } from "../../ui/admin-today";
 import { AskOffice } from "../../ui/ask-office";
@@ -49,7 +50,7 @@ import { ChoiceMark } from "../../ui/choice";
 import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
 import { DayEntries, EntryRow } from "../../ui/day-entries";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
-import { Notice } from "../../ui/notice";
+import { Notice, NoticeBox, noticeText } from "../../ui/notice";
 import { Press } from "../../ui/press";
 import { Card, Chevron, Row } from "../../ui/rows";
 import { Sheet, SheetAct, SheetPage, SheetRow } from "../../ui/sheet";
@@ -60,8 +61,6 @@ import { Text } from "../../ui/text";
 
 // How long the check mark stays after a tap was saved.
 const CAPTURED_MS = 1600;
-// How far the timer grows with the phone's text size.
-const TIMER_GROWS = 1.25;
 
 export default function Today() {
   const { t, language } = useStrings();
@@ -70,7 +69,7 @@ export default function Today() {
   const layout = useLayout();
   const huge = layout.text === "huge";
   const reader = useScreenReader();
-  const { snapshot, records, clock, last, where, syncing, refused, tap, sync } =
+  const { snapshot, records, clock, last, where, syncing, refused, online, tap, sync } =
     useSync();
   const [picked, setPicked] = useState<string | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
@@ -274,10 +273,23 @@ export default function Today() {
           wallTime(shift.end, language),
         );
   const spoken = spokenTimer(session);
+  const shown = timer(session);
+  const besideTimer = layout.besideTimer(shown);
   // What is said in place of a clock-in, where the schedule gives none.
   const noShift =
     offer !== null && offer.kind !== "eligible" && clock.status === "off"
-      ? noShiftWords(offer, { pulledAt: snapshot.pulledAt, now, refused }, language, t)
+      ? noShiftWords(
+          offer,
+          {
+            pulledAt: snapshot.pulledAt,
+            now,
+            timeZone: zone,
+            refused,
+            unanswered: noAnswerCame(last, online),
+          },
+          language,
+          t,
+        )
       : null;
   // No shift left today, and with the schedule off no job open: nothing to clock in to.
   const nothing = noShift !== null || (offer === null && jobs.length === 0);
@@ -345,9 +357,8 @@ export default function Today() {
             testID="clock-timer"
             accessibilityRole="timer"
             accessibilityLabel={t.today.timerSpoken(spoken.hours, spoken.minutes)}
-            // At the phone's largest text "10:00:00" at 56 pt grown with it would run past
-            // the screen: it grows a quarter at most, and shrinks to its one line.
-            maxFontSizeMultiplier={TIMER_GROWS}
+            // It grows a quarter at most (theme.ts), and shrinks to its one line.
+            maxFontSizeMultiplier={grows.timer}
             numberOfLines={1}
             adjustsFontSizeToFit
             style={[
@@ -357,16 +368,16 @@ export default function Today() {
                 (onNavy ? styles.onNavySoft : styles.timerPaused),
             ]}
           >
-            {timer(session)}
+            {shown}
           </Text>
-          {/* It stands still: these are the hours before the break. Beside it on two lines,
-              under it on a small phone and at a larger text. */}
+          {/* It stands still: these are the hours before the break. Beside it on two lines
+              where they have their room there, else under it. */}
           {clock.status === "paused" && (
             <Text
               style={[
                 text.secondary,
                 onNavy && styles.onNavySoft,
-                layout.text === "default" && !layout.narrow && styles.besideTimer,
+                besideTimer !== null && { maxWidth: besideTimer },
               ]}
             >
               {t.today.beforeBreak}
@@ -394,7 +405,7 @@ export default function Today() {
 
   // Under the band: the clock's state at the largest text, and what a tap could not do.
   const statusPart = (huge || notSaved || nothingWhy !== null) && (
-    <View style={styles.status}>
+    <View style={styles.close}>
       {huge && clockPart(false)}
       {huge && savedMark}
       {notSaved && (
@@ -529,6 +540,10 @@ export default function Today() {
       foot={reader ? null : foot}
     >
       <Page>
+        {/* At the largest text the band holds only its title: the status and the clock
+            open the page. */}
+        {huge && statusPart}
+
         {refusal !== null && (
           <Card>
             <EntryRow
@@ -550,22 +565,17 @@ export default function Today() {
         )}
 
         {earlier !== null && (
-          <View testID="today-earlier" style={styles.said} accessibilityRole="alert">
-            <Ionicons name="flag" size={icon.line} color={color.attentionInk} />
+          <NoticeBox testID="today-earlier" accessibilityRole="alert">
             <View style={styles.earlier}>
-              <Text testID="today-earlier-text" style={[text.body, styles.earlierText]}>
+              <Text testID="today-earlier-text" style={noticeText.words}>
                 {earlier}
               </Text>
               <AskOffice testID="today-earlier-whatsapp" label />
             </View>
-          </View>
+          </NoticeBox>
         )}
 
         {earlier !== null && list}
-
-        {/* At the largest text the band holds only its title: the status and the clock
-            open the page, before the job's card. */}
-        {huge && statusPart}
 
         {card !== null && (
           <Card>
@@ -578,7 +588,7 @@ export default function Today() {
                   .join(", ")}
                 onPress={() => setOpened(card.id)}
               >
-                <View style={[styles.fill, styles.job]}>
+                <View style={[styles.fill, styles.close]}>
                   <Text style={text.heading}>{card.name}</Text>
                   {shiftHours !== null && (
                     <Text testID="offer-eligible" style={text.bodyStrong}>
@@ -718,7 +728,7 @@ export default function Today() {
           title={t.today.clockOutTitle}
           foot={
             <>
-              <Button
+              <SheetAct
                 testID="clock-out-cancel"
                 kind="secondary"
                 tall
@@ -790,18 +800,9 @@ export default function Today() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  // What a person must act on, at the head of the page: a session left open.
-  said: {
-    flexDirection: "row",
-    gap: space[2],
-    padding: space[3],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.attentionTint,
-  },
-  earlier: { flex: 1, gap: space[2] },
-  earlierText: { color: color.attentionInk },
-  job: { gap: space[1] },
-  status: { gap: space[1] },
+  // A session left open, and the way to write to the office.
+  earlier: { gap: space[2] },
+  close: { gap: space[1] },
   statusLine: {
     flexDirection: "row",
     alignItems: "center",
@@ -814,7 +815,6 @@ const styles = StyleSheet.create({
     columnGap: space[3],
     flexWrap: "wrap",
   },
-  besideTimer: { maxWidth: size.besideTimer },
   timer: {
     ...(type.timer as TextStyle),
     color: color.ink,

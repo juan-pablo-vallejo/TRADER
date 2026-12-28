@@ -1,0 +1,11 @@
+# The add form with their last job filled in, and refused: they have a shift at that time.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: late-add.yaml
+- tapOn:
+    id: "form-save"
+- extendedWaitUntil:
+    visible:
+      id: "crew-problem"
+    timeout: 30000

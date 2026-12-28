@@ -7,14 +7,20 @@ vi.mock("react-native", () => ({
 }));
 
 import {
+  abreast,
   ageLines,
   bandShut,
+  besideTimer,
   brokenWord,
   clearOffset,
+  level,
   low,
   markSize,
   narrow,
+  paired,
+  roomy,
   scrollEdges,
+  shared,
   signSize,
   textClass,
   underEdge,
@@ -26,8 +32,7 @@ describe("the layout classes", () => {
     expect(widthClass(320)).toBe("compact");
     expect(widthClass(359)).toBe("compact");
     expect(widthClass(360)).toBe("regular");
-    expect(widthClass(419)).toBe("regular");
-    expect(widthClass(420)).toBe("wide");
+    expect(widthClass(440)).toBe("regular");
   });
 
   it("gives a name its own line up to 360 points, and shares it from an iPhone SE on", () => {
@@ -35,6 +40,101 @@ describe("the layout classes", () => {
     expect(narrow(360)).toBe(true);
     expect(narrow(375)).toBe(false);
     expect(narrow(402)).toBe(false);
+  });
+
+  it("puts a button beside words where they keep the narrowest phone's line, else under", () => {
+    expect([roomy(320, 1), roomy(360, 1), roomy(375, 1.118)]).toEqual([true, true, true]);
+    // Android's next sizes on its small phones, and an iPhone SE's second.
+    expect([roomy(320, 1.15), roomy(360, 1.15), roomy(375, 1.235)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect([roomy(411, Math.fround(1.3)), roomy(440, 2)]).toEqual([false, false]);
+  });
+
+  it("lets a person's row share its lines where a phone has the narrowest one's room", () => {
+    // The ordinary size, and an iPhone's next: from an iPhone SE on.
+    for (const width of [375, 384, 402, 411, 440]) expect(shared(width, 1)).toBe(true);
+    for (const width of [320, 360]) expect(shared(width, 1)).toBe(false);
+    expect([shared(375, 1.118), shared(402, 1.118)]).toEqual([true, true]);
+    // The one after: no longer on an iPhone SE.
+    expect([shared(375, 1.235), shared(402, 1.235)]).toEqual([false, true]);
+    // At a larger text never, however wide the phone.
+    expect([shared(440, Math.fround(1.3)), shared(1024, 2)]).toEqual([false, false]);
+  });
+
+  it("stands a break's words beside its clock only where they are whole on two lines", () => {
+    // The ordinary size: beside it from an iPhone of 390 points on.
+    for (const width of [390, 402, 411, 440])
+      expect(besideTimer(width, 1, "0:41:07")).toBe(120);
+    for (const width of [320, 360, 375, 384])
+      expect(besideTimer(width, 1, "0:41:07")).toBe(null);
+    // From ten hours on the clock is a figure longer.
+    expect([
+      besideTimer(402, 1, "10:41:07"),
+      besideTimer(411, 1, "10:41:07"),
+      besideTimer(440, 1, "10:41:07"),
+    ]).toEqual([null, null, 120]);
+    // At a larger text they need a wider phone, and grow with it.
+    expect(besideTimer(402, 1.118, "0:41:07")).toBe(null);
+    expect(besideTimer(440, 1.118, "0:41:07")).toBeCloseTo(134.16);
+    for (const text of [1.235, 1.353, 1.64, 3.12])
+      expect(besideTimer(440, text, "0:41:07")).toBe(null);
+  });
+
+  it("stands short things two and two only where their longest word is whole", () => {
+    // The ordinary size: from an iPhone SE on, and not on the commonest small Android.
+    for (const width of [375, 384, 402, 411, 440]) expect(paired(width, 1)).toBe(true);
+    for (const width of [320, 360]) expect(paired(width, 1)).toBe(false);
+    // An iPhone's two next sizes, and Android's: a wider phone alone.
+    expect([paired(402, 1.118), paired(440, 1.118)]).toEqual([false, true]);
+    expect([paired(402, 1.235), paired(440, 1.235)]).toEqual([false, true]);
+    expect([paired(411, 1.15), paired(448, 1.15)]).toEqual([false, true]);
+    // At a larger text never, however wide the phone.
+    expect([paired(440, Math.fround(1.3)), paired(1024, 2)]).toEqual([false, false]);
+  });
+
+  it("stands an invoice's two lesser buttons side by side only where their words are whole", () => {
+    // The ordinary size: on every phone, the narrowest too.
+    for (const width of [320, 360, 375, 402, 411, 440])
+      expect(abreast(width, 1)).toBe(true);
+    // The next sizes: not at 320 points.
+    expect([abreast(320, 1.15), abreast(360, 1.15), abreast(375, 1.235)]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    // A larger text needs a wider phone.
+    expect([abreast(360, 1.3), abreast(402, 1.353), abreast(411, 1.5)]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    // At the largest never, however wide the phone.
+    expect(abreast(1024, 2)).toBe(false);
+  });
+
+  it("stands an amount beside its customer's name only where the longest word is whole", () => {
+    const [short, long] = ["Harbor View Condos", "Construcciones Medina"];
+    // The ordinary size: on every phone, but for the longest words on the narrowest.
+    for (const width of [320, 360, 375, 402, 411, 440])
+      expect(level(width, 1, short, "$2,485.00")).toBe(true);
+    expect([level(320, 1, long, "$2,485.00"), level(360, 1, long, "$2,485.00")]).toEqual([
+      false,
+      true,
+    ]);
+    // The next sizes, and a small iPhone's largest before the accessibility ones.
+    expect([
+      level(360, 1.15, short, "$12,485.00"),
+      level(360, 1.15, long, "$2,485.00"),
+    ]).toEqual([true, false]);
+    expect([
+      level(375, 1.353, short, "$2,485.00"),
+      level(375, 1.353, long, "$2,485.00"),
+    ]).toEqual([true, false]);
+    // At the largest never, however wide the phone.
+    expect(level(1024, 2, short, "$2,485.00")).toBe(false);
   });
 
   it("sets an answer's age beside a title on one line, on two, or on the page", () => {
@@ -53,10 +153,12 @@ describe("the layout classes", () => {
     expect(textClass(1)).toBe("default");
     expect(textClass(1.29)).toBe("default");
     expect(textClass(1.3)).toBe("large");
-    expect(textClass(1.79)).toBe("large");
-    // Android's largest, and iOS's accessibility sizes.
-    expect(textClass(2)).toBe("huge");
-    expect(textClass(3.1)).toBe("huge");
+    expect(textClass(1.5)).toBe("large");
+    // Android's own steps come in single precision: 1.2999999523162842.
+    expect(textClass(Math.fround(1.3))).toBe("large");
+    // iOS's accessibility sizes, from the first, and Android's largest two.
+    expect([textClass(1.64), textClass(3.12)]).toEqual(["huge", "huge"]);
+    expect([textClass(Math.fround(1.8)), textClass(2)]).toEqual(["huge", "huge"]);
   });
 
   it("says what of a scrolling view is hidden over it and under its foot", () => {

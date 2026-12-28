@@ -169,10 +169,11 @@ also uses.
   default and the largest text, in both languages, and one iPhone and one emulator at the
   text size between (`mid`). Android 7 (API 24, the app's floor) runs only when named. The
   sweep's steps run in flows of their own (`apps/mobile/.maestro/sweep/flows.json`), each from a
-  copy of one demo template, so a flow fails and is retried alone. Cells run in lanes, each
-  with its own API, database and folder; a run is named by the app's fingerprint (the tree
-  less the sweep's harness, the tests, `.claude/` and Markdown) and goes on where it
-  stopped. The whole matrix runs once a release, and a release is opened only on a tree
+  copy of one demo template, so a flow fails and is retried alone; a state no cell draws in a
+  way of its own is a step of the cells it names (`on`). Cells run in lanes, each with its own
+  API, database and folder; a run is named by the app's fingerprint (the tree less the sweep's
+  harness, the tests, `.claude/` and Markdown) and goes on where it stopped. The whole
+  matrix runs once a release, and a release is opened only on a tree
   with a clean whole run recorded; a batch sweeps the flows that hold the steps its change
   can break, on the iPhone SE at the largest text (`apps/mobile/.maestro/affected.sh`).
   The owner's own Moto g04s and iPhone are the walk's.

@@ -8,10 +8,12 @@ const las = (time: string) => (/^1:/.test(time) ? "la" : "las");
 const end = (text: string) => (text.endsWith(".") ? text : `${text}.`);
 // A time held to one line: "5:00 p. m." never parts from its "p. m.".
 const NBSP = String.fromCharCode(0xa0);
+// Seconds as they count down: one figure keeps the room of two, so that its line never moves.
+const FIGURE = String.fromCharCode(0x2007);
+const counted = (seconds: number) => String(seconds).padStart(2, FIGURE);
 const nb = (time: string) => String(time).replace(/ /g, NBSP);
 
 export const es: Catalog = {
-  appName: "TRADER",
   loading: "Cargando…",
   saving: "Guardando…",
   retry: "Intentar de nuevo",
@@ -22,11 +24,11 @@ export const es: Catalog = {
     discard: "Descartar",
     kept: "Lo que elegiste se queda aquí.",
     signInEnded: "El sistema de la oficina no aceptó este inicio de sesión.",
+    cancel: "Cancelar",
   },
   signIn: {
     title: "Acceso del equipo",
     google: "Continuar con Google",
-    apple: "Continuar con Apple",
     or: "o",
     keySignIn: (name) => `Iniciar sesión con ${name}`,
     helper: "Te enviaremos un código.",
@@ -42,12 +44,12 @@ export const es: Catalog = {
     checking: "Revisando…",
     submit: "Iniciar sesión",
     resend: "Enviar otro código",
-    resendIn: (seconds) => `Enviar otro código en ${seconds} s`,
+    resendIn: (seconds) => `Enviar otro código en ${counted(seconds)}${NBSP}s`,
     change: "Usar otro número o correo",
     lastNumber: "La última vez en este teléfono iniciaste sesión con este número.",
     lastEmail: "La última vez en este teléfono iniciaste sesión con este correo.",
     sendToNumber: (number) => `Enviar un código al ${number}`,
-    sendToEmail: (email) => `Enviar un código a\n${email}`,
+    sendToEmail: (email) => `Enviar un código${NBSP}a\n${email}`,
     codeResent: "Te enviamos un código nuevo.",
     notAdded: "Ninguna empresa ha agregado este acceso. Pregunta en la oficina.",
     notAddedApple:
@@ -88,8 +90,9 @@ export const es: Catalog = {
     notNow: "Ahora no",
     failed: "No se pudo completar. Puedes activarlo después en la pestaña Yo.",
     meLabel: (name) => `Iniciar sesión con ${name}`,
-    meOn: "Activado. Solo en este teléfono. Cerrar sesión lo conserva.",
-    meOff: "Desactivado. Solo en este teléfono. Cerrar sesión lo conserva.",
+    meOn: "Activado.",
+    meOff: "Desactivado.",
+    meKept: "Solo en este teléfono. Cerrar sesión lo conserva.",
   },
   tabs: {
     today: "Hoy",
@@ -100,19 +103,11 @@ export const es: Catalog = {
     me: "Yo",
   },
   kept: {
+    noAnswer: "El sistema de la oficina no respondió.",
+    stood: (time) => end(`Así estaba a ${las(time)} ${nb(time)}`),
+    stoodOn: (day, time) => end(`Así estaba el ${day} a ${las(time)} ${nb(time)}`),
+    readsAgain: "Se vuelve a leer cuando este teléfono llegue a la oficina.",
     needsConnection: "Un cambio necesita conexión.",
-    asOf: (time) =>
-      `${end(`Así estaba a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
-    asOfDay: (day, time) =>
-      `${end(`Así estaba el ${day} a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
-    refusedAsOf: (time) =>
-      end(
-        `El sistema de la oficina no aceptó este inicio de sesión. Así estaba a ${las(time)} ${nb(time)}`,
-      ),
-    refusedAsOfDay: (day, time) =>
-      end(
-        `El sistema de la oficina no aceptó este inicio de sesión. Así estaba el ${day} a ${las(time)} ${nb(time)}`,
-      ),
   },
   schedule: {
     title: "Horario",
@@ -191,11 +186,11 @@ export const es: Catalog = {
     subtotal: "Subtotal",
     tax: "Impuesto",
     total: "Total",
-    owed: (amount) => `${amount} por cobrar`,
+    owed: (amount) => `${amount}${NBSP}por${NBSP}cobrar`,
     paidInFull: "Pagada por completo",
     payments: "Pagos",
     noPayments: "Todavía no se ha anotado ningún pago.",
-    paymentLine: (amount, day, method) => `${amount} · ${day} · ${method}`,
+    paymentLine: (amount, day, method) => `${amount}${NBSP}· ${day}${NBSP}· ${method}`,
     reversal: "Anulación de pago",
     reversed: "Pago anulado",
     sends: "Correos",
@@ -206,17 +201,17 @@ export const es: Catalog = {
     failedTo: (to, day, time) =>
       end(`Falló: no se envió a ${to} el ${day} a ${las(time)} ${nb(time)}`),
     pdf: "Ver el PDF",
-    pdfOpening: "Abriendo el PDF…",
+    pdfOpening: "Abriendo…",
     pdfFailed: "No se pudo abrir el PDF. Inténtalo de nuevo, o descárgalo en la oficina.",
     email: "Enviar por correo al cliente",
-    emailOf: (n) => `Enviar la factura ${n} por correo`,
+    emailOf: (n) => `Enviar la factura${NBSP}${n} por correo`,
     emailExplain:
       "Envía esta factura como PDF. Cada envío queda anotado aquí, haya salido o no.",
     sendTo: "Enviar a",
     send: "Enviar factura",
     sending: "Enviando…",
     sent: (to) => `Enviada a ${to}.`,
-    badAddress: "Escribe una dirección de correo, como nombre@ejemplo.com.",
+    badAddress: "Escribe una dirección de correo, como\nnombre@ejemplo.com.",
     sendProblem: {
       mail_not_configured:
         "El correo todavía no está configurado para esta oficina. No se envió nada.",
@@ -236,7 +231,7 @@ export const es: Catalog = {
         "No llegó respuesta. Revisa la conexión de este teléfono e inténtalo de nuevo: el mismo correo nunca se envía dos veces.",
     },
     pay: "Anotar un pago",
-    payOf: (n) => `Anotar un pago en la factura ${n}`,
+    payOf: (n) => `Anotar un pago en la factura${NBSP}${n}`,
     payExplain:
       "Una nota del dinero que pagó el cliente. TRADER no cobra ni mueve dinero.",
     amount: "Importe",
@@ -255,7 +250,7 @@ export const es: Catalog = {
     note: "Nota (opcional)",
     record: "Anotar pago",
     recording: "Anotando…",
-    recorded: (amount, n) => `Pago de ${amount} anotado en la factura ${n}.`,
+    recorded: (amount, n) => `Pago de ${amount} anotado en la factura${NBSP}${n}.`,
     payProblem: {
       bad_amount: "Escribe el importe pagado, mayor que cero.",
       overpaid: (owed) => `Eso es más que los ${owed} que quedan por cobrar.`,
@@ -267,7 +262,6 @@ export const es: Catalog = {
       failed:
         "No llegó respuesta. Revisa la conexión de este teléfono e inténtalo de nuevo: el mismo pago nunca se anota dos veces.",
     },
-    cancel: "Cancelar",
   },
   today: {
     title: "Hoy",
@@ -287,8 +281,6 @@ export const es: Catalog = {
         "El sistema de la oficina no aceptó este inicio de sesión. Inicia sesión de nuevo.",
     },
     off: "No estás trabajando.",
-    working: (job, since) => end(`Trabajando en ${job} desde ${las(since)} ${since}`),
-    paused: (job) => `En descanso en ${job}.`,
     clockIn: "Marcar entrada",
     clockInAt: (job) => `Marcar entrada en ${job}`,
     pickToClockIn: "Elige una obra arriba para marcar entrada.",
@@ -299,13 +291,11 @@ export const es: Catalog = {
     hoursToday: (hours) => `${hours} trabajadas hoy`,
     timerSpoken: (hours, minutes) =>
       `${hours} ${hours === 1 ? "hora" : "horas"}, ${minutes} ${minutes === 1 ? "minuto" : "minutos"}`,
-    shiftNow: (job, start, end) => `Tu turno: ${job}, ${start}–${end}.`,
     shiftLater: (job, start) =>
       `${end(`Tu próximo turno es en ${job} a ${las(start)} ${start}`)} Puedes marcar entrada ${EARLY_MINUTES} minutos antes.`,
     noMoreShifts: "No tienes más turnos hoy.",
     noShift: "No tienes turno hoy.",
-    tomorrow: (day) => `Mañana · ${day}`,
-    attention: "Requiere atención",
+    tomorrow: (day) => `Mañana${NBSP}· ${day}`,
     // One piece that breaks only between its two times, before the "a".
     shiftHours: (start, end) => `De${NBSP}${nb(start)} a${NBSP}${nb(end)}`,
     onTheClock: "Trabajando",
@@ -545,7 +535,7 @@ export const es: Catalog = {
     noShift: "Sin turno hoy",
     earlierTitle: "Siguen trabajando desde otro día",
     earlierRow: (job, day) => `En ${job} desde el ${day}.`,
-    addAny: "Agregar un turno hoy",
+    addToday: "Agregar un turno hoy",
     person: {
       shifts: "Turnos de hoy",
       noShifts: "Sin turno hoy.",
@@ -553,7 +543,6 @@ export const es: Catalog = {
       whatsApp: "Escribir por WhatsApp",
       whatsAppSpoken: (name) => `Escribir a ${name} por WhatsApp`,
       noPhone: "No hay teléfono de esta persona.",
-      add: "Agregar un turno hoy",
       move: "Mover a otra obra",
     },
     form: {
@@ -567,7 +556,6 @@ export const es: Catalog = {
       end: "Termina",
       earlier: (what) => `${what}: 15 minutos antes`,
       later: (what) => `${what}: 15 minutos después`,
-      addTitle: "Agregar un turno hoy",
       addSave: "Agregar el turno",
       added: "Turno agregado.",
       moveTitle: (name) => `Mover a ${name}`,
@@ -577,7 +565,6 @@ export const es: Catalog = {
       moveTell: "Avísale: cambia de obra en su propio teléfono.",
       moveSave: "Mover",
       moved: "Listo, movido.",
-      cancel: "Cancelar",
       pickBoth: "Elige una persona y una obra.",
       pickPerson: "Elige una persona.",
       pickJob: "Elige una obra.",
@@ -613,7 +600,7 @@ export const es: Catalog = {
       setLocation: "Fijar aquí la ubicación de la obra",
       confirmTitle: "¿Fijar la ubicación aquí?",
       confirmBody: (job, metres) =>
-        `Donde estás parado pasa a ser la ubicación de ${job}. Marcar entrada a más de ${metres} m deja un aviso para la oficina.`,
+        `Donde estás parado pasa a ser la ubicación de ${job}. Marcar entrada a más de ${metres}${NBSP}m deja un aviso para la oficina.`,
       confirm: "Fijarla aquí",
       locating: "Buscando dónde estás…",
       noFix:
@@ -641,7 +628,6 @@ export const es: Catalog = {
     adding: "Agregando…",
     again: "Enviar otro código",
     other: "Usar otro correo",
-    cancel: "Cancelar",
     added: "Agregado. También puedes iniciar sesión con este correo.",
     refused: {
       company_closed: "La empresa de demostración no puede agregar un correo.",
@@ -700,7 +686,6 @@ export const es: Catalog = {
     errorBody:
       "No se perdió nada en este teléfono: tus horas se guardan y se envían como siempre. Inténtalo de nuevo.",
     goToToday: "Ir a Hoy",
-    tryAgain: "Intentar de nuevo",
     reference: "Referencia",
   },
   me: {

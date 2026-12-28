@@ -1,0 +1,21 @@
+# Me's row that adds an email, pressed, and its sheet. Me has no foot: the row is brought over
+# the tabs, and an eighth of the screen more brings all of it clear of them at any text size.
+# Not centred: on the largest iPhone at the largest text that took it up under the band, where
+# the press found the band's chip.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: over-foot.yaml
+    env:
+      NAME: "add-email"
+      TAB: "tab-me"
+- swipe:
+    start: 3%, 50%
+    end: 3%, 38%
+    duration: 800
+- tapOn:
+    id: "add-email"
+- extendedWaitUntil:
+    visible:
+      id: "add-email-sheet"
+    timeout: 10000

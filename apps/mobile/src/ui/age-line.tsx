@@ -80,8 +80,8 @@ export function AgeLine({
   );
 }
 
-// The words that ask again, inside the button that does: the card over a screen with no
-// connection has them too (ui/kept-offline.tsx).
+// The words that ask again, inside the button that does: the card over a screen that could
+// not be read has them too (ui/kept-offline.tsx).
 export function CheckNow({
   asking,
   style,

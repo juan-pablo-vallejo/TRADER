@@ -195,8 +195,9 @@ describe("every sheet", () => {
     for (const [file, tag] of pages) {
       const id = /testID="([^"]+)"/.exec(tag)?.[1];
       const cross = /\bcloseID="[^"]+"/.test(tag);
-      // One answer leaves at once, and the other is the act, which waits its half second.
-      const answers = /<Button\b/.test(tag) && /<SheetAct\b/.test(tag);
+      // Both answers stand where the finger was, and wait out the half second.
+      const answers =
+        (tag.match(/<SheetAct\b/g) ?? []).length === 2 && !/<Button\b/.test(tag);
       expect([file, id, cross || answers]).toEqual([file, id, true]);
       // A form is left by its X also where its Cancel has no room.
       if (/\bform=/.test(tag)) expect([file, id, cross]).toEqual([file, id, true]);

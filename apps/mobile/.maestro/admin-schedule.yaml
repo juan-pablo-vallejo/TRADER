@@ -174,13 +174,14 @@ appId: app.jpteq.trader
     timeout: 15000
 # Remove, on the day it was moved to: no question, a toast with Undo.
 # Back to the top of the page: a scroll up until the day shows stops with the strip under
-# the band, which Maestro counts as on screen and where a tap does nothing.
+# the band, which Maestro counts as on screen and where a tap does nothing. The drags run in
+# the page's margin: where a page is too short to scroll, a drag over a row presses it.
 - repeat:
     times: 2
     commands:
       - swipe:
-          start: 50%, 35%
-          end: 50%, 85%
+          start: 3%, 35%
+          end: 3%, 85%
 - waitForAnimationToEnd
 # A tap while the page still settles from the scroll can miss: chosen is checked.
 - retry:
@@ -246,8 +247,8 @@ appId: app.jpteq.trader
     times: 2
     commands:
       - swipe:
-          start: 50%, 35%
-          end: 50%, 85%
+          start: 3%, 35%
+          end: 3%, 85%
 - waitForAnimationToEnd
 - tapOn:
     id: "schedule-week-next"
@@ -284,8 +285,8 @@ appId: app.jpteq.trader
     times: 2
     commands:
       - swipe:
-          start: 50%, 35%
-          end: 50%, 85%
+          start: 3%, 35%
+          end: 3%, 85%
 - waitForAnimationToEnd
 - tapOn:
     id: "schedule-week-previous"

@@ -13,7 +13,15 @@ import {
 
 import type { Api } from "../api";
 import { textClass } from "../layout";
-import { offeredEnd, quarterAfter, refusalOf, type Refusal } from "../sync/crew";
+import {
+  minutes,
+  offeredEnd,
+  QUARTER,
+  quarterAfter,
+  refusalOf,
+  type Refusal,
+  wall,
+} from "../sync/crew";
 import { size, space } from "../theme";
 
 export type Week = Awaited<ReturnType<Api["shift"]["week"]["query"]>>;
@@ -33,18 +41,18 @@ export const weekDays = (weekStart: string): string[] =>
 
 // How many of the week's days stand in a row of its strip: all seven where each is a whole
 // 48 pt target between the page's edges, else four (Monday to Thursday over Friday to
-// Sunday). The text classes are layout.ts's: from `large` a day's words need four a row,
-// and at `huge` two.
-export function stripColumns(windowWidth: number, fontScale: number): 7 | 4 | 2 {
-  const text = textClass(fontScale);
-  if (text === "huge") return 2;
-  if (text === "large") return 4;
-  return windowWidth - 2 * space[4] >= 7 * size.target ? 7 : 4;
+// Sunday), as at any larger text (layout.ts), whose words need the room.
+export function stripColumns(windowWidth: number, fontScale: number): 7 | 4 {
+  const seven = windowWidth - 2 * space[4] >= 7 * size.target;
+  return seven && textClass(fontScale) === "default" ? 7 : 4;
 }
 
-// The space between a row's days: the page's own, or the less that is left beside seven
-// whole targets, so Sunday is never past the page's edge.
-export function stripGap(windowWidth: number, columns: number): number {
+// The space between the days: the page's own, or the less that is left beside seven whole
+// targets, so Sunday is never past the page's edge; half the page's at the largest text, where
+// "Wed" fills its day.
+export function stripGap(windowWidth: number, fontScale: number): number {
+  if (textClass(fontScale) === "huge") return space[1];
+  const columns = stripColumns(windowWidth, fontScale);
   const left = windowWidth - 2 * space[4] - columns * size.target;
   return Math.min(space[2], left / (columns - 1));
 }
@@ -114,12 +122,6 @@ export const lacking = (
     : jobId === null
       ? "pickBoth"
       : "pickPerson";
-
-const QUARTER = 15;
-const minutes = (wall: string) =>
-  Number(wall.slice(0, 2)) * 60 + Number(wall.slice(3, 5));
-const wall = (total: number) =>
-  `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 
 // Where "End early at" starts: the time now while the shift is under way, as the office
 // offers it, else the quarter hour before its end, the nearest end the server takes.

@@ -23,7 +23,7 @@ appId: app.jpteq.trader
       id: "sign-in-last"
     timeout: 30000
 - assertVisible: "La última vez en este teléfono iniciaste sesión con este .*"
-- assertVisible: "Enviar un código a.*"
+- assertVisible: "Enviar un código.a.*"
 - takeScreenshot: sign-in-kept-es
 - tapOn:
     id: "sign-in-different"

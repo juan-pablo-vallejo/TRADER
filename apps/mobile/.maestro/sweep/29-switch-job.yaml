@@ -16,6 +16,12 @@ appId: app.jpteq.trader
       NAME: "clock-resume"
 - tapOn:
     id: "clock-resume"
+# Switch stands in the job's card, over the button just tapped: at the largest text the page
+# has been scrolled past it.
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none
 - runFlow:
     file: second-act.yaml
     env:

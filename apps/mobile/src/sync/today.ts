@@ -13,7 +13,7 @@ import {
   wallClock,
 } from "@trader/api/contract";
 
-import { dayName, duration, timeOfDay, wallTime } from "../format";
+import { asItStood, dayName, duration, timeOfDay, wallTime } from "../format";
 import type { Catalog, Language } from "../i18n/catalog";
 import { metresBetween } from "./place";
 import { clockState, offerAt, type ClockState } from "./clock";
@@ -517,17 +517,37 @@ export function heldWords(
 export const stampsOn = (data: PullOutput | null): boolean =>
   data !== null && data.locationStamps;
 
+// Whether the office's system gave a phone with a connection no answer: the last cycle
+// reached nobody, or its pull did not come back. Not while the phone says it has no
+// connection, nor before a first cycle has ended, nor of a system that answered that it is
+// held.
+export const noAnswerCame = (last: CycleResult | null, online: boolean | null): boolean =>
+  online !== false &&
+  (last?.outcome === "unreachable" || (last?.outcome === "synced" && !last.pulled));
+
 // Older than this, the schedule on the phone is said to be possibly out of date, on Week and
 // where Today gives no clock-in because of it, with what checks it: a connection or, while
-// the server refuses the sign-in, a new one.
+// the server refuses the sign-in, a new one. Where the office's system did not answer, that
+// and when the schedule is from, in the words of an admin's card (admin/kept.ts).
 const STALE_MS = 60 * 60_000;
-type ScheduleAge = { pulledAt: number; now: number; refused: boolean };
+type ScheduleAge = {
+  pulledAt: number;
+  now: number;
+  timeZone: string;
+  refused: boolean;
+  // noAnswerCame, above.
+  unanswered: boolean;
+};
 export function staleWords(
-  { pulledAt, now, refused }: ScheduleAge,
-  t: Pick<Catalog, "week">,
+  { pulledAt, now, timeZone, refused, unanswered }: ScheduleAge,
+  language: Language,
+  t: Pick<Catalog, "kept" | "week">,
 ): string | null {
   if (now - pulledAt <= STALE_MS) return null;
-  return refused ? t.week.staleSignIn : t.week.stale;
+  if (refused) return t.week.staleSignIn;
+  return unanswered
+    ? `${t.kept.noAnswer} ${asItStood(pulledAt, now, timeZone, language, t.kept)}`
+    : t.week.stale;
 }
 
 // What Today says where the schedule gives no clock-in now: no shift today, none left, or
@@ -537,9 +557,9 @@ export function noShiftWords(
   offer: Exclude<ReturnType<typeof offerAt>, { kind: "eligible" }>,
   schedule: ScheduleAge,
   language: Language,
-  t: Pick<Catalog, "today" | "week">,
+  t: Pick<Catalog, "kept" | "today" | "week">,
 ): { kind: "none" | "over" | "later"; said: string; old: string | null } {
-  const old = staleWords(schedule, t);
+  const old = staleWords(schedule, language, t);
   if (offer.kind === "none") return { kind: "none", said: t.today.noShift, old };
   if (offer.next === null) return { kind: "over", said: t.today.noMoreShifts, old };
   const { shift, start } = offer.next;

@@ -27,7 +27,15 @@ appId: app.jpteq.trader
                 visible:
                   id: "me"
                 timeout: 5000
-      - tapOn:
-          id: "language-es"
+      # Until the screen is in Spanish: a press made as Me settles can be lost too, and the
+      # cell would be drawn in English.
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: "language-es"
+            - extendedWaitUntil:
+                visible: "Idioma"
+                timeout: 5000
       - runFlow:
           file: sign-out.yaml

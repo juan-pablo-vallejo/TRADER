@@ -16,5 +16,7 @@ appId: app.jpteq.trader
     id: "tab-week"
 - assertVisible:
     id: "week-empty"
-- assertVisible:
-    id: "hours-empty"
+# The hours stand under the shifts.
+- scrollUntilVisible:
+    element:
+      id: "hours-empty"

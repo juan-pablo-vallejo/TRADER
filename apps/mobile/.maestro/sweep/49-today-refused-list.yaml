@@ -1,0 +1,19 @@
+# The day's list with refused entries: the server has refused both of the step before. The last
+# one has the card, those before it stand first in the list. The API is given back at once, as
+# 33-sync-refused.yaml says.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: read-again.yaml
+- extendedWaitUntil:
+    notVisible: ".*(Saved on phone|Guardado en el teléfono).*"
+    timeout: 90000
+- extendedWaitUntil:
+    visible:
+      id: "today-refused"
+    timeout: 10000
+- runFlow:
+    file: over-foot.yaml
+    env:
+      NAME: "today-entry-1"
+      TAB: "tab-today"

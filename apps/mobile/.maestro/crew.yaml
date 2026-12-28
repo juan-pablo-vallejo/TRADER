@@ -29,14 +29,28 @@ appId: app.jpteq.trader
     id: "crew-add"
 - assertVisible:
     id: "add-sheet"
+# A tap while the sheet still slides in lands where the name was: chosen is checked.
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element: "Sam Carter"
     centerElement: true
-- tapOn: "Sam Carter"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Sam Carter"
+      - assertVisible:
+          text: "Sam Carter"
+          selected: true
 - scrollUntilVisible:
     element: "Harbor View unit 4B"
     centerElement: true
-- tapOn: "Harbor View unit 4B"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Harbor View unit 4B"
+      - assertVisible:
+          text: "Harbor View unit 4B"
+          selected: true
 - takeScreenshot: crew-add
 - tapOn:
     id: "form-save"

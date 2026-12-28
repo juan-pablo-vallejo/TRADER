@@ -1,0 +1,21 @@
+# Record a payment's sheet with more typed than is owed; opened again where it closed
+# (close-sheets.yaml, KEPT).
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      notVisible:
+        id: "pay-sheet"
+    commands:
+      - runFlow:
+          file: 42-invoice-pay.yaml
+          env:
+            SHEET: none
+- scrollUntilVisible:
+    element:
+      id: "pay-amount"
+- tapOn:
+    id: "pay-amount"
+- eraseText: 10
+- inputText: "900"
+- waitForAnimationToEnd

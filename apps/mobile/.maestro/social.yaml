@@ -29,6 +29,11 @@ appId: app.jpteq.trader
 - tapOn:
     id: "sign-in-address"
 - inputText: ${EMAIL}
+# With the keyboard up the page may have scrolled the button away.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-google"
+    direction: UP
 - tapOn:
     id: "sign-in-google"
 - extendedWaitUntil:
@@ -52,6 +57,10 @@ appId: app.jpteq.trader
       - tapOn:
           id: "sign-in-address"
       - inputText: ${EMAIL}
+      - scrollUntilVisible:
+          element:
+            id: "sign-in-apple"
+          direction: UP
       - tapOn:
           id: "sign-in-apple"
       - extendedWaitUntil:

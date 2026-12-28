@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 
+import { NBSP } from "../format";
 import { useStrings } from "../i18n";
 import { entryState } from "../sync/day-entries";
 import { entryNote } from "../sync/entry";
@@ -20,7 +21,7 @@ import { border, color, grows, icon, size, space } from "../theme";
 import { AskOffice } from "./ask-office";
 import { Button, text } from "./controls";
 import { EntryRow } from "./day-entries";
-import { Notice } from "./notice";
+import { NoticeBox, noticeText } from "./notice";
 import { Press } from "./press";
 import { Card } from "./rows";
 import { Sheet, SheetPage } from "./sheet";
@@ -173,7 +174,7 @@ export function SyncChip() {
         />
         <Text style={[text.secondary, styles.word, { color: look.ink }]}>
           {word}
-          {where.unsent > 0 ? ` · ${String(where.unsent)}` : ""}
+          {where.unsent > 0 ? `${NBSP}·${NBSP}${String(where.unsent)}` : ""}
         </Text>
       </Press>
       <Sheet visible={open} onClose={() => setOpen(false)}>
@@ -189,9 +190,15 @@ export function SyncChip() {
             </Text>
           )}
           {where.wrongClock && (
-            <Notice flag testID="sync-wrong-clock" accessibilityRole="alert">
-              {t.sync.wrongClock}
-            </Notice>
+            <NoticeBox>
+              <Text
+                testID="sync-wrong-clock"
+                style={noticeText.words}
+                accessibilityRole="alert"
+              >
+                {t.sync.wrongClock}
+              </Text>
+            </NoticeBox>
           )}
           {waits.length === 0 ? (
             <Text testID="sync-nothing" style={text.body}>

@@ -44,7 +44,7 @@ appId: app.jpteq.trader
     id: "today-entry-0"
 - takeScreenshot: today-working
 # The sheet slides in: wait for it, then read it. The tap is near the card's top, where the
-# tab bar never covers it (sweep/06-job-sheet.yaml).
+# page's foot never covers it (sweep/06-job-sheet.yaml).
 - tapOn:
     id: "job-card"
     point: "50%,10%"
@@ -100,9 +100,13 @@ appId: app.jpteq.trader
 # Asked once, and "Keep working" changes nothing.
 - tapOn:
     id: "clock-out-cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "clock-out-sheet"
+    timeout: 10000
 - assertVisible:
     id: "clock-working"
-# Two quick taps on Clock out: the second lands where the sheet's own Clock out comes up, and
+# Two quick taps on Clock out: the second lands on an answer that comes up under the finger, and
 # is not taken. The question still stands, and nothing was recorded.
 - tapOn:
     id: "clock-out"
@@ -124,7 +128,9 @@ appId: app.jpteq.trader
 # The other tabs draw with what was just recorded.
 - tapOn:
     id: "tab-week"
-- assertVisible:
-    id: "hours-row-0"
+# The hours stand under the shifts.
+- scrollUntilVisible:
+    element:
+      id: "hours-row-0"
 - tapOn:
     id: "tab-today"

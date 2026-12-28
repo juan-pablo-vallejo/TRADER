@@ -1,0 +1,44 @@
+# The other language, chosen before anyone signs in: the whole page in it, and the address typed
+# before still there. The button names the language it goes to, so it reads the cell's own once
+# pressed. The step after this one turns it back.
+appId: app.jpteq.trader
+---
+- scrollUntilVisible:
+    element:
+      id: "sign-in-different|sign-in-address"
+    centerElement: true
+- runFlow:
+    when:
+      visible:
+        id: "sign-in-different"
+    commands:
+      - tapOn:
+          id: "sign-in-different"
+- scrollUntilVisible:
+    element:
+      id: "sign-in-address"
+    centerElement: true
+- tapOn:
+    id: "sign-in-address"
+- inputText: ${LUIS}
+# With the keyboard up the page may have scrolled the band away.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-language"
+    direction: UP
+- tapOn:
+    id: "sign-in-language"
+- runFlow:
+    when:
+      true: ${LANG == "es"}
+    commands:
+      - extendedWaitUntil:
+          visible: "Español"
+          timeout: 10000
+- runFlow:
+    when:
+      true: ${LANG != "es"}
+    commands:
+      - extendedWaitUntil:
+          visible: "English"
+          timeout: 10000

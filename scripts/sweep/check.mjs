@@ -27,6 +27,13 @@ import { pathToFileURL } from "node:url";
 const console = new Console(process.stdout, process.stderr);
 
 const APP = "app.jpteq.trader";
+// What the phone says while it waits, which ends in an ellipsis on purpose (the phone's two
+// catalogs, apps/mobile/src/i18n).
+const BUSY =
+  /(Adding|Checking|Finding where you are|Loading|Opening|Recording|Saving|Sending|Undoing|Abriendo|Agregando|Anotando|Buscando dónde estás|Cargando|Deshaciendo|Enviando|Guardando|Revisando)…$/;
+const PLATES = ["band", "foot", "sheet-head", "toast"];
+// A page that stands over the tabs, which stay mounted under it (ui/update-required.tsx).
+const COVER = "update-required";
 const STATEFUL_ANDROID = /\.(RadioButton|CheckBox|Switch|ToggleButton)$|TabWidget|\.Tab$/;
 
 // Maestro's tree, as the one shape.
@@ -63,6 +70,7 @@ export function fromMaestro(root, platform, density) {
       (a.text ?? "").trim() ||
       (platform === "ios" ? (a.accessibilityText ?? "").trim() : "");
     const index = nodes.length;
+    const plate = PLATES.includes(id);
     nodes.push({
       parent,
       box,
@@ -82,33 +90,42 @@ export function fromMaestro(root, platform, density) {
       foreign,
       scrolls: clip !== null,
       parentBox: outer,
-      // The band, a foot, a sheet's head and the tab bar stay put while the screen scrolls
-      // beneath them (the app's `band`, `foot`, `sheet-head` and `tab-` ids), and so does what
-      // they hold; so does iOS's status bar, the strip at the screen's very top ("Carrier",
-      // the clock, "Not charging").
+      // The band, open or shut, a foot, a sheet's head, a toast and the tab bar stay put while
+      // the screen scrolls beneath them (the app's PLATES and `tab-` ids), and so does what they
+      // hold: React Native often lays a painted view under what it holds, so the tree has that
+      // after it, beside it. So does iOS's status bar, the strip at the screen's very top
+      // ("Carrier", the clock, "Not charging").
       pinned:
-        id === "band" ||
-        id === "foot" ||
-        id === "sheet-head" ||
+        plate ||
         id.startsWith("tab-") ||
-        (parent >= 0 && nodes[parent].pinned) ||
+        (parent >= 0 &&
+          (nodes[parent].pinned ||
+            (box !== null &&
+              nodes[parent].plate !== undefined &&
+              inside(box, nodes[parent].plate)))) ||
         (platform === "ios" && box !== null && box[1] <= 4 && box[3] <= 60),
       truncated: id.endsWith("-truncated"),
       // "-broken", or "-broken-truncated" when both apply (ui/text.tsx).
       broken: /-broken(-truncated)?$/.test(id),
       narrow: false,
-      ellipsisAllowed: false,
+      ellipsisAllowed: BUSY.test(text),
       // iOS's scroll indicator says how far down it is ("0%", "100%"): no text of the app's.
       hidden:
         /^\d+%$/.test(text) ||
         !ours ||
+        (covered && a["important-for-accessibility"] === "false") ||
         (box !== null && box[2] - box[0] <= 0 && box[3] - box[1] <= 0),
     });
+    if (plate && box !== null && parent >= 0) nodes[parent].plate = box;
     // A scrolling view cuts what it holds: Android gives a node's visible part.
     const next = a.scrollable === "true" && box ? box : clip;
     const has = box && box[2] - box[0] > 0 ? box : outer;
     for (const child of node.children ?? []) walk(child, index, next, has);
   };
+  // Under a cover the app keeps from a screen reader what nobody sees there.
+  const covers = (node) =>
+    node.attributes?.["resource-id"] === COVER || (node.children ?? []).some(covers);
+  const covered = covers(root);
   walk(root, -1, null, null);
   // A control names itself or by the words beneath it.
   const named = new Set();

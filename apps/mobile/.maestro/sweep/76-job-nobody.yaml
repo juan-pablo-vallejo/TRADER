@@ -1,0 +1,15 @@
+# A jobsite's sheet with nobody there yet, no address and no location.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- runFlow:
+    file: crew-view.yaml
+    env:
+      VIEW: job
+- runFlow:
+    file: 21-crew-job.yaml
+- extendedWaitUntil:
+    visible:
+      id: "job-nobody.*"
+    timeout: 10000

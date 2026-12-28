@@ -8,7 +8,7 @@ import {
   changedBy,
   createKept,
   FRESH_MS,
-  keptDay,
+  greyedWhy,
   READS,
   signedAs,
   underSignIn,
@@ -228,20 +228,6 @@ describe("what a write changes", () => {
   });
 });
 
-describe("the day an answer is as of", () => {
-  const zone = "America/New_York";
-  it("is none when it arrived today, in the company's zone", () => {
-    const now = Date.UTC(2026, 11, 14, 20, 0);
-    expect(keptDay(Date.UTC(2026, 11, 14, 14, 0), now, zone)).toBeNull();
-  });
-
-  it("is its day when it arrived on another", () => {
-    // 03:00 UTC on the 14th is the evening of the 13th in New York.
-    const now = Date.UTC(2026, 11, 14, 20, 0);
-    expect(keptDay(Date.UTC(2026, 11, 14, 3, 0), now, zone)).toBe("2026-12-13");
-  });
-});
-
 describe("an admin's own details", () => {
   it("are a kept read, and the one a change to them marks stale", () => {
     const match = changedBy("profile");
@@ -320,11 +306,16 @@ describe("the card over an admin's screen that could not be read", () => {
   const AN_HOUR_AGO = now - 60 * 60_000;
   const YESTERDAY = now - 24 * 60 * 60_000;
   // Intl writes a no-break space before "PM", and the catalogs hold a time to one line.
-  const words = (language: "en" | "es", at: number | null, refused: boolean) => {
+  const words = (
+    language: "en" | "es",
+    at: number | null,
+    { refused = false, online }: { refused?: boolean; online: boolean | null },
+  ) => {
     const t = language === "en" ? en : es;
     const { first, rest } = cardWords(
       {
         refused,
+        online,
         at,
         now,
         timeZone: "America/New_York",
@@ -336,33 +327,84 @@ describe("the card over an admin's screen that could not be read", () => {
     return (first === null ? rest : `${first} ${rest}`).replace(/[\u00a0\u202f]/g, " ");
   };
 
-  it("blames the connection when there was no answer, as of when it was read", () => {
-    expect(words("en", AN_HOUR_AGO, false)).toBe(
+  const OFF = { online: false };
+  const ON = { online: true };
+  const UNSAID = { online: null };
+
+  it("blames the connection while the phone has none, as of when it was read", () => {
+    expect(words("en", AN_HOUR_AGO, OFF)).toBe(
       "No connection. This is how it stood at 2:45 PM. It reads again when this phone reaches the office.",
     );
     // One period after "p. m.", as every Spanish sentence that ends in a time.
-    expect(words("es", AN_HOUR_AGO, false)).toBe(
+    expect(words("es", AN_HOUR_AGO, OFF)).toBe(
       "Sin conexión. Así estaba a las 2:45 p. m. Se vuelve a leer cuando este teléfono llegue a la oficina.",
     );
-    expect(words("es", YESTERDAY, false)).toBe(
+    expect(words("es", YESTERDAY, OFF)).toBe(
       "Sin conexión. Así estaba el dom, 13 dic a las 3:45 p. m. Se vuelve a leer cuando este teléfono llegue a la oficina.",
     );
-    expect(words("en", null, false)).toBe(en.adminToday.offline);
+  });
+
+  // The failure: with four bars of signal and the office's system down, the card said "No
+  // connection.", and the admin went looking for one.
+  it("says the office's system did not answer a phone that has a connection", () => {
+    expect(words("en", AN_HOUR_AGO, ON)).toBe(
+      "The office's system did not answer. This is how it stood at 2:45 PM.",
+    );
+    expect(words("es", AN_HOUR_AGO, ON)).toBe(
+      "El sistema de la oficina no respondió. Así estaba a las 2:45 p. m.",
+    );
+    expect(words("en", YESTERDAY, ON)).toBe(
+      "The office's system did not answer. This is how it stood on Sun, Dec 13 at 3:45 PM.",
+    );
+    expect(words("es", YESTERDAY, ON)).toBe(
+      "El sistema de la oficina no respondió. Así estaba el dom, 13 dic a las 3:45 p. m.",
+    );
+  });
+
+  it("says no more than that before the phone has told whether it has one", () => {
+    for (const language of ["en", "es"] as const) {
+      expect(words(language, AN_HOUR_AGO, UNSAID)).toBe(words(language, AN_HOUR_AGO, ON));
+    }
+  });
+
+  it("is the screen's own sentence with nothing kept, whatever the phone says", () => {
+    for (const reading of [OFF, ON, UNSAID]) {
+      expect(words("en", null, reading)).toBe(en.adminToday.offline);
+      expect(words("es", null, reading)).toBe(es.adminToday.offline);
+    }
+  });
+
+  it("gives its reason to the button it greys", () => {
+    const why = (refused: boolean, online: boolean | null, t = en) =>
+      greyedWhy({ refused, online }, t);
+    expect(why(false, false)).toBe("A change needs a connection.");
+    expect(why(false, false, es)).toBe("Un cambio necesita conexión.");
+    expect(why(false, true)).toBe("The office's system did not answer.");
+    expect(why(false, null, es)).toBe("El sistema de la oficina no respondió.");
+    for (const online of [true, false, null]) {
+      expect(why(true, online)).toBe(en.today.nothingLoaded.signIn);
+      expect(why(true, online, es)).toBe(es.today.nothingLoaded.signIn);
+    }
   });
 
   it("says the sign-in was refused, never a connection, with an answer kept or none", () => {
-    expect(words("en", AN_HOUR_AGO, true)).toBe(
+    const refused = { refused: true, online: true };
+    expect(words("en", AN_HOUR_AGO, refused)).toBe(
       "The office's system did not accept this sign-in. This is how it stood at 2:45 PM.",
     );
-    expect(words("es", AN_HOUR_AGO, true)).toBe(
+    expect(words("es", AN_HOUR_AGO, refused)).toBe(
       "El sistema de la oficina no aceptó este inicio de sesión. Así estaba a las 2:45 p. m.",
     );
-    expect(words("en", YESTERDAY, true)).toContain("Sun, Dec 13");
+    expect(words("en", YESTERDAY, refused)).toContain("Sun, Dec 13");
     for (const at of [AN_HOUR_AGO, YESTERDAY, null]) {
-      expect(words("en", at, true)).toMatch(/did not accept this sign-in/);
-      expect(words("en", at, true)).not.toMatch(/connection|reaches/);
-      expect(words("es", at, true)).toMatch(/no aceptó este inicio de sesión/);
-      expect(words("es", at, true)).not.toMatch(/conexión|llegue/);
+      for (const online of [true, false, null]) {
+        const said = (language: "en" | "es") =>
+          words(language, at, { refused: true, online });
+        expect(said("en")).toMatch(/did not accept this sign-in/);
+        expect(said("en")).not.toMatch(/connection|reaches|did not answer/);
+        expect(said("es")).toMatch(/no aceptó este inicio de sesión/);
+        expect(said("es")).not.toMatch(/conexión|llegue|no respondió/);
+      }
     }
   });
 });

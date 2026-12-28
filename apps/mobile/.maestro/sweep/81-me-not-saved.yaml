@@ -1,0 +1,10 @@
+# The same with no answer (the runner has cut the API off): not saved, and nothing known to be
+# wrong.
+appId: app.jpteq.trader
+---
+- tapOn:
+    id: "me-save"
+- extendedWaitUntil:
+    visible:
+      id: "me-failed"
+    timeout: 40000

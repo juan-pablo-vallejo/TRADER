@@ -1,30 +1,31 @@
-// An admin's screen that could not be read from the office (admin/kept.ts): a card with a
-// calm mark, never the error's red. With an answer kept it says how things stood and when,
-// and the screen keeps that answer under it. With none: the screen's own sentence that it
+// An admin's screen that could not be read from the office (admin/kept.ts): the amber box
+// of what asks for a look, never the error's red. With an answer kept it says whether the phone has no
+// connection or the office's system did not answer, how things stood and when, and the
+// screen keeps that answer under it. With none: the screen's own sentence that it
 // needs a connection. Either way Check now stands in it, in place of the one beside the
 // title; Me has a button of its own. Where the server answered, and refused the sign-in,
-// the card says that beside the amber flag, and the button below it signs in again: asking
-// again would help nothing.
+// the box says that beside the flag, and the button below it signs in again: asking again
+// would help nothing.
 //
-// On the smallest phone at the largest text the whole card fills the window. A page that
+// At the largest text the first words stand beside the mark, and the sentence under both;
+// on the smallest phone the whole box would then fill the window. A page that
 // draws `KeptRest` under its list has there the first words and Check now over it, and the
 // rest of the sentence after it, so the list itself is in view.
-import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 
 import { cardWords, type Kept } from "../admin/kept";
 import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
 import { useSync } from "../sync/provider";
-import { color, grows, icon, size, space } from "../theme";
+import { size, space } from "../theme";
 import { CheckNow } from "./age-line";
 import { text } from "./controls";
+import { NoticeBox, noticeText } from "./notice";
 import { Press } from "./press";
-import { Card, Row } from "./rows";
 import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
 
-// Whether the card is parted so: only one that blames the connection has first words.
+// Whether the box is parted so: one over a refused sign-in has no first words.
 function useParted(at: number | null): boolean {
   const layout = useLayout();
   const { refused } = useSync();
@@ -41,12 +42,15 @@ export function KeptRest({
   timeZone: string;
 }) {
   const { t, language } = useStrings();
-  const { refused } = useSync();
+  const { refused, online } = useSync();
   if (!useParted(kept.at) || !kept.failed) return null;
-  const card = { refused, at: kept.at, now: Date.now(), timeZone, language, nothing: "" };
+  const { rest } = cardWords(
+    { refused, online, at: kept.at, now: Date.now(), timeZone, language, nothing: "" },
+    t,
+  );
   return (
     <Text testID={`${name}-offline-rest`} style={text.body}>
-      {cardWords(card, t).rest}
+      {rest}
     </Text>
   );
 }
@@ -71,60 +75,59 @@ export function KeptOffline({
   restBelow?: boolean;
 }) {
   const { t, language } = useStrings();
-  const { refused } = useSync();
-  // At the largest text the words take the card's whole width, under the mark.
+  const { refused, online } = useSync();
   const huge = useLayout().text === "huge";
   const parted = useParted(at) && restBelow;
   const { first, rest } = cardWords(
-    { refused, at, now: Date.now(), timeZone, language, nothing },
+    { refused, online, at, now: Date.now(), timeZone, language, nothing },
     t,
+  );
+  // The first words alone beside the mark, the rest under both.
+  const apart = huge && first !== null;
+  const again = !refused && onRefresh !== undefined && (
+    <Press
+      testID={`${name}-refresh`}
+      accessibilityRole="button"
+      disabled={reading}
+      onPress={onRefresh}
+      style={styles.press}
+    >
+      <CheckNow asking={reading} />
+    </Press>
   );
   return (
     <>
-      <Card testID={`${name}-offline`}>
-        <Row style={huge ? styles.stack : styles.row}>
-          <Ionicons
-            name={refused ? "flag" : "cloud-offline-outline"}
-            size={icon.row}
-            color={refused ? color.attentionInk : color.inkSecondary}
-            allowFontScaling
-            maxFontSizeMultiplier={grows.mark}
-          />
-          <View testID={`${name}-age`} style={!huge && styles.words}>
-            <Text
-              testID={`${name}-offline-words`}
-              style={text.body}
-              accessibilityRole="alert"
-            >
-              {first !== null && (
-                <Text style={text.bodyStrong}>{parted ? first : `${first} `}</Text>
-              )}
-              {!parted && rest}
-            </Text>
-            {!refused && onRefresh !== undefined && (
-              <Press
-                testID={`${name}-refresh`}
-                accessibilityRole="button"
-                disabled={reading}
-                onPress={onRefresh}
-                style={styles.press}
-              >
-                <CheckNow asking={reading} />
-              </Press>
-            )}
-          </View>
-        </Row>
-      </Card>
+      <NoticeBox
+        testID={`${name}-offline`}
+        mark={refused ? "flag" : "cloud-offline-outline"}
+        under={
+          apart && (
+            <>
+              {!parted && <Text style={noticeText.words}>{rest}</Text>}
+              {again}
+            </>
+          )
+        }
+      >
+        <Text
+          testID={`${name}-offline-words`}
+          style={noticeText.words}
+          accessibilityRole="alert"
+        >
+          {first !== null && (
+            <Text style={noticeText.strong}>{apart ? first : `${first} `}</Text>
+          )}
+          {!apart && rest}
+        </Text>
+        {!apart && again}
+      </NoticeBox>
       {refused && <SignInAgain testID={`${name}-offline-sign-in-again`} />}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { alignItems: "flex-start", gap: space[3] },
-  words: { flex: 1 },
-  stack: { flexDirection: "column", alignItems: "stretch" },
-  // Under the words, its room taken out of the card's own margin.
+  // Under the words, its room taken out of the box's own margin.
   press: {
     alignSelf: "flex-start",
     justifyContent: "center",

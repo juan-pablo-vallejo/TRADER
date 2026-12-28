@@ -3,8 +3,8 @@
 // figures or, on Schedule, the day chosen, which take the age's place while the band is shut
 // (ui/band-frame.tsx). No entries chip: an admin never clocks, so no entry of theirs waits on
 // this phone. Then, first on the page (AdminHead), what the band has no room for at a large
-// text, and with no connection the card that says how things stood and when: it holds Check
-// now itself, and the band then says no age.
+// text, and over an answer that could not be read again the card that says why and how things
+// stood: it holds Check now itself, and the band then says no age.
 import type { ReactNode } from "react";
 import { StyleSheet, type TextStyle, View } from "react-native";
 
@@ -75,9 +75,11 @@ export function AdminHead({
   children?: ReactNode;
 }) {
   const layout = useLayout();
+  // Never read, and not to be read now: the figures have nothing to say, nor a line to hold.
+  const none = kept.at === null && kept.failed;
   return (
     <>
-      {layout.text === "huge" && children}
+      {layout.text === "huge" && !none && children}
       {kept.failed ? (
         <KeptOffline
           name={name}
@@ -104,7 +106,8 @@ export function AdminHead({
 
 // Each figure with its word, whole: a line too long for the phone wraps between two. On the
 // band the figure stands out; on the page, at the largest text, and in a shut band both are
-// the words' size. A shut band shows as many as fit beside the title, the first ones first.
+// the words' size. A shut band shows as many as fit beside the title, the first ones first,
+// and a sum that stands alone without its word where the two do not fit.
 // Null: not known yet, and the line is held (ui/band.tsx).
 export function Figures({
   name,
@@ -138,11 +141,29 @@ export function Figures({
     </Text>
   ));
   if (shut) {
+    const [sum] = figures.length === 1 ? figures : [];
     return (
       <View testID={`${name}-figures`} style={styles.shut}>
         {/* As high as the band's one line: what does not fit wraps out of sight below it. */}
         <View style={styles.line} />
-        {each.length === 0 ? <Text style={styles.under}>{none}</Text> : each}
+        {sum !== undefined ? (
+          <>
+            <Text
+              testID={`${name}-count-${sum.id}`}
+              accessibilityLabel={`${sum.value} ${sum.word}`}
+              style={[styles.under, styles.valueShut]}
+            >
+              {sum.value}
+            </Text>
+            <Text aria-hidden style={[styles.under, styles.wordShut]}>
+              {sum.word}
+            </Text>
+          </>
+        ) : each.length === 0 ? (
+          <Text style={styles.under}>{none}</Text>
+        ) : (
+          each
+        )}
       </View>
     );
   }
@@ -231,7 +252,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-end",
     columnGap: space[3],
-    overflow: "hidden",
+    // Clipped, and each thing in it measured at its full width: none is broken to fit.
+    overflow: "scroll",
   },
   line: { height: size.target, marginRight: -space[3] },
   valueShut: {
@@ -239,6 +261,8 @@ const styles = StyleSheet.create({
     color: color.onAction,
     fontVariant: ["tabular-nums"],
   },
+  // A space after its sum, not the gap between two figures.
+  wordShut: { marginLeft: -space[2] },
   fact: { ...(type.body as TextStyle), lineHeight, color: color.onAction },
   valuePage: { fontWeight: "600", color: color.ink, fontVariant: ["tabular-nums"] },
   wordPage: { ...(type.secondary as TextStyle), color: color.inkSecondary },

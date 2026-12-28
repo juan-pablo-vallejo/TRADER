@@ -1,0 +1,22 @@
+# The admin's Today on a day at work (phone.mjs, crew-day): one left open from an earlier day,
+# two late, one of them with no number to write to, two on the clock, two expected, and money
+# overdue.
+appId: app.jpteq.trader
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "tab-today"
+      - extendedWaitUntil:
+          visible:
+            id: "admin-today"
+          timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "attention-1-name.*"
+    timeout: 60000
+- runFlow:
+    file: scroll-top.yaml
+    env:
+      SHEET: none

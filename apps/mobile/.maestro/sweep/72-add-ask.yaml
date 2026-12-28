@@ -1,0 +1,16 @@
+# The same with another jobsite chosen, left by its X: it asks first.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: late-add.yaml
+- scrollUntilVisible:
+    element:
+      id: "form-job-0"
+- tapOn:
+    id: "form-job-0"
+- tapOn:
+    id: "form-close"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-ask"
+    timeout: 10000

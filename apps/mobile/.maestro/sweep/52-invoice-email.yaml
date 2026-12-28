@@ -1,0 +1,12 @@
+# Email it: the sheet, with the customer's address filled in. Its button is the next step of an
+# invoice not sent yet, at the page's foot at every text size.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: close-sheets.yaml
+- tapOn:
+    id: "invoice-email"
+- extendedWaitUntil:
+    visible:
+      id: "email-sheet"
+    timeout: 10000

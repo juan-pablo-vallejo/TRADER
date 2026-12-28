@@ -1,23 +1,27 @@
 // How a screen fits the phone it is on, from the window alone: never which phone it is.
 //
-// Width: `compact` under 360 points (a small Android, an iPhone SE at zoom), `regular`, and
-// `wide` from 420. Text: from the phone's text size, `default`, `large` from 1.3 times, and
-// `huge` from 1.8 times (iOS's accessibility sizes, Android's largest). A screen asks the
-// class, and the shared pieces answer it: at `large` rows wrap and a mark sits above its
-// words; at `huge` everything stacks, the navy band keeps only its title, a foot keeps at
-// most its one main button and the rest scrolls, and no line count is capped.
+// Width: `compact` under 360 points (a small Android, an iPhone SE at zoom), and `regular`.
+// Text: from the phone's text size, `default`, `large` from 1.3 times, and `huge` from 1.6
+// times (iOS's accessibility sizes, Android's largest two). A screen asks the class, and the
+// shared pieces answer it: at `large` rows wrap, a mark sits above its words and a button's
+// words take the lines they need; at `huge` everything stacks, the navy band keeps only its
+// title, a foot keeps at most its one main button and the rest scrolls, and no line count is
+// capped.
 import { useWindowDimensions } from "react-native";
 
-import { border, size, space } from "./theme";
+import { border, grows, size, space } from "./theme";
 
-export type WidthClass = "compact" | "regular" | "wide";
+export type WidthClass = "compact" | "regular";
 export type TextClass = "default" | "large" | "huge";
 
 export const widthClass = (width: number): WidthClass =>
-  width < 360 ? "compact" : width >= 420 ? "wide" : "regular";
+  width < 360 ? "compact" : "regular";
 
-export const textClass = (fontScale: number): TextClass =>
-  fontScale >= 1.8 ? "huge" : fontScale >= 1.3 ? "large" : "default";
+export const textClass = (fontScale: number): TextClass => {
+  // Android hands over its 1.3 in single precision, a hair under it.
+  const times = Math.round(fontScale * 100) / 100;
+  return times >= 1.6 ? "huge" : times >= 1.3 ? "large" : "default";
+};
 
 // The lines the age of an answer takes at the right end of a band's title (ui/age-line.tsx),
 // beside the longest of them, "Schedule" and "Facturas": one; two on a small phone or at a
@@ -31,8 +35,64 @@ export const ageLines = (width: number, fontScale: number): 0 | 1 | 2 => {
 };
 
 // Up to 360 points, the commonest small Android: a name has no room beside its hours, "De
-// 7:00 a. m. a 3:30 p. m." being most of the line.
+// 7:00 a. m. a 3:30 p. m." being most of the line, nor one column of names beside another.
+// `compact` begins below it, where two buttons have no room side by side either.
 export const narrow = (width: number): boolean => width <= 360;
+
+// Whether a phone leaves its words the narrowest one's line, 320 points of its own text size,
+// so that a button may stand beside them: a small Android does at the ordinary size alone, an
+// iPhone SE up to the size after its own.
+export const roomy = (width: number, fontScale: number): boolean =>
+  width / fontScale >= 320;
+
+// Whether a person's row shares its lines (ui/person-row.tsx): the name with the hours, the
+// job with the badge.
+export const shared = (width: number, fontScale: number): boolean =>
+  !narrow(width) && textClass(fontScale) === "default" && roomy(width, fontScale);
+
+// Whether short things stand two and two (ui/choice.tsx): names in two columns, a word before
+// its time's arrows. Counted in points of the phone's own text size, the page's margins, the
+// gaps and each one's edge left out, so that a mark and the longest of the app's own words
+// there, "Transferencia", are whole: from an iPhone SE on at the ordinary size, and at the
+// next ones on wider phones alone.
+export const paired = (width: number, fontScale: number): boolean =>
+  !narrow(width) &&
+  textClass(fontScale) === "default" &&
+  (width - 108) / fontScale >= 267;
+
+// Whether an invoice's two lesser buttons stand side by side at the page's foot: where the
+// longest of their words, "Enviar por correo al cliente" on two lines beside "Abriendo…", are
+// whole. Counted as above; else one over the other.
+export const abreast = (width: number, fontScale: number): boolean =>
+  textClass(fontScale) !== "huge" && (width - 92) / fontScale >= 225;
+
+// Whether an amount stands at the end of its customer's line in the invoices' list: where the
+// name's longest word is whole beside it, a letter of either being about 10.4 points wide.
+// Counted as above; else it stands under the name.
+export const level = (
+  width: number,
+  fontScale: number,
+  name: string,
+  amount: string,
+): boolean => {
+  const word = Math.max(...name.split(" ").map((part) => part.length));
+  const room = (width - 104) / fontScale;
+  return textClass(fontScale) !== "huge" && (word + amount.length) * 10.4 <= room;
+};
+
+// How wide the words after a break's stopped clock are beside it, on two lines; null where
+// they have no room there, and then they stand under it on one. The clock is a figure 37
+// points wide, twice a colon of 18, and as many figures as it shows.
+export const besideTimer = (
+  width: number,
+  fontScale: number,
+  shown: string,
+): number | null => {
+  const timer = (shown.length - 2) * 37 + 2 * 18;
+  const words = size.besideTimer * fontScale;
+  const room = width - 2 * space[4] - timer * Math.min(fontScale, grows.timer) - space[3];
+  return words <= room ? words : null;
+};
 
 // Whether the band over a page that scrolls is shut to its one line (ui/band-frame.tsx), from
 // how far the page is scrolled, how far it can be, how much of the page the open band covers,
@@ -105,6 +165,12 @@ export const signSize = (free: number): number | null =>
 export function useLayout(): {
   width: WidthClass;
   narrow: boolean;
+  roomy: boolean;
+  shared: boolean;
+  paired: boolean;
+  abreast: boolean;
+  level: (name: string, amount: string) => boolean;
+  besideTimer: (shown: string) => number | null;
   low: boolean;
   text: TextClass;
   ageLines: 0 | 1 | 2;
@@ -114,6 +180,12 @@ export function useLayout(): {
   return {
     width: widthClass(width),
     narrow: narrow(width),
+    roomy: roomy(width, fontScale),
+    shared: shared(width, fontScale),
+    paired: paired(width, fontScale),
+    abreast: abreast(width, fontScale),
+    level: (name, amount) => level(width, fontScale, name, amount),
+    besideTimer: (shown) => besideTimer(width, fontScale, shown),
     low: low(height),
     text: textClass(fontScale),
     ageLines: ageLines(width, fontScale),

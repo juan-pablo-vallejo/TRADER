@@ -1,0 +1,23 @@
+# The code page after a wrong code: the refusal at the field, which is empty again for the next
+# one. The language the step before chose is turned back first.
+appId: app.jpteq.trader
+---
+- tapOn:
+    id: "sign-in-language"
+- scrollUntilVisible:
+    element:
+      id: "sign-in-send"
+- tapOn:
+    id: "sign-in-send"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-code"
+    timeout: 30000
+- tapOn:
+    id: "sign-in-code"
+- inputText: "111111"
+# Its id gains "-broken" where a development build finds a word split (ui/text.tsx).
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-note.*"
+    timeout: 15000

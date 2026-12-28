@@ -5,26 +5,16 @@
 appId: app.jpteq.trader
 ---
 # The step before left Me at its foot, and the switch is above: from the page's top, down until
-# the line under the switch starts above the tab bar, a quarter of the screen a time. Behind the
-# bar Maestro counts a control as in view, and `centerElement` took one that stood just outside
-# the screen's middle on up under the band, where the tap finds nothing (the iPhone SE at the
-# largest text).
+# its row stands over the tab bar.
 - runFlow:
     file: scroll-top.yaml
     env:
       SHEET: none
-- repeat:
-    times: 12
-    while:
-      notVisible:
-        text: "Off\\. Only on this phone.*|Desactivado\\. Solo en este teléfono.*"
-        above:
-          id: "tab-me"
-    commands:
-      - swipe:
-          start: 50%, 55%
-          end: 50%, 30%
-          duration: 800
+- runFlow:
+    file: over-foot.yaml
+    env:
+      NAME: "biometric-me-off"
+      TAB: "tab-me"
 - tapOn:
     id: "biometric-me-off"
 - extendedWaitUntil:

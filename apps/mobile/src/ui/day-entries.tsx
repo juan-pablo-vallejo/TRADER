@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { type ReactNode, useEffect, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 
-import { dayName, timeOfDay } from "../format";
+import { dayName, DOT, timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import { underEdge, useLayout } from "../layout";
 import type { DayEntry, EntryState } from "../sync/day-entries";
@@ -79,7 +79,7 @@ export function EntryRow({
         <Text style={text.bodyStrong}>{pressed}</Text>
         <Text style={[text.body, styles.figures]}>{when}</Text>
       </View>
-      {about.length > 0 && <Text style={text.secondary}>{about.join(" · ")}</Text>}
+      {about.length > 0 && <Text style={text.secondary}>{about.join(DOT)}</Text>}
       <View style={styles.state}>
         <Ionicons
           name={sign.icon}

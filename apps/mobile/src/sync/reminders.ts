@@ -49,7 +49,7 @@ type Reminder = {
 const LATE_MS = 15 * 60_000;
 
 // How long before a shift's start its reminder comes: time to get there and clock in.
-export const LEAD_MS = 15 * 60_000;
+const LEAD_MS = 15 * 60_000;
 
 // How long an entry waits on the phone before its reminder comes, and comes again.
 const UNSENT_MS = 30 * 60_000;

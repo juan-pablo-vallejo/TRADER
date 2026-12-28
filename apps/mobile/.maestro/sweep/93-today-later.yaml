@@ -1,0 +1,9 @@
+# Today with a shift later in the day: when, and where.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: read-again.yaml
+- extendedWaitUntil:
+    visible:
+      id: "offer-later.*"
+    timeout: 90000
