@@ -1,5 +1,5 @@
 /* The signed-in person in the header: the name, shrinking before anything else, and behind
-   it a small menu with the profile and Sign out. */
+   it a small menu: who is signed in, what is theirs, and Sign out apart under a line. */
 .account {
   margin-left: auto;
   min-width: 0;
@@ -47,6 +47,9 @@ summary.name::after {
 .account[open] .name {
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
+.account .name:active {
+  background: var(--on-navy-press);
+}
 .nameText {
   min-width: 0;
   overflow: hidden;
@@ -58,10 +61,9 @@ summary.name::after {
   top: calc(100% + var(--space-1));
   right: 0;
   z-index: var(--z-menu);
-  min-width: var(--menu-min);
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-1);
+  box-sizing: border-box;
+  width: var(--menu);
+  padding: var(--space-2) 0;
   background: var(--surface);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
@@ -69,30 +71,48 @@ summary.name::after {
 }
 .menu form {
   margin: 0;
-  display: flex;
 }
-.item,
-.menu button {
+/* Who is signed in, and as what: text, so the keyboard does not stop at it. */
+.who {
+  margin: 0;
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+/* A line of the menu, a link or a button alike: it answers the pointer and the press by its
+   ground alone. */
+.item {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
   width: 100%;
   box-sizing: border-box;
-  min-height: var(--target);
-  padding: 0 var(--space-3);
-  border-radius: calc(var(--radius-card) - var(--rule));
+  min-height: var(--menu-line);
+  padding: 0 var(--space-4);
+  font: inherit;
   color: var(--ink);
-  font-weight: 400;
+  background: none;
+  border: 0;
   text-decoration: none;
   text-align: left;
+  cursor: pointer;
 }
-.item:hover,
-.menu button:hover {
+.item:hover {
   background: var(--canvas);
 }
-/* A link among the menu's buttons: pressed, it takes their ground (controls.module.css). */
 .item:active {
   background: var(--border);
+}
+.key {
+  font: inherit;
+  font-size: var(--text-small);
+  color: var(--ink-secondary);
+}
+.apart {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--border);
 }
 .current {
   color: var(--action);
@@ -128,5 +148,12 @@ summary.name::after {
   }
   .roomNarrow {
     display: block;
+  }
+  .who,
+  .item {
+    padding-inline: calc(var(--space-4) + var(--space-1));
+  }
+  .keys {
+    display: none;
   }
 }

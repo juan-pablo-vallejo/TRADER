@@ -110,7 +110,7 @@ const MOVES: Record<string, Movement> = {
   "hover-second": hovered("/schedule", `${button("secondary")}:not([aria-pressed])`),
   "hover-row": hovered("/people", "main tbody tr[data-row] td:nth-child(4)"),
   "press-remove": pressed("/people", button("destructive", PANEL), opened),
-  "press-text": pressed("/jobs", button("textAction", "header details"), (page) =>
+  "press-text": pressed("/jobs", "header details button", (page) =>
     page.locator("header details summary").click(),
   ),
   "panel-open": {

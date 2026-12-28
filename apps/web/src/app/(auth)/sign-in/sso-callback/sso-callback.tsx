@@ -16,6 +16,7 @@ import Link from "next/link";
 import { SIGN_IN_PATH, signInRefused } from "../../../../server/sign-in-paths";
 import { useClerkStalled } from "../sign-in-form";
 import { useStrings } from "../../../i18n";
+import { ToneIcon } from "../../../status-badge";
 import styles from "../../auth.module.css";
 
 export function SsoCallback({ returnTo }: { returnTo: string }) {
@@ -56,10 +57,13 @@ export function SsoCallback({ returnTo }: { returnTo: string }) {
   return (
     <div className={styles.fields}>
       <h1 className={styles.heading}>{t.teamSignIn}</h1>
-      <div role="status">
+      <div role="status" className={styles.answer}>
         {stalled ? (
           <>
-            <p className={styles.problem}>{t.signInForm.notLoaded}</p>
+            <p className={styles.problem}>
+              <ToneIcon tone="problem" size={16} />
+              <span>{t.signInForm.notLoaded}</span>
+            </p>
             <p className={styles.helper}>
               <Link href={SIGN_IN_PATH}>{t.signInForm.backToSignIn}</Link>
             </p>

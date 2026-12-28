@@ -11,6 +11,12 @@
 // screens would ask for everything again as the person leaving. So it is waited for first.
 import type { QueryClient } from "@tanstack/react-query";
 
+// Whether the person pressed Sign out on this page of the browser's: Back then leads to plain
+// sign-in, which promises to open nothing again (session-gate.tsx). A sign-in ends in a fresh
+// page, and the answer with it.
+let onPurpose = false;
+export const signedOutOnPurpose = (): boolean => onPurpose;
+
 export async function signOutOfOffice(
   clerk: {
     loaded: boolean;
@@ -28,6 +34,12 @@ export async function signOutOfOffice(
       clerk.on("status", told, { notify: true });
     });
   }
-  await clerk.signOut({ redirectUrl });
+  onPurpose = true;
+  try {
+    await clerk.signOut({ redirectUrl });
+  } catch (error) {
+    onPurpose = false;
+    throw error;
+  }
   kept.clear();
 }

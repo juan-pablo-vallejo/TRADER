@@ -8,9 +8,12 @@ import { describe, expect, it } from "vitest";
 
 import { en } from "../src/app/i18n/en";
 import { es } from "../src/app/i18n/es";
+import { reopens } from "../src/app/(auth)/signed-out/reopens";
 import {
+  devSignInFrom,
   homeHref,
   returnPath,
+  signedOutFrom,
   signInFrom,
   signInRefused,
   ssoCallbackFrom,
@@ -32,6 +35,9 @@ const ELSEWHERE = [
   "/sign-in",
   "/sign-in/sso-callback",
   "/sign-in?redirect_url=%2Fhours",
+  "/signed-out",
+  "/signed-out?redirect_url=%2Fhours",
+  "/dev-signin",
 ];
 
 describe("the sign-in link from a screen of the office", () => {
@@ -65,6 +71,50 @@ describe("where the sign-in page sends a person once they are in", () => {
     expect(returnPath(["/hours", "/jobs"])).toBe("/today");
     for (const value of ELSEWHERE) {
       expect([value, returnPath(value)]).toEqual([value, "/today"]);
+    }
+  });
+});
+
+describe("the page a session that ended leads to", () => {
+  it("is told the address to open again, and that something typed is lost only when it is", () => {
+    expect(signedOutFrom("/invoices?show=overdue", false)).toBe(
+      "/signed-out?redirect_url=%2Finvoices%3Fshow%3Doverdue",
+    );
+    expect(signedOutFrom("/hours?range=last", true)).toBe(
+      "/signed-out?unsaved=1&redirect_url=%2Fhours%3Frange%3Dlast",
+    );
+    expect(signedOutFrom("/today", false)).toBe("/signed-out");
+    expect(devSignInFrom("/jobs")).toBe("/dev-signin?redirect_url=%2Fjobs");
+  });
+
+  it("never leads to itself or to another origin", () => {
+    for (const path of ELSEWHERE) {
+      expect([path, signedOutFrom(path, false), devSignInFrom(path)]).toEqual([
+        path,
+        "/signed-out",
+        "/dev-signin",
+      ]);
+    }
+  });
+
+  it("says what opens again in that page's own words: its week, its filter, or its name", () => {
+    const said = (path: string) => [reopens(path, en), reopens(path, es)];
+    expect(said("/hours?range=last")).toEqual([
+      "Sign in and Hours opens again, on the same week.",
+      "Inicia sesión y Horas se abre otra vez, en la misma semana.",
+    ]);
+    expect(said("/schedule")[0]).toBe(
+      "Sign in and Schedule opens again, on the same week.",
+    );
+    expect(said("/invoices?show=overdue")).toEqual([
+      "Sign in and Invoices opens again, with the same filter.",
+      "Inicia sesión y Facturas se abre otra vez, con el mismo filtro.",
+    ]);
+    expect(said("/invoices")[0]).toBe("Sign in and Invoices opens again.");
+    expect(said("/customers")[0]).toBe("Sign in and Customers opens again.");
+    // A record's page, and Settings, which a worker knows as Me.
+    for (const path of ["/invoices/abc", "/jobs/abc", "/settings", "/nowhere"]) {
+      expect(said(path)).toEqual([en.signedOut.opensPage, es.signedOut.opensPage]);
     }
   });
 });

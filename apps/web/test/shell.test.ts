@@ -42,6 +42,9 @@ describe("the three layouts", () => {
       "(public)/public-band.tsx",
       "(public)/get/page.tsx",
       "(public)/legal-page.tsx",
+      "(public)/legal-contents.tsx",
+      "[...missing]/visitor-not-found.tsx",
+      "(auth)/signed-out/page.tsx",
       // Sign-in too: a server with no Clerk keys serves it under the policy that admits
       // no inline style at all, so its two pictures are plain <img> as the band's mark is.
       "(auth)/sign-in-frame.tsx",
@@ -90,6 +93,12 @@ describe("the three layouts", () => {
     for (const layout of [office, auth]) expect(layout).toMatch(/<SessionFrame[ >]/);
     // The office's screens are tabs in its header: no column of their own beside the page.
     expect(office).toContain("<Header />");
+    // Behind the gate, header and all: no office is drawn for nobody (session-gate.tsx).
+    expect(office.indexOf("<SessionGate>")).toBeGreaterThan(-1);
+    expect(office.indexOf("<SessionGate>")).toBeLessThan(office.indexOf("<Header />"));
+    expect(office.indexOf("<KeyboardRows />")).toBeLessThan(
+      office.indexOf("</SessionGate>"),
+    );
     expect(office).not.toContain("<Nav");
     expect(read("header.tsx")).toContain("<Nav />");
     expect(auth).not.toMatch(/<Nav|<Header/);
@@ -106,6 +115,30 @@ describe("the three layouts", () => {
     expect(root).not.toMatch(/first-read|next\/headers|\(office\)|async function/);
     // The one that asks whose page it is serves the addresses that are no page, alone.
     expect(read("[...missing]/not-found.tsx")).toContain("signedInRole()");
+    // Nor does the root's draw the public band: Next would send its sheet with the homepage.
+    for (const file of ["not-found.tsx", "public-not-found.tsx", "status-screen.tsx"]) {
+      expect(read(file), file).not.toMatch(/import [^;]*(?:public-band|brand-fonts)/);
+    }
+  });
+
+  it("offers nobody the office's Today from a page a visitor may be on", () => {
+    // The root's boundary is also sign-in's: whoever reads it may be nobody yet.
+    for (const file of ["error.tsx", "public-not-found.tsx"]) {
+      expect(read(file), file).toContain('href: "/"');
+      expect(read(file), file).not.toMatch(/goToToday|\/today/);
+    }
+    expect(read("(public)/error.tsx")).toContain('from "../error"');
+    expect(read("(office)/error.tsx")).toContain("t.fallback.goToToday");
+  });
+
+  it("sets the crash page in the house's faces, and fetches none", () => {
+    // Its document has no `--font-inter`: a list with a name missing and no stand-in is no
+    // list at all, and the browser's serif is drawn.
+    expect(read("theme.css")).toMatch(/--font: var\(--font-inter, "Inter"\)/);
+    expect(read("global-error.module.css")).toContain(
+      "font-family: var(--font-display);",
+    );
+    expect(read("global-error.tsx")).not.toMatch(/brand-fonts|next\/font|preload/);
   });
 
   it("puts every office screen in the office's layout", () => {

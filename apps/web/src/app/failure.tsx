@@ -1,52 +1,44 @@
-// What a screen shows when its query fails: UNAUTHORIZED
-// and FORBIDDEN are states, drawn as the empty state; anything else is the attention banner.
-// A refused caller is offered this server's sign-in (identity-mode.ts) — or, where a Clerk
-// session exists and the API still knows nobody, told so (clerk-session.tsx).
-import { ClerkRefused } from "./clerk-session";
+// What a screen shows when its query fails. UNAUTHORIZED is nobody's screen: the office is
+// leaving it for the signed-out page (session-gate.tsx), and nothing is drawn meanwhile.
+// FORBIDDEN is a state, said with the way to the person's own screen; anything else is the
+// attention banner.
 import { ToneIcon } from "./status-badge";
 import controls from "./controls.module.css";
 import { EmptyState } from "./empty-state";
-import { useClerkOn } from "./providers";
+import { codeOf } from "./error-code";
 import { useStrings } from "./i18n";
 import { WORKER_HOME } from "./role";
+import says from "./says-no.module.css";
 import { useCompanyZone } from "./use-company-zone";
 
-export { EmptyState };
-
-export const codeOf = (error: unknown): string | undefined =>
-  (error as { data?: { code?: string } } | null)?.data?.code;
+export { codeOf, EmptyState };
 
 // `onRetry` refetches the query that failed: a failed read changed nothing, so the screen says
 // so and offers the one useful step.
 export function Failure({
   error,
-  signInHref,
   onRetry,
 }: {
   error: unknown;
+  // Handed on by every screen, and read by none of this: the way in is the signed-out page's.
   signInHref: string;
   onRetry?: () => void;
 }) {
   const { t } = useStrings();
-  const clerk = useClerkOn();
   const code = codeOf(error);
-  if (code === "UNAUTHORIZED") {
-    if (clerk) return <ClerkRefused />;
-    return (
-      <EmptyState
-        text={t.signInToContinue}
-        action={<a href={signInHref}>{t.signIn}</a>}
-      />
-    );
-  }
+  if (code === "UNAUTHORIZED") return null;
   // What it is, and where the person's own screen is: a worker's office opens on their
   // own Today (role.ts).
   if (code === "FORBIDDEN") {
     return (
-      <EmptyState
-        text={t.adminsOnly}
-        action={<a href={WORKER_HOME}>{t.fallback.goToToday}</a>}
-      />
+      <>
+        <p className={`body ${says.body}`}>{t.adminsOnly}</p>
+        <div className={says.ways}>
+          <a className={controls.primary} href={WORKER_HOME}>
+            {t.fallback.goToToday}
+          </a>
+        </div>
+      </>
     );
   }
   return (

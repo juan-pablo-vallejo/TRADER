@@ -17,13 +17,15 @@ export const CATALOGS: Record<Lang, Catalog> = { en, es };
 
 // Who a page is opened as. `empty` is the admin of a company with nothing else in it,
 // which the harness's own preparation writes (look-prepare.ts). `worker` has hours behind
-// him and nothing planned; `planned` is a worker on this week's schedule.
-export type As = "admin" | "worker" | "planned" | "empty" | null;
+// him and nothing planned; `planned` is a worker on this week's schedule. `nobody` signs in
+// with an address no company has added.
+export type As = "admin" | "worker" | "planned" | "empty" | "nobody" | null;
 export const EMAILS: Record<Exclude<As, null>, string> = {
   admin: "office@demo.invalid",
   worker: "luis.herrera@demo.invalid",
   planned: "ana.ruiz@demo.invalid",
   empty: "empty@look.invalid",
+  nobody: "nobody.invited@demo.invalid",
 };
 
 // `first-load`: every API answer held, so the placeholders show. `failure`: every API
@@ -181,6 +183,15 @@ export const SCREENS: readonly Entry[] = [
   { name: "terms", area: "public", path: "/terms", as: null },
   // A wrong address, as a visitor sees it: the public page, not the office's.
   { name: "public-404", area: "public", path: "/nowhere-at-all", as: null, status: 404 },
+  // Where the office sends a browser it finds nobody in, and one whose person no company has
+  // added: sign-in's frame, on every server.
+  {
+    name: "signed-out",
+    area: "public",
+    path: "/signed-out?unsaved=1&redirect_url=%2Finvoices%3Fshow%3Doverdue",
+    as: null,
+  },
+  { name: "not-added", area: "public", path: "/signed-out", as: "nobody" },
 
   // Sign-in's frame: seen only on a server with neither Clerk nor the development
   // identity (look.local.config.ts, LOOK_PASS=frame).

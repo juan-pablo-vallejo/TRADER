@@ -1,62 +1,69 @@
-/* A page that stands in for one that could not be shown: a wrong address, a screen that
-   threw. Centred in the space a screen has, one column the width of a sentence. */
+/* A page that stands in for one a visitor could not be shown: a wrong address, a page that
+   threw. The public pages' column (shell.module.css, .column) and their reading sizes,
+   wherever it is drawn: from the root it has no public layout around it. */
 .screen {
-  display: flex;
-  justify-content: center;
-  padding: calc(var(--space-6) * 2) var(--space-4);
-}
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: var(--status-column);
-  width: 100%;
-}
-.code {
-  margin: 0;
-  color: var(--ink-secondary);
-  font-weight: 600;
+  box-sizing: border-box;
+  padding: var(--space-6) max(var(--space-4), calc((100% - var(--column)) / 2));
+  font-size: var(--reading-text);
+  line-height: var(--reading-text-line);
 }
 .title {
-  margin: 0;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-title);
+  line-height: var(--text-title-line);
 }
-/* Focused by the page, not by a person: a screen reader starts here; no ring is drawn. */
+/* Focused by the page, not by a person: no ring is drawn. */
 .title:focus {
   outline: none;
 }
 .body {
+  max-width: var(--status-column);
   margin: 0;
-  color: var(--ink-secondary);
 }
+/* Below 768 px one over the other, the width of the page. */
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
 }
-/* Side by side from the wider density up; a primary is full width below it. */
-@media (min-width: 768px) {
+.actions > * {
+  min-height: var(--reading-press);
+  border-radius: var(--radius-card);
+  font-size: var(--reading-text);
+}
+@media (width < 768px) {
   .actions > * {
-    width: auto;
+    font-weight: 600;
   }
 }
-.actions a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-/* What a person reads out to support, or pastes: the address asked for, or the error's
-   code. Selectable, set apart, never the first thing read. */
+/* What a person reads out to support, or pastes. Selectable, set apart, never the first
+   thing read. */
 .reference {
-  margin: var(--space-6) 0 0;
+  margin: var(--space-8) 0 0;
   padding-top: var(--space-3);
   border-top: var(--hairline) solid var(--border);
   color: var(--ink-secondary);
+  font-size: var(--reading-small);
+  line-height: var(--reading-small-line);
   overflow-wrap: anywhere;
 }
 /* The address asked for, in the page's own face: picked whole with one press, for support. */
 .reference code {
   font: inherit;
   user-select: all;
+}
+@media (min-width: 768px) {
+  .screen {
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-8);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .actions > * {
+    min-height: var(--reading-target);
+    font-size: var(--reading-small);
+  }
 }

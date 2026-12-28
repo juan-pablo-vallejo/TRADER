@@ -167,10 +167,14 @@ export default async function Home() {
             <p className={styles.heroName}>{HOME.name}</p>
             <h1 className={styles.h1}>
               {HOME.headline[language].split(" ").map((word, index) => (
-                // Each word whole: "multi-unit" is not cut at its hyphen.
+                // "multi-unit" is not cut at its hyphen.
                 <span key={index}>
                   {index > 0 && " "}
-                  <span className={styles.word}>{word}</span>
+                  {word.includes("-") ? (
+                    <span className={styles.word}>{word}</span>
+                  ) : (
+                    word
+                  )}
                 </span>
               ))}
             </h1>
@@ -188,7 +192,7 @@ export default async function Home() {
                     <WhatsAppMark label={t.whatsAppChat} height={24} />
                   </a>
                 )}
-                {/* The hero's one main action is WhatsApp; Email is a link under it. */}
+                {/* The hero's one main action is WhatsApp; Email is a link beside it. */}
                 {mail !== null && HOME.email !== null && (
                   <a
                     className={chat === null ? styles.email : styles.heroEmail}

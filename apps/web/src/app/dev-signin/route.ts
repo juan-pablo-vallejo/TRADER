@@ -2,11 +2,12 @@
 // asserts an identity rather than proving one, which is why it exists only where the
 // development adapter is on: switched off, it answers 404, never 403, and a
 // built app (NODE_ENV=production) is always off. Plain Responses, so the module is callable
-// in tests as Next calls it.
+// in tests as Next calls it. Signed in, the person goes where the address says they were
+// (sign-in-paths.ts, returnPath); signed out, back here, as Clerk's sign-out goes to sign-in.
 import { devIdentityEnabled, signInEmailSchema } from "@trader/api";
 
 import { DEV_EMAIL_COOKIE } from "../../server/identity";
-import { OFFICE_HOME } from "../../server/sign-in-paths";
+import { DEV_SIGN_IN_PATH, returnPath } from "../../server/sign-in-paths";
 // English alone: this page exists only where the development identity is on, which no
 // deployment is.
 import { en as strings } from "../i18n/en";
@@ -20,11 +21,11 @@ const notFound = () => new Response("Not found", { status: 404 });
 const cookie = (value: string, maxAge: number) =>
   `${DEV_EMAIL_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 
-const redirectHome = (req: Request, setCookie: string) =>
+const redirectTo = (req: Request, path: string, setCookie: string) =>
   new Response(null, {
     status: 303,
     headers: {
-      location: new URL(OFFICE_HOME, req.url).toString(),
+      location: new URL(path, req.url).toString(),
       "set-cookie": setCookie,
     },
   });
@@ -40,10 +41,13 @@ export async function GET(): Promise<Response> {
 export async function POST(req: Request): Promise<Response> {
   if (!devIdentityEnabled(process.env)) return notFound();
   const form = await req.formData();
-  if (form.get("intent") === "signout") return redirectHome(req, cookie("", 0));
+  if (form.get("intent") === "signout") {
+    return redirectTo(req, DEV_SIGN_IN_PATH, cookie("", 0));
+  }
   const email = signInEmailSchema.safeParse(form.get("email"));
   if (!email.success) return new Response(strings.devSignInBadEmail, { status: 400 });
-  return redirectHome(req, cookie(email.data, MAX_AGE));
+  const asked = new URL(req.url).searchParams.get("redirect_url") ?? undefined;
+  return redirectTo(req, returnPath(asked), cookie(email.data, MAX_AGE));
 }
 
 const FORM = `<!doctype html>

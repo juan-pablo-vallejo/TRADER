@@ -8,8 +8,9 @@
   padding: 0;
   color: var(--ink);
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: 0;
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-overlay);
   overflow: hidden;
 }
 .menu::backdrop {
@@ -18,58 +19,133 @@
 .box {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   max-height: inherit;
-  box-sizing: border-box;
-  padding: var(--space-4);
+}
+/* What stands beside the names: the acts' heading, whose it is and what it is, the hints. */
+.acts,
+.detail,
+.kind,
+.none p + p,
+.foot {
+  color: var(--ink-secondary);
+}
+/* The field, and Close at its end. A hint longer than the field ends in an ellipsis. */
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.head input {
+  text-overflow: ellipsis;
+}
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  color: var(--action);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.close svg {
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.close:hover {
+  background: var(--canvas);
+}
+.close:active {
+  background: var(--border);
 }
 .list {
   flex: 1;
   min-height: 0;
-  margin: 0;
-  padding: 0;
+  padding: var(--space-2);
   overflow-y: auto;
-  list-style: none;
 }
+.list:empty {
+  padding: 0;
+}
+.wait {
+  padding: var(--space-4) var(--space-4) 0;
+}
+.acts {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  font-weight: 600;
+}
+/* What was found: its name, and at the line's end whose it is and what it is. The chosen one
+   has the navy's tint and a bar at its left, so it is told by more than its colour. */
 .option {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-2);
-  min-height: var(--target);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%) auto;
+  align-items: center;
+  min-height: var(--menu-line);
   box-sizing: border-box;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-card);
   cursor: pointer;
+  transition: background-color var(--move) var(--ease);
+}
+.option:hover {
+  background: var(--canvas);
 }
 .option[aria-selected="true"] {
   background: var(--action-tint);
-  outline: var(--rule) solid var(--action);
-  outline-offset: calc(-1 * var(--rule));
+  box-shadow: inset var(--bar) 0 0 var(--action);
+  transition-duration: 0s;
+}
+.option:active {
+  background: var(--border);
+  transition-duration: 0s;
+}
+.name,
+.detail {
+  overflow-wrap: anywhere;
+}
+.detail,
+.kind {
+  padding-left: var(--space-4);
 }
 .kind {
-  flex: none;
-  min-width: var(--kind-min);
-  color: var(--ink-secondary);
+  grid-column: 3;
 }
-.foot {
+.detail + .kind {
+  padding-left: 0;
+}
+.detail + .kind::before {
+  content: "·";
+  padding: 0 var(--space-1);
+}
+.none {
+  padding: var(--space-4) var(--space-6) calc(var(--space-4) + var(--space-1));
+}
+.none p {
   margin: 0;
 }
-/* The head: the menu's name, and Close at its end. */
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.none p:first-child {
+  font-weight: 600;
 }
-/* The hint names keys from 768 up, and what a finger does below it. */
-.hintKeys {
-  display: none;
+.none p + p {
+  margin-top: var(--space-1);
+}
+.foot {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-6) var(--space-3);
+  border-top: var(--hairline) solid var(--border);
 }
 @media (min-width: 768px) {
-  .hintKeys {
-    display: inline;
-  }
   .hintTouch {
     display: none;
   }
@@ -97,6 +173,9 @@
 .opener:hover {
   color: var(--on-action);
   border-color: var(--on-brand-navy-soft);
+}
+.opener:active {
+  background: var(--on-navy-press);
 }
 .opener:focus-visible {
   outline-color: var(--on-action);
@@ -145,6 +224,51 @@
     width: calc(100vw - var(--space-2) * 2);
     margin-top: var(--space-2);
     max-height: calc(100dvh - var(--space-2) * 2);
+  }
+  .head {
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-bottom: 0;
+  }
+  .list {
+    padding-top: 0;
+  }
+  .acts {
+    padding: var(--space-2) var(--space-3) var(--space-1);
+  }
+  /* Whose it is goes under its name, and what it is stays at the line's end. */
+  .option {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: var(--space-3);
+  }
+  .two {
+    min-height: var(--found-two);
+    align-content: center;
+    padding-block: calc(var(--space-1) + var(--rule));
+  }
+  .detail {
+    grid-row: 2;
+    grid-column: 1;
+    padding-left: 0;
+  }
+  .kind,
+  .detail + .kind {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    padding-left: var(--space-4);
+  }
+  .detail + .kind::before {
+    content: none;
+  }
+  .none {
+    padding: var(--space-2) calc(var(--space-4) + var(--space-1))
+      calc(var(--space-4) + var(--space-1));
+  }
+  .foot {
+    padding-inline: calc(var(--space-4) + var(--space-1));
+  }
+  .hintKeys {
+    display: none;
   }
   .opener {
     width: var(--target);

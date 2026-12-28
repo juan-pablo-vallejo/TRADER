@@ -1,14 +1,15 @@
 "use client";
 
-// What stands in for a page that could not be shown: a wrong address (not-found.tsx) or a
-// screen that threw (error.tsx). A short label over a wrong address and none over a
-// failure, the heading the focus lands on, one sentence, the way on, and a reference for
-// support: the address asked for, or the error's code.
+// What a visitor sees in place of a page that could not be shown: a wrong address
+// (public-not-found.tsx) or a page that threw (error.tsx). One title, which the focus starts
+// at, one sentence, one main way on, a second one outlined, and under a line the reference
+// for support: the address asked for, or the error's code. Under the public pages' band the
+// band has the title, and none is drawn here. The office's own is (office)/no-page.tsx.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
+import { FocusedHeading } from "./focused-heading";
 import { useStrings } from "./i18n";
 import styles from "./status-screen.module.css";
 
@@ -22,6 +23,7 @@ export function StatusScreen({
   body,
   actions,
   reference,
+  banded = false,
 }: {
   code?: string;
   title: string;
@@ -29,44 +31,39 @@ export function StatusScreen({
   actions: Action[];
   // Said after the label "Reference"; the address shown when not given.
   reference?: string;
+  // The title stands on the band over this.
+  banded?: boolean;
 }) {
   const { t } = useStrings();
   const path = usePathname();
-  const heading = useRef<HTMLHeadingElement>(null);
-  // The page changed under the person: the focus starts at what it now says.
-  useEffect(() => heading.current?.focus(), []);
   return (
-    <div className={styles.screen}>
+    <main className={styles.screen}>
       <title>{`${title} · TRADER`}</title>
-      <div className={styles.column}>
-        {code !== undefined && <p className={`secondary ${styles.code}`}>{code}</p>}
-        <h1 ref={heading} tabIndex={-1} className={`title ${styles.title}`}>
-          {title}
-        </h1>
-        <p className={`body ${styles.body}`}>{body}</p>
-        <div className={styles.actions}>
-          {actions.map((action) => {
-            const className = action.primary ? controls.primary : controls.secondary;
-            return "href" in action ? (
-              <Link key={action.label} className={className} href={action.href}>
-                {action.label}
-              </Link>
-            ) : (
-              <button
-                key={action.label}
-                type="button"
-                className={className}
-                onClick={action.onClick}
-              >
-                {action.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className={`secondary ${styles.reference}`}>
-          {t.fallback.reference}: <code>{reference ?? path}</code>
-        </p>
+      {!banded && <FocusedHeading className={styles.title}>{title}</FocusedHeading>}
+      <p className={styles.body}>{body}</p>
+      <div className={styles.actions}>
+        {actions.map((action) => {
+          const className = action.primary ? controls.primary : controls.secondary;
+          return "href" in action ? (
+            <Link key={action.label} className={className} href={action.href}>
+              {action.label}
+            </Link>
+          ) : (
+            <button
+              key={action.label}
+              type="button"
+              className={className}
+              onClick={action.onClick}
+            >
+              {action.label}
+            </button>
+          );
+        })}
       </div>
-    </div>
+      <p className={styles.reference}>
+        {code !== undefined && `${code} · `}
+        {t.fallback.reference}: <code>{reference ?? path}</code>
+      </p>
+    </main>
   );
 }

@@ -30,7 +30,8 @@ export const LAST_CHANGED = "2026-12-16";
 export const OPERATOR: string | null = "JPTEQ LLC";
 export const PRIVACY_CONTACT: string | null = "privacy@jpteq.app";
 
-type Section = { heading: string; paragraphs: string[] };
+// `id` is the part's own, the same in both languages: what a link to it names.
+type Section = { id: string; heading: string; paragraphs: string[] };
 export type Document = { title: string; intro: string; sections: Section[] };
 
 export const PRIVACY: Record<Language, Document> = {
@@ -40,6 +41,7 @@ export const PRIVACY: Record<Language, Document> = {
       "TRADER is a work tool: a painting contractor's crew sees its week and clocks in and out on a phone, and the contractor's office schedules the crew, reads the hours and invoices its customers. This page says what TRADER records about you, why, and who else handles it. It records nothing else.",
     sections: [
       {
+        id: "records",
         heading: "Whose records these are",
         paragraphs: [
           "Your company, the contractor that invited you, decides who is in TRADER and what is recorded for its business. The records are your company's. TRADER's operator keeps them on your company's behalf and does not use them for anything else.",
@@ -47,6 +49,7 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "recorded",
         heading: "What is recorded",
         paragraphs: [
           "About you, from your office: your name, the mobile number or the email you sign in with, whichever the office gave, and whether you are a worker or an admin. You can add a contact phone yourself.",
@@ -56,6 +59,7 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "location",
         heading: "Location",
         paragraphs: [
           "At the moment you tap to clock in, clock out, switch jobsite, or start or end a break, the app records where the phone is: one position, with how accurate it is. The app does not follow you between taps, and nothing about where you are is sent anywhere except with an entry you make.",
@@ -66,12 +70,14 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "reminders",
         heading: "Reminders",
         paragraphs: [
           "If you turn reminders on, your phone reminds you when a shift starts and when it ends and, with the clock by notification on, when you reach or leave the jobsite. The phone sets these for itself from your schedule. They are not sent from a server and never leave the phone.",
         ],
       },
       {
+        id: "services",
         heading: "Who else handles it",
         paragraphs: [
           "TRADER runs on services from other companies, each doing one job and receiving only what that job needs:",
@@ -87,12 +93,14 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "not-done",
         heading: "What TRADER does not do",
         paragraphs: [
           "No advertising. No analytics or tracking of how you use the app. Nothing is sold or shared for marketing. TRADER takes no payments and holds no card or bank details: a payment on an invoice is a note the office writes.",
         ],
       },
       {
+        id: "kept",
         heading: "How long it is kept, and your choices",
         paragraphs: [
           "Records are kept for as long as your company uses TRADER, because hours and invoices are business records your company must be able to show. When someone leaves, the office deactivates them: they can no longer sign in, and the hours already recorded stay.",
@@ -107,6 +115,7 @@ export const PRIVACY: Record<Language, Document> = {
       "TRADER es una herramienta de trabajo: el equipo de un contratista de pintura ve su semana y marca entrada y salida en un teléfono, y la oficina del contratista organiza al equipo, lee las horas y factura a sus clientes. Esta página dice qué anota TRADER sobre ti, para qué, y quién más lo maneja. No anota nada más.",
     sections: [
       {
+        id: "records",
         heading: "De quién son estos registros",
         paragraphs: [
           "Tu empresa, el contratista que te invitó, decide quién está en TRADER y qué se anota para su negocio. Los registros son de tu empresa. Quien opera TRADER los guarda por cuenta de tu empresa y no los usa para nada más.",
@@ -114,6 +123,7 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "recorded",
         heading: "Qué se anota",
         paragraphs: [
           "Sobre ti, de parte de tu oficina: tu nombre, el número de celular o el correo con el que inicias sesión, el que la oficina haya dado, y si eres trabajador o administrador. Tú puedes agregar un teléfono de contacto.",
@@ -123,6 +133,7 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "location",
         heading: "Ubicación",
         paragraphs: [
           "En el momento en que tocas para marcar entrada, marcar salida, cambiar de obra, o empezar o terminar un descanso, la aplicación anota dónde está el teléfono: una sola posición, con qué tan exacta es. La aplicación no te sigue entre un toque y otro, y nada sobre dónde estás se envía a ningún lado si no es con un registro que tú haces.",
@@ -133,12 +144,14 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "reminders",
         heading: "Recordatorios",
         paragraphs: [
           "Si activas los recordatorios, tu teléfono te avisa cuando un turno empieza y cuando termina y, con el reloj por notificación activado, cuando llegas a la obra o te vas. El teléfono los programa por sí mismo a partir de tu horario. No se envían desde un servidor y nunca salen del teléfono.",
         ],
       },
       {
+        id: "services",
         heading: "Quién más lo maneja",
         paragraphs: [
           "TRADER funciona con servicios de otras empresas, cada una con una sola tarea y recibiendo solo lo que esa tarea necesita:",
@@ -154,12 +167,14 @@ export const PRIVACY: Record<Language, Document> = {
         ],
       },
       {
+        id: "not-done",
         heading: "Lo que TRADER no hace",
         paragraphs: [
           "Sin publicidad. Sin analítica ni seguimiento de cómo usas la aplicación. Nada se vende ni se comparte para mercadeo. TRADER no cobra pagos ni guarda datos de tarjetas o de bancos: un pago en una factura es una nota que escribe la oficina.",
         ],
       },
       {
+        id: "kept",
         heading: "Cuánto tiempo se guarda, y tus opciones",
         paragraphs: [
           "Los registros se guardan mientras tu empresa use TRADER, porque las horas y las facturas son registros del negocio que tu empresa debe poder mostrar. Cuando alguien se va, la oficina lo desactiva: ya no puede iniciar sesión, y las horas ya registradas se conservan.",
@@ -177,48 +192,56 @@ export const TERMS: Record<Language, Document> = {
       "These are the terms for using TRADER, the app and the office website. They are short on purpose. Using TRADER means you accept them.",
     sections: [
       {
+        id: "who",
         heading: "Who may use it",
         paragraphs: [
           "TRADER is for a contractor's office and crew. You use it because your company invited you, with the mobile number or email it gave. Sign in only as yourself, and do not let someone else clock in or out for you.",
         ],
       },
       {
+        id: "purpose",
         heading: "What it is for",
         paragraphs: [
           "The crew sees its schedule and records its hours. The office plans shifts, reads and corrects hours, and writes and sends invoices. Use it for that work and nothing else.",
         ],
       },
       {
+        id: "hours",
         heading: "Hours are a record, not a paycheck",
         paragraphs: [
           "TRADER records when you clocked in and out and adds up the time. It does not run payroll, calculate pay or pay anyone. What you are owed is between you and your company. If your hours look wrong, tell your office: they can add a correcting entry, and the original stays on record.",
         ],
       },
       {
+        id: "invoices",
         heading: "Invoices and payments",
         paragraphs: [
           "An invoice in TRADER is written by the company that issues it, and that company is responsible for what it says. TRADER takes no payments and moves no money: a payment shown on an invoice is a note the office wrote.",
         ],
       },
       {
+        id: "belongs",
         heading: "The records belong to the company",
         paragraphs: [
           "Everything a company and its crew enter belongs to that company. The privacy policy says what is recorded and who handles it.",
         ],
       },
       {
+        id: "notification",
         heading: "The clock by notification",
         paragraphs: [
           "A notification that offers to clock you in or out is only an offer. The entry is your own confirmed tap, at the time you tap, and it is yours like any other. Nothing requires you to allow it on your phone, and the clock in the app is always there.",
         ],
       },
       {
+        id: "wrong",
         heading: "When things go wrong",
         paragraphs: [
           "The app keeps working without a signal and sends your entries when it has one. Even so, a phone can be lost, a battery can die, and the service can be unavailable for a time. If something you recorded does not appear, tell your office, who can add the hours.",
         ],
       },
       {
+        id: "changes",
         heading: "Changes",
         paragraphs: [
           "If these terms change, the date at the top of this page changes with them.",
@@ -232,48 +255,56 @@ export const TERMS: Record<Language, Document> = {
       "Estos son los términos para usar TRADER, la aplicación y el sitio de la oficina. Son cortos a propósito. Usar TRADER significa que los aceptas.",
     sections: [
       {
+        id: "who",
         heading: "Quién puede usarlo",
         paragraphs: [
           "TRADER es para la oficina y el equipo de un contratista. Lo usas porque tu empresa te invitó, con el número de celular o el correo que ella dio. Inicia sesión solo como tú, y no dejes que otra persona marque entrada o salida por ti.",
         ],
       },
       {
+        id: "purpose",
         heading: "Para qué es",
         paragraphs: [
           "El equipo ve su horario y registra sus horas. La oficina planea turnos, lee y corrige horas, y escribe y envía facturas. Úsalo para ese trabajo y para nada más.",
         ],
       },
       {
+        id: "hours",
         heading: "Las horas son un registro, no un pago",
         paragraphs: [
           "TRADER anota cuándo marcaste entrada y salida y suma el tiempo. No hace nómina, no calcula sueldos ni le paga a nadie. Lo que se te debe es entre tú y tu empresa. Si tus horas se ven mal, avisa en tu oficina: pueden agregar un registro que las corrija, y el original se conserva.",
         ],
       },
       {
+        id: "invoices",
         heading: "Facturas y pagos",
         paragraphs: [
           "Una factura en TRADER la escribe la empresa que la emite, y esa empresa responde por lo que dice. TRADER no cobra pagos ni mueve dinero: un pago que aparece en una factura es una nota que escribió la oficina.",
         ],
       },
       {
+        id: "belongs",
         heading: "Los registros son de la empresa",
         paragraphs: [
           "Todo lo que una empresa y su equipo anotan es de esa empresa. La política de privacidad dice qué se anota y quién lo maneja.",
         ],
       },
       {
+        id: "notification",
         heading: "El reloj por notificación",
         paragraphs: [
           "Una notificación que te ofrece marcar entrada o salida es solo una oferta. El registro es tu propio toque confirmado, a la hora en que tocas, y es tuyo como cualquier otro. Nada te obliga a permitirla en tu teléfono, y el reloj de la aplicación siempre está ahí.",
         ],
       },
       {
+        id: "wrong",
         heading: "Cuando algo falla",
         paragraphs: [
           "La aplicación sigue funcionando sin señal y envía tus registros cuando la tiene. Aun así, un teléfono se puede perder, una batería se puede acabar, y el servicio puede no estar disponible por un rato. Si algo que registraste no aparece, avisa en tu oficina, que puede agregar las horas.",
         ],
       },
       {
+        id: "changes",
         heading: "Cambios",
         paragraphs: [
           "Si estos términos cambian, la fecha al principio de esta página cambia con ellos.",

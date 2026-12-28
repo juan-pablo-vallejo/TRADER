@@ -406,6 +406,10 @@ a.secondary {
   overflow-wrap: break-word;
   text-wrap: balance;
 }
+/* Focused by the page, not by a person (page-header.tsx, focusTitle): no ring is drawn. */
+.bandTitle:focus {
+  outline: none;
+}
 /* Right under the title row, on the page: the sentence, then what stands with it, each on a
    line of its own. They scroll away with the page. */
 .lead {

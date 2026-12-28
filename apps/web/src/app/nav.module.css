@@ -1,6 +1,8 @@
 /* The office's screens. From 768 up: tabs in the header's row, resting in the soft white,
    the current one white and semibold with a 2 pt white line under it at the row's bottom
-   edge, so it is told by more than its colour. Below 768: a Menu button in the row, which
+   edge, so it is told by more than its colour. The semibold's room is kept in each
+   (`data-word`), so no tab moves from one page to another. Below 768: a Menu button in the
+   row, which
    opens the screens over the page in a white list of 48 pt rows, the current one in navy
    on its tint and marked by a bar. */
 .nav {
@@ -29,6 +31,9 @@
 .toggle:hover,
 .toggle[aria-expanded="true"] {
   background: var(--on-navy-wash);
+}
+.toggle:active {
+  background: var(--on-navy-press);
 }
 /* The disclosure's own mark, the account's (account.module.css): a chevron that turns
    when the menu is open. */
@@ -84,6 +89,9 @@
   font-weight: 600;
   border-left-color: var(--action);
   background: var(--action-tint);
+}
+.link:active {
+  background: var(--border);
 }
 
 /* Two tabs of one place (jobs-tabs.tsx), on the title row: a row of links, the current one
@@ -141,6 +149,8 @@
   .link,
   .link:hover {
     box-sizing: border-box;
+    flex-direction: column;
+    justify-content: center;
     height: 100%;
     min-height: var(--header);
     padding: 0 var(--space-3);
@@ -151,6 +161,13 @@
     /* A line of nothing above as below, so the words stand in the row's middle. */
     border-top: var(--rule) solid transparent;
     border-bottom: var(--rule) solid transparent;
+  }
+  .link::after {
+    content: attr(data-word);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
   }
   .link:hover {
     color: var(--on-action);
@@ -165,5 +182,8 @@
     font-weight: 600;
     background: none;
     border-bottom-color: var(--on-action);
+  }
+  .link:active {
+    background: var(--on-navy-press);
   }
 }

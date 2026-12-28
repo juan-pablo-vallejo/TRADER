@@ -10,6 +10,10 @@
 // answers. The header's button names the key of the person's own keyboard (mod-key.ts);
 // both keys work on every machine.
 //
+// Nothing typed, the list is what the person can do, under those words. Something typed, a
+// line that is a record ends in what it is ("Harbor View Condos · Job"); an act and a screen
+// are their own name.
+//
 // A text field that is a `combobox` over a `listbox`, inside a native modal `<dialog>`:
 // the browser keeps Tab inside, closes it on Escape and makes the page behind inert.
 // Mounted by header.tsx.
@@ -33,6 +37,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   const trpc = useTRPC();
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<Element>(null);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -60,17 +65,25 @@ function Menu({ onClose }: { onClose: () => void }) {
   const found = search(items, query);
   const loading =
     reads.enabled && [people, jobs, customers, invoices].some((q) => q.isPending);
+  // The hint in the field, short where the field is.
+  const [narrow] = useState(() => window.matchMedia("(width < 768px)").matches);
+  const hint = role === "worker" ? s.placeholderWorker : s.placeholder;
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog === null || dialog.open) return;
-    const opener = document.activeElement;
-    dialog.showModal();
-    // The field is what a person came to type in: the dialog would give the focus to
-    // its first control, which is Close.
-    dialog.querySelector("input")?.focus();
+    if (dialog === null) return;
+    if (!dialog.open) {
+      opener.current = document.activeElement;
+      // The focus goes to its first control, the field.
+      dialog.showModal();
+    }
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      const from = opener.current;
+      if (!(from instanceof HTMLElement && from.isConnected)) return;
+      // Opened from a line of the person's menu, which has closed over it since: back to
+      // the name that opens that menu.
+      const closed = from.closest("details:not([open])");
+      (closed?.querySelector("summary") ?? from).focus();
     };
   }, []);
 
@@ -94,6 +107,27 @@ function Menu({ onClose }: { onClose: () => void }) {
     }
   }, [currentId]);
 
+  const option = (item: Item) => (
+    <div
+      key={item.id}
+      id={optionId(item)}
+      role="option"
+      aria-selected={item === current}
+      className={`${styles.option} ${item.detail === "" ? "" : styles.two}`}
+      // The field keeps the focus: a press must not take it.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => run(item)}
+    >
+      <span className={styles.name}>{item.label}</span>
+      {item.detail !== "" && (
+        <span className={`secondary ${styles.detail}`}>{item.detail}</span>
+      )}
+      {item.kind !== "action" && item.kind !== "screen" && (
+        <span className={`secondary ${styles.kind}`}>{s.kinds[item.kind]}</span>
+      )}
+    </div>
+  );
+
   return (
     <dialog
       ref={ref}
@@ -107,84 +141,89 @@ function Menu({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className={styles.box}>
-        {/* Its name and a Close, as every panel's head has: a phone has no Esc. */}
+        {/* The field, and a Close beside it: a phone has no Esc. */}
         <div className={styles.head}>
-          <label className="label" htmlFor={`${listId}-input`}>
-            {s.title}
-          </label>
-          <button type="button" className={controls.secondary} onClick={onClose}>
-            {t.close}
+          <input
+            className={controls.input}
+            type="text"
+            role="combobox"
+            aria-label={s.title}
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={current === undefined ? undefined : optionId(current)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={narrow && role !== "worker" ? s.placeholderShort : hint}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setActive((a) =>
+                  stepped(
+                    Math.min(a, Math.max(found.length - 1, 0)),
+                    e.key === "ArrowDown" ? 1 : -1,
+                    found.length,
+                  ),
+                );
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                run(current);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className={styles.close}
+            aria-label={t.close}
+            onClick={onClose}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d="M3 3l10 10M13 3L3 13" />
+            </svg>
           </button>
         </div>
-        <input
-          id={`${listId}-input`}
-          className={controls.input}
-          type="text"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={current === undefined ? undefined : optionId(current)}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={s.placeholder}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              setActive((a) =>
-                stepped(
-                  Math.min(a, Math.max(found.length - 1, 0)),
-                  e.key === "ArrowDown" ? 1 : -1,
-                  found.length,
-                ),
-              );
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              run(current);
-            }
-          }}
-        />
         {/* While the lists are still on their way and nothing is found yet: placeholder rows,
             as every list here has, never the word. */}
-        {found.length === 0 && loading && <LoadingRows rows={3} />}
-        <ul id={listId} role="listbox" aria-label={s.results} className={styles.list}>
-          {found.map((item) => (
-            <li
-              key={item.id}
-              id={optionId(item)}
-              role="option"
-              aria-selected={item === current}
-              className={styles.option}
-              // The field keeps the focus: a press must not take it.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => run(item)}
-            >
-              <span className={`label ${styles.kind}`}>{s.kinds[item.kind]}</span>
-              <span className="body">{item.label}</span>
-              {item.detail !== "" && <span className="secondary">{item.detail}</span>}
-            </li>
-          ))}
-        </ul>
-        <p className={`secondary ${styles.foot}`} role="status">
-          {found.length === 0 ? (
-            loading ? (
-              ""
-            ) : (
-              s.none
-            )
+        {found.length === 0 && loading && (
+          <div className={styles.wait}>
+            <LoadingRows rows={3} />
+          </div>
+        )}
+        <div id={listId} role="listbox" aria-label={s.results} className={styles.list}>
+          {/* What the person can do stands under its own words: a group's name, which is no
+              option, so the arrows pass it by. */}
+          {query.trim() === "" && found[0]?.kind === "action" ? (
+            <div role="group" aria-labelledby={`${listId}-acts`}>
+              <div id={`${listId}-acts`} className={`secondary ${styles.acts}`}>
+                {s.whatYouCanDo}
+              </div>
+              {found.map(option)}
+            </div>
           ) : (
-            // The keys, from 768 up; narrower, where there is no keyboard, what a finger does.
-            <>
-              <span className={styles.hintKeys}>{s.hint}</span>
-              <span className={styles.hintTouch}>{s.hintTouch}</span>
-            </>
+            found.map(option)
           )}
+        </div>
+        <div role="status">
+          {found.length === 0 && !loading && (
+            <div className={styles.none}>
+              <p>{s.none}</p>
+              <p className="secondary">{hint}</p>
+            </div>
+          )}
+        </div>
+        {/* The keys, from 768 up; narrower, where there is no keyboard, what a finger does,
+            and nothing where there is nothing to choose. */}
+        <p className={`secondary ${styles.foot} ${styles.hintKeys}`}>
+          {found.length === 0 ? s.hintNone : s.hint}
         </p>
+        {found.length > 0 && (
+          <p className={`secondary ${styles.foot} ${styles.hintTouch}`}>{s.hintTouch}</p>
+        )}
       </div>
     </dialog>
   );

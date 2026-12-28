@@ -76,14 +76,14 @@ const both = (words: string): Words => ({ en: words, es: words });
 export const SIGN_IN_PHOTO: Photo = {
   image: sprayingCeiling,
   alt: {
-    en: "A D'Sierra painter spraying a store's ceiling black from a lift",
-    es: "Un pintor de D'Sierra pintando de negro el techo de una tienda desde una plataforma",
+    en: "A D’Sierra painter spraying a store's ceiling black from a lift",
+    es: "Un pintor de D’Sierra pintando de negro el techo de una tienda desde una plataforma",
   },
 };
 
 export const HOME: HomeContent = {
-  name: "D'Sierra Painting",
-  legalName: "D'Sierra Painting LLC",
+  name: "D’Sierra Painting",
+  legalName: "D’Sierra Painting LLC",
   headline: {
     en: "Residential, commercial and multi-unit painting",
     es: "Pintura residencial, comercial y de múltiples unidades",

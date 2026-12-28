@@ -74,9 +74,6 @@
   --text-line: var(--reading-text-line);
   --text-small: var(--reading-small);
   --text-small-line: var(--reading-small-line);
-  /* A heading a step above the text. */
-  --text-heading: var(--reading-heading);
-  --text-heading-line: var(--reading-heading-line);
   /* Named here: the band's `data-brand` takes the document's own font away
      (theme.css), and the homepage's root names its own over this. Its size too: what
      has no type class of its own (a link, the band's language, the Draft notice) is read
@@ -91,71 +88,9 @@
   padding: var(--space-6) max(var(--space-4), calc((100% - var(--column)) / 2));
   box-sizing: border-box;
 }
-/* `/get`: what to do, from the title's left edge down the column. */
-.home {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-6);
-}
-.home h1,
-.home p {
-  margin: 0;
-}
-/* Every line of it at the one reading measure, as the policy's. */
-.about {
-  max-width: var(--reading-measure);
-}
-/* The ways in: buttons of one width, one under the other. */
-.ways {
-  display: grid;
-  gap: var(--space-3);
-  width: 100%;
-  max-width: var(--ways);
-}
-.ways a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  text-decoration: none;
-  text-align: center;
-}
-
-/* The privacy policy and the terms: a column of text at a reading measure. */
-.legal {
-  max-width: var(--reading-measure);
-  /* At the column's left edge, under the band's title. */
-  margin: 0;
-}
-.legal h1 {
-  margin: 0 0 var(--space-1);
-}
-.legal h2 {
-  margin: var(--space-6) 0 var(--space-2);
-}
-.legal p {
-  margin: 0 0 var(--space-3);
-}
-/* The Draft notice: attention's tint, its mark before its words. */
-.draft {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--attention-tint);
-  color: var(--attention-ink);
-}
-.legalLinks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-6);
-  margin-top: var(--space-6);
-}
-.legalLinks a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
+@media (min-width: 768px) {
+  .column {
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-8);
+  }
 }

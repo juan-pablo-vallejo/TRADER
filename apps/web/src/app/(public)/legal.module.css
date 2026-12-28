@@ -1,0 +1,146 @@
+/* The privacy policy and the terms (legal-page.tsx): a column of text at a reading measure,
+   its left edge under the band's title, and the list of its parts. Under 1,200 px the
+   window has no room beside the text: the list is a closed line over it. From 1,200 it
+   hangs in the free space at the text's left. */
+.page {
+  box-sizing: border-box;
+  padding: var(--space-6) max(var(--space-4), calc((100% - var(--column)) / 2));
+}
+.legal {
+  max-width: var(--reading-measure);
+  margin: 0;
+}
+.legal h2 {
+  margin: var(--space-6) 0 var(--space-3);
+  /* A link to a part lands with its heading clear of the window's top. */
+  scroll-margin-top: var(--space-8);
+}
+.legal p {
+  margin: 0 0 var(--space-3);
+}
+/* The Draft notice: attention's tint, its mark before its words. */
+.draft {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--attention-tint);
+  color: var(--attention-ink);
+}
+.legalLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  margin-top: var(--space-6);
+}
+.legalLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.parts {
+  display: none;
+}
+.parts ul,
+.folded ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The closed line: a button's box, its words at the left, the office's own mark for a list
+   at the right. */
+.folded {
+  margin: 0 0 var(--space-4);
+  border: var(--hairline) solid var(--control-border);
+  border-radius: var(--radius-card);
+}
+.folded summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--select-mark) no-repeat right var(--space-4) center /
+    var(--select-mark-width) auto;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.folded summary::-webkit-details-marker {
+  display: none;
+}
+.folded nav {
+  padding-bottom: var(--space-2);
+}
+.folded a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--space-4);
+}
+.folded summary:active,
+.folded a:active,
+.parts a:active {
+  background-color: var(--border);
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-8);
+  }
+}
+@media (min-width: 1200px) {
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--column) minmax(0, 1fr);
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .legal {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .folded {
+    display: none;
+  }
+  /* In view while the text scrolls, and scrolling by itself in a window too low for it. */
+  .parts {
+    display: block;
+    position: sticky;
+    top: var(--space-8);
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+    box-sizing: border-box;
+    width: min(var(--parts), 100% - var(--parts-gap) - var(--space-4));
+    max-height: calc(100vh - 2 * var(--space-8));
+    margin-right: var(--parts-gap);
+    overflow-y: auto;
+    font-size: var(--text-small);
+    line-height: var(--text-small-line);
+  }
+  .parts p {
+    margin: 0 0 var(--space-1);
+    color: var(--ink-secondary);
+    font-weight: 600;
+  }
+  .parts li + li {
+    margin-top: var(--space-1);
+  }
+  .parts a {
+    display: block;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    box-shadow: inset var(--hairline) 0 0 var(--border);
+  }
+  .parts a[aria-current] {
+    box-shadow: inset var(--bar) 0 0 var(--action);
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+}

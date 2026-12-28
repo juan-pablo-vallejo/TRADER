@@ -31,8 +31,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ssoCallbackFrom } from "../../../server/sign-in-paths";
 import { fieldOfferSays, passkeyFailure } from "../../passkey-rules";
+import { AskOffice } from "../../ask-office";
 import { signInPhone as shownNumber } from "../../format";
 import { useStrings } from "../../i18n";
+import { ToneIcon } from "../../status-badge";
 import styles from "../auth.module.css";
 import google from "./google-button.module.css";
 import { endingOf, keptFrom, readKept, writeKept } from "./last-address";
@@ -57,6 +59,8 @@ const ABOUT_THE_FIELD: ReadonlySet<Note> = new Set<Note>([
   "expired_code",
   "bad_address",
 ]);
+// The notes that say to ask the office: under them stands the way to.
+const ASK_THE_OFFICE: ReadonlySet<Note> = new Set<Note>(["unknown", "google_refused"]);
 // How long Clerk's script may take before the form says it has not come.
 const CLERK_LOAD_WAIT_MS = 10_000;
 
@@ -89,8 +93,15 @@ const unchanging = () => () => undefined;
 export function SignInForm({
   returnTo,
   googleBack,
+  askHref,
+  ended = null,
 }: {
   returnTo: string;
+  // The session ended by itself (../signed-out/page.tsx): the page's title, which the focus
+  // starts at, and what it says under it, in place of "Team sign-in".
+  ended?: { title: string; says: string[] } | null;
+  // The office's WhatsApp, with nothing written in it; null where it has no number.
+  askHref: string | null;
   // The browser has just come back from Google: with an account no company has added, or
   // from a return that failed.
   googleBack: "google_refused" | "failed" | null;
@@ -113,6 +124,7 @@ export function SignInForm({
   // A new code went out on "Send another code": said under where it went, until the next
   // thing the person does.
   const [resent, setResent] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const address = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   // What this browser kept from the last code sign-in: the browser's to say, and nothing
@@ -127,11 +139,12 @@ export function SignInForm({
   // before it has been read. The code's always: they have just asked for it.
   useEffect(() => {
     if (sentTo !== null) codeField.current?.focus();
+    else if (ended !== null && !backToField.current) heading.current?.focus();
     else if (backToField.current || window.matchMedia("(min-width: 768px)").matches) {
       backToField.current = false;
       address.current?.focus();
     }
-  }, [sentTo]);
+  }, [sentTo, ended]);
   // And back to the code's field when a try has been answered: it is cleared and empty.
   useEffect(() => {
     if (!busy && sentTo !== null) codeField.current?.focus();
@@ -377,9 +390,15 @@ export function SignInForm({
 
   const shown: Note | null = note ?? (stalled ? "not_loaded" : null);
   const problem = shown !== null && (
-    <p id="sign-in-note" className={styles.problem} role="alert">
-      {sentence(shown)}
-    </p>
+    <>
+      <p id="sign-in-note" className={styles.problem} role="alert">
+        <ToneIcon tone="problem" size={16} />
+        <span>{sentence(shown)}</span>
+      </p>
+      {askHref !== null && ASK_THE_OFFICE.has(shown) && (
+        <AskOffice href={askHref} label={t.get.askOnWhatsApp} className={styles.ask} />
+      )}
+    </>
   );
   // While Clerk is on its way the buttons wait, and say so: never disabled with no word.
   const getting = !clerk.loaded && shown === null && (
@@ -394,7 +413,18 @@ export function SignInForm({
   if (sentTo === null) {
     return (
       <form className={styles.fields} onSubmit={send} noValidate>
-        <h1 className={styles.heading}>{t.teamSignIn}</h1>
+        <h1
+          ref={heading}
+          tabIndex={ended === null ? undefined : -1}
+          className={styles.heading}
+        >
+          {ended?.title ?? t.teamSignIn}
+        </h1>
+        {ended?.says.map((line) => (
+          <p key={line} className={styles.helper}>
+            {line}
+          </p>
+        ))}
         <button
           type="button"
           className={google.google}
@@ -527,8 +557,13 @@ export function SignInForm({
           verify(entered);
         }}
         aria-invalid={invalid}
-        aria-describedby={shown !== null ? "sign-in-note" : undefined}
+        aria-describedby={
+          shown !== null ? "sign-in-code-hint sign-in-note" : "sign-in-code-hint"
+        }
       />
+      <p id="sign-in-code-hint" className={styles.hint}>
+        {s.codeDigits(SIGN_IN_CODE_LENGTH)}
+      </p>
       {problem}
       <button
         type="submit"

@@ -1,25 +1,24 @@
 "use client";
 
-// The signed-in person in the header: their name, which opens a small menu with their
-// settings, the other language and Sign out. `me.get` is the one query every role may call; while it is pending or refused the
-// name is absent. Sign-out is the identity's own: the development route's form where that
-// route answers, Clerk's where Clerk's provider is around
-// the office (clerk-session.tsx), and absent on a server with neither.
+// The signed-in person in the header: their name, which opens a small menu. It says who is
+// signed in and as what, then holds their settings, the other language and the list of keys,
+// and Sign out apart under a line. `me.get` is the one query every role may call; while it
+// is pending or refused the name is absent. Sign-out is the identity's own: the development
+// route's form where that route answers, Clerk's where Clerk's provider is around the office
+// (clerk-session.tsx), and absent on a server with neither.
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { DEV_SIGN_IN_PATH } from "../server/sign-in-paths";
-import { ClerkHeaderRefused, ClerkSignOut } from "./clerk-session";
-import controls from "./controls.module.css";
+import { ClerkSignOut } from "./clerk-session";
 import styles from "./account.module.css";
 import { ROOM_COOKIE, ROOM_COOKIE_MAX_AGE, roomText } from "./name-room";
 import { useClerkOn, useNameRoom } from "./providers";
 import { useStrings } from "./i18n";
 import { KEYS_HELP_EVENT } from "./keyboard-rows";
 import { LANGUAGES } from "./i18n/language";
-import { blocking, refused } from "./failure";
 import { firstName } from "./format";
 import { useTRPC } from "./trpc";
 
@@ -31,7 +30,7 @@ export function Account({ signInHref }: { signInHref: string }) {
   const path = usePathname();
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    const outside = (e: PointerEvent) => {
+    const outside = (e: Event) => {
       const open = menu.current;
       if (open?.open && !open.contains(e.target as Node)) open.open = false;
     };
@@ -43,10 +42,16 @@ export function Account({ signInHref }: { signInHref: string }) {
       open.open = false;
       open.querySelector("summary")?.focus();
     };
+    // The focus arriving at another place closes it as a press there does: Tab past its last
+    // line, or the search opened by its keys, from wherever the focus was. Lost to nothing it
+    // closes nothing: Safari gives a pressed link or button no focus, and what is pressed
+    // must still be there when the press lands.
     document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
     document.addEventListener("keydown", escape);
     return () => {
       document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
       document.removeEventListener("keydown", escape);
     };
   }, []);
@@ -79,22 +84,10 @@ export function Account({ signInHref }: { signInHref: string }) {
       </div>
     );
   }
-  // Signed out only when the server says so: a refresh that failed keeps the name, and a
-  // first read that failed says nothing of the session it does not know, as a first load.
-  if (me.data === undefined && me.isError && !refused(me)) return null;
-  if (blocking([me]) !== undefined || me.data === undefined) {
-    return (
-      <div className={styles.account}>
-        {clerk ? (
-          <ClerkHeaderRefused className={styles.name} />
-        ) : (
-          <a className={styles.name} href={signInHref}>
-            {t.signIn}
-          </a>
-        )}
-      </div>
-    );
-  }
+  // A refresh that failed keeps the name, and a first read that failed says nothing of a
+  // person it does not know. A read refused for want of one takes the office off the page
+  // (session-gate.tsx).
+  if (me.data === undefined) return null;
   // A choice made, or a press anywhere outside, closes the menu; a native disclosure
   // otherwise stays open over the screen it led to.
   const close = () => {
@@ -103,27 +96,19 @@ export function Account({ signInHref }: { signInHref: string }) {
     // The focus stays on the person's name, not on a link the menu has just hidden.
     menu.current.querySelector("summary")?.focus();
   };
-  // The person's name opens what is theirs: Settings, and Sign out. A native
-  // disclosure: it opens by pointer, Enter or Space, and Escape closes it with the focus
-  // back on the name.
+  // A native disclosure: it opens by pointer, Enter or Space, and Escape closes it with the
+  // focus back on the name.
   return (
-    <details
-      ref={menu}
-      className={styles.account}
-      // The focus moving on to another place closes it, as a press elsewhere does (above).
-      // Lost to nothing it closes nothing: Safari gives a pressed link or button no focus,
-      // and what is pressed must still be there when the press lands.
-      onBlur={(e) => {
-        const to = e.relatedTarget;
-        if (to !== null && !e.currentTarget.contains(to)) e.currentTarget.open = false;
-      }}
-    >
+    <details ref={menu} className={styles.account}>
       <summary className={styles.name} title={t.account}>
         <span className={styles.nameText}>{me.data.name}</span>
         {/* At phone width the first name alone, kept whole beside the company's. */}
         <span className={styles.firstName}>{firstName(me.data.name)}</span>
       </summary>
       <div className={styles.menu}>
+        <p className={`secondary ${styles.who}`}>
+          {`${me.data.name} · ${t.roles[me.data.role]}`}
+        </p>
         <Link
           href="/settings"
           onClick={close}
@@ -139,7 +124,7 @@ export function Account({ signInHref }: { signInHref: string }) {
             key={l}
             type="button"
             lang={l}
-            className={controls.textAction}
+            className={styles.item}
             onClick={() => {
               close();
               setLanguage(l);
@@ -148,24 +133,33 @@ export function Account({ signInHref }: { signInHref: string }) {
             {t.languages[l]}
           </button>
         ))}
+        {/* From 768 up, where there are keys to name; `?` opens the list at any width. */}
         <button
           type="button"
-          className={controls.textAction}
+          className={`${styles.item} ${styles.keys}`}
+          aria-keyshortcuts="?"
           onClick={() => {
             close();
             document.dispatchEvent(new Event(KEYS_HELP_EVENT));
           }}
         >
           {t.keys.open}
+          <kbd className={styles.key} aria-hidden="true">
+            ?
+          </kbd>
         </button>
-        {clerk && <ClerkSignOut />}
-        {devSignIn && (
-          <form method="post" action={DEV_SIGN_IN_PATH}>
-            <input type="hidden" name="intent" value="signout" />
-            <button type="submit" className={controls.textAction}>
-              {t.signOut}
-            </button>
-          </form>
+        {(clerk || devSignIn) && (
+          <div className={styles.apart}>
+            {clerk && <ClerkSignOut className={styles.item} />}
+            {devSignIn && (
+              <form method="post" action={DEV_SIGN_IN_PATH}>
+                <input type="hidden" name="intent" value="signout" />
+                <button type="submit" className={styles.item}>
+                  {t.signOut}
+                </button>
+              </form>
+            )}
+          </div>
         )}
       </div>
     </details>

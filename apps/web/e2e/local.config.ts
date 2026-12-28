@@ -15,7 +15,7 @@ process.env.PREPARE_DB = "trader_demo_browser";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["office.local.ts", "screens.local.ts"],
+  testMatch: ["office.local.ts", "public.local.ts", "screens.local.ts"],
   globalSetup: "./look-prepare.ts",
   outputDir: process.env.E2E_OUTPUT_DIR ?? "./test-results",
   // One browser, in order: the tests share a database and a server.
@@ -51,6 +51,9 @@ export default defineConfig({
       RESEND_API_KEY: "",
       MAIL_FROM: "",
       TRADER_DEV_IDENTITY: "enabled",
+      // One store's link set and the other's not, so `/get` is seen both ways.
+      TRADER_GET_IOS_URL: "https://testflight.apple.com/join/example",
+      TRADER_GET_ANDROID_URL: "",
     },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

@@ -50,7 +50,9 @@ export const en = {
     explain: "The app the office invited you to: your week, and clocking in and out.",
     iphone: "Get it for iPhone",
     android: "Get it for Android",
-    askOffice: "The link is not here yet. Ask the office for it.",
+    // A store's link that is not set, and what to do about it.
+    linkMissing: "The link is not here yet.",
+    askOffice: "Ask the office for it.",
     // Beside that line, where the office has a WhatsApp number.
     askOnWhatsApp: "Ask the office on WhatsApp",
     // Under a phone's own button: the other store's link.
@@ -69,15 +71,19 @@ export const en = {
     title: "Search or run",
     open: "Search",
     placeholder: "A person, a job, a customer, an invoice, or what to do",
+    // Below 768, where the field has no room for the whole of it.
+    placeholderShort: "A person, a job, a customer…",
+    placeholderWorker: "A page: Today, Week, Me",
+    whatYouCanDo: "What you can do",
     results: "What was found",
     hint: "Up and down to choose, Enter to go, Esc to close.",
     // Below 768, where there are no keys to name.
     hintTouch: "Choose one to go there.",
+    hintNone: "Esc to close.",
     none: "Nothing by that name.",
     inactive: "Deactivated",
+    // Said at the end of a record's line; an act and a screen are their own name.
     kinds: {
-      action: "Do",
-      screen: "Go to",
       person: "Person",
       job: "Job",
       customer: "Customer",
@@ -381,6 +387,8 @@ export const en = {
   },
   // The privacy policy's and the terms' own frame; their words are legal-content.ts.
   legal: {
+    // Over the list of a text's parts.
+    onThisPage: "On this page",
     privacy: "Privacy policy",
     terms: "Terms of use",
     lastChanged: (day: string) => `Last changed ${day}`,
@@ -638,8 +646,20 @@ export const en = {
 
   // States every screen can be in
   loading: "Loading…",
-  signInToContinue: "Sign in to continue.",
   signInNotAdded: "No company has added this sign-in. Ask the office.",
+  // The page a session that ended by itself leads to ((auth)/signed-out/page.tsx). `page` is
+  // the page's own name, as its tab has it.
+  signedOut: {
+    title: "You are signed out",
+    opens: (page: string) => `Sign in and ${page} opens again.`,
+    opensWeek: (page: string) => `Sign in and ${page} opens again, on the same week.`,
+    opensFilter: (page: string) =>
+      `Sign in and ${page} opens again, with the same filter.`,
+    opensPage: "Sign in and the page you were on opens again.",
+    notSaved: "What you had typed was not saved.",
+  },
+  // The same page, for somebody signed in whom no company has added.
+  notAdded: { title: "No company has added this sign-in", ask: "Ask the office." },
   signInNotSetUp: "Sign-in is not set up on this server.",
   // The sign-in page ((auth)/sign-in-frame.tsx) and its form (sign-in/sign-in-form.tsx):
   // one field for a mobile number or an email, then the code. The same thing has the same
@@ -665,6 +685,8 @@ export const en = {
     codeTexted: (number: string) => `We texted it to ${number}.`,
     codeEmailed: (address: string) => `We emailed it to ${address}.`,
     code: "Code",
+    // Under the code's field: what it takes.
+    codeDigits: (count: number) => `${count} digits`,
     checking: "Checking…",
     resend: "Send another code",
     codeResent: "We sent a new code.",
@@ -711,7 +733,7 @@ export const en = {
   refreshFailed: (time: string) => `Could not refresh: this is as of ${time}.`,
   loadFailedHelp: "Nothing was changed. Check the connection and try again.",
   tryAgain: "Try again",
-  pageError: "Something went wrong on this page.",
+  pageError: "Something went wrong on this page",
   pageErrorHelp: "Nothing was saved by the step that failed. Try again to carry on.",
   reload: "Reload",
   // What stands in for a page that could not be shown (status-screen.tsx).

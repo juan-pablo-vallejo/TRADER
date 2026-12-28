@@ -1,11 +1,15 @@
-/* The list of keys: each key as a key, and what it does beside it. */
+/* The list of keys: each key as a key, and what it does beside it. The keys are one column
+   as wide as its widest line, so every sentence starts on one edge. */
 .keys {
+  display: grid;
+  grid-template-columns: minmax(var(--keys-column), auto) 1fr;
+  column-gap: var(--space-3);
   margin: var(--space-4) 0 0;
 }
 .keys > div {
   display: grid;
-  grid-template-columns: minmax(var(--keys-column), auto) 1fr;
-  gap: var(--space-3);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
   padding: var(--space-2) 0;
   border-top: var(--hairline) solid var(--border);

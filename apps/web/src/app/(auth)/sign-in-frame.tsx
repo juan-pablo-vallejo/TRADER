@@ -29,7 +29,14 @@ import styles from "./auth.module.css";
 // ((public)/page.tsx says why it is not next/font's).
 const HEADING_FONT = "/fonts/BodoniModa-latin-5.3.0.woff2";
 
-export async function SignInFrame({ children }: { children: ReactNode }) {
+export async function SignInFrame({
+  children,
+  help = true,
+}: {
+  children: ReactNode;
+  // Trouble signing in?, under the form: not where somebody is already signed in.
+  help?: boolean;
+}) {
   const { t, language } = await requestStrings();
   const home = homeHref(process.env);
   preload(HEADING_FONT, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
@@ -71,12 +78,14 @@ export async function SignInFrame({ children }: { children: ReactNode }) {
         </div>
         <main className={styles.form}>
           {children}
-          <details className={styles.trouble}>
-            <summary>{t.signInForm.trouble}</summary>
-            <p>{t.signInForm.troubleNoCode}</p>
-            <p>{t.signInForm.troubleNewDevice}</p>
-            <p>{t.signInForm.troubleNeverInvited}</p>
-          </details>
+          {help && (
+            <details className={styles.trouble}>
+              <summary>{t.signInForm.trouble}</summary>
+              <p>{t.signInForm.troubleNoCode}</p>
+              <p>{t.signInForm.troubleNewDevice}</p>
+              <p>{t.signInForm.troubleNeverInvited}</p>
+            </details>
+          )}
           <a className={styles.back} href={home}>
             {t.get.home}
           </a>

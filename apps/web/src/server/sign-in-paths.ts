@@ -1,21 +1,23 @@
-// The two sign-in routes, by name. No imports: the browser's bundle reads these too, and
+// The sign-in routes and the page a session that ended leads to, by name. No imports: the browser's bundle reads these too, and
 // nothing of the server may follow them there.
 export const DEV_SIGN_IN_PATH = "/dev-signin";
 export const SIGN_IN_PATH = "/sign-in";
+const SIGNED_OUT_PATH = "/signed-out";
 
 // Where a signed-in person lands: the office's first screen. `/` is the public homepage.
 export const OFFICE_HOME = "/today";
 
 // A place in the office a person can be sent back to after signing in: a path of this
 // origin and nothing else. One leading slash, no backslash and no control character, so
-// nothing a browser could read as another host; and never sign-in itself.
+// nothing a browser could read as another host; and never sign-in itself, nor the page that
+// says the person is signed out.
 const isReturnPath = (path: string): boolean =>
   /^\/(?!\/)/.test(path) &&
   [...path].every((character) => {
     const code = character.charCodeAt(0);
     return code > 31 && code !== 127 && character !== "\\";
   }) &&
-  !/^\/sign-in(?:[/?#]|$)/.test(path);
+  !/^\/(?:sign-in|signed-out|dev-signin)(?:[/?#]|$)/.test(path);
 
 // The sign-in link for a person the office found signed out at `path` (its path and
 // query): the sign-in page reads it back (`returnPath`) and sends them there once they are
@@ -56,6 +58,15 @@ export const GOOGLE_REFUSED = "google";
 export const GOOGLE_FAILED = "google-failed";
 export const signInRefused = (returnTo: string, unknown = true): string =>
   carrying(SIGN_IN_PATH, returnTo, `refused=${unknown ? GOOGLE_REFUSED : GOOGLE_FAILED}`);
+
+// Where the office sends a browser it found nobody in (app/session-gate.tsx): the page that
+// says so ((auth)/signed-out/page.tsx), told the address to open again and whether something
+// typed there is lost. And the development identity's own way in, told the address.
+export const UNSAVED = "unsaved";
+export const signedOutFrom = (path: string, unsaved: boolean): string =>
+  carrying(SIGNED_OUT_PATH, path, unsaved ? `${UNSAVED}=1` : "");
+export const devSignInFrom = (returnTo: string): string =>
+  carrying(DEV_SIGN_IN_PATH, returnTo);
 
 // The way back to the homepage from sign-in. Where a deployment names the host whose `/`
 // is the homepage (TRADER_HOME_HOST, server/addresses.ts), that host: on any other, `/`

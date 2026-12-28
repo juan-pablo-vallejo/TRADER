@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { signOutOfOffice } from "../src/app/clerk-sign-out";
+import { signedOutOnPurpose, signOutOfOffice } from "../src/app/clerk-sign-out";
 import { makeQueryClient } from "../src/app/query-client";
 
 const kept = () => {
@@ -47,6 +47,8 @@ describe("signing out in the office", () => {
     out();
     await going;
     expect(held(client)).toBe(0);
+    // Remembered for Back, which then promises to open nothing again (session-gate.tsx).
+    expect(signedOutOnPurpose()).toBe(true);
   });
 
   it("pressed before Clerk's script has come, waits for it to sign out and to empty", async () => {
@@ -75,6 +77,7 @@ describe("signing out in the office", () => {
     );
     await expect(signOutOfOffice(clerk, client, "/sign-in")).rejects.toThrow();
     expect(held(client)).toBe(2);
+    expect(signedOutOnPurpose()).toBe(false);
   });
 
   it("keeps no answer that was still on its way", async () => {

@@ -313,25 +313,36 @@ async function signedOut(page: Page): Promise<void> {
   );
 }
 
-// Back, to the page its person signed out on. It is the same page of the browser's all
-// along: words drawn for a moment and then taken away count as shown.
+// Back, to the page its person signed out on: nobody is there, so the office leaves it for
+// plain sign-in, which promises to open nothing again (session-gate.tsx). It is the same page
+// of the browser's until then: words drawn for a moment and then taken away count as shown,
+// and are remembered past the fresh page sign-in is.
 async function backShowsNothing(page: Page, path: string, theirs: string): Promise<void> {
   await page.evaluate((words) => {
-    const seen = window as unknown as { drawnAgain: boolean };
-    seen.drawnAgain = false;
     new MutationObserver(() => {
-      seen.drawnAgain ||= document.body.innerText.includes(words);
+      if (document.body.innerText.includes(words)) sessionStorage.setItem("drawn", "yes");
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   }, theirs);
-  await page.goBack();
-  await page.waitForURL((url) => url.pathname === path);
-  await expect(page.getByText("Sign in to continue.")).toBeVisible();
+  await page.evaluate(
+    (on) =>
+      window.addEventListener("popstate", () => {
+        if (window.location.pathname === on) sessionStorage.setItem("back", "yes");
+      }),
+    path,
+  );
+  await page.goBack({ waitUntil: "commit" });
+  await page.waitForFunction(
+    () =>
+      sessionStorage.getItem("back") === "yes" && window.location.pathname === "/sign-in",
+  );
+  await expect(page.getByRole("heading", { name: "Team sign-in" })).toBeVisible();
+  expect(new URL(page.url()).search, "nothing is promised").toBe("");
   await expect(account(page)).toHaveCount(0);
   await expect(page.getByRole("main")).not.toContainText(theirs);
   expect(
-    await page.evaluate(() => (window as unknown as { drawnAgain?: boolean }).drawnAgain),
+    await page.evaluate(() => sessionStorage.getItem("drawn")),
     "words of theirs were drawn, if only for a moment",
-  ).toBe(false);
+  ).toBeNull();
 }
 
 for (const pressed of ["once Clerk has loaded", "before Clerk has loaded"] as const) {

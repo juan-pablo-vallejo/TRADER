@@ -1,0 +1,80 @@
+/* `/get` (page.tsx), on the public pages' column: what to do, from the title's left edge
+   down, at reading sizes. */
+.get {
+  display: grid;
+  gap: var(--space-6);
+}
+.get p,
+.get h2 {
+  max-width: var(--reading-measure);
+  margin: 0;
+}
+/* A phone's own store: the page's one main button, across the column on the phone it is
+   for, no wider than a button needs on a tablet. */
+.own {
+  max-width: 100%;
+}
+/* The two phones, a line each between hairlines: its name, its button, its note. */
+.phones {
+  margin: 0;
+  padding: 0;
+  border-top: var(--hairline) solid var(--border);
+  list-style: none;
+}
+.phones li {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: var(--hairline) solid var(--border);
+}
+.store {
+  font-weight: 600;
+}
+.get .note {
+  color: var(--ink-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-line);
+}
+.missing {
+  color: var(--ink-secondary);
+}
+/* A link that is not there: the sentence, and the office's WhatsApp to ask on. */
+.none,
+.asking {
+  display: grid;
+  gap: var(--space-4);
+}
+.none {
+  padding-top: var(--space-6);
+  border-top: var(--hairline) solid var(--border);
+}
+a.ask {
+  min-height: var(--reading-press);
+}
+.elsewhere {
+  display: grid;
+  justify-items: start;
+}
+
+@media (min-width: 768px) {
+  .phones li {
+    grid-template-columns: var(--phone-name) var(--phone-store) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-6);
+  }
+  .own {
+    justify-self: start;
+    min-width: var(--phone-store);
+  }
+  .asking {
+    display: flex;
+    align-items: center;
+  }
+  .none {
+    justify-items: start;
+  }
+  a.ask {
+    min-width: var(--phone-store);
+    min-height: var(--target);
+  }
+}

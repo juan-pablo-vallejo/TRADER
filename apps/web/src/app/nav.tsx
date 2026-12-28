@@ -87,6 +87,7 @@ export function Nav() {
                 <Link
                   href={href}
                   className={`${styles.link} ${within ? styles.current : ""}`}
+                  data-word={t.nav[label]}
                   aria-current={here ? "page" : within ? "true" : undefined}
                   onClick={() => {
                     // Narrow, the choice closes the menu and hides the link that had the

@@ -2976,13 +2976,33 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   await expect(page.locator("header details")).toHaveAttribute("open", "");
   await page.keyboard.press("Tab");
   await expect(page.locator("header details")).not.toHaveAttribute("open", "");
-  // A press on the menu's own edge leaves the focus on nothing: it stays open, and Escape
-  // closes it from there too.
+  // A press on the menu's own edge, or on who it says is signed in, leaves the focus on
+  // nothing: it stays open, and Escape closes it from there too.
+  for (const y of [3, 20]) {
+    await name.click();
+    await page.locator("header details > div").click({ position: { x: 40, y } });
+    await expect(page.locator("header details")).toHaveAttribute("open", "");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+    await expect(name).toBeFocused();
+  }
+  // The search opened by its keys closes it, from there and from one of its lines; closed
+  // again, the focus is on the name where it was on a line.
+  const search = page.locator("dialog[data-command]");
   await name.click();
-  await page.locator("header details > div").click({ position: { x: 2, y: 40 } });
-  await expect(page.locator("header details")).toHaveAttribute("open", "");
-  await page.keyboard.press("Escape");
+  await page.locator("header details > div").click({ position: { x: 40, y: 3 } });
+  await page.keyboard.press("Control+k");
+  await expect(search.getByRole("combobox")).toBeFocused();
   await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await name.click();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Settings" })).toBeFocused();
+  await page.keyboard.press("Control+k");
+  await expect(search.getByRole("combobox")).toBeFocused();
+  await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+  await page.keyboard.press("Escape");
   await expect(name).toBeFocused();
 
   // A wrong address is answered inside the office.
@@ -3213,10 +3233,12 @@ test("a wrong address: a visitor gets the public page, with the homepage and Tea
     "/",
   );
   await expect(page.getByRole("link", { name: "Team sign-in" })).toBeVisible();
-  // Nothing of the office: no header, no tabs, no way to Today.
-  await expect(page.locator("header")).toHaveCount(0);
+  // On the public pages' band, and nothing of the office: no tabs, no way to Today.
+  await expect(page.locator("header")).toContainText("D’Sierra Painting");
+  await expect(page.getByRole("navigation", { name: "Office" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Go to Today" })).toHaveCount(0);
   await expect(page.getByText("/nowhere-at-all", { exact: true })).toBeVisible();
+  await expect(page.getByText("Error 404 · Reference: /nowhere-at-all")).toBeVisible();
 });
 
 test("Schedule: Add shift opens on the person's last job and hours, and says so", async ({
@@ -3998,6 +4020,8 @@ test("a worker's office is their Today, Week and Me, read only, and asks for not
   await page.getByRole("button", { name: "Search" }).click();
   const found = page.getByRole("listbox", { name: "What was found" });
   await expect(found.getByRole("option")).toHaveText([/Today$/, /Week$/, /Me$/]);
+  await expect(page.getByPlaceholder("A page: Today, Week, Me")).toBeFocused();
+  await expect(page.getByText("What you can do")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.waitForLoadState("networkidle");
 
@@ -4179,9 +4203,65 @@ test("the header's tabs keep one row at 768, 860, 900, 1024 and 1280, in both la
     }
   }
   console.log(`the header's row: ${seen.join("; ")}`);
+  // A reader's own spacing (WCAG 1.4.12), taken up while the page stands: at 768 nothing of
+  // the row runs past the window.
+  for (const lang of ["en", "es"]) {
+    await page
+      .context()
+      .addCookies([
+        { name: "trader_lang", value: lang, url: new URL(page.url()).origin },
+      ]);
+    await page.goto("/people");
+    await expect(page.locator("header summary")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(
+        "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }",
+      );
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+    await expect
+      .poll(
+        () =>
+          page
+            .locator("header [data-fit]")
+            .evaluate((r) =>
+              Math.max(
+                ...[...r.children].map((held) =>
+                  Math.round(held.getBoundingClientRect().right - (innerWidth - 32)),
+                ),
+              ),
+            ),
+        { message: `${lang} 768: a reader's own spacing` },
+      )
+      .toBeLessThanOrEqual(0);
+  }
   await page
     .context()
     .addCookies([{ name: "trader_lang", value: "en", url: new URL(page.url()).origin }]);
+});
+
+// The chosen tab is semibold, and the room for it is kept in each.
+test("the header's tabs keep their place from one page to another", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const places = async (path: string) => {
+    await page.goto(path);
+    await expect(page.locator("header summary")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    return page.locator("header nav li").evaluateAll((all) =>
+      all.map((li) => {
+        const { x, width } = li.getBoundingClientRect();
+        return [x, width];
+      }),
+    );
+  };
+  const today = await places("/today");
+  expect(today).toHaveLength(6);
+  for (const path of ["/schedule", "/invoices", "/people", "/settings"]) {
+    expect([path, await places(path)]).toEqual([path, today]);
+  }
 });
 
 test("the command menu reaches every screen and every new action by keyboard, in both languages", async ({
@@ -4240,6 +4320,12 @@ test("the command menu reaches every screen and every new action by keyboard, in
   const keys = page.getByRole("dialog");
   await expect(keys.locator("kbd", { hasText: cap })).toHaveCount(1);
   await expect(keys.locator("kbd", { hasText: cap.replace("K", "Z") })).toHaveCount(1);
+  // Every key's sentence starts on one edge, however wide the keys beside it.
+  const edges = await keys
+    .locator("dd")
+    .evaluateAll((all) => all.map((dd) => dd.getBoundingClientRect().x));
+  expect(edges.length).toBeGreaterThan(5);
+  expect(new Set(edges).size).toBe(1);
 });
 
 // The office in a language: its cookie, set before the next page is drawn.

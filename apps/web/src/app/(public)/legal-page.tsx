@@ -1,6 +1,5 @@
 import { formatters } from "../format";
 import { requestStrings } from "../i18n/server";
-import styles from "../shell.module.css";
 import { ToneIcon } from "../status-badge";
 import { PublicBand } from "./public-band";
 import {
@@ -12,11 +11,15 @@ import {
 } from "./legal-content";
 import type { Language } from "../i18n/language";
 import { homeHref } from "../../server/sign-in-paths";
+import { LegalContents } from "./legal-contents";
+import styles from "./legal.module.css";
 
 // The privacy policy and the terms are one page drawn twice: a title, the day the words
 // last changed, the sections, who operates TRADER and how to reach them, and the way to
-// the other document, the homepage and the other language. Until the owner has approved
-// the words the page says it is a draft, and names what is still to come.
+// the other document, the homepage and the other language. Its parts are listed once more,
+// each a link to its heading (legal-contents.tsx): beside the text where the window has
+// the room, folded over it where it has not. Until the owner has approved the words the
+// page says it is a draft, and names what is still to come.
 export async function LegalPage({
   document,
   other,
@@ -30,10 +33,15 @@ export async function LegalPage({
   const { t, language } = await requestStrings();
   const doc = document[language];
   const f = formatters(language, t);
+  const parts = [
+    ...doc.sections.map(({ id, heading }) => ({ id, heading })),
+    { id: "operator", heading: t.legal.operator },
+  ];
   return (
     <>
       <PublicBand title={doc.title} />
-      <main className={styles.column}>
+      <main className={styles.page}>
+        <LegalContents title={t.legal.onThisPage} parts={parts} />
         <article className={styles.legal}>
           <p className="secondary">{t.legal.lastChanged(f.day(LAST_CHANGED))}</p>
           {!APPROVED && (
@@ -42,10 +50,13 @@ export async function LegalPage({
               {t.legal.draft}
             </p>
           )}
+          <LegalContents title={t.legal.onThisPage} parts={parts} folded />
           <p className="body">{doc.intro}</p>
           {doc.sections.map((section) => (
-            <section key={section.heading}>
-              <h2 className="heading">{section.heading}</h2>
+            <section key={section.id}>
+              <h2 id={section.id} className="heading">
+                {section.heading}
+              </h2>
               {section.paragraphs.map((paragraph) => (
                 <p key={paragraph} className="body">
                   {paragraph}
@@ -54,7 +65,9 @@ export async function LegalPage({
             </section>
           ))}
           <section>
-            <h2 className="heading">{t.legal.operator}</h2>
+            <h2 id="operator" className="heading">
+              {t.legal.operator}
+            </h2>
             <p className="body">
               {OPERATOR ?? t.legal.operatorToCome}
               {PRIVACY_CONTACT !== null && (

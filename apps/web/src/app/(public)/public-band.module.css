@@ -24,6 +24,7 @@
   margin-right: auto;
   color: var(--on-action);
   font-family: var(--font-display);
+  font-optical-sizing: none;
   font-size: var(--home-brand);
   font-weight: 700;
   line-height: 1;
@@ -49,6 +50,14 @@
 .language:hover {
   text-decoration: underline;
 }
+.brand,
+.language {
+  border-radius: var(--home-radius);
+}
+.brand:active,
+.language:active {
+  background: var(--on-navy-press);
+}
 /* The page's title, as the office's is (controls.module.css, .bandTitle). */
 .title {
   margin: var(--space-4) 0 0;
@@ -58,4 +67,8 @@
   line-height: var(--text-band-line);
   font-weight: 600;
   overflow-wrap: break-word;
+}
+/* Focused by the page, not by a person: no ring is drawn. */
+.title:focus {
+  outline: none;
 }

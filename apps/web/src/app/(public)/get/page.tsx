@@ -4,17 +4,21 @@ import { headers } from "next/headers";
 import { whatsAppLink } from "@trader/api/contract";
 
 import { appLinks, deviceOf, otherStore } from "../../../server/app-links";
+import { homeHref } from "../../../server/sign-in-paths";
+import { AskOffice } from "../../ask-office";
 import controls from "../../controls.module.css";
 import { requestStrings } from "../../i18n/server";
-import styles from "../../shell.module.css";
+import shell from "../../shell.module.css";
 import { HOME } from "../home-content";
 import { PublicBand } from "../public-band";
-import { homeHref } from "../../../server/sign-in-paths";
+import styles from "./get.module.css";
 
 // `/get`: where an invitation's message points. In the phone's language, one button for
-// this phone: the TestFlight link on an iPhone, the Play testing link on Android, and both
-// on anything else. A phone shown its own store alone also gets a quiet link to the other's. The two links are public variables (server/app-links.ts); with one
-// unset the page says to ask the office instead of drawing a button that goes nowhere.
+// this phone, the page's main one: the TestFlight link on an iPhone, the Play testing link
+// on Android, with a quiet link under it to the other's. Anything else is shown both, a
+// line for each: the phone, its button, and beside Android's the note its link needs. The
+// two links are public variables (server/app-links.ts); with one unset the page says so in
+// the button's place and to ask the office, never a button that goes nowhere.
 // A public page: nothing of Clerk, and nothing loaded from another host.
 export const dynamic = "force-dynamic";
 
@@ -24,69 +28,93 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { absolute: t.get.title } };
 }
 
+// The two phones by the names their makers give them, the same in every language.
+const PHONES = { ios: "iPhone", android: "Android" } as const;
+type Phone = keyof typeof PHONES;
+
 export default async function GetTheApp() {
   const { t } = await requestStrings();
+  const s = t.get;
   const device = deviceOf((await headers()).get("user-agent"));
   const links = appLinks(process.env);
-  const shown = (["ios", "android"] as const).filter(
-    (kind) => device === "other" || device === kind,
+  const store = (phone: Phone) => (phone === "ios" ? s.iphone : s.android);
+  const ask = whatsAppLink(HOME.phone);
+  const askIt = ask !== null && (
+    <AskOffice
+      href={ask}
+      label={s.askOnWhatsApp}
+      className={`${controls.secondary} ${styles.ask}`}
+    />
   );
-  const missing = shown.some((kind) => links[kind] === null);
   const other = otherStore(device);
   const otherHref = other === null ? null : links[other];
-  const ask = whatsAppLink(HOME.phone);
   return (
     <>
-      <PublicBand title={t.get.title} />
-      <main className={styles.column}>
-        <div className={styles.home}>
-          <p className={`body ${styles.about}`}>{t.get.explain}</p>
-          {/* A store's button where its link is set; where it is not, a line at the
-              page's measure saying to ask the office. */}
-          {shown.some((kind) => links[kind] !== null) && (
-            <div className={styles.ways}>
-              {shown.map((kind) => {
-                const href = links[kind];
-                return href === null ? null : (
-                  <a key={kind} className={controls.primary} href={href} rel="noreferrer">
-                    {kind === "ios" ? t.get.iphone : t.get.android}
-                  </a>
-                );
-              })}
-            </div>
-          )}
-          {shown.map((kind) =>
-            links[kind] === null ? (
-              <p key={kind} className={`body ${styles.about}`}>
-                <strong>{kind === "ios" ? t.get.iphone : t.get.android}.</strong>{" "}
-                {t.get.askOffice}
+      <PublicBand title={s.title} />
+      <main className={shell.column}>
+        <div className={styles.get}>
+          <p>{s.explain}</p>
+          {device === "other" ? (
+            <>
+              <ul className={styles.phones}>
+                {(Object.keys(PHONES) as Phone[]).map((phone) => {
+                  const href = links[phone];
+                  return (
+                    <li key={phone}>
+                      <h2 className="body-strong">{PHONES[phone]}</h2>
+                      {href === null ? (
+                        <p className={styles.missing}>{s.linkMissing}</p>
+                      ) : (
+                        <a
+                          className={`${controls.secondary} ${styles.store}`}
+                          href={href}
+                          rel="noreferrer"
+                        >
+                          {store(phone)}
+                        </a>
+                      )}
+                      {phone === "android" && (
+                        <p className={styles.note}>{s.androidNote}</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {(links.ios === null || links.android === null) && (
+                <div className={styles.asking}>
+                  <p>{s.askOffice}</p>
+                  {askIt}
+                </div>
+              )}
+            </>
+          ) : links[device] === null ? (
+            <div className={styles.none}>
+              <p>
+                <strong>{store(device)}.</strong> {s.linkMissing} {s.askOffice}
               </p>
-            ) : null,
-          )}
-          {/* Under a missing link, the way to ask: the office's WhatsApp, once, where it
-              has a number (home-content.ts); with none, the line above says it all. */}
-          {missing && ask !== null && (
+              {askIt}
+            </div>
+          ) : (
             <a
-              className={controls.linkTarget}
-              href={ask}
-              target="_blank"
-              rel="noopener noreferrer"
+              className={`${controls.primary} ${styles.own}`}
+              href={links[device]}
+              rel="noreferrer"
             >
-              {t.get.askOnWhatsApp}
+              {store(device)}
             </a>
           )}
-          {other !== null && otherHref !== null && (
-            <a className={controls.linkTarget} href={otherHref} rel="noreferrer">
-              {other === "android" ? t.get.otherAndroid : t.get.otherIphone}
+          {device === "android" && <p className={styles.note}>{s.androidNote}</p>}
+          <p>{s.thenSignIn}</p>
+          <div className={styles.elsewhere}>
+            {otherHref !== null && (
+              <a className={controls.linkTarget} href={otherHref} rel="noreferrer">
+                {other === "android" ? s.otherAndroid : s.otherIphone}
+              </a>
+            )}
+            <a className={controls.linkTarget} href={homeHref(process.env)}>
+              {s.home}
             </a>
-          )}
-          {shown.includes("android") && (
-            <p className={`secondary ${styles.about}`}>{t.get.androidNote}</p>
-          )}
-          <p className={`secondary ${styles.about}`}>{t.get.thenSignIn}</p>
-          <a className={controls.linkTarget} href={homeHref(process.env)}>
-            {t.get.home}
-          </a>
+          </div>
         </div>
       </main>
     </>

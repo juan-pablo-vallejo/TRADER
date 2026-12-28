@@ -25,6 +25,13 @@ describe("the privacy policy and the terms", () => {
       });
     });
 
+    it(`${name}: a part has one name for its links, the same in both languages`, () => {
+      const ids = document.en.sections.map((section) => section.id);
+      expect(document.es.sections.map((section) => section.id)).toEqual(ids);
+      expect(new Set([...ids, "operator"]).size).toBe(ids.length + 1);
+      for (const id of ids) expect(id).toMatch(/^[a-z][a-z-]*$/);
+    });
+
     it(`${name}: nothing is blank, and nothing is left in English`, () => {
       for (const language of ["en", "es"] as const) {
         const doc = document[language];

@@ -26,10 +26,10 @@ afterAll(async () => {
   await owner.$client.end();
 });
 
-const post = (fields: Record<string, string>) => {
+const post = (fields: Record<string, string>, query = "") => {
   const body = new URLSearchParams(fields);
   return POST(
-    new Request("http://test/dev-signin", {
+    new Request(`http://test/dev-signin${query}`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
@@ -61,6 +61,18 @@ describe("/dev-signin", () => {
     expect(await r.text()).toContain('name="email"');
   });
 
+  it("goes back to the page its address names, and to no other origin", async () => {
+    vi.stubEnv("TRADER_DEV_IDENTITY", "enabled");
+    const sent = async (to: string) =>
+      (
+        await post({ email: fixture.email }, `?redirect_url=${encodeURIComponent(to)}`)
+      ).headers.get("location");
+    expect(await sent("/invoices?show=overdue")).toBe(
+      "http://test/invoices?show=overdue",
+    );
+    expect(await sent("//evil.example/hours")).toBe("http://test/today");
+  });
+
   it("sets the cookie on sign-in, clears it on sign-out, refuses a bad email", async () => {
     vi.stubEnv("TRADER_DEV_IDENTITY", "enabled");
     const signedIn = await post({ email: fixture.email });
@@ -73,6 +85,8 @@ describe("/dev-signin", () => {
     }
     const signedOut = await post({ intent: "signout" });
     expect(signedOut.status).toBe(303);
+    // Back to the way in: whoever signed out on purpose is offered no page to open again.
+    expect(signedOut.headers.get("location")).toBe("http://test/dev-signin");
     expect(signedOut.headers.get("set-cookie")).toContain(`${DEV_EMAIL_COOKIE}=; `);
     expect(signedOut.headers.get("set-cookie")).toContain("Max-Age=0");
     expect((await post({ email: "not an email" })).status).toBe(400);

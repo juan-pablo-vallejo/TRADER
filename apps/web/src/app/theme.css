@@ -49,7 +49,7 @@
 
   /* Type: Inter, served by the app itself (layout.tsx, fonts/): the content security
      policy admits no font host. The phone keeps the system font. */
-  --font: var(--font-inter), system-ui, sans-serif;
+  --font: var(--font-inter, "Inter"), system-ui, sans-serif;
 
   /* Layout and spacing: a 4 px grid */
   --space-1: 4px;
@@ -167,31 +167,35 @@
   --text-row-name: 17px;
   --text-row-name-line: 24px;
   --column: 720px;
-  --ways: 320px;
   --panel: 32rem;
   --menu-min: 180px;
+  --menu: 232px;
   --dialog: 36rem;
   --dialog-height: 32rem;
-  --kind-min: 5.5rem;
   --toast: 28rem;
   --toast-min: 14rem;
   --action-column: 6rem;
   --keys-column: 7rem;
-  --status-column: 32rem;
+  --status-column: 640px;
   --label-column: 8rem;
   /* The public pages read at one size at every width: 17 px text, 15 px small print, a
-     line of about 68 characters, and a link 48 px tall to press, as below 768
-     (shell.module.css's `.public`, (public)/public.module.css). The measure is in em, not
-     ch: a `ch` is the digit 0, wider than Inter's average letter and space (about half an
-     em), so 68ch held up to 78 a line; 33em holds 68 on average in both languages. */
+     line of 624 px, about 75 characters, and a link 48 px tall to press, as below 768
+     (shell.module.css's `.public`, (public)/public.module.css). On a phone a button that
+     stands across the page is 52. The list of a text's parts is as wide as `--parts`, and
+     the part being read has a bar at its left. */
   --reading-text: 17px;
   --reading-text-line: 26px;
   --reading-small: 15px;
   --reading-small-line: 22px;
-  --reading-heading: 21px;
-  --reading-heading-line: 28px;
-  --reading-measure: 33em;
+  --reading-measure: 624px;
   --reading-target: 48px;
+  --reading-press: 52px;
+  --parts: 200px;
+  --parts-gap: 48px;
+  --bar: 3px;
+  /* `/get`'s two lines: a phone's name, and its button. */
+  --phone-name: 96px;
+  --phone-store: 216px;
   --totals: 24rem;
   --form-width: 44rem;
   /* Stacking, lowest first: a sticky heading, the filters' strip, the header, a menu, the
@@ -212,6 +216,10 @@
   --inside: var(--space-4);
   --filter: 5px;
   --day-line: 48px;
+  /* A line of the person's menu, or of what the search found; one that says more under its
+     name is `--found-two`. */
+  --menu-line: 48px;
+  --found-two: 60px;
   --text: 17px;
   --text-line: 24px;
   --text-small: 15px;
@@ -246,6 +254,7 @@
     --inside: var(--space-6);
     --filter: 10px;
     --day-line: 40px;
+    --menu-line: 40px;
     --text: 15px;
     --text-line: 22px;
     --text-small: 13px;
@@ -304,7 +313,9 @@
   --home-h1-line: 44px;
   --home-h2: 28px;
   --home-h2-line: 32px;
-  --home-figure: 24px;
+  /* A fact's figure: 24 px on a phone, less in a window under 390, so the widest ("Con
+     licencia") stands on one line in half of one. */
+  --home-figure: clamp(18px, calc(8.2vw - 8px), 24px);
   --home-figure-line: 28px;
   /* The page's edge, the room between two sections, the header's height, the widest a
      section grows, a button's height, a photo's corner and a paint chip's color block. */
@@ -314,7 +325,7 @@
   --home-measure: 1200px;
   --home-control: 52px;
   --home-radius: 4px;
-  --home-chip: 64px;
+  --home-chip: 24px;
   /* Fixed measures of their pages: a target, the mark and their name beside it, the
      form's width and its type, the code's digits, the small print, a headline's tracking,
      a lede's and a caption's measure, a tag's corner, the call button's height, and the
@@ -324,17 +335,13 @@
   --home-mark: 36px;
   --home-brand: 20px;
   --home-form: 400px;
-  --home-field-text: 18px;
   --home-heading: 40px;
   --home-heading-line: 44px;
   --home-code: 24px;
   --home-code-tracking: 0.3em;
-  --home-fine: 14px;
   --home-tracking: -0.01em;
-  /* The paint chips' roll as the page arrives: each chip this long, on --ease, a step
-     after the one before, so the fourth ends at 3 steps and a roll, 490 ms. */
+  /* The paint chips' roll as the page arrives, on --ease: the four together, once. */
   --home-roll: 280ms;
-  --home-roll-step: 70ms;
   --home-lede: 36em;
   --home-prose: 40em;
   --home-radius-small: 2px;
@@ -357,13 +364,6 @@
   --google-gap: 10px;
   --google-mark: 20px;
 }
-/* Spanish has its own stand-in for Bodoni: one size cannot hold both languages' headlines
-   to their lines ((public)/public.module.css). */
-[data-brand]:lang(es) {
-  --font-display:
-    "Bodoni Moda", "Bodoni Moda Noto Es", "Bodoni Moda Fallback Es", Georgia,
-    "Times New Roman", serif;
-}
 @media (min-width: 768px) {
   [data-brand] {
     --home-gutter: 32px;
@@ -374,13 +374,13 @@
     /* The least width of the facts' row at which all four chips stand side by side with
        each figure on one line at 30 px, in both languages ("Con licencia" is the widest);
        narrower, two a row (home.module.css). */
-    --home-facts-four: 880px;
-    --home-chip: 88px;
+    --home-facts-four: 904px;
+    --home-chip: 32px;
     /* Wide enough for the photo and the headline to stand side by side. */
     --home-text: 18px;
     --home-text-line: 28px;
-    --home-h1: clamp(40px, 4.2vw, 60px);
-    --home-h1-line: 1.06;
+    --home-h1: clamp(40px, 3.75vw, 54px);
+    --home-h1-line: calc(52 / 48);
     --home-h2: 40px;
     --home-h2-line: 44px;
   }

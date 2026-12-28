@@ -237,6 +237,7 @@ describe("the menu itself", () => {
       'role="combobox"',
       'role="listbox"',
       'role="option"',
+      'role="group"',
       "<dialog",
       "aria-activedescendant",
       "showModal()",

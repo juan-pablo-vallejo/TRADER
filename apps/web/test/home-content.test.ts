@@ -52,6 +52,16 @@ describe("the homepage's content", () => {
     }
   });
 
+  it("writes their name with its curly mark, wherever the site prints it", () => {
+    expect(HOME.name).toBe("D’Sierra Painting");
+    expect(HOME.legalName).toBe("D’Sierra Painting LLC");
+    for (const words of [...said.map(([, w]) => w), ...photos.map(([, p]) => p.alt)]) {
+      expect(`${words.en} ${words.es}`).not.toContain("D'Sierra");
+    }
+    const alts = photos.map(([, photo]) => `${photo.alt.en} ${photo.alt.es}`);
+    expect(alts.filter((alt) => alt.includes("D’Sierra"))).toHaveLength(1);
+  });
+
   it("keeps the four facts D'Sierra gave, and their town", () => {
     const facts = HOME.facts.map((fact) => `${fact.figure.en} ${fact.label.en}`);
     expect(facts).toEqual([

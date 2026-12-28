@@ -1,10 +1,12 @@
 import { auth } from "@clerk/nextjs/server";
+import { whatsAppLink } from "@trader/api/contract";
 import type { Viewport } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { clerkEnv } from "../../../server/clerk-env";
 import { identityMode } from "../../../server/identity-mode";
 import { GOOGLE_FAILED, GOOGLE_REFUSED, returnPath } from "../../../server/sign-in-paths";
+import { HOME } from "../../(public)/home-content";
 import { requestStrings, titled } from "../../i18n/server";
 import styles from "../auth.module.css";
 import { SignInFrame } from "../sign-in-frame";
@@ -55,6 +57,7 @@ export default async function SignInPage({
     <SignInFrame>
       <SignInForm
         returnTo={returnTo}
+        askHref={whatsAppLink(HOME.phone)}
         googleBack={
           asked.refused === GOOGLE_REFUSED
             ? "google_refused"

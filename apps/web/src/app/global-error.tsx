@@ -20,7 +20,7 @@ export default function GlobalError({
       <body className={styles.body}>
         <title>Something went wrong · TRADER</title>
         <main className={styles.main}>
-          <h1>Something went wrong.</h1>
+          <h1>Something went wrong</h1>
           <p>Nothing was saved by the step that failed. Try again to carry on.</p>
           <p lang="es">
             Algo salió mal. El paso que falló no guardó nada. Inténtalo de nuevo para

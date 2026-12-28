@@ -288,9 +288,10 @@ describe("the theme", () => {
   });
 
   // Bodoni Moda has a drawing for each size, and Inter has too. The browser picks one by
-  // itself; the title of a page, the office's and a public one's, fixes the small one, whose
-  // thin strokes show, and as the setting is inherited it stands on the title alone.
-  it("draws a page's title in its face's small-size drawing, and nothing else", () => {
+  // itself; what is set in Bodoni (a page's title, the homepage's headline, headings and
+  // figures, sign-in's heading, the company's name) fixes the small one, whose thin strokes
+  // show, and as the setting is inherited it stands on those alone.
+  it("draws what is set in Bodoni in its small-size drawing, and nothing else", () => {
     const app = fileURLToPath(new URL("../src/app/", import.meta.url));
     const fixed = readdirSync(app, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".css"))
@@ -301,16 +302,32 @@ describe("the theme", () => {
             .matchAll(
               /([^{}]+)\{[^{}]*font-(?:optical-sizing|variation-settings)[^{}]*\}/g,
             ),
-        ].map((m) => [file, m[1]!.trim()]),
+        ].map((m) => [file, m[1]!.trim().replace(/\s+/g, " ")]),
       );
     expect(fixed.sort()).toEqual([
+      ["(auth)/auth.module.css", ".brand, .heading, .line"],
+      [
+        "(public)/home.module.css",
+        ".h1, .h2, .figure, .brandName, .heroName, .footerName",
+      ],
+      ["(public)/public-band.module.css", ".brand"],
       ["(public)/public-band.module.css", ".title"],
       ["controls.module.css", ".bandTitle"],
     ]);
     for (const [file, rule] of fixed) {
-      expect(read(`../src/app/${file}`).split(`${rule} {`)[1]).toMatch(
-        /^[^}]*font-optical-sizing: none;/,
-      );
+      const sheet = read(`../src/app/${file}`).replace(/\s+/g, " ");
+      expect(sheet.split(`${rule} {`)[1]).toMatch(/^[^}]*font-optical-sizing: none;/);
+    }
+    // And no rule sets a face's family without it.
+    for (const file of new Set(fixed.map(([name]) => name!))) {
+      const rules = read(`../src/app/${file}`).matchAll(/\{([^{}]*)\}/g);
+      for (const [, body] of rules) {
+        if (!body!.includes("font-family: var(--font-display)")) continue;
+        expect([file, body]).toEqual([
+          file,
+          expect.stringContaining("font-optical-sizing: none"),
+        ]);
+      }
     }
   });
 
@@ -484,15 +501,68 @@ describe("the homepage's scale", () => {
     }
   });
 
-  it("rolls the four paint chips in on tokens, the last one done inside 500 ms", () => {
-    const ms = (name: string) =>
-      Number(new RegExp(`--${name}: (\\d+)ms;`).exec(block)?.[1]);
-    expect(ms("home-roll")).toBeGreaterThan(0);
-    expect(ms("home-roll-step")).toBeGreaterThan(0);
-    expect(3 * ms("home-roll-step") + ms("home-roll")).toBeLessThanOrEqual(500);
-    expect(home).toContain("animation: roll var(--home-roll) var(--ease) both;");
-    expect(home).toContain("animation-delay: calc(3 * var(--home-roll-step));");
-    expect(home).not.toMatch(/animation[^;]*\d+ms|cubic-bezier/);
+  it("rolls the four paint chips in together, in 280 ms, and not under reduced motion", () => {
+    expect(block).toContain("--home-roll: 280ms;");
+    expect(css).not.toContain("--home-roll-step");
+    expect(home.match(/animation[a-z-]*:[^;]*;/g)).toEqual([
+      "animation: roll var(--home-roll) var(--ease) both;",
+    ]);
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[^{}]*\*::before[^{}]*\{[^}]*animation: none !important;/,
+    );
+  });
+
+  it("sets the headline by the window, from 40 px to 54, 48 over 52 at 1280", () => {
+    expect(css).toContain("--home-h1: clamp(40px, 3.75vw, 54px);");
+    expect(css).toContain("--home-h1-line: calc(52 / 48);");
+    expect((1280 * 3.75) / 100).toBe(48);
+  });
+
+  it("answers a press on the homepage and on sign-in with a ground of its own", () => {
+    const grounds = (sheet: string) =>
+      [
+        ...sheet
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]*:active[^{}]*)\{\s*([^}]*)\}/g),
+      ].flatMap(([, selectors, body]) =>
+        selectors!.split(",").flatMap((selector) => {
+          const ground = /background: ([^;]+);/.exec(body!)?.[1];
+          return ground === undefined ? [] : [[selector.trim(), ground] as const];
+        }),
+      );
+    const wash = "var(--on-navy-press)";
+    expect(Object.fromEntries(grounds(home))).toMatchObject({
+      ".chat:active": "var(--navy-100)",
+      ".email:active": "var(--navy-100)",
+      ".heroEmail:active": "var(--border)",
+      ".swipe:active": "var(--border)",
+      ".tile:active::after": expect.stringContaining("var(--navy-700)"),
+      ".brand:active": wash,
+      ".headChat:active": wash,
+      ".headLink:active": wash,
+      ".signIn:active::after": wash,
+      ".footerLinks a:active": wash,
+      ".footerSwitch:active": wash,
+      ".viewerButton:active": wash,
+    });
+    expect(Object.fromEntries(grounds(auth))).toMatchObject({
+      ".send:active": "var(--red-800)",
+      ".brand:active": wash,
+      ".panel .language:active": wash,
+      ".wide .language:active": "var(--border)",
+      ".home:active": wash,
+      ".textButton:active:not(:disabled)": "var(--border)",
+      ".trouble summary:active": "var(--border)",
+      ".ask:active": "var(--navy-100)",
+      ".back:active": "var(--border)",
+    });
+  });
+
+  it("draws sign-in's waiting button grey and whole, its word as readable as any", () => {
+    const waiting = /\.send:disabled \{([^}]*)\}/.exec(auth)![1]!;
+    expect(waiting).toContain("background: var(--muted);");
+    expect(contrast(color("surface"), color("muted"))).toBeGreaterThanOrEqual(4.5);
+    expect(auth).not.toContain("opacity");
   });
 
   it("names a token for every color: neither stylesheet holds a color of its own", () => {

@@ -1,6 +1,8 @@
 /* The last fallback's page: the office's canvas, ink and type, its one button the office's
    main one. Its document has none of the layout's, so global-error.tsx imports theme.css
-   itself; the Inter the layout loads is not here, and `--font` falls back to the system's. */
+   itself. The two faces the app loads are not here and nothing is fetched for a page that may
+   be drawn because fetching failed: the title is in the serif `--font-display` falls back
+   to, the text in the device's own Inter or its system face. */
 .body {
   display: flex;
   align-items: center;
@@ -21,6 +23,7 @@
 }
 .main h1 {
   margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
   font-size: var(--text-title);
   line-height: var(--text-title-line);
 }
