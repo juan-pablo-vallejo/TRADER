@@ -350,6 +350,7 @@ test("Settings stops where another screen changed the same detail, and keeps wha
   await save.click();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
+  await page.waitForLoadState("networkidle");
   await expect(terms).toHaveValue("30");
   // What this screen never touched is the other's.
   await expect(page.locator("#company-address")).toHaveValue("1 Main St\nProvidence, RI");
@@ -648,32 +649,9 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
 
-  // A job waits for its invoice only while it has a shift today or later, and the demo
-  // plans Monday to Friday, so at a weekend no job waits. The week's last day, which is
-  // never behind today and has nobody planned, is given one first.
-  await page.goto("/schedule");
-  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
-  await page.getByRole("button", { name: "Add shift", exact: true }).click();
-  const add = page.getByRole("dialog");
-  await add.getByLabel("Person").selectOption({ index: 1 });
-  await add.getByLabel("Job", { exact: true }).selectOption({
-    label: "Whitmore exterior repaint",
-  });
-  await add.getByRole("checkbox").last().check();
-  // Run again on a database an earlier run of this week left, the shift is there already
-  // and the form refuses a second one over it: the premise holds either way.
-  const save = add.getByRole("button", { name: "Add 1 shift" });
-  if (await save.isEnabled()) {
-    await save.click();
-    // Said in the toast with Undo, as a change or a removal is, and no line opens above
-    // the grid.
-    const toast = page.locator("[data-toast]");
-    await expect(toast).toContainText("1 shift added.");
-    await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
-  } else {
-    await expect(add.getByText("One person is on one job at a time.")).toBeVisible();
-    await add.getByRole("button", { name: "Close" }).click();
-  }
+  // A job waits for its invoice only while it has a shift today or later: the week's last
+  // day, which is never behind today, is given one first.
+  await planThisWeek(page, companyDay(lastMonday() + 13));
 
   // A job whose next step is its invoice.
   await page.goto("/jobs?status=all");
@@ -1559,7 +1537,9 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
 
   await signIn(page, ADMIN);
 
-  // Today names jobs as links to their pages; its money links are filtered.
+  // Today names jobs as links to their pages, whether somebody is expected on one or late
+  // for it; its money links are filtered.
+  await planThisWeek(page, companyDay(0));
   await page.goto("/today");
   await expect(page.locator('main a[href^="/jobs/"]').first()).toBeVisible();
   await expect(page.locator('main a[href="/invoices?show=drafts"]')).toBeVisible();
@@ -1835,6 +1815,37 @@ async function planOne(
   const card = page.getByRole("main").locator("[data-shift]").first();
   await expect(card).toBeVisible();
   return (await card.getAttribute("data-shift")) ?? "";
+}
+
+// One shift on a day of this week, planned through the office's own form for the first person
+// of its list. The demo plans Monday to Friday: at a weekend nobody is expected, and no job
+// has a shift ahead. Where the person has one already (the demo's, or what an earlier run
+// left) the form refuses a second over it, and the premise holds either way.
+async function planThisWeek(
+  page: Page,
+  day: ReturnType<typeof companyDay>,
+): Promise<void> {
+  await page.goto("/schedule");
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Person").selectOption({ index: 1 });
+  await add.getByLabel("Job", { exact: true }).selectOption({
+    label: "Whitmore exterior repaint",
+  });
+  await add.getByRole("checkbox", { name: day.weekDay, exact: true }).check();
+  const save = add.getByRole("button", { name: "Add 1 shift" });
+  if (await save.isEnabled()) {
+    await save.click();
+    // Said in the toast with Undo, as a change or a removal is, and no line opens above
+    // the grid.
+    const toast = page.locator("[data-toast]");
+    await expect(toast).toContainText("1 shift added.");
+    await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+  } else {
+    await expect(add.getByText("One person is on one job at a time.")).toBeVisible();
+    await add.getByRole("button", { name: "Close" }).click();
+  }
 }
 
 // The tab another admin works in, on the schedule before the first tab opens anything there:
@@ -2291,6 +2302,10 @@ test("a call that never gets an answer is given up: Schedule puts the shift back
     await save.click();
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     await page.reload();
+    // Read on the server's page, typed in once it is alive: React sets a field up as it takes
+    // the page over, which drops a selection, and a field emptied in that moment keeps its text
+    // but the first character.
+    await page.waitForLoadState("networkidle");
     await expect(address).toHaveValue(value);
   }
 });
@@ -2340,6 +2355,7 @@ test("People: the clock by notification is turned on and off for a worker, and a
 
   // Kept: the panel opens on it after a reload. Then off again, as the demo holds it.
   await page.reload();
+  await page.waitForLoadState("networkidle");
   await expect(choice).toHaveValue("on");
   await choice.selectOption("off");
   await save.click();
