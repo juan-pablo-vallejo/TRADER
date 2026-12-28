@@ -98,10 +98,12 @@ export function Account({ signInHref }: { signInHref: string }) {
     <details
       ref={menu}
       className={styles.account}
-      // The focus leaving the menu closes it, as a click elsewhere does (below).
+      // The focus moving on to another place closes it, as a press elsewhere does (above).
+      // Lost to nothing it closes nothing: Safari gives a pressed link or button no focus,
+      // and what is pressed must still be there when the press lands.
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-          e.currentTarget.open = false;
+        const to = e.relatedTarget;
+        if (to !== null && !e.currentTarget.contains(to)) e.currentTarget.open = false;
       }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !e.currentTarget.open) return;

@@ -4,8 +4,10 @@
 // a change made in a form is read back from the server; a worker is refused the office.
 // The demo database is rebuilt before every run, so what a test writes does not outlive it.
 import {
+  devices,
   expect,
   test,
+  webkit,
   type BrowserContext,
   type Locator,
   type Page,
@@ -13,6 +15,7 @@ import {
 } from "@playwright/test";
 
 import { elsewhere } from "./elsewhere";
+import { signedIn } from "./reach";
 
 const ADMIN = "office@demo.invalid";
 const WORKER = "luis.herrera@demo.invalid";
@@ -1404,7 +1407,7 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
     page.getByRole("form", { name: "Add job" }).locator("input, select").first(),
   ).toBeFocused();
 
-  // The account menu closes on a choice and on a press elsewhere.
+  // The account menu closes on a choice, on a press elsewhere and as Tab leaves it.
   await page.goto("/today");
   const name = page.locator("header summary");
   await name.click();
@@ -1413,6 +1416,12 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   await expect(page.locator("header details")).not.toHaveAttribute("open", "");
   await name.click();
   await page.getByRole("main").click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+  await name.click();
+  const stops = await page.locator("header details").locator("a, button").count();
+  for (let stop = 0; stop < stops; stop++) await page.keyboard.press("Tab");
+  await expect(page.locator("header details")).toHaveAttribute("open", "");
+  await page.keyboard.press("Tab");
   await expect(page.locator("header details")).not.toHaveAttribute("open", "");
 
   // A wrong address is answered inside the office.
@@ -1423,6 +1432,36 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   await expect(
     page.getByRole("heading", { level: 1, name: "We cannot find that page" }),
   ).toBeFocused();
+});
+
+// Safari gives a pressed link or button no focus, so the name loses its own to nothing as
+// the press lands: a thing Chrome never does, nor Safari's own engine off a Mac, and why
+// this one runs in that engine and on a Mac alone.
+test("the person's menu takes a press in Safari", async ({ baseURL }) => {
+  test.skip(process.platform !== "darwin", "here the engine gives a press the focus");
+  const browser = await webkit.launch();
+  try {
+    const page = await signedIn(
+      browser,
+      baseURL!,
+      "admin",
+      "en",
+      devices["Desktop Safari"],
+    );
+    const name = page.locator("header summary");
+    await name.click();
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings/);
+    await name.click();
+    await page.getByRole("button", { name: "Español" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    await expect(page.locator("header details")).not.toHaveAttribute("open", "");
+    await name.click();
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(name).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
 });
 
 test("People: Make a worker asks first and not on one's own row; J leaves a control outside a table alone", async ({
