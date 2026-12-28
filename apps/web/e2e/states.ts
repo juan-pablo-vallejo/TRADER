@@ -263,10 +263,14 @@ const shiftPanel = async (page: Page, shiftId: string) => {
   await main(page).locator(`[data-shift="${shiftId}"]`).click();
   await panel(page).waitFor();
 };
-// Hours for the dates typed: under 1,024 px the two fields stand behind Other dates.
+// Under 1,024 px the two dates of Hours stand behind Other dates.
+const datesOpen = async (page: Page, t: Catalog) => {
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole("button", { name: t.week.otherDates }).click();
+  await page.locator("#hours-from").waitFor();
+};
 const dates = async (page: Page, t: Catalog, from: string, to: string) => {
-  const others = page.getByRole("button", { name: t.week.otherDates });
-  if (await others.isVisible()) await others.click();
+  await datesOpen(page, t);
   await page.locator("#hours-from").fill(from);
   await page.locator("#hours-to").fill(to);
   await page.getByRole("button", { name: t.week.show }).click();
@@ -283,6 +287,22 @@ const shiftForm = async (
   if (job !== undefined) await form.locator("select").nth(1).selectOption(job);
   for (const day of days) await form.getByRole("checkbox").nth(day).check();
   return submit(page);
+};
+// Iris's shift saved with another end, and what the server says of it.
+export const IRIS_LATER: Gives = {
+  "shift.update": () => ({ result: "updated" }),
+  "shift.week": (_, said) => ({
+    ...said,
+    shifts: said.shifts.map((shift) =>
+      shift.id === SHIFT.iris ? { ...shift, expectedEnd: "21:00" } : shift,
+    ),
+  }),
+};
+export const laterEnd = async (page: Page) => {
+  await shiftPanel(page, SHIFT.iris);
+  await panel(page).locator('input[type="time"]').last().fill("21:00");
+  await submit(page).click();
+  await panel(page).waitFor({ state: "detached" });
 };
 const copyPanel = async (page: Page, t: Catalog) => {
   // The button is off while the week asked for is on its way.
@@ -301,10 +321,13 @@ const copyPressed = async (page: Page, t: Catalog, answer: string) => {
   await panel(page).getByText(answer).waitFor();
 };
 // Next week's copy, being undone.
+// The words for a copy of any number of shifts.
+const anyCount = (words: (n: number) => string) =>
+  new RegExp(words(2).replace("2", String.raw`\d+`));
 const copyUndone = async (page: Page, t: Catalog) => {
   await page.getByRole("button", { name: t.schedule.nextWeek }).click();
   await copyPanel(page, t);
-  const undo = new RegExp(t.schedule.undoCopy(2).replace("2", String.raw`\d+`));
+  const undo = anyCount(t.schedule.undoCopy);
   await panel(page).getByRole("button", { name: undo }).last().click();
   await foot(page).getByRole("group").waitFor();
 };
@@ -356,7 +379,16 @@ const SCHEDULE: Entry[] = [
     held: "shift.week",
     open: async (page, t) => {
       await page.getByRole("button", { name: t.schedule.nextWeek }).click();
-      await main(page).locator('[aria-busy="true"]').waitFor();
+      await main(page).locator("[data-bar]").first().waitFor();
+    },
+  }),
+  // A shift of the week's last days, beside whose panel the week has moved over.
+  state("schedule-week-moved", "/schedule", "busy", {
+    widths: [1024],
+    open: async (page) => {
+      const cards = main(page).locator("[data-shift]").filter({ visible: true });
+      await cards.last().click();
+      await panel(page).waitFor();
     },
   }),
 
@@ -414,6 +446,26 @@ const SCHEDULE: Entry[] = [
     },
   }),
 
+  // Saved, and no answer yet: its card is marked, and the message says that it is on its way.
+  state("schedule-saving", "/schedule", "busy", {
+    held: "shift.update",
+    open: async (page, t) => {
+      await laterEnd(page);
+      await page.locator("[data-toast]").getByText(t.schedule.saving).waitFor();
+    },
+  }),
+  // No answer at all: said, with the way to open it again as it was typed.
+  state("schedule-save-lost", "/schedule", "busy", {
+    cut: "shift.update",
+    open: async (page, t) => {
+      await laterEnd(page);
+      await page
+        .locator("[data-toast]")
+        .getByRole("button", { name: t.schedule.openAgain })
+        .waitFor();
+    },
+  }),
+
   // A shift someone has clocked in on: under way, then over.
   state("schedule-shift-started", "/schedule", "busy", {
     open: (page) => shiftPanel(page, SHIFT.rosa),
@@ -466,7 +518,7 @@ const SCHEDULE: Entry[] = [
     open: async (page, t) => {
       await copyUndone(page, t);
       await panel(page).getByRole("group").getByRole("button").first().click();
-      await panel(page).getByText(t.schedule.refused.locked).waitFor();
+      await panel(page).getByText(anyCount(t.schedule.undoLocked)).waitFor();
     },
   }),
   state("schedule-copy-locked", "/schedule", "busy", { open: copyPanel }),
@@ -551,9 +603,15 @@ const SCHEDULE: Entry[] = [
   }),
 ];
 
-// A person's day, opened by its address.
-const dayPanel = async (page: Page, who: string) => {
-  await go(page, `/hours?who=${who}&day=${await today(page)}`);
+// A person's day, opened by its address: today, or so many days back, in that day's week.
+const dayAsked = async (page: Page, who: string, back = 0) => {
+  const now = await today(page);
+  const day = addDays(now, -back);
+  const range = mondayOf(day) === mondayOf(now) ? "this" : "last";
+  await go(page, `/hours?range=${range}&who=${who}&day=${day}`);
+};
+const dayPanel = async (page: Page, who: string, back?: number) => {
+  await dayAsked(page, who, back);
   await panel(page).getByRole("region").first().waitFor();
 };
 // One of its sessions being corrected, by its place in the day.
@@ -565,19 +623,53 @@ const correction = async (page: Page, nth: number) => {
   await form.waitFor();
   return form;
 };
-// The first session of Paul's day saved with another start.
-const saved = async (page: Page) => {
+// The first session of Paul's day with another start typed, and saved.
+export const corrected = async (page: Page) => {
   await dayPanel(page, PERSON.paul);
   const form = await correction(page, 0);
   await form
     .locator('input[type="datetime-local"]')
     .first()
     .fill(`${await today(page)}T05:10`);
+};
+const saved = async (page: Page) => {
+  await corrected(page);
   await submit(page).click();
 };
 
+// Another start for that session, put in by somebody else each time one is saved here: the
+// correction is refused, and the day read again has theirs.
+const movedUnder = (): Gives => {
+  let times = 0;
+  return {
+    "labor.correct": () => {
+      times += 1;
+      return { result: "rejected", code: "correction_stale" };
+    },
+    "labor.ledger": (_, said) => ({
+      ...said,
+      sessions: said.sessions.map((session, n) => {
+        const start = session.events.find((e) => e.type === "started");
+        if (n > 0 || start === undefined || times === 0) return session;
+        const theirs = {
+          ...start,
+          id: `${NOBODYS.slice(0, -2)}${String(times).padStart(2, "0")}`,
+          correctsEventId: start.id,
+          clientTimestamp: new Date(start.clientTimestamp.getTime() + 180_000),
+        };
+        const events = session.events.map((e) =>
+          e === start ? { ...e, effect: "superseded" as const } : e,
+        );
+        return { ...session, events: [...events, theirs] };
+      }),
+    }),
+  };
+};
+
 const HOURS: Entry[] = [
-  state("hours-busy", "/hours", "busy"),
+  // From 1,200 px a second column stands beside the week, at rest or with a day in it; under
+  // that a day stands over the week, which has moved over to show the day's own column.
+  state("hours-busy", "/hours", "busy", { widths: [1024, 1200] }),
   state("hours-one-person", `/hours?range=last&person=${PERSON.rosa}`, "busy"),
   state("hours-dates-refused", "/hours", "admin", {
     open: (page, t) => dates(page, t, "2026-01-01", "2026-03-31"),
@@ -585,11 +677,50 @@ const HOURS: Entry[] = [
   state("hours-dates-backward", "/hours", "admin", {
     open: (page, t) => dates(page, t, "2026-01-31", "2026-01-01"),
   }),
+  state("hours-dates-open", "/hours", "busy", { narrowOnly: true, open: datesOpen }),
   state("hours-dates-none", "/hours?range=dates&from=2020-01-06&to=2020-01-19", "admin"),
-  state("hours-none-flagged", "/hours?range=last&flagged=1", "quiet"),
+  state("hours-none-flagged", "/hours?range=last&flagged=1", "quiet", { widths: [1200] }),
+  // Another week, its figures still on their way.
+  state("hours-week-loading", "/hours", "admin", {
+    held: "labor.hours",
+    widths: [1200],
+    open: async (page, t) => {
+      await page.getByRole("button", { name: t.schedule.previousWeek }).click();
+      await main(page).locator("[data-bar]").first().waitFor();
+    },
+  }),
+  // The last day of a past week, with no hours: at 1,024 px the week moves over the furthest.
+  state("hours-week-moved", "/hours?range=last", "admin", {
+    widths: [1024],
+    open: async (page) => {
+      const row = main(page).locator("tbody tr[data-row]").first();
+      await row.getByRole("button").last().click();
+      await panel(page).getByRole("region").first().waitFor();
+    },
+  }),
+  // Still on the clock since yesterday: its place among the days that ask, and two arrows.
+  state("hours-day-asks", "/hours", "busy", {
+    widths: [1024, 1200],
+    open: (page) => dayPanel(page, PERSON.grace, 1),
+  }),
+  state("hours-day-loading", "/hours", "busy", {
+    held: "labor.ledger",
+    open: async (page, t) => {
+      await dayAsked(page, PERSON.paul);
+      await panel(page).getByRole("status", { name: t.loadingRows }).waitFor();
+    },
+  }),
+  state("hours-day-failure", "/hours", "busy", {
+    cut: "labor.ledger",
+    open: async (page, t) => {
+      await dayAsked(page, PERSON.paul);
+      await panel(page).getByText(t.loadFailed).waitFor();
+    },
+  }),
 
   // A day's hours put right.
   state("hours-day-correct", "/hours", "busy", {
+    widths: [1024, 1200],
     open: async (page) => {
       await dayPanel(page, PERSON.paul);
       await correction(page, 0);
@@ -603,7 +734,16 @@ const HOURS: Entry[] = [
       await form.locator("select").nth(1).scrollIntoViewIfNeeded();
     },
   }),
+  // Hours nobody recorded, from the shift that was planned.
+  state("hours-day-missing", "/hours", "busy", {
+    open: async (page, t) => {
+      await dayPanel(page, PERSON.hugo);
+      await foot(page).getByRole("button", { name: t.addMissingHours }).click();
+      await submit(page).waitFor();
+    },
+  }),
   state("hours-day-void-asked", "/hours", "busy", {
+    widths: [1200],
     open: async (page, t) => {
       await dayPanel(page, PERSON.paul);
       await correction(page, 0);
@@ -619,7 +759,7 @@ const HOURS: Entry[] = [
     },
   }),
   state("hours-day-changed", "/hours", "busy", {
-    gives: { "labor.correct": () => ({ result: "rejected", code: "correction_stale" }) },
+    gives: movedUnder(),
     open: async (page, t) => {
       await saved(page);
       await panel(page).getByText(t.correctionChanged).waitFor();
@@ -632,6 +772,13 @@ const HOURS: Entry[] = [
       await panel(page).getByText(t.correctionUnsent).waitFor();
     },
   }),
+  state("hours-day-saved", "/hours", "busy", {
+    gives: { "labor.correct": () => ({ result: "accepted", events: [] }) },
+    open: async (page, t) => {
+      await saved(page);
+      await panel(page).getByText(t.correctionSaved).waitFor();
+    },
+  }),
 
   // Export for payroll.
   state("hours-export-counting", "/hours?range=last", "admin", {
@@ -639,6 +786,13 @@ const HOURS: Entry[] = [
     open: async (page, t) => {
       await main(page).getByRole("button", { name: t.week.export }).click();
       await panel(page).getByRole("status", { name: t.loadingRows }).waitFor();
+    },
+  }),
+  state("hours-export-failed", "/hours?range=last", "admin", {
+    cut: "labor.export",
+    open: async (page, t) => {
+      await main(page).getByRole("button", { name: t.week.export }).click();
+      await panel(page).getByText(t.week.exportFailed).waitFor();
     },
   }),
   state("hours-export-downloaded", "/hours?range=last&do=export", "admin", {
@@ -696,6 +850,11 @@ const FENCE: Job = {
   customer: { id: CUSTOMER.alder, name: "Alder House" },
 };
 const PLACE = { lat: 41.824, lng: -71.4128 };
+// A job's status is one of its facts: Change opens the choice.
+const statusOpen = async (page: Page, t: Catalog, jobId: string) => {
+  await panel(page).getByRole("button", { name: t.jobForm.changeStatus }).click();
+  await page.locator(`#job-status-${jobId}`).waitFor();
+};
 const JOBS: Entry[] = [
   state("jobs-none-here", "/jobs?status=complete", "quiet"),
   state("jobs-add-new-customer", "/jobs?do=job", "admin", {
@@ -742,10 +901,23 @@ const JOBS: Entry[] = [
       await panel(page).getByText(t.hasInvoices).waitFor();
     },
   }),
+  state("jobs-panel-saving", `/jobs?job=${JOB.fence}`, "busy", {
+    held: "job.update",
+    open: async (page, t) => {
+      await page.locator(`#job-${JOB.fence}-notes`).fill("Ring twice");
+      await foot(page).getByRole("button", { name: t.saveDetails }).click();
+      await foot(page).locator('button[aria-busy="true"]').waitFor();
+    },
+  }),
+  state("jobs-status-open", `/jobs?job=${JOB.fence}`, "busy", {
+    widths: [1024],
+    open: (page, t) => statusOpen(page, t, JOB.fence),
+  }),
   // An archived job of a deactivated customer stays archived.
   state("jobs-status-refused", `/jobs?status=archived&job=${JOB.dock}`, "busy", {
     gives: { "job.setStatus": () => ({ result: "rejected", code: "customer_inactive" }) },
     open: async (page, t) => {
+      await statusOpen(page, t, JOB.dock);
       await page.locator(`#job-status-${JOB.dock}`).selectOption("open");
       await panel(page).getByRole("button", { name: t.setStatus }).click();
       await panel(page).getByText(t.customerInactiveOnStatus).waitFor();
@@ -753,6 +925,7 @@ const JOBS: Entry[] = [
   }),
   state("jobs-archive-asked", `/jobs?job=${JOB.fence}`, "busy", {
     open: async (page, t) => {
+      await statusOpen(page, t, JOB.fence);
       await page.locator(`#job-status-${JOB.fence}`).selectOption("archived");
       await askedOf(panel(page), t.setStatus);
     },
@@ -764,6 +937,7 @@ const JOBS: Entry[] = [
         said.map((job) => (job.id === FENCE.id ? { ...job, status: "archived" } : job)),
     },
     open: async (page, t) => {
+      await statusOpen(page, t, JOB.fence);
       await page.locator(`#job-status-${JOB.fence}`).selectOption("archived");
       await confirmed(panel(page), t.setStatus);
       await panel(page).getByText(t.archivedNote).waitFor();
@@ -776,14 +950,27 @@ const JOBS: Entry[] = [
   state("job-draft", `/jobs/${JOB.lofts}`, "busy"),
   state("job-waiting", `/jobs/${JOB.school}`, "busy"),
   state("job-paid", `/jobs/${JOB.mill}`, "busy"),
+  // Several invoices, one of them overdue: what it owes, and the way to each.
+  state("job-owes", `/jobs/${JOB.row}`, "busy", { widths: [1024] }),
   state("job-closed", `/jobs/${JOB.quarry}`, "busy"),
   state("job-gone", `/jobs/${NOBODYS}`, "busy", { status: 403 }),
+  state("job-loading", `/jobs/${JOB.elm}`, "busy", {
+    unread: true,
+    held: "job.read",
+    open: (page, t) =>
+      main(page).getByRole("status", { name: t.loadingRows }).first().waitFor(),
+  }),
   state("job-failure", `/jobs/${JOB.elm}`, "busy", {
     unread: true,
     cut: "job.read",
     open: (page, t) => main(page).getByText(t.loadFailed).waitFor(),
   }),
 
+  state("customers-loading", "/customers", "admin", {
+    unread: true,
+    held: "customer.list",
+    open: (page) => main(page).locator("[data-bar]").first().waitFor(),
+  }),
   state("customers-failure", "/customers", "admin", {
     unread: true,
     cut: "customer.list",
@@ -794,7 +981,7 @@ const JOBS: Entry[] = [
     open: async (page, t) => {
       await page.locator("#new-customer-name").fill("Maple Court");
       await page.locator("#new-customer-name").press("Enter");
-      await main(page).getByText(t.requestFailed).waitFor();
+      await foot(page).getByText(t.requestFailed).waitFor();
     },
   }),
   state("customers-add-unsaved", "/customers?do=customer", "busy", {
@@ -817,6 +1004,15 @@ const JOBS: Entry[] = [
       await panel(page).getByText(t.jobsUnarchived(3)).waitFor();
     },
   }),
+  state(
+    "customers-panel-jobs",
+    `/customers?customer=${CUSTOMER.harbor}&at=jobs`,
+    "busy",
+    {
+      widths: [1024],
+      open: (page) => page.locator("#customer-jobs").waitFor(),
+    },
+  ),
   state("customers-panel-deactivated", `/customers?customer=${CUSTOMER.dock}`, "busy"),
 ];
 
@@ -909,9 +1105,15 @@ const INVOICES: Entry[] = [
   }),
 
   // A draft: its questions, its refusals, and an answer that never came.
-  invoice("invoice-draft", INVOICE.draft),
-  invoice("invoice-draft-no-lines", INVOICE.blank),
+  invoice("invoice-draft-no-lines", INVOICE.blank, { widths: [1024, 1200] }),
+  // The job's hours beside it could not be read.
+  invoice("invoice-hours-failed", INVOICE.draft, {
+    unread: true,
+    cut: "invoice.suggest",
+    open: (page, t) => main(page).getByText(t.loadFailed).waitFor(),
+  }),
   invoice("invoice-issue-asked", INVOICE.draft, {
+    widths: [1024, 1200],
     open: async (page, t) => void (await askedOf(main(page), t.invoices.issue)),
   }),
   invoice("invoice-delete-asked", INVOICE.draft, {
@@ -961,10 +1163,8 @@ const INVOICES: Entry[] = [
 
   // Issued: how it stands, and the acts that ask first.
   invoice("invoice-sent", INVOICE.sent),
-  invoice("invoice-overdue", INVOICE.overdue),
-  invoice("invoice-part-paid", INVOICE.part),
-  invoice("invoice-paid", INVOICE.paid),
-  invoice("invoice-void", INVOICE.void),
+  invoice("invoice-overdue", INVOICE.overdue, { widths: [1024, 1200] }),
+  invoice("invoice-part-paid", INVOICE.part, { widths: [1024, 1200] }),
   invoice("invoice-reversed", INVOICE.reversed),
   invoice("invoice-reverse-asked", INVOICE.part, {
     open: async (page, t) => void (await reversal(page, t)),
@@ -986,6 +1186,12 @@ const INVOICES: Entry[] = [
     open: async (page, t) => void (await askedOf(main(page), t.invoices.voidIt)),
   }),
   invoice("invoice-gone", NOBODYS, { status: 403 }),
+  invoice("invoice-loading", INVOICE.sent, {
+    unread: true,
+    held: "invoice.read",
+    open: (page, t) =>
+      main(page).getByRole("status", { name: t.loadingRows }).first().waitFor(),
+  }),
   invoice("invoice-failure", INVOICE.sent, {
     unread: true,
     cut: "invoice.read",
@@ -1064,7 +1270,7 @@ const person = (
   id: string,
   rest: Partial<Omit<Entry, "name" | "path">> = {},
 ): Entry => state(name, `/people?person=${id}`, "busy", rest);
-// A sign-in address typed over the one a person has, and the change pressed.
+// A sign-in address typed over the one a person has, and saved: the question before it.
 const readdressed = async (
   page: Page,
   t: Catalog,
@@ -1072,9 +1278,14 @@ const readdressed = async (
   kind: "email" | "sign_in_phone",
   typed: string,
 ) => {
-  await page.locator(`#address-${kind}-${id}`).fill(typed);
   const { changeEmail, changeNumber } = t.personPanel;
-  return askedOf(panel(page), kind === "email" ? changeEmail : changeNumber);
+  const act = kind === "email" ? changeEmail : changeNumber;
+  await panel(page).getByRole("button", { name: act }).click();
+  await page.locator(`#address-${kind}-${id}`).fill(typed);
+  await panel(page).getByRole("button", { name: t.save, exact: true }).click();
+  const question = panel(page).getByRole("group", { name: act });
+  await question.waitFor();
+  return question;
 };
 
 const PEOPLE: Entry[] = [
@@ -1085,21 +1296,22 @@ const PEOPLE: Entry[] = [
     },
     open: async (page) => {
       await invited(page, NOAH.name, "(401) 555-0140");
-      await page.locator("#just-invited").waitFor();
+      // Their panel opens in the form's place, with the message to send.
+      await panel(page).locator("[data-invitation]").waitFor();
     },
   }),
   state("people-invite-taken", "/people?do=invite", "busy", {
     gives: { "people.invite": () => ({ result: "rejected", code: "phone_taken" }) },
     open: async (page, t) => {
       await invited(page, "R. Medina", "(401) 555-0110");
-      await main(page).getByText(t.phoneTakenBy("Rosa Medina")).waitFor();
+      await panel(page).getByText(t.phoneTakenBy("Rosa Medina")).waitFor();
     },
   }),
   state("people-invite-lost", "/people?do=invite", "busy", {
     cut: "people.invite",
     open: async (page, t) => {
       await invited(page, NOAH.name, "(401) 555-0140");
-      await main(page).getByText(t.requestFailed).waitFor();
+      await foot(page).getByText(t.requestFailed).waitFor();
     },
   }),
 
@@ -1117,6 +1329,16 @@ const PEOPLE: Entry[] = [
   person("people-panel-emailed", PERSON.ben),
   person("people-panel-not-sent", PERSON.tess),
   person("people-panel-addresses", PERSON.hugo),
+
+  // One fact open to be changed: where their hours are stamped.
+  person("people-location-open", PERSON.rosa, {
+    widths: [1024],
+    open: async (page, t) => {
+      const { changeLocation } = t.personPanel;
+      await panel(page).getByRole("button", { name: changeLocation }).click();
+      await page.locator(`#location-${PERSON.rosa}`).waitFor();
+    },
+  }),
 
   // How they sign in, and what they are.
   person("people-address-asked", PERSON.rosa, {

@@ -2,7 +2,7 @@
 // a side panel's (side-panel.tsx). A link, the closing of the tab, and a move the office makes
 // in code, as the command menu does, all come here. More than one may stand at a time: the
 // last put in place is asked first, and each only where the move leaves what it holds.
-export type Guard = {
+type Guard = {
   // Whether going from `here` to `to` leaves what this holds.
   leaves: (to: string, here: string) => boolean;
   // True: go. False: stay; one that asks in the page itself then makes the move when the

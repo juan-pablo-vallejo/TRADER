@@ -1,5 +1,4 @@
 import { FirstRead } from "../../../server/first-read";
-import { signInPath } from "../../../server/identity-mode";
 import { PULL_INPUT } from "../../pull-input";
 import { TodayByRole } from "./today-by-role";
 import { titled } from "../../i18n/server";
@@ -22,7 +21,7 @@ export default function TodayPage() {
           : [trpc.overview.today.queryOptions()]
       }
     >
-      <TodayByRole signInHref={signInPath(process.env)} />
+      <TodayByRole />
     </FirstRead>
   );
 }

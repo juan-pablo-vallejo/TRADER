@@ -10,8 +10,7 @@ import styles from "./badge.module.css";
 import { useStrings } from "./i18n";
 import type { Catalog } from "./i18n/en";
 
-export const TONES = ["neutral", "active", "done", "attention", "problem"] as const;
-type Tone = (typeof TONES)[number];
+type Tone = "neutral" | "active" | "done" | "attention" | "problem";
 
 // One small mark per tone, drawn in the tone's ink.
 const ICONS: Record<Tone, string> = {

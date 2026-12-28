@@ -43,24 +43,31 @@ describe("a field the browser refuses", () => {
     expect(field).toContain("onInvalid=");
     expect(field).toContain("preventDefault()");
     expect(field).toContain('role="alert"');
-    // Every control an office form marks required is drawn inside a Field. (Customers'
-    // name goes through its own `field` helper, which draws one.)
-    for (const file of [
-      "(office)/settings/settings-screen.tsx",
-      "(office)/settings/me-form.tsx",
-      "(office)/invoices/invoices-screen.tsx",
-      "(office)/invoices/[invoiceId]/draft-editor.tsx",
-      "(office)/invoices/[invoiceId]/panels.tsx",
-      "(office)/schedule/shift-dialog.tsx",
-      "(office)/people/people-screen.tsx",
-      "(office)/jobs/job-editor.tsx",
-      "(office)/hours/hours-screen.tsx",
-    ]) {
+    // Every control an office form marks required, in whatever file, is drawn inside a
+    // Field. Two helpers draw one round what they are given: Customers' `field`, where it is
+    // a property (`required: true`), and Hours' TimeField.
+    const office = fileURLToPath(new URL("../src/app/(office)/", import.meta.url));
+    const forms = readdirSync(office, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .map((file) => `(office)/${file}`)
+      .filter((file) => /\srequired(?=[\s={])/.test(read(file)));
+    expect(forms).toContain("(office)/hours/day-panel.tsx");
+    expect(read("(office)/customers/customers-screen.tsx")).toMatch(
+      /const field = \([\s\S]{0,300}?\) => \(\s*<Field /,
+    );
+    expect(read("(office)/hours/day-panel.tsx")).toMatch(
+      /function TimeField\([\s\S]*?return \(\s*<Field [^>]*>\s*<input\s/,
+    );
+    for (const file of forms) {
       const source = read(file);
       for (const found of source.matchAll(/\srequired(?=[\s={])/g)) {
         const before = source.slice(0, found.index);
         expect(
-          [file, before.lastIndexOf("<Field") > before.lastIndexOf("</Field>")],
+          [
+            file,
+            before.lastIndexOf("<Field") > before.lastIndexOf("</Field>") ||
+              before.lastIndexOf("<TimeField") === before.lastIndexOf("<"),
+          ],
           `${file} at ${found.index}`,
         ).toEqual([file, true]);
       }

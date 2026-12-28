@@ -53,7 +53,14 @@ export function FootBar({
     // How tall it stands: what comes into view stops over it, and so does a message
     // (theme.css, `--at-foot`).
     const measure = () => root.style.setProperty("--bar-now", `${place.offsetHeight}px`);
+    // Under a press it stays until the press has ended: the first press on it may be what
+    // wakes the page, and a button carried from under it is not pressed.
+    let later = 0;
     const stand = () => {
+      if (bar.matches(":active")) {
+        later = requestAnimationFrame(stand);
+        return;
+      }
       carry(narrowNow() ? place : own);
       measure();
     };
@@ -62,6 +69,7 @@ export function FootBar({
     const sized = new ResizeObserver(measure);
     sized.observe(place);
     return () => {
+      cancelAnimationFrame(later);
       lift();
       sized.disconnect();
       // Back in its own place, for React to take off the page.

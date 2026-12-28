@@ -18,10 +18,12 @@ Three layouts (`apps/web/src/app`, one route group each):
   beside their navy. Locally it is a 404 under the development identity, and `/dev-signin`
   stands in for it; its frame can be seen on a server started with no Clerk keys and no
   development identity, and the real thing under `scripts/staging.sh local serve`.
+  `/signed-out`, where a session that ended leads, and someone no company has added.
 - **Office**, `(office)`: Today (`/today`, where a signed-in person lands), Schedule
-  (`/schedule`), Hours (`/hours`), Jobs (`/jobs`) with Customers (`/customers`) as the tab
+  (`/schedule`), Hours (`/hours`), Jobs (`/jobs`) with Customers (`/customers`) as the title
   beside it, Invoices (`/invoices`, and one invoice at `/invoices/<id>`), People (`/people`),
-  and Settings (`/settings`) behind the person's name in the header.
+  and Settings (`/settings`) behind the person's name in the header. A worker who signs in
+  sees their own Today, Week (`/week`) and Me (`/settings`).
 
 1. **What.** The list's item and its Done when. A screen being redesigned gets a screenshot
    at 390 and 1280 before the change; for any other, git and staging hold the before.
@@ -40,10 +42,15 @@ Three layouts (`apps/web/src/app`, one route group each):
    changed screen is seen in the session's browser at 390 and 1280 wide, in English and in Spanish,
    after the change. At each width nothing scrolls sideways, focus is visible and in order
    by keyboard, and the console is clean. 768 is looked at once a release, by the review.
+   What stands beside a list or a page (a side panel, Hours' day, an invoice's card) is seen
+   at 1,024 and 1,200 px too: `LOOK_WIDTHS`.
    A movement is filmed and timed, before and after: `pnpm --filter @trader/web motion`.
-7. **Density.** One breakpoint, 768 px (`theme.css`). Below it: 17 px text, and no control
-   or row under 48 px tall. From it up: 15 px text, table rows 40 px, controls 36 px, and
-   none smaller. A checkbox or a radio is its 24 px box inside a line that is the target.
+7. **Density.** The widths a window is asked are 768, 1,024 and 1,200 px, and a height of 480;
+   a list's own column is asked 700 px, a table from it and cards under it (`theme.css` says
+   what each is for, `styles.test.ts` holds them). Below 768: 17 px text, no control or row
+   under 48 px tall, the main button 56 px in a bar at the window's foot. From it up: 15 px
+   text, controls 36 px and none smaller, table rows 48 px, 64 with two lines. A checkbox or
+   a radio is its 24 px box inside a line that is the target.
 8. **States.** A first load (placeholder rows, never the word "Loading"), empty, a refusal
    under its field, a load failure, and the saved note: each seen, or named as not seen in
    the report. A screen visited before opens on its rows at once.

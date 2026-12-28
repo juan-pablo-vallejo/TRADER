@@ -1,7 +1,8 @@
 // What the sweep reads of a page (sweep.shots.ts), in the one tree shape
 // scripts/sweep/check.mjs reads: every visible element that draws text or can be pressed,
-// with its box, its words, its name, whether it is a control, its state, the box it is cut
-// to, and whether its words are cut short, broken inside themselves or wider than it.
+// with its box, its words and the lines they stand in, its name, whether it is a control, its
+// state, the box it is cut to, and whether its words are cut short, broken inside themselves
+// or wider than it.
 // Runs inside the page; nothing here reaches the server.
 import type { Page } from "@playwright/test";
 
@@ -20,8 +21,15 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
     const CONTROL =
       'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="menuitem"], [role="option"], [tabindex]:not([tabindex="-1"])';
     const modal = document.querySelector("dialog[open]:modal");
+    // Kept for a screen reader alone by a sheet's own class, clipped to nothing with all it
+    // holds as `.visually-hidden` is (theme.css): the header's Search, folded to its icon,
+    // and a narrow table's row of names.
+    const clipped = [...document.body.querySelectorAll("*")].filter(
+      (el) => getComputedStyle(el).clipPath === "inset(50%)",
+    );
     const shown = (el: Element): boolean => {
       if (modal !== null && !modal.contains(el)) return false;
+      if (clipped.some((c) => c.contains(el))) return false;
       if (el.closest('[aria-hidden="true"], [inert], .visually-hidden')) return false;
       // A closed disclosure draws its summary alone.
       const closed = el.closest("details:not([open])");
@@ -29,9 +37,6 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
       const s = getComputedStyle(el);
       if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0)
         return false;
-      // Kept for a screen reader alone by a sheet's own class, clipped to nothing as
-      // `.visually-hidden` is (theme.css): the header's Search, folded to its icon.
-      if (s.clipPath === "inset(50%)") return false;
       const r = el.getBoundingClientRect();
       // Off the page on purpose, as the skip link is until it has the focus.
       if (r.bottom + scrollY <= 0 || r.right + scrollX <= 0) return false;
@@ -50,6 +55,16 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
         .join(" ")
         .replace(/\s+/g, " ")
         .trim();
+    // Its own words' lines, as they are drawn. Its box is another thing where it is pressed:
+    // a link in a line is reached a target's height, over the lines beside it.
+    const linesOf = (el: Element): number[][] =>
+      [...el.childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())
+        .flatMap((n) => {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return [...range.getClientRects()].filter((r) => r.width > 0).map(boxOf);
+        });
     const nameOf = (el: Element): string => {
       const label = el.getAttribute("aria-label");
       if (label) return label.trim();
@@ -105,16 +120,19 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
           stateful: true,
           state: el.getAttribute("aria-selected") ?? el.getAttribute("aria-checked"),
         };
-      // A filter in a group of buttons is pressed or not.
-      if (el.tagName === "BUTTON" && el.closest('[role="group"]'))
+      // A filter in a group of buttons is pressed or not, and so is every other one of the
+      // group. A week's arrows, a question's answers and the button of a line choose nothing.
+      const group = el.tagName === "BUTTON" ? el.closest('[role="group"]') : null;
+      if (group !== null && group.querySelectorAll("button[aria-pressed]").length > 1)
         return { stateful: true, state: el.getAttribute("aria-pressed") };
       // A disclosure says whether it is open.
       if (el.tagName === "BUTTON" && el.hasAttribute("aria-controls"))
         return { stateful: true, state: el.getAttribute("aria-expanded") };
-      // The current nav item says it is.
+      // The current nav item says it is. A link to a part of the page itself is none.
       if (el instanceof HTMLAnchorElement && el.closest("nav")) {
-        const here = new URL(el.href, location.href).pathname === location.pathname;
-        if (here) return { stateful: true, state: el.getAttribute("aria-current") };
+        const to = new URL(el.href, location.href);
+        if (to.pathname === location.pathname && to.hash === "")
+          return { stateful: true, state: el.getAttribute("aria-current") };
       }
       return { stateful: false, state: null };
     };
@@ -137,6 +155,9 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
       }
       return { broken, narrow };
     };
+    // The parts that hold their place at a foot while the rest goes under them: the bar of a
+    // narrow window's page (foot-bar.tsx) and a panel's own (side-panel.tsx).
+    const FOOT = '[data-foot], dialog > [class*="side-panel_foot__"]';
     const nodes: unknown[] = [];
     const index = new Map<Element, number>();
     for (const el of document.body.querySelectorAll("*")) {
@@ -186,6 +207,7 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
       nodes.push({
         parent,
         box: boxOf(target.getBoundingClientRect()),
+        lines: linesOf(el),
         text,
         name: control ? nameOf(el) : text,
         control,
@@ -203,6 +225,8 @@ export async function collect(page: Page, allowed: string[]): Promise<Tree> {
           }
           return false;
         })(),
+        // In a low window it is not pinned, and lies over nothing.
+        foot: el.closest(FOOT) !== null,
         truncated,
         broken,
         narrow,

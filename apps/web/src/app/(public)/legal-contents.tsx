@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "./legal.module.css";
 
-export type Part = { id: string; heading: string };
+type Part = { id: string; heading: string };
 
 // The part being read: the last whose heading has reached the upper quarter of the window.
 // The one just chosen stays the one while its heading stands there, though a short part's

@@ -98,21 +98,8 @@
   gap: var(--space-2);
 }
 /* Said at the top of a job's panel once its new status took it out of the list shown: done's
-   tint, its mark before its words, and the way to where the job is. */
-.left {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--done-tint);
-  color: var(--done-ink);
-}
-.left svg {
-  flex: none;
-  height: 1lh;
-}
+   tint, its mark before its words (controls.module.css, .moved), and the way to where the
+   job is. */
 .left button {
   min-height: var(--target);
   margin: calc((var(--text-line) - var(--target)) / 2) 0;

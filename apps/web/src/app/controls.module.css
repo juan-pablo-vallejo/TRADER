@@ -30,7 +30,7 @@
 .primary {
   min-height: var(--primary-size);
   width: 100%;
-  padding: 0 var(--space-4);
+  padding: var(--space-1) var(--space-4);
   background: var(--primary);
   color: var(--on-primary);
   border: 0;
@@ -54,11 +54,12 @@ a.secondary {
   text-decoration: none;
 }
 
-/* Secondary button: 48 pt, surface with border, ink label. */
+/* Secondary button: 48 pt, surface with border, ink label. The border is part of its room, so
+   that with two lines of words it is as high as a primary one beside it. */
 .secondary,
 .destructive {
   min-height: var(--target);
-  padding: 0 var(--space-4);
+  padding: calc(var(--space-1) - var(--hairline)) var(--space-4);
   background: var(--surface);
   color: var(--ink);
   border: var(--hairline) solid var(--control-border);
@@ -107,12 +108,18 @@ a.secondary {
 
 /* A text action in navy: the row's Edit toggle, 44 pt in the wide table, 48 pt narrow. */
 .textAction {
+  min-width: var(--target);
   min-height: var(--target);
   padding: 0 var(--space-2);
   background: none;
   border: 0;
   color: var(--action);
   font-weight: 600;
+}
+/* The same at the end of a small sentence: as tall to press, and the line keeps its height. */
+.ending {
+  margin: calc((var(--text-small-line) - var(--target)) / 2) 0;
+  padding: 0;
 }
 /* The same, by the name of its act: removing one item from a list, never a bordered
    button. */
@@ -294,6 +301,46 @@ dialog .failed {
   visibility: hidden;
 }
 
+/* A form's fields, one under the other; two to a line from 768 px, but the one that is
+   `across`. */
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-4);
+}
+@media (min-width: 768px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fields > .across {
+    grid-column: 1 / -1;
+  }
+}
+
+/* What is said across the head of a page or of a panel, on the tint of its tone, its mark on
+   the first line: a clock still running, or a job that has left its list. */
+.asks,
+.moved {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+}
+.asks {
+  background: var(--attention-tint);
+  color: var(--attention-ink);
+}
+.moved {
+  background: var(--done-tint);
+  color: var(--done-ink);
+}
+:is(.asks, .moved) > svg {
+  flex: none;
+  height: 1lh;
+}
+
 /* Controls side by side, wrapping; 12 between them. */
 .actions {
   display: flex;
@@ -459,7 +506,18 @@ dialog .failed {
   margin: 0;
 }
 .under a {
-  padding-block: calc((var(--target) - var(--text-small-line)) / 2);
+  --reach: calc((var(--target) - var(--letters)) / 2);
+  padding-block: var(--reach);
+}
+/* A target that reaches over the lines beside its own has its ring round its own line, clear
+   of the title over it: the room at the sides of the words is there as it is drawn, and
+   nothing moves. */
+.under a:focus-visible,
+.factValue a:focus-visible {
+  padding-inline: calc(var(--reach) + var(--rule));
+  margin-inline: calc(-1 * var(--reach) - var(--rule));
+  outline-offset: calc(-1 * var(--reach));
+  box-decoration-break: clone;
 }
 /* The way back: a chevron and the list's name. */
 .backLink {
@@ -603,8 +661,9 @@ h1.bandTitle:focus {
   flex-wrap: wrap;
   column-gap: var(--space-2);
   align-items: center;
+  --reach: calc((var(--target) - var(--text-fact-line)) / 2);
   min-height: var(--target);
-  margin: calc((var(--text-fact-line) - var(--target)) / 2) 0;
+  margin: calc(-1 * var(--reach)) 0;
 }
 /* Figures of one fact, one under the other (money in two currencies), at a name's size: two
    keep to the band's height. */
@@ -726,6 +785,11 @@ h1.bandTitle:focus {
   flex: 1 1 0;
   min-width: 0;
 }
+/* While an editor's button asks in the panel's foot, its Cancel waits with it: the question
+   has its own. */
+.act > [data-asked] + .textAction {
+  visibility: hidden;
+}
 .act > [role="status"]:has([role="alert"]),
 .act > [role="group"] {
   flex-basis: 100%;
@@ -790,6 +854,7 @@ h1.bandTitle:focus {
   margin: 0 0 var(--space-4);
 }
 .presets [aria-pressed] {
+  min-width: var(--target);
   padding: 0 calc(var(--filter) - var(--hairline));
 }
 /* Half of a list's filters (presets.tsx). Below 768 px each filter's words stand 8 clear of

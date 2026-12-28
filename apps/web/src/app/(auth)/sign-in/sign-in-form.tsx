@@ -32,7 +32,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ssoCallbackFrom } from "../../../server/sign-in-paths";
 import { fieldOfferSays, passkeyFailure } from "../../passkey-rules";
 import { AskOffice } from "../../ask-office";
-import { signInPhone as shownNumber } from "../../format";
+import { heldPhone, signInPhone as shownNumber } from "../../format";
 import { useStrings } from "../../i18n";
 import { ToneIcon } from "../../status-badge";
 import styles from "../auth.module.css";
@@ -524,7 +524,7 @@ export function SignInForm({
       <h1 className={styles.heading}>{s.codeTitle}</h1>
       <p className={styles.helper}>
         {sentTo.kind === "phone"
-          ? s.codeTexted(shownNumber(sentTo.phone))
+          ? s.codeTexted(heldPhone(shownNumber(sentTo.phone)))
           : s.codeEmailed(sentTo.email)}
       </p>
       {resent && note === null && (

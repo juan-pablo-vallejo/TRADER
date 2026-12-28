@@ -6,7 +6,7 @@
 import type { Catalog } from "./i18n/en";
 import { WORKER_HOME, type Role } from "./role";
 
-export type Destination = {
+type Destination = {
   href: string;
   // The destination's name in the catalog (`nav`).
   label: keyof Catalog["nav"];

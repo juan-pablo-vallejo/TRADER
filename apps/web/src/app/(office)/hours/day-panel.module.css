@@ -101,6 +101,14 @@
   padding-top: var(--space-4);
   border-top: var(--hairline) solid var(--border);
 }
+/* A day with none stands where a visit would. */
+.nothing {
+  margin: var(--space-4) 0 0;
+}
+.nothing > p {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-secondary);
+}
 .job {
   display: flex;
   align-items: baseline;

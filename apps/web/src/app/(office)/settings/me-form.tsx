@@ -10,6 +10,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { PasskeySection } from "../../clerk-passkeys";
 import controls from "../../controls.module.css";
+import { Email } from "../../email";
 import { useStored } from "../../fact";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { LoadingRows } from "../../loading-rows";
@@ -25,7 +26,7 @@ import { Group } from "./group";
 import styles from "./settings.module.css";
 import { WriteButton } from "../../write-button";
 
-export function MeForm({ signInHref }: { signInHref: string }) {
+export function MeForm() {
   const { t } = useStrings();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -64,11 +65,7 @@ export function MeForm({ signInHref }: { signInHref: string }) {
       {me.isPending ? (
         <LoadingRows rows={3} />
       ) : blocking([me]) !== undefined || stored === undefined ? (
-        <Failure
-          error={me.error}
-          signInHref={signInHref}
-          onRetry={() => void me.refetch()}
-        />
+        <Failure error={me.error} onRetry={() => void me.refetch()} />
       ) : (
         <div className={styles.card}>
           <form className={`${styles.row} ${styles.name}`} onSubmit={submit(stored)}>
@@ -105,7 +102,11 @@ export function MeForm({ signInHref }: { signInHref: string }) {
             />
           )}
           {stored.email !== null && (
-            <Said label={t.email} value={stored.email} hint={t.adminAddressesCaption} />
+            <Said
+              label={t.email}
+              value={<Email address={stored.email} />}
+              hint={t.adminAddressesCaption}
+            />
           )}
           {clerkOn && <PasskeySection className={styles.row} />}
           <div className={`${styles.row} ${styles.language}`}>
@@ -118,7 +119,15 @@ export function MeForm({ signInHref }: { signInHref: string }) {
 }
 
 // What is said of the person and not changed here.
-function Said({ label, value, hint }: { label: string; value: string; hint: ReactNode }) {
+function Said({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: ReactNode;
+  hint: ReactNode;
+}) {
   return (
     <div className={styles.row}>
       <p className={`label ${styles.of}`}>{label}</p>

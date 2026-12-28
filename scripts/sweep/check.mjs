@@ -11,14 +11,16 @@
 // any fault.
 //
 // The shape: { platform, width, height, layoutWidth, nodes: [Node], faults: [string] }.
-// A Node: { parent (an index or -1), box [x0, y0, x1, y1] in points or CSS px, text (the
-// words drawn), name (what a screen reader says), control (a press does something),
+// A Node: { parent (an index or -1), box [x0, y0, x1, y1] in points or CSS px, lines (the
+// boxes of its own words' lines, on the web), text (the words drawn), name (what a screen
+// reader says), control (a press does something),
 // stateful (a radio, a checkbox, a switch, a tab, a pressed filter, a disclosure, a nav
 // item), state (said, or null), clip (the box its nearest clipping ancestor draws in, or
 // null), truncated, broken (a word on two lines), narrow (a word wider than its box),
 // ellipsisAllowed (a catalogue string that ends so, or a busy button), pinned (fixed or
-// sticky, over what scrolls beneath it), scrolls (its clip is a scroller) }. `faults` are the
-// collector's own, already decided (axe, focus, console, motion, sideways scroll).
+// sticky, over what scrolls beneath it), foot (in the bar at a page's or a panel's foot, on
+// the web), scrolls (its clip is a scroller) }. `faults` are the collector's own, already
+// decided (axe, focus, console, motion, sideways scroll).
 import { readFileSync, writeFileSync } from "node:fs";
 import { Console } from "node:console";
 import process from "node:process";
@@ -152,6 +154,14 @@ const touches = (a, b) =>
   Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 &&
   Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2;
 const fmt = (b) => b.map((v) => Math.round(v)).join(",");
+// Where a text's words are drawn: on the web the lines of them in sight, for a link's box is
+// its target and may reach over the lines beside it; on a phone its box.
+const drawn = (n) =>
+  n.lines === undefined ? [n.box] : n.lines.filter((l) => !n.clip || touches(l, n.clip));
+const cross = (a, c) =>
+  a.lines === undefined || c.lines === undefined
+    ? overlap(a.box, c.box) && !inside(a.box, c.box) && !inside(c.box, a.box)
+    : drawn(a).some((l) => drawn(c).some((m) => overlap(l, m)));
 // An address has no space to break at, and at the largest text one is longer than a phone's
 // line: it is cut where the line ends, whatever the layout does. So a text on two lines whose
 // longest word is an address has nothing broken that a layout could mend.
@@ -197,8 +207,8 @@ export function check(tree) {
     if (n.narrow) say(`a column too narrow for its longest word: "${label}"`, b);
     // A scroller shows part of what it holds by design: what it cuts is no fault.
     if (n.scrolls && n.clip && !inside(b, n.clip)) continue;
-    if (n.text && (b[2] > tree.width + 1 || b[0] < -1))
-      say(`past the screen's edge: "${n.text}"`, b);
+    const past = (x0, x1) => drawn(n).some((l) => l[2] > x1 + 1 || l[0] < x0 - 1);
+    if (n.text && past(0, tree.width)) say(`past the screen's edge: "${n.text}"`, b);
     else if (
       !web &&
       n.name &&
@@ -207,19 +217,22 @@ export function check(tree) {
       (b[2] > n.parentBox[2] + 1 || b[0] < n.parentBox[0] - 1)
     )
       say(`past its box: "${n.name}"`, b);
-    else if (n.text && n.clip && w > 0 && (b[2] > n.clip[2] + 1 || b[0] < n.clip[0] - 1))
+    else if (n.text && n.clip && w > 0 && past(n.clip[0], n.clip[2]))
       say(`past its box: "${n.text}"`, b);
     // Words pressed into a strip, a letter or two a line. Not a scroll indicator ("100%").
     if (!web && n.text.length > 3 && !/^\d+%$/.test(n.text) && w < 40 && h > 3 * w)
       say(`a column too narrow for its longest word: "${n.text}"`, b);
   }
-  // Two text boxes, neither inside the other, that cross.
-  const texts = nodes.filter((n) => n.text && n.box[2] - n.box[0] > 0 && !n.pinned);
+  // Two texts that cross: lines of words on the web; on a phone two boxes, neither inside the
+  // other. What is pinned lies over the text
+  // that scrolls beneath it; within one foot, a total, a note and the buttons cross nothing.
+  const wide = nodes.filter((n) => n.text && n.box[2] - n.box[0] > 0);
+  const texts = wide.filter((n) => !n.pinned || n.foot);
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
       const [a, c] = [texts[i], texts[j]];
-      if (!overlap(a.box, c.box) || inside(a.box, c.box) || inside(c.box, a.box))
-        continue;
+      if (Boolean(a.pinned) !== Boolean(c.pinned)) continue;
+      if (!cross(a, c)) continue;
       if (ancestors(a).has(c) || ancestors(c).has(a)) continue;
       // A row that names itself with its words (iOS's accessibility label) is not a second
       // text over them.

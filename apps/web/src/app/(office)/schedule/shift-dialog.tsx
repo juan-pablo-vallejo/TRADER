@@ -27,7 +27,7 @@ import { useStrings } from "../../i18n";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useNarrow } from "../../use-wide";
-import { Drawer } from "./drawer";
+import { SidePanel } from "../../side-panel";
 import styles from "./schedule.module.css";
 import {
   correctHref,
@@ -58,7 +58,7 @@ const labelOf = (shift: WeekShift, f: Pick<Formatters, "span">) =>
 type Overlap = ReturnType<typeof overlapsWith>[number];
 
 // A job as `job.list` has it: what a form can choose, and what stands under its choice.
-export type PlannedJob = {
+type PlannedJob = {
   id: string;
   name: string;
   status: "open" | "complete" | "archived";
@@ -210,7 +210,7 @@ function Started({
   const [endAt, setEndAt] = useState(underWay ? now.minute : shift.expectedEnd);
   const [jobId, setJobId] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  // The new shift's id, kept while the drawer is open: a move sent again is the same move.
+  // The new shift's id, kept while the panel is open: a move sent again is the same move.
   const [moveId] = useState(uuidv7);
   const label = (id: string) => {
     const other = week.shifts.find((x) => x.id === id);
@@ -462,7 +462,7 @@ export function EditShift({
   const s = t.schedule;
   const { shift, again, week, jobs, onClose } = held;
   return (
-    <Drawer
+    <SidePanel
       title={shift.worker.name}
       says={`${shift.worker.name}, ${f.weekDay(shift.workDate)}, ${hoursOf(shift, f)}`}
       sub={
@@ -487,7 +487,7 @@ export function EditShift({
       ) : (
         <EditForm key={`${shift.id} ${again?.id ?? ""}`} {...held} onChange={onChange} />
       )}
-    </Drawer>
+    </SidePanel>
   );
 }
 
@@ -901,7 +901,7 @@ export function AddShift({
   // Under the hours it speaks of.
   const offers = filled && userId !== "";
   return (
-    <Drawer
+    <SidePanel
       title={s.addShift}
       sub={f.range(week.days[0] ?? "", week.days.at(-1) ?? "")}
       opensFrom="shift"
@@ -1116,6 +1116,6 @@ export function AddShift({
           name={people.find((p) => p.id === userId)?.name ?? ""}
         />
       )}
-    </Drawer>
+    </SidePanel>
   );
 }

@@ -13,6 +13,11 @@ import { localeOf, type Language } from "./i18n/language";
 // A sign-in number as it is said aloud: the contract's rule, which the phone shows too.
 export const signInPhone = shownSignInPhone;
 
+// The same in a sentence, where no line ends inside it: its space and its hyphen hold on to
+// what follows them.
+export const heldPhone = (shown: string): string =>
+  shown.replaceAll(" ", "\u00a0").replaceAll("-", "-\u2060");
+
 // A number as typed (a customer's), written as a sign-in number is when it is a US one of
 // ten digits, or eleven starting with 1: "401-555-0120" reads "(401) 555-0120". Anything
 // else is shown as it was typed.

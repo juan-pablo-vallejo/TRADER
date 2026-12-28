@@ -1,6 +1,5 @@
 import { FirstRead } from "../../../server/first-read";
 import { JobsScreen } from "./jobs-screen";
-import { signInPath } from "../../../server/identity-mode";
 import { titled } from "../../i18n/server";
 
 // Jobs: one client component, which calls the API through the route handler like the
@@ -16,7 +15,7 @@ export default function JobsPage() {
       path="/jobs"
       reads={(trpc) => [trpc.job.list.queryOptions(), trpc.customer.list.queryOptions()]}
     >
-      <JobsScreen signInHref={signInPath(process.env)} />
+      <JobsScreen />
     </FirstRead>
   );
 }

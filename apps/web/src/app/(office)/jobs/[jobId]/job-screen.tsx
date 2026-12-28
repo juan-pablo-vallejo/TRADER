@@ -43,7 +43,7 @@ import { WriteButton } from "../../../write-button";
 // The job's panel over its page: opened to edit it, or at its location.
 const EDITING: Record<"do", string> = { do: "" };
 
-export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: string }) {
+export function JobScreen({ jobId }: { jobId: string }) {
   const { t, f } = useStrings();
   const s = t.jobPage;
   const trpc = useTRPC();
@@ -81,15 +81,11 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
     return (
       <>
         {gone && <title>{`${s.gone} · TRADER`}</title>}
-        <PageHeader above={back} title={gone ? s.gone : undefined} focusTitle={gone} />
+        <PageHeader above={back} title={gone ? s.gone : t.job} focusTitle={gone} />
         {gone ? (
           <EmptyState text={t.fallback.notFoundBody} />
         ) : (
-          <Failure
-            error={read.error}
-            signInHref={signInHref}
-            onRetry={() => void read.refetch()}
-          />
+          <Failure error={read.error} onRetry={() => void read.refetch()} />
         )}
       </>
     );
@@ -179,7 +175,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       cell: (i) => (
         // The row's name, a whole row tall, as the Invoices list draws it.
         <Link className={`${table.rowLink} ${table.whole}`} href={`/invoices/${i.id}`}>
-          {i.number === null ? t.invoices.states.draft : t.invoices.invoiceNo(i.number)}
+          {i.number === null ? t.invoices.status.draft : t.invoices.invoiceNo(i.number)}
         </Link>
       ),
     },
@@ -443,7 +439,6 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         <JobPanel
           job={job}
           customers={customers}
-          signInHref={signInHref}
           startAt={panel.values.do === "location" ? "location" : undefined}
           opensFrom="edit"
           keys={panel.keys}

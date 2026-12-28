@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+import { BackMark } from "../arrow";
 import controls from "../controls.module.css";
 import { asks, browserNavigation } from "../leave-guard";
 
@@ -67,14 +68,7 @@ export function BackTo({
         router.back();
       }}
     >
-      <svg width={8} height={12} viewBox="0 0 8 12" aria-hidden="true" focusable="false">
-        <path
-          d="M6.5 1.5 2 6l4.5 4.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-        />
-      </svg>
+      <BackMark />
       {name}
     </Link>
   );

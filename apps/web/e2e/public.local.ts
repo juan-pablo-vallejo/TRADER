@@ -136,6 +136,16 @@ test.describe("the homepage", () => {
         ]);
         expect([at, new Set(facts.map((f) => f.top)).size]).toEqual([at, 2]);
         expect([at, await sideways(page)]).toEqual([at, 0]);
+        // The team's way in: its words on one line, and the page's edge kept clear.
+        const team = page.locator("header").getByRole("link", { name: t.teamSignIn });
+        const lines = await team.evaluate((link) => {
+          const words = document.createRange();
+          words.selectNodeContents(link);
+          return words.getClientRects().length;
+        });
+        expect([at, lines]).toEqual([at, 1]);
+        const way = await box(team);
+        expect(way.x + way.width).toBeLessThanOrEqual(width - 16 + 0.5);
         // No title and no button wider than its own box.
         const cut = await page.evaluate(() =>
           [...document.querySelectorAll("h1, h2, h3, a, button")]

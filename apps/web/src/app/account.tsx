@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react";
 import { DEV_SIGN_IN_PATH } from "../server/sign-in-paths";
 import { ClerkSignOut } from "./clerk-session";
 import styles from "./account.module.css";
+import header from "./header.module.css";
 import { ROOM_COOKIE, ROOM_COOKIE_MAX_AGE, roomText } from "./name-room";
 import { useClerkOn, useNameRoom } from "./providers";
 import { useStrings } from "./i18n";
@@ -101,7 +102,7 @@ export function Account({ signInHref }: { signInHref: string }) {
   return (
     <details ref={menu} className={styles.account}>
       <summary
-        className={styles.name}
+        className={`${styles.name} ${header.opens}`}
         title={t.account}
         // Safari gives a pressed name no focus: Tab goes on from here all the same.
         onClick={(e) => e.currentTarget.focus()}

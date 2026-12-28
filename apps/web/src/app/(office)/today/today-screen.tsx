@@ -39,7 +39,7 @@ import styles from "./today.module.css";
 
 const REFRESH_MS = 60_000;
 
-export function TodayScreen({ signInHref }: { signInHref: string }) {
+export function TodayScreen() {
   const { t, f } = useStrings();
   const s = t.todayScreen;
   const trpc = useTRPC();
@@ -94,11 +94,7 @@ export function TodayScreen({ signInHref }: { signInHref: string }) {
       {read.isPending ? (
         <LoadingRows />
       ) : today === undefined ? (
-        <Failure
-          error={read.error}
-          signInHref={signInHref}
-          onRetry={() => void read.refetch()}
-        />
+        <Failure error={read.error} onRetry={() => void read.refetch()} />
       ) : (
         <>
           <RefreshFailed reads={[read]} />
@@ -215,19 +211,21 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
   if (unbegun) {
     // The shared empty state, with the way on: the crew first, its one main button.
     return (
-      <EmptyState
-        text={s.unbegun}
-        action={
-          <Link className={controls.primary} href="/people">
-            {s.addPeople}
-          </Link>
-        }
-        second={
-          <Link className={controls.secondary} href="/jobs">
-            {s.addJob}
-          </Link>
-        }
-      />
+      <div className={controls.card}>
+        <EmptyState
+          text={s.unbegun}
+          action={
+            <Link className={controls.primary} href="/people">
+              {s.addPeople}
+            </Link>
+          }
+          second={
+            <Link className={controls.secondary} href="/jobs">
+              {s.addJob}
+            </Link>
+          }
+        />
+      </div>
     );
   }
 
@@ -236,7 +234,7 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
       <div className={styles.parts}>
         <Part id="today-attention" title={s.attention} count={counts.attention}>
           {shown.length + places.length === 0 ? (
-            <p className={`${styles.list} ${styles.alone}`} data-clear>
+            <p className={`${styles.list} ${styles.alone}`}>
               <StatusBadge tone="done" label={s.attentionClear} />
             </p>
           ) : (

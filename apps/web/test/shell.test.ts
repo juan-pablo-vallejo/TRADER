@@ -1,7 +1,7 @@
 // The frame every screen sits in: three layouts, and which host's `/` is whose. Read from
 // the files themselves where the fact is one of structure: a public page that imported the
 // session frame would load Clerk for every visitor.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -13,16 +13,17 @@ import { isPublicPath, OFFICE_HOME, PUBLIC_PATHS } from "../src/server/sign-in-p
 const at = (path: string) =>
   fileURLToPath(new URL(`../src/app/${path}`, import.meta.url));
 const read = (path: string) => readFileSync(at(path), "utf8");
+// Every source file under a folder of the app's, by its path there.
+const under = (folder: string) =>
+  readdirSync(at(folder), { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file))
+    .map((file) => `${folder}/${file}`);
 
 describe("the three layouts", () => {
   it("keeps Clerk and the query client out of the public pages", () => {
-    for (const file of [
-      "(public)/layout.tsx",
-      "(public)/page.tsx",
-      "(public)/site-header.tsx",
-      "(public)/gallery.tsx",
-      "(public)/pair-strip.tsx",
-    ]) {
+    const pages = under("(public)");
+    expect(pages).toContain("(public)/page.tsx");
+    for (const file of pages) {
       const source = read(file);
       expect(source, file).not.toMatch(/from "@clerk|session-frame|providers|useQuery/);
     }
@@ -33,23 +34,12 @@ describe("the three layouts", () => {
   it("writes no style of its own on a public page: the one inline style is next/image's", () => {
     // A public page's policy admits a `style` attribute, for a photo's blurred stand-in,
     // and nothing else inline (csp.ts, proxy.ts). The pages still write none themselves.
+    // Sign-in's neither: a server with no Clerk keys serves it under the policy that admits
+    // no inline style at all, so its two pictures are plain <img> as the band's mark is.
     for (const file of [
-      "(public)/layout.tsx",
-      "(public)/page.tsx",
-      "(public)/site-header.tsx",
-      "(public)/gallery.tsx",
-      "(public)/pair-strip.tsx",
-      "(public)/public-band.tsx",
-      "(public)/get/page.tsx",
-      "(public)/legal-page.tsx",
-      "(public)/legal-contents.tsx",
-      "[...missing]/visitor-not-found.tsx",
-      "(auth)/signed-out/page.tsx",
-      // Sign-in too: a server with no Clerk keys serves it under the policy that admits
-      // no inline style at all, so its two pictures are plain <img> as the band's mark is.
-      "(auth)/sign-in-frame.tsx",
-      "(auth)/sign-in/page.tsx",
-      "(auth)/sign-in/sign-in-form.tsx",
+      ...under("(public)"),
+      ...under("(auth)"),
+      ...under("[...missing]"),
     ]) {
       expect(read(file), file).not.toMatch(/style=\{|<style\b|dangerouslySetInnerHTML/);
     }
@@ -150,6 +140,7 @@ describe("the three layouts", () => {
       "invoices",
       "people",
       "today",
+      "week",
       "settings",
     ]) {
       expect(existsSync(at(`(office)/${screen}/page.tsx`)), screen).toBe(true);

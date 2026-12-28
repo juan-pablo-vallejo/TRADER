@@ -1,7 +1,7 @@
 // The sweep's web cells (sweep.shots.ts): every catalogue entry (screens.ts) in both
-// languages, in Chromium at 390, 768 and 1280 and at the zoom cells, 640, 384 and 320 CSS
-// px at device scale 2 (1280 and 768 at 200%, and WCAG's reflow floor), and in WebKit at
-// 390 and 320. SWEEP_BROWSERS picks the engines a machine runs: Chromium on the
+// languages, in Chromium at 390, 768, 1200 (where Hours and an invoice take a second column)
+// and 1280 and at the zoom cells, 640, 384 and 320 CSS px at device scale 2 (1280 and 768 at
+// 200%, and WCAG's reflow floor), and in WebKit at 390 and 320. SWEEP_BROWSERS picks the engines a machine runs: Chromium on the
 // workstation, WebKit on this Mac (`scripts/trader-ws sweep`). Like the look harness, two
 // passes: the office and the public pages under the development identity, then
 // (SWEEP_PASS=frame) sign-in's frame on a server with neither Clerk nor that identity.
@@ -17,6 +17,7 @@ process.env.PREPARE_DB = "trader_demo_websweep";
 const CELLS = [
   { name: "chromium-390", browser: "chromium", width: 390, scale: 1 },
   { name: "chromium-768", browser: "chromium", width: 768, scale: 1 },
+  { name: "chromium-1200", browser: "chromium", width: 1200, scale: 1 },
   { name: "chromium-1280", browser: "chromium", width: 1280, scale: 1 },
   { name: "chromium-640z", browser: "chromium", width: 640, scale: 2 },
   { name: "chromium-384z", browser: "chromium", width: 384, scale: 2 },
@@ -63,6 +64,9 @@ export default defineConfig({
       // No mail service: what an entry sends reaches nobody.
       RESEND_API_KEY: "",
       MAIL_FROM: "",
+      // Get the app: an iPhone has its link, Android has none yet, so both are pictured.
+      TRADER_GET_IOS_URL: "https://testflight.apple.com/join/example",
+      TRADER_GET_ANDROID_URL: "",
       TRADER_DEV_IDENTITY: frame ? "" : "enabled",
       ...(frame ? { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "", CLERK_SECRET_KEY: "" } : {}),
     },

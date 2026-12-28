@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
 import { FirstRead } from "../../../../server/first-read";
-import { signInPath } from "../../../../server/identity-mode";
 import { JobScreen } from "./job-screen";
 import { titled } from "../../../i18n/server";
 
@@ -25,7 +24,7 @@ export default async function JobPage(props: PageProps<"/jobs/[jobId]">) {
         trpc.customer.list.queryOptions(),
       ]}
     >
-      <JobScreen jobId={jobId} signInHref={signInPath(process.env)} />
+      <JobScreen jobId={jobId} />
     </FirstRead>
   );
 }

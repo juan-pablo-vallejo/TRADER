@@ -6,7 +6,8 @@
 //   and `inherit` are not a colour of the brand's and stay);
 // - writes a length into a declaration: no px, rem, em, ch or pt number but 0;
 // - puts an inline `style` on an element;
-// - asks a query of any length but the named ones (ASKED, below).
+// - asks a query of any length but the named ones (ASKED, below), in a stylesheet or in a
+//   script.
 //
 // No file is excused: the list of those not yet moved emptied, and went.
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -69,6 +70,15 @@ function unnamed(file: string, css: string): string[] {
   return out;
 }
 
+// The questions a script asks of the window, each a whole string (use-wide.ts,
+// `matchMedia`), that are not on the list. A picture's `sizes` is a list, and no question.
+const asked = (source: string): string[] =>
+  [...source.matchAll(/(["'`])(\([^"'`]*\b(?:width|height)\b[^"'`]*\))\1/g)].map(
+    (m) => m[2]!,
+  );
+const unnamedInScript = (file: string, source: string): string[] =>
+  asked(source).flatMap((question) => unnamed(file, `@media ${question} {`));
+
 // A file's offences, by rule, each as the text that offends.
 function offences(file: string, source: string): Record<Rule, string[]> {
   const out: Record<Rule, string[]> = { colour: [], length: [], inline: [], media: [] };
@@ -92,6 +102,7 @@ function offences(file: string, source: string): Record<Rule, string[]> {
       out.colour.push(m[1]!);
     }
     for (const m of source.matchAll(/\bstyle=\{/g)) out.inline.push(m[0]);
+    out.media.push(...unnamedInScript(file, source));
   }
   return out;
 }
@@ -106,6 +117,33 @@ describe("the office's styles", () => {
         expect([file, rule, found[rule]]).toEqual([file, rule, []]);
       }
     }
+  });
+
+  // A name that nothing sets makes no error: the whole declaration that reads it is void, and
+  // a field asked to be so wide has no width of its own. A script sets one by its name in
+  // quotes (foot-bar.tsx, leaving.ts), and next/font its own.
+  it("read no custom property that nothing sets", () => {
+    const all = files(src)
+      .filter((path) => /\.(css|tsx?)$/.test(path))
+      .map(
+        (path) =>
+          [relative(src, path), stripComments(readFileSync(path, "utf8"))] as const,
+      );
+    const set = new Set(
+      all.flatMap(([file, source]) =>
+        [
+          ...source.matchAll(
+            file.endsWith(".css") ? /(--[\w-]+)\s*:/g : /["'`](--[\w-]+)["'`]/g,
+          ),
+        ].map((m) => m[1]!),
+      ),
+    );
+    const lost = all.flatMap(([file, source]) =>
+      [...source.matchAll(/var\(\s*(--[\w-]+)/g)]
+        .filter((m) => !set.has(m[1]!))
+        .map((m) => `${file} reads ${m[1]}`),
+    );
+    expect(lost).toEqual([]);
   });
 
   it("ask a query of the named widths and the one height alone", () => {
@@ -136,8 +174,35 @@ describe("the office's styles", () => {
     ]) {
       expect([query, unnamed(any, rule(query)).length]).toEqual([query, 1]);
     }
+    // A script asks the same.
+    const scripts = sources.filter(([file]) => !file.endsWith(".css"));
+    expect(scripts.flatMap(([, source]) => asked(source)).length).toBeGreaterThan(5);
+    const wide = (question: string) => `const wide = window.matchMedia("${question}");`;
+    expect(unnamedInScript(any, wide("(width < 768px)"))).toEqual([]);
+    expect(unnamedInScript(any, wide("(min-width: 720px)"))).toHaveLength(1);
     // Schedule's column is Schedule's alone.
     expect(unnamed(SCHEDULE, rule("@container (max-width: 719px)"))).toEqual([]);
     expect(unnamed(SCHEDULE, rule("@media (max-width: 719px)"))).toHaveLength(1);
+  });
+
+  it("asks every length on the list somewhere: a width no page changes at is not named", () => {
+    const queries = sources
+      .filter(([file]) => file.endsWith(".css"))
+      .flatMap(([, css]) => stripComments(css).match(/@(media|container)[^{]*/g) ?? []);
+    for (const [asks, lengths] of Object.entries(ASKED)) {
+      const [kind, side] = asks.split(" ") as [string, string];
+      for (const length of lengths) {
+        expect(
+          queries.some(
+            (query) =>
+              query.startsWith(`@${kind}`) &&
+              (query.match(/\([^()]*\)/g) ?? []).some(
+                (question) => question.includes(side) && question.includes(length),
+              ),
+          ),
+          `${asks} ${length}`,
+        ).toBe(true);
+      }
+    }
   });
 });

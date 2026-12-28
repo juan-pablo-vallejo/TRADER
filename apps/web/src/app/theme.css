@@ -29,7 +29,7 @@
   --action-tint: #e3e0ec;
   --brand: #bc0c0c;
   --brand-navy: #140064;
-  /* The phone's: a page under its navy band, and the quieter white on the navy. */
+  /* A page under its navy band, and the quieter white on the navy. */
   --brand-navy-tint: #f3f2f7;
   --on-brand-navy-soft: #bdb8d4;
   --muted: #6b7280;
@@ -114,7 +114,7 @@
   --wait: 300ms;
   --bars: 200ms;
 
-  /* The office's own, with no counterpart on the phone: what lies over the page. */
+  /* The office's own from here on, with no counterpart on the phone. */
   /* An invoice as the customer reads it (invoice.module.css): the page's own inside from
      768 px up, and in a draft's line the widths of its quantity, of its unit and its price,
      and the least of its amount. The description has the rest. */
@@ -122,6 +122,7 @@
   --line-quantity: 76px;
   --line-price: 96px;
   --line-amount: 98px;
+  /* What lies over the page: the shade under a dialog, and a menu's shadow. */
   --scrim: color-mix(in srgb, var(--ink) 45%, transparent);
   --shadow-overlay: 0 8px 24px rgb(17 24 39 / 15%);
   --radius-small: 4px;
@@ -164,6 +165,9 @@
      the toast and the columns of actions, of keys and of a job's details. */
   --rule: 2px;
   --underline-offset: 3px;
+  /* What a line of words is tall to an inline link, whatever its line height: the letters of
+     the face alone. Its target is reckoned from it. */
+  --letters: 1.2em;
   --away: -9999px;
   --chevron: 7px;
   /* A select's mark, drawn by the office: Safari on a Mac gives a select it draws itself
@@ -222,10 +226,10 @@
   --phone-store: 216px;
   --totals: 264px;
   --form-width: 44rem;
-  /* A worker's three pages: their one column, a day's name in it, and a field that stands
-     alone in a card. */
+  /* A worker's three pages: their one column, and a day's name in it. */
   --worker-column: 792px;
   --day-column: 7rem;
+  /* A field that stands alone in a card. */
   --field-alone: 20rem;
   /* Stacking, lowest first: a sticky heading, the filters' strip, the header, a menu, the
      toast. A modal dialog is above them all, in the browser's top layer. */
@@ -272,8 +276,8 @@
    under the first. 1,200 px: from it Hours and Today have a second column. A list's own
    column is asked one width, 700 px: a table from it, cards under it; and Hours' column a
    second, 336 px: a week's seven days in one row from it, four and three under it. A query
-   cannot read a custom property, so each module writes the number; the sizes themselves change here and
-   nowhere else. */
+   cannot read a custom property, so each module writes the number; the sizes themselves
+   change here and nowhere else. */
 @media (min-width: 768px) {
   :root {
     --gutter: 32px;

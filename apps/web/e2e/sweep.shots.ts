@@ -12,7 +12,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { collect, type Tree } from "./collect";
-import { reach, release, signedIn } from "./reach";
+import { pictured, reach, release, signedIn } from "./reach";
 import { CATALOGS, SCREENS, type Lang } from "./screens";
 import { tabWalk } from "./tab-walk";
 
@@ -134,7 +134,7 @@ test("every catalogue entry, pictured and read", async ({ browser }, info) => {
       let tree: Tree;
       try {
         await reach(page, entry, lang);
-        await page.screenshot({ path: join(dir, `${entry.name}.png`), fullPage: true });
+        await pictured(page, join(dir, `${entry.name}.png`));
         tree = await collect(page, allowed);
         const { violations } = await new AxeBuilder({ page }).analyze();
         for (const v of violations) {

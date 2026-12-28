@@ -30,8 +30,6 @@ export function Failure({
 }: {
   title?: string;
   error: unknown;
-  // Handed on by every screen, and read by none of this: the way in is the signed-out page's.
-  signInHref: string;
   onRetry?: () => void;
   // What could not be done, and the step, in one sentence each, where it is not the page that
   // did not load (Hours' export file).
@@ -111,7 +109,9 @@ type Read = {
 };
 const refused = (read: Read) =>
   ["UNAUTHORIZED", "FORBIDDEN"].includes(codeOf(read.error) ?? "");
-const again = (reads: Read[]) =>
+// Every read that failed, not only the one that kept the page from being drawn: a lost
+// connection takes them all.
+export const askAgain = (reads: Read[]) =>
   reads.filter((read) => read.isError).forEach((read) => void read.refetch());
 
 // The read that leaves the screen nothing to show: one that failed before it ever had
@@ -123,9 +123,11 @@ export function blocking<R extends Read>(reads: R[]): R | undefined {
 
 // The same for a list, which keeps its card and its names round what says so. A read that is
 // asked for again after it failed here is still the one that failed, until it answers.
-// `refused`: it is no list of theirs, and nothing of one is drawn.
+// `refused`: it is no list of theirs, and nothing of one is drawn. `beside`: reads the list
+// can be drawn without, asked for again with it.
 export function useBlocking(
   reads: Read[],
+  beside: Read[] = [],
 ): { error: unknown; refused: boolean; again: () => void } | undefined {
   const [was, setWas] = useState(false);
   const failed = blocking(reads);
@@ -136,7 +138,7 @@ export function useBlocking(
     ? {
         error: failed?.error ?? null,
         refused: failed !== undefined && refused(failed),
-        again: () => again(reads),
+        again: () => askAgain([...reads, ...beside]),
       }
     : undefined;
 }
@@ -152,18 +154,20 @@ export function RefreshFailed({ reads }: { reads: Read[] }) {
   // The status region is on the page from the start and takes its words when a refresh
   // fails: a region inserted already holding them may not be announced.
   return (
-    <div role="status" data-refresh-status>
+    <div role="status">
       {failed !== undefined && (
         <p className={`secondary ${controls.note} ${controls.error}`} data-refresh-failed>
           <ToneIcon tone="problem" />
-          {t.refreshFailed(f.clock(new Date(failed.dataUpdatedAt), zone))}{" "}
-          <button
-            type="button"
-            className={controls.textAction}
-            onClick={() => again(reads)}
-          >
-            {t.tryAgain}
-          </button>
+          <span>
+            {t.refreshFailed(f.clock(new Date(failed.dataUpdatedAt), zone))}{" "}
+            <button
+              type="button"
+              className={`${controls.textAction} ${controls.ending}`}
+              onClick={() => askAgain(reads)}
+            >
+              {t.tryAgain}
+            </button>
+          </span>
         </p>
       )}
     </div>

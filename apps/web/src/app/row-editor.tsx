@@ -1,40 +1,11 @@
-// The section every editor is built from, and the destructive action, which says what it will do
-// before it does it.
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
+// The destructive action, which says what it will do before it does it.
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import { inFront, PanelContext, useSecondPress } from "./panel-foot";
 import table from "./table.module.css";
-
-// A section of an editor; the heading is for a section holding more than one field. `ref`
-// is for one saved by itself, whose refused field takes the focus.
-export function EditorSection({
-  heading,
-  children,
-  ref,
-}: {
-  heading?: string;
-  children: ReactNode;
-  ref?: Ref<HTMLElement>;
-}) {
-  return (
-    <section ref={ref} className={table.section}>
-      {heading !== undefined && <h3 className="body-strong">{heading}</h3>}
-      {children}
-    </section>
-  );
-}
 
 // A destructive action: ceremony matches consequence. The first press
 // only shows what will happen, in a sentence, with the action and a way out; the second does
@@ -134,6 +105,7 @@ export function DestructiveAction({
       ref={trigger}
       type="button"
       className={`${quiet ? controls.quiet : look} ${asking ? table.asked : ""}`.trim()}
+      data-asked={asking || undefined}
       disabled={disabled && !held}
       aria-busy={held || undefined}
       aria-disabled={held || undefined}

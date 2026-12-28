@@ -275,7 +275,7 @@ export function overlapsWith(
 
 // The schedule's words, in the language of whoever is reading: handed in, since nothing
 // here is a component.
-export type Words = Catalog["schedule"];
+type Words = Catalog["schedule"];
 
 // A refusal in words. `label` names a shift by what the office sees: its jobsite and hours.
 export function issueText(
@@ -358,7 +358,7 @@ export function undoOfAdd(
 // the same; two hours of one person on one job are two lines.
 type Offered = CopyPreview["create"][number];
 type LeftOut = CopyPreview["leftOut"][number]["reason"];
-export type Copied = {
+type Copied = {
   person: { id: string; name: string };
   jobs: {
     key: string;

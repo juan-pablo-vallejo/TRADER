@@ -20,23 +20,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Today. A clock on since an earlier day, over everything: its flag on its first line. */
-.earlier {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--attention-tint);
-  color: var(--attention-ink);
-}
+/* Today. A clock on since an earlier day, over everything (controls.module.css, .asks). */
 .earlier p {
   margin: 0;
-}
-.earlier svg {
-  flex: none;
-  height: var(--text-line);
 }
 .state {
   margin: 0 0 var(--space-4);

@@ -1,5 +1,5 @@
-// check.mjs's rules for a word on two lines, for what stands over a page that scrolls, and for
-// what is cut short.
+// check.mjs's rules for a word on two lines, for what stands over a page that scrolls or is
+// pinned at its foot, and for what is cut short.
 //   node --test scripts/sweep/*.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -25,6 +25,87 @@ test("a word on two lines is a fault", () => {
   assert.deepEqual(faults("Restablecimiento de a@b.co"), [
     'broken inside a word: "Restablecimiento de a@b.co"',
   ]);
+});
+
+// A page of the office at 390: a row of a list, and the bar at its foot with a total and a
+// button.
+const page = ({ pinned, total }) => {
+  const node = (text, box, foot) => ({
+    parent: -1,
+    box,
+    text,
+    name: text,
+    control: false,
+    stateful: false,
+    state: null,
+    clip: null,
+    pinned: foot && pinned,
+    foot,
+  });
+  const nodes = [
+    node("Whitmore exterior repaint", [16, 780, 300, 804], false),
+    node("Total $1,250.00", total, true),
+    node("Issue invoice", [16, 784, 374, 832], true),
+  ];
+  return {
+    platform: "web",
+    width: 390,
+    height: 1600,
+    layoutWidth: 390,
+    nodes,
+    faults: [],
+  };
+};
+const crossed = (tree) => check(tree).map((f) => f.what);
+
+test("the bar at a page's foot lies over the rows that go under it, and what stands in it crosses nothing", () => {
+  const over = [16, 750, 374, 774];
+  assert.deepEqual(crossed(page({ pinned: true, total: over })), []);
+  assert.deepEqual(crossed(page({ pinned: true, total: [16, 774, 374, 798] })), [
+    'overlapping: "Total $1,250.00" and "Issue invoice"',
+  ]);
+  // In a low window it is not pinned: a row under it is a fault.
+  assert.deepEqual(crossed(page({ pinned: false, total: over })), [
+    'overlapping: "Whitmore exterior repaint" and "Issue invoice"',
+  ]);
+});
+
+test("words cross, or pass their box, by the lines they are drawn in, not by a target round them", () => {
+  // A customer's link under a job's name, 48 px to press round a line of 20.
+  const two = (y) => {
+    const node = (text, box, lines, control) => ({
+      parent: -1,
+      box,
+      lines,
+      text,
+      name: text,
+      control,
+      stateful: false,
+      state: null,
+      clip: [16, 60, 374, 200],
+      scrolls: false,
+      pinned: false,
+      foot: false,
+    });
+    return {
+      platform: "web",
+      width: 390,
+      height: 844,
+      layoutWidth: 390,
+      faults: [],
+      nodes: [
+        node("Elm Street exterior", [16, 80, 240, 110], [[16, 80, 240, 110]], false),
+        node("Alder House", [4, y - 14, 120, y + 34], [[16, y, 108, y + 20]], true),
+      ],
+    };
+  };
+  assert.deepEqual(crossed(two(112)), []);
+  assert.deepEqual(crossed(two(96)), [
+    'overlapping: "Elm Street exterior" and "Alder House"',
+  ]);
+  const cut = two(112);
+  cut.nodes[1].lines[0][0] = 4;
+  assert.deepEqual(crossed(cut), ['past its box: "Alder House"']);
 });
 
 test("an address longer than the line is cut where the line ends, and is no fault", () => {

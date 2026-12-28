@@ -1,6 +1,5 @@
 import { FirstRead } from "../../../server/first-read";
 import { CustomersScreen } from "./customers-screen";
-import { signInPath } from "../../../server/identity-mode";
 import { titled } from "../../i18n/server";
 
 // Customers: one client component, which calls the API through the route handler like the
@@ -15,7 +14,7 @@ export default function CustomersPage() {
       path="/customers"
       reads={(trpc) => [trpc.customer.list.queryOptions(), trpc.job.list.queryOptions()]}
     >
-      <CustomersScreen signInHref={signInPath(process.env)} />
+      <CustomersScreen />
     </FirstRead>
   );
 }

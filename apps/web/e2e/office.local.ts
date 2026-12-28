@@ -19,6 +19,8 @@ import {
 } from "@playwright/test";
 
 import { elsewhere } from "./elsewhere";
+import { INVOICE, JOB, SHIFT } from "./look-ids";
+import { network } from "./network";
 import { noBadge, signedIn } from "./reach";
 import { tabWalk } from "./tab-walk";
 
@@ -972,6 +974,7 @@ test("a panel is a step of the browser's: Back closes it, Forward opens it again
   ] as const) {
     await page.goto(path);
     await expect(opener, `${path}: ${asked}`).toBeEnabled();
+    await page.waitForLoadState("networkidle");
     const [url, was] = [page.url(), await place(page)];
     await opener.click();
     await expect(panel, asked).toBeVisible();
@@ -992,13 +995,18 @@ test("a panel is a step of the browser's: Back closes it, Forward opens it again
     expect(await place(page), `${asked}: its step is out`).toBe(was);
   }
 
-  // The command menu's, over the page it opens on, is a step too.
+  // The command menu's, over the page it opens on, is a step too. Its keys are heard once the
+  // page is the browser's own, and pressed again until then.
   await page.goto("/jobs");
   await expect(record).toBeVisible();
   await page.waitForLoadState("networkidle");
   const was = await place(page);
-  await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("new job");
+  const menu = page.locator("dialog[data-command]");
+  await expect(async () => {
+    if (!(await menu.isVisible())) await page.keyboard.press("ControlOrMeta+k");
+    await expect(menu).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await menu.getByRole("combobox").fill("new job");
   await expect(page.getByRole("option").first()).toHaveText(/New job$/);
   await page.keyboard.press("Enter");
   await expect(panel).toHaveAccessibleName("Add job");
@@ -1499,7 +1507,9 @@ test("below 768 px a record is the whole window under the header: its way back n
     const list = page.locator("main table");
     const opener = page.getByRole("main").locator("[data-open]").last();
     const back = panel.getByRole("button", { name: "Close, Customers" });
-    await opener.scrollIntoViewIfNeeded();
+    // Clear of the bar at the foot, however long the list: a row under it is brought out as it
+    // takes the focus.
+    await opener.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const was = await page.evaluate(() => window.scrollY);
     for (const [road, go] of [
       ["the way back", () => back.click()],
@@ -2604,6 +2614,25 @@ test("Schedule: at 768 and 390 the week is seven days in one row, each with how 
       all.map((b) => Math.round(b.getBoundingClientRect().top)),
     );
     expect(new Set(tops).size).toBe(1);
+    // How many stands under its day: beside "22" a 5 reads as part of the date.
+    expect(
+      await tabs.evaluateAll((all) =>
+        all.every((b) => {
+          const [day, count] = [...b.children].map((e) => e.getBoundingClientRect());
+          return count!.height > 0 && count!.top >= day!.bottom - 1;
+        }),
+      ),
+    ).toBe(true);
+    // At 768 the names take a third of the table, and the shifts the rest.
+    if (width === 768)
+      expect(
+        await grid.evaluate((table) => {
+          const names = table.querySelector("tbody th")!.getBoundingClientRect();
+          return (
+            Math.round((table.getBoundingClientRect().width / names.width) * 10) / 10
+          );
+        }),
+      ).toBe(3);
     for (const tab of await tabs.all()) {
       await tab.click();
       await expect(tab).toHaveAttribute("aria-pressed", "true");
@@ -3376,7 +3405,7 @@ test("a list that does not load or has nothing in it keeps its card and its colu
   ] as const;
   for (const [width, pages] of [
     [1280, lists],
-    [390, lists.slice(2)],
+    [390, lists.slice(1)],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     for (const [name, read] of pages) {
@@ -3417,6 +3446,9 @@ test("a list that does not load or has nothing in it keeps its card and its colu
       await expect(failed).toHaveCount(0);
       if (name !== "Invoices") {
         await expect(main.locator("tbody tr[data-row]").first(), name).toBeVisible();
+      } else {
+        // Its figures, lost with the list, are asked for with it.
+        await expect(main.locator("[data-navy]")).toContainText("Paid this month");
       }
       await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
       await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -3434,6 +3466,55 @@ test("a list that does not load or has nothing in it keeps its card and its colu
   await main.getByRole("button", { name: "Show all" }).click();
   await expect(page.getByLabel("Flagged only")).not.toBeChecked();
   await expect(main.locator("tbody tr").first()).toContainText("0.00");
+});
+
+test("a job and an invoice that do not load are named on the band, and a page of the admins' keeps no room for its button", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const draft = new URL(await newDraft(page)).pathname;
+  await page.goto("/jobs");
+  const job = await page.locator('main a[href^="/jobs/"]').first().getAttribute("href");
+  const main = page.getByRole("main");
+  for (const [path, cut, title] of [
+    [job!, "job.read", "Job"],
+    [draft, "invoice.read", "Invoice"],
+  ] as const) {
+    await network(page, { unread: true, cut });
+    await page.goto(path);
+    await expect(main.getByRole("alert"), path).toContainText("This page did not load.");
+    await expect(main.getByRole("heading", { level: 1 }), path).toHaveText(title);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+  await page.goto(draft);
+  await deleteDraft(page);
+
+  // The sentence stands under the band at the page's own space, as on a page that says no.
+  const under = async (words: string) => {
+    const said = main.getByText(words);
+    await expect(said).toBeVisible();
+    return said.evaluate(
+      (el) =>
+        el.getBoundingClientRect().top -
+        document.querySelector("main [data-navy]")!.getBoundingClientRect().bottom,
+    );
+  };
+  await page.goto("/jobs/00000000-0000-7000-8000-000000000000");
+  const space = await under("The address may be mistyped");
+  await signIn(page, WORKER);
+  for (const path of ["/people", "/customers"]) {
+    // Who they are is not read, or the office takes a worker to their own Today.
+    await network(page, { unread: true, cut: "me.get" });
+    await page.goto(path);
+    await main.getByRole("button", { name: "Try again" }).click();
+    expect(await under("This screen is for the office's admins."), path).toBeCloseTo(
+      space,
+      0,
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });
 
 // A read that fails behind rows already on screen: every later read answers 500, the
@@ -3455,14 +3536,10 @@ async function failTheNextRefresh(page: Page): Promise<void> {
 test("a failed refresh keeps the rows on Today, Schedule, Hours, an invoice and a day", async ({
   page,
 }) => {
-  await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
-  // The invoice made by the first test of this file.
-  await page.goto("/invoices");
-  const invoice = page.getByRole("main").locator('a[href^="/invoices/"]').first();
-  await expect(invoice).toBeVisible();
-  const invoiceHref = await invoice.getAttribute("href");
+  const draft = new URL(await newDraft(page)).pathname;
+  await page.clock.install();
 
   const screens: { path: string; rows: (p: Page) => ReturnType<Page["locator"]> }[] = [
     {
@@ -3472,7 +3549,7 @@ test("a failed refresh keeps the rows on Today, Schedule, Hours, an invoice and 
     { path: "/schedule", rows: (p) => p.getByRole("main").getByRole("table") },
     { path: "/hours?range=last", rows: (p) => p.getByRole("main").getByRole("table") },
     {
-      path: invoiceHref ?? "/invoices",
+      path: draft,
       rows: (p) => p.getByRole("main").getByRole("heading", { level: 1 }),
     },
   ];
@@ -3489,6 +3566,21 @@ test("a failed refresh keeps the rows on Today, Schedule, Hours, an invoice and 
       page.locator("[data-refresh-failed]"),
       `${screen.path}: the line`,
     ).toBeVisible();
+    // "Try again" ends the sentence: on its last line, a word's space after it.
+    const [level, room] = await page
+      .locator("[data-refresh-failed] > span")
+      .evaluate((said) => {
+        const line = (at: Node) => {
+          const range = document.createRange();
+          range.selectNodeContents(at);
+          return [...range.getClientRects()].at(-1)!;
+        };
+        const act = line(said.querySelector("button")!);
+        const words = line(said.firstChild!);
+        return [Math.abs(act.bottom - words.bottom), act.left - words.right];
+      });
+    expect(level, `${screen.path}: Try again is level`).toBeLessThan(1);
+    expect(room, `${screen.path}: Try again follows`).toBeLessThan(8);
     await expect(screen.rows(page), `${screen.path}: the rows stay`).toBeVisible();
     await expect(page.getByText("This page did not load.")).toHaveCount(0);
   }
@@ -3503,6 +3595,131 @@ test("a failed refresh keeps the rows on Today, Schedule, Hours, an invoice and 
   await failTheNextRefresh(page);
   await expect(panel).toBeVisible();
   await expect(panel.locator("section")).toBeVisible();
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.goto(draft);
+  await deleteDraft(page);
+});
+
+test("what is said at a field or over a panel's buttons moves none of them, and a question stands clear of its own", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const place = async (at: Locator) => (await at.boundingBox())!;
+  // Without movement: a panel coming in has not yet come to its place.
+  const viewport = { width: 1280, height: 900 };
+  const still = { viewport, reducedMotion: "reduce" } as const;
+
+  // End early, beside a time that is refused: Rosa is on the clock in a prepared company.
+  const busy = await signedIn(browser, baseURL!, "busy", "en", still);
+  await busy.goto("/schedule");
+  await busy.locator(`[data-shift="${SHIFT.rosa}"]`).click();
+  const shift = busy.getByRole("dialog");
+  const early = shift.getByRole("button", { name: "End early" });
+  const time = shift.locator('input[type="time"]');
+  await expect(early).toBeEnabled();
+  const [stood, now] = [await place(early), await time.inputValue()];
+  await time.fill("18:30");
+  await expect(
+    shift.getByText("Choose a time before the end the shift has now."),
+  ).toBeVisible();
+  expect(await place(early)).toEqual(stood);
+
+  // Its question, in the panel's foot: 12 px over its button, as every question is.
+  await time.fill(now);
+  await early.click();
+  const question = shift.getByRole("group", { name: "End early" });
+  const says = await place(question.locator("p"));
+  const agree = await place(question.getByRole("button", { name: "End early" }));
+  expect(agree.y - says.y - says.height).toBeCloseTo(12, 0);
+  await question.getByRole("button", { name: "Cancel" }).click();
+
+  // Hours names who is still on the clock there: each name's target begins where the one
+  // before it ends.
+  await busy.setViewportSize({ width: 390, height: 800 });
+  await busy.goto("/hours");
+  const names = busy
+    .getByRole("region", { name: "Still on the clock" })
+    .getByRole("button");
+  await expect(names).toHaveCount(3);
+  const targets = await Promise.all((await names.all()).map(place));
+  for (const [i, target] of targets.slice(1).entries())
+    expect(target.y).toBeCloseTo(targets[i]!.y + targets[i]!.height, 0);
+
+  // In the week, where a tablet's column has no room for the words beside it, the clock stands
+  // in the middle of its row; where there is room, over them.
+  const row = busy.getByRole("row", { name: /^Rosa Medina/ });
+  const running = row.getByRole("button", { name: /^on the clock/ });
+  const middle = async (at: Locator) => {
+    const { y, height } = await place(at);
+    return y + height / 2;
+  };
+  await busy.setViewportSize({ width: 768, height: 900 });
+  await expect(running).toHaveCount(1);
+  const off = (await middle(running.locator("svg"))) - (await middle(row));
+  expect(Math.abs(off)).toBeLessThan(1.5);
+  await busy.setViewportSize(viewport);
+  const words = running.getByText("on the clock");
+  expect((await place(words)).height).toBeGreaterThan(12);
+  expect(await middle(words)).toBeGreaterThan(await middle(running.locator("svg")));
+
+  // An invoice's acts on a tablet share a row with what is owed: the file's name comes under
+  // them.
+  await busy.setViewportSize({ width: 768, height: 900 });
+  await busy.goto(`/invoices/${INVOICE.paid}`);
+  const pdf = busy.getByRole("button", { name: "Download PDF" });
+  const owed = busy.getByText("Owed", { exact: true }).filter({ visible: true });
+  const at = await place(pdf);
+  expect(at.y).toBeLessThan((await place(owed)).y + 24);
+  await pdf.click();
+  await expect(busy.getByRole("status").getByText(/\.pdf/)).toBeVisible();
+  await expect(pdf).toBeEnabled();
+  expect(await place(pdf)).toEqual(at);
+  await busy.context().close();
+
+  // Dates that are no week have the arrows' room on a phone, and stay on one line.
+  const phone = {
+    viewport: { width: 390, height: 800 },
+    reducedMotion: "reduce",
+  } as const;
+  const spanish = await signedIn(browser, baseURL!, "busy", "es", phone);
+  await spanish.goto("/hours?range=dates&from=2020-01-06&to=2020-01-19");
+  const dates = spanish.getByRole("group", { name: "Horas" }).getByText("6–19 ene 2020");
+  expect((await place(dates)).height).toBeLessThan(28);
+  await spanish.context().close();
+
+  // Dates Hours refuses: what stands beside them stays.
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  await page.waitForLoadState("networkidle");
+  const main = page.getByRole("main");
+  const beside = [
+    main.getByText("Flagged only", { exact: true }),
+    main.getByRole("button", { name: "Export for payroll" }),
+  ];
+  const were = await Promise.all(beside.map(place));
+  await page.getByLabel("From").fill("2026-01-01");
+  await page.getByLabel("Through").fill("2026-03-31");
+  await page.getByRole("button", { name: "Show these dates" }).click();
+  await expect(
+    main.getByText("Choose up to 31 days, the first no later than the last."),
+  ).toBeVisible();
+  expect(await Promise.all(beside.map(place))).toEqual(were);
+
+  // The file's name, said once it is saved.
+  await page.goto("/hours?range=last&do=export");
+  const panel = page.getByRole("dialog");
+  const download = panel.getByRole("button", { name: "Download CSV" });
+  await expect(download).toBeEnabled();
+  const before = await place(download);
+  await download.click();
+  await expect(panel.getByRole("status").getByText(/\.csv/)).toBeVisible();
+  await expect(download).toBeEnabled();
+  expect(await place(download)).toEqual(before);
 });
 
 test("a job's second Create invoice opens the same draft, and each act ends with its sentence", async ({
@@ -4575,6 +4792,17 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
 
   await band.getByRole("link").click();
   await expect(page).toHaveURL(/\/invoices\?show=outstanding$/);
+
+  // Left as it was found: the time is voided, and Hours says of nobody that they are still on
+  // the clock.
+  await page.goto("/today");
+  await main.getByRole("link", { name: "Correct Sam Carter's time in Hours" }).click();
+  await panel.getByRole("button", { name: "Void this time" }).click();
+  await panel
+    .getByRole("group", { name: "Void this time" })
+    .getByRole("button", { name: "Void this time" })
+    .click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
 });
 
 test("Hours: at rest its second column lists the days that ask for a look; a row opens its day, three follow each other without a close, and Close gives the row back", async ({
@@ -5014,6 +5242,7 @@ test("Hours' week on a phone says a day's flags and a clock still running to a s
   const box = (await day.boundingBox())!;
   expect(Math.round(box.height)).toBe(48);
   expect(await day.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("Hours' band on a phone keeps one height while its figures come and with every range, at 360 and 390 px in both languages", async ({
@@ -5185,8 +5414,8 @@ test("a day of Hours on a phone is the whole window: its way back names the date
       const place = `${lang === "en" ? "Hours" : "Horas"}, ${dates}`;
       expect((await back.innerText()).replace(/\s+/g, " "), at).toBe(place);
 
-      // The two arrows: a full target each, right of the title and under the way back, white
-      // on the head's navy; and the acts in the foot, in view.
+      // The two arrows: a full target each, right of the title and clear of the way back,
+      // white on the head's navy; and the acts in the foot, in view.
       const box = async (one: Locator) => (await one.boundingBox())!;
       const head = headOf(panel);
       const title = await box(head.locator("h2"));
@@ -5196,14 +5425,36 @@ test("a day of Hours on a phone is the whole window: its way back names the date
         const its = await box(arrow);
         expect([at, its.width, its.height]).toEqual([at, 48, 48]);
         expect(its.x, at).toBeGreaterThanOrEqual(title.x + title.width);
-        expect(its.y, at).toBeGreaterThanOrEqual(
-          (await box(back)).y + (await box(back)).height,
-        );
+        const way = await box(back);
+        expect(
+          its.y >= way.y + way.height || its.x >= way.x + way.width,
+          `${at}: an arrow over the way back`,
+        ).toBe(true);
         expect(await arrow.evaluate((el) => getComputedStyle(el).color), at).toBe(
           "rgb(255, 255, 255)",
         );
       }
       expect((await box(after)).x, at).toBeGreaterThanOrEqual((await box(before)).x + 48);
+      // A week over New Year has longer dates: they end under the first arrow, whose whole
+      // target is its own there too.
+      const words = back.locator("span");
+      const say = (text: string) =>
+        words.evaluate((el, said) => {
+          el.firstChild!.nodeValue = said;
+        }, text);
+      const said = await words.innerText();
+      await say("Hours, Dec 28, 2026 – Jan 3, 2027");
+      const [way, first] = [await box(back), await box(before)];
+      expect(way.x + way.width, `${at}: longer dates`).toBeGreaterThan(first.x + 8);
+      expect(way.y + way.height, `${at}: longer dates`).toBeGreaterThan(first.y + 8);
+      expect(
+        await before.evaluate(
+          (el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)),
+          [first.x + 6, first.y + 6],
+        ),
+        `${at}: the arrow's own corner`,
+      ).toBe(true);
+      await say(said);
       const add = footOf(panel).getByRole("button").first();
       await expect(add, at).toBeInViewport({ ratio: 1 });
       expect((await box(add)).height, at).toBe(56);
@@ -7622,6 +7873,92 @@ test("in a long list the columns' names lie over the rows, and never over the on
   expect(shows).toEqual([true, true, true]);
 });
 
+// The keyboard's ring round a stop, once it has the focus: whether its columns' names cover it,
+// the words of another line it touches, and where its own words stand.
+const ringed = (stop: Locator) =>
+  stop.evaluate((e) => {
+    const lines = (of: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(of);
+      return [...range.getClientRects()].filter((line) => line.width > 2);
+    };
+    const { outlineOffset, outlineStyle, outlineWidth } = getComputedStyle(e);
+    const out = parseFloat(outlineOffset) + parseFloat(outlineWidth);
+    const box = e.getBoundingClientRect();
+    const own = lines(e);
+    const names = e.closest("table")?.tHead?.getBoundingClientRect().bottom ?? 0;
+    const touched: string[] = [];
+    const words = document.createTreeWalker(
+      e.closest("dialog, main")!,
+      NodeFilter.SHOW_TEXT,
+    );
+    while (words.nextNode()) {
+      const text = words.currentNode;
+      const at = text.parentElement!;
+      if (e.contains(at) || at.closest(".visually-hidden") || !at.checkVisibility())
+        continue;
+      // A letter's own height, less than its line's.
+      const half = parseFloat(getComputedStyle(at).fontSize) * 0.36;
+      for (const line of lines(text)) {
+        const middle = (line.top + line.bottom) / 2;
+        const besideIt = own.some((o) => o.top < middle && middle < o.bottom);
+        const across = line.left < box.right + out && line.right > box.left - out;
+        const down = middle - half < box.bottom + out && middle + half > box.top - out;
+        if (!besideIt && across && down) touched.push(text.textContent!);
+      }
+    }
+    return {
+      drawn: outlineStyle !== "none",
+      covered: box.top - out < names - 0.5,
+      touched,
+      stands: own.map(({ left, top }) => [Math.round(left), Math.round(top)]).join(" "),
+    };
+  });
+
+test("the keyboard's ring is whole in a list's first row, touches no other line's words, and moves nothing", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await signedIn(browser, baseURL!, "busy", "en", {
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+  });
+  const row = "main tbody tr";
+  const stops: [width: number, path: string, stop: string][] = [
+    [1280, "/jobs?status=all", `${row} td:nth-child(2) a`],
+    [1280, "/jobs?status=all", `${row} td button`],
+    [1280, "/hours", `${row} td:nth-child(2) button`],
+    [1280, "/today", "main a:has-text('$')"],
+    [1280, `/jobs/${JOB.elm}`, "main a[href^='/customers']"],
+    [1280, `/schedule?shift=${SHIFT.rosa}`, "dialog a:text-is('Open the job page')"],
+    // The customer over the job, in one cell.
+    [768, "/invoices", `${row} td:nth-child(2) a`],
+    [768, "/invoices", `${row} td:nth-child(2) div a`],
+    [390, "/today", "main a:has-text('$')"],
+    [390, `/jobs/${JOB.elm}`, "main a[href^='/customers']"],
+  ];
+  const faults: string[] = [];
+  for (const [width, path, selector] of stops) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const stop = page.locator(selector).filter({ visible: true }).first();
+    const before = await ringed(stop);
+    // By the keyboard: a ring is drawn after a key, not after a press.
+    await page.keyboard.press("Shift");
+    await stop.focus();
+    const ring = await ringed(stop);
+    const at = `${width} ${path} ${selector}`;
+    if (!ring.drawn) faults.push(`${at}: no ring`);
+    if (ring.covered) faults.push(`${at}: under the columns' names`);
+    if (ring.touched.length > 0) faults.push(`${at}: through ${ring.touched.join(", ")}`);
+    if (ring.stands !== before.stands)
+      faults.push(`${at}: from ${before.stands} to ${ring.stands}`);
+  }
+  expect(faults).toEqual([]);
+  await page.context().close();
+});
+
 // The page's own lists, and every page of the office: its menu's screens, then a job's own
 // page, a draft's and an issued invoice's.
 const LISTS = ["/jobs?status=all", "/customers", "/invoices", "/people"] as const;
@@ -7907,6 +8244,45 @@ async function onPhones(
 }
 // The bar at the window's foot, and the page's main button in it.
 const FOOT = "[data-foot]";
+
+// The failure: the bar is carried to its place as the page wakes, and a press that had come
+// first lost its button from under it.
+test("on a phone a press on the main button that comes before the page is awake is taken", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    await page.goto("/invoices");
+    await page.waitForLoadState("networkidle");
+    // Come again, its scripts wait until the button is held down.
+    let wake = () => {};
+    const down = new Promise<void>((done) => (wake = done));
+    await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+      await down;
+      await route.continue();
+    });
+    await page.reload({ waitUntil: "commit" });
+    const act = page.getByRole("button", { name: "New invoice" });
+    const { x, y, width, height } = (await act.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    wake();
+    await expect
+      .poll(
+        () =>
+          act.evaluate((button) =>
+            Object.keys(button).some((key) => key.startsWith("__reactProps")),
+          ),
+        { message: `${engine}: awake`, timeout: 60_000 },
+      )
+      .toBe(true);
+    await page.mouse.up();
+    await expect(page.getByRole("dialog", { name: "New invoice" }), engine).toBeVisible();
+    await expect(page.locator(FOOT).getByText("New invoice"), engine).toHaveCount(1);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});
 
 test("below 768 px the main button stands once, in a bar at the window's foot, at the page's top and at a long list's end, and no row the keyboard is on is under it", async ({
   browser,
@@ -8374,6 +8750,23 @@ test("on a phone three jobs, four invoices and six people are in view, a fact a 
       Math.abs(due! - unsent!),
       `${lang}: Not sent on the due day's line`,
     ).toBeLessThan(3);
+    // In the table each of the two marks stands level with its own words.
+    await resized(page, 1280, 844);
+    const level = await invoice.locator('td[data-key="status"]').evaluate((cell) =>
+      [...cell.querySelectorAll("svg")]
+        .filter((mark) => mark.getClientRects().length > 0)
+        .map((mark) => {
+          const words = document.createRange();
+          words.selectNodeContents(mark.parentElement!);
+          const [m, w] = [
+            mark.getBoundingClientRect(),
+            [...words.getClientRects()].at(-1)!,
+          ];
+          return Math.abs(m.top + m.height / 2 - (w.top + w.height / 2));
+        }),
+    );
+    expect(level, `${lang}: the status and Not sent`).toHaveLength(2);
+    expect(Math.max(...level), `${lang}: a mark beside its words`).toBeLessThan(2);
     // What is owed begins on the number's line, and neither covers the status, also where the
     // status goes under the number.
     for (const width of [390, 320]) {
@@ -8540,8 +8933,10 @@ test("on a phone the lists, a job's and an invoice's page, Settings and their pa
 test("a list on a phone is still a table to a screen reader: its rows, its columns' names, a name for each row and a cell for each fact", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, ADMIN);
+  // The demo has no invoice: a list of none has no row to read.
+  const draft = await newDraft(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   const reader = await page.context().newCDPSession(page);
   for (const path of ["/jobs", "/customers", "/invoices", "/people", "/hours"]) {
     await page.goto(path);
@@ -8568,6 +8963,8 @@ test("a list on a phone is still a table to a screen reader: its rows, its colum
     );
     expect([path, read]).toEqual([path, drawn]);
   }
+  await page.goto(draft);
+  await deleteDraft(page);
 });
 
 // Names, addresses and emails are the company's to choose: as long as a real one's, they take
@@ -8836,12 +9233,9 @@ test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fie
   await expect(line).toBeVisible();
   expect((await line.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(36);
 
+  const draft = await newDraft(page);
   await inSpanish(page);
-  // A draft: the first test of this file started one.
-  await page.goto("/invoices?show=drafts");
-  const draft = page.getByRole("main").locator('a[href^="/invoices/"]').first();
-  await draft.click();
-  await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
+  await page.goto(draft);
   await page.getByRole("button", { name: "Agregar una línea" }).click();
   const box = async (label: string) =>
     (await page.getByLabel(label, { exact: true }).last().boundingBox())!;
@@ -8866,6 +9260,9 @@ test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fie
     "true",
   );
   await level();
+  await page.getByRole("button", { name: "Borrar borrador" }).click();
+  await page.getByRole("button", { name: "Borrar borrador" }).last().click();
+  await page.waitForURL((url) => url.pathname === "/invoices");
 });
 
 test("a draft with no lines says why by its buttons, and once deleted is not read again", async ({
@@ -9147,7 +9544,47 @@ test("a new invoice whose answer is lost is one draft for its job, and another j
 
 // The failure: both said what is said of a write ("That may not have gone through"), and
 // nothing beside it asked again.
-test("Export's file and a job's hours that cannot be read say so, and Try again reads them", async ({
+test("a page of a company with no crew says why and where to add one, in a card where its rows would be", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  // The crew, gone from the list as the browser reads it.
+  await network(page, {
+    unread: true,
+    gives: {
+      "people.list": (_, said) => said.filter((person) => person.role !== "worker"),
+      "shift.week": (_, said) => ({ ...said, shifts: [] }),
+    },
+  });
+  const main = page.getByRole("main");
+  await page.goto("/schedule");
+  const why = main.getByText("There is no active crew, so there are no shifts to show.");
+  await expect(why).toBeVisible();
+  await expect(main.getByText("No shifts this week.")).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Add people" })).toHaveAttribute(
+    "href",
+    "/people",
+  );
+  const top = () =>
+    why.evaluate((el) => {
+      const card = [...el.closest("main")!.querySelectorAll<HTMLElement>("div")].find(
+        (box) =>
+          box.contains(el) &&
+          getComputedStyle(box).backgroundColor === "rgb(255, 255, 255)",
+      )!;
+      return card.getBoundingClientRect().top;
+    });
+  const stood = await top();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.goto("/schedule");
+  const grid = main.getByRole("table");
+  await expect(grid).toBeVisible();
+  expect((await grid.boundingBox())!.y).toBeCloseTo(stood, 0);
+});
+
+test("Export's file, a day and a job's hours that cannot be read say so, and Try again reads them, with what was lost beside them", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -9170,6 +9607,26 @@ test("Export's file and a job's hours that cannot be read say so, and Try again 
   await expect(panel.getByRole("listitem")).toHaveCount(3);
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(download).toBeEnabled();
+
+  // A day, and with it the jobs its form chooses from.
+  await page.goto("/hours?range=last");
+  await page.waitForLoadState("networkidle");
+  const day = /labor\.ledger|job\.list|shift\.week/;
+  await page.route(day, (route) => route.abort());
+  await page
+    .getByRole("main")
+    .getByRole("row")
+    .filter({ hasText: "Sam Carter" })
+    .locator(`td[data-key="${companyDay(lastMonday() + 6).iso}"]`)
+    .getByRole("button")
+    .click();
+  await expect(panel.getByRole("alert")).toContainText("This page did not load.");
+  await page.unroute(day);
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await expect(
+    panel.locator("#missing-job option", { hasText: "Whitmore exterior repaint" }),
+  ).toHaveCount(1);
 
   await page.route(reads, (route) => route.abort());
   await newDraft(page, "Whitmore exterior repaint");

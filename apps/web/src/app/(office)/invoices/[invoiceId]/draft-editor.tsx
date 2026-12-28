@@ -90,12 +90,10 @@ const ADD_LINE_ID = "invoice-add-line";
 
 export function DraftEditor({
   invoice,
-  signInHref,
   deleting,
   stopReads,
 }: {
   invoice: Invoice;
-  signInHref: string;
   // Whether its deletion is sent: the invoice's reads stop then, so the page never asks
   // again for an invoice the server is deleting or has deleted. A refusal starts them again.
   deleting: boolean;
@@ -370,7 +368,6 @@ export function DraftEditor({
     <JobHours
       invoiceId={invoice.id}
       lines={lines}
-      signInHref={signInHref}
       deleting={deleting}
       all={allDays}
       onAll={() => setAllDays(true)}

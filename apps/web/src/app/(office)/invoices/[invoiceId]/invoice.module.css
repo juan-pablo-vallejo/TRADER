@@ -256,6 +256,13 @@
     box-shadow: none;
   }
 }
+/* On the page what was sold stands in plain words and only its amount strong. In a narrow
+   column it is the name its line begins with. */
+@container (min-width: 700px) {
+  .page .sold > tbody > tr > :first-child {
+    font-weight: 400;
+  }
+}
 /* The lines' own name and how many they are: only where they begin the page. */
 .linesName {
   display: none;
@@ -337,7 +344,7 @@
   translate: 0 var(--rule);
 }
 .lacks a {
-  padding-block: calc((var(--target) - var(--text-small-line)) / 2);
+  padding-block: calc((var(--target) - var(--letters)) / 2);
   color: inherit;
 }
 .whose > div {
@@ -857,6 +864,12 @@
     width: auto;
     min-width: 100%;
   }
+  /* The tax's column is as wide as the field, so the field fills it by itself: a share of the
+     column's width is a share of the whole row's to Safari. */
+  .tax > input {
+    min-width: 0;
+    justify-self: stretch;
+  }
 }
 /* The card over the page: what is owed and what can be done at any step on its first row,
    and the steps side by side under them. */
@@ -873,16 +886,22 @@
     flex: 1 0 auto;
     padding-bottom: 0;
   }
+  /* A question, and what an act came to, have the row under the buttons, which stay. */
   .acts {
-    flex: 0 1 auto;
+    display: contents;
+  }
+  .acts > [role="status"]:not(:has(p)) {
+    position: absolute;
+  }
+  .acts > [role="group"],
+  .acts > [role="status"] > p {
+    margin: 0;
+  }
+  .card:has(.owed) + .acts > [role="status"] > p {
     justify-content: flex-end;
   }
-  /* A void one owes nothing: its PDF begins the card. */
-  .card:not(:has(.owed)) + .acts {
-    justify-content: flex-start;
-  }
   .steps {
-    order: 1;
+    order: 2;
     flex: 0 0 100%;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);

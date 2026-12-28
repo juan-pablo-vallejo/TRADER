@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
 import { FirstRead } from "../../../../server/first-read";
-import { signInPath } from "../../../../server/identity-mode";
 import { InvoiceScreen } from "./invoice-screen";
 import { titled } from "../../../i18n/server";
 
@@ -28,7 +27,7 @@ export default async function InvoicePage(props: PageProps<"/invoices/[invoiceId
         trpc.customer.list.queryOptions(),
       ]}
     >
-      <InvoiceScreen invoiceId={invoiceId} signInHref={signInPath(process.env)} />
+      <InvoiceScreen invoiceId={invoiceId} />
     </FirstRead>
   );
 }

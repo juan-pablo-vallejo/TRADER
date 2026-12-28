@@ -51,7 +51,7 @@ import {
 } from "./first-read-plan";
 import { callerContext } from "./handler";
 
-export type Trpc = TRPCOptionsProxy<AppRouter>;
+type Trpc = TRPCOptionsProxy<AppRouter>;
 export type { Read };
 
 type Reads = { trpc: Trpc; asker: Asker; catalog: Catalog };

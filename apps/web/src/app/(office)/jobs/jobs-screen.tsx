@@ -71,7 +71,7 @@ const EMPTY: NewFacts = {
   radiusM: String(JOBSITE_RADIUS_M),
 };
 
-export function JobsScreen({ signInHref }: { signInHref: string }) {
+export function JobsScreen() {
   const { t } = useStrings();
   const list = useJobs();
   const customers = useCustomers();
@@ -83,9 +83,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   // What the last added job's lookup found, said under the note.
   const [added, setAdded] = useState<Lookup>(null);
   const failed = useBlocking([list, customers]);
-  const unread = failed && (
-    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
-  );
+  const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
   const add = () => {
     setNote(null);
     setAdded(null);
@@ -196,13 +194,12 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
             <JobPanel
               job={opened}
               customers={customers}
-              signInHref={signInHref}
               returnTo={opened.id}
               keys={panel.keys}
               onClose={panel.close}
               said={
                 left && (
-                  <p className={`body ${styles.left}`}>
+                  <p className={`body ${controls.moved} ${styles.left}`}>
                     <ToneIcon tone="done" />
                     <span>
                       <strong className="body-strong">

@@ -1,7 +1,7 @@
 "use client";
 
 // The Weekly Schedule: one week, Monday to Sunday, of planned shifts only; nothing here
-// is hours, a total or a status of work. Every write goes through the drawers
+// is hours, a total or a status of work. Every write goes through the panels
 // (shift-dialog.tsx, copy-dialog.tsx), which the server judges (api shifts/).
 //
 // A shift opens beside its week where the window has the room: its panel covers the week's
@@ -33,7 +33,7 @@ import {
 
 import controls from "../../controls.module.css";
 import { useCovered } from "../../data-table";
-import { Failure, RefreshFailed, useBlocking } from "../../failure";
+import { EmptyState, Failure, RefreshFailed, useBlocking } from "../../failure";
 import { FootBar } from "../../foot-bar";
 import { PageHeader } from "../../page-header";
 import { useStrings } from "../../i18n";
@@ -424,7 +424,7 @@ function watchFocus(): () => boolean {
   };
 }
 
-export function ScheduleScreen({ signInHref }: { signInHref: string }) {
+export function ScheduleScreen() {
   const { t, f } = useStrings();
   const s = t.schedule;
   const trpc = useTRPC();
@@ -655,7 +655,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
 
   // Another week's shifts are on their way: nothing opens or adds, from the header either.
   const stale = week.isPlaceholderData;
-  // A refresh that fails keeps the rows (and an open drawer) under one line; only a read
+  // A refresh that fails keeps the rows (and an open panel) under one line; only a read
   // with nothing to show, or a refused session, replaces the screen.
   const failed = useBlocking([listed, jobs, week]);
   const first =
@@ -672,7 +672,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     setFilters({ week: weekFilter(monday, today()), day: "" });
   };
   const thisWeek = mondayOf(today());
-  // A drawer closed: what it did is said in the toast, as every other edit of the week
+  // A panel closed: what it did is said in the toast, as every other edit of the week
   // is, so nothing opens a line above the grid and pushes it down.
   const closed = (panel: { close: () => void }) => (result: string | null) => {
     panel.close();
@@ -841,7 +841,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       }
       actions={
         // They stand in every week, an empty one too, and while a first read is on its
-        // way: pressed then, a drawer opens as soon as it can. A week that could not be
+        // way: pressed then, a panel opens as soon as it can. A week that could not be
         // read keeps their room, unseen and out of reach.
         <div
           className={`${styles.strip} ${unread ? controls.held : ""}`}
@@ -916,11 +916,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
     return (
       <>
         {header}
-        <Failure
-          error={failed?.error}
-          signInHref={signInHref}
-          onRetry={() => failed?.again()}
-        />
+        <Failure error={failed?.error} onRetry={() => failed?.again()} />
       </>
     );
   }
@@ -937,7 +933,23 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
       {header}
       <RefreshFailed reads={[listed, jobs, week]} />
       {head}
-      {!placeholder && rows.length === 0 ? null : (
+      {!placeholder && rows.length === 0 ? (
+        // No row to draw: why, and the way on.
+        <div className={controls.card}>
+          {everyone.length === 0 ? (
+            <EmptyState
+              text={s.noCrew}
+              action={
+                <Link className={controls.secondary} href="/people">
+                  {t.todayScreen.addPeople}
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState text={s.noShifts} />
+          )}
+        </div>
+      ) : (
         <Grid
           days={drawn?.days ?? days}
           rows={placeholder ? undefined : rows}
@@ -958,9 +970,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
         />
       )}
       {/* A week with no shift says so under its grid, which its answer does not move. */}
-      {(none || (!placeholder && !stale && rows.length === 0)) && (
-        <p className={`body ${styles.none}`}>{s.noShifts}</p>
-      )}
+      {none && rows.length > 0 && <p className={`body ${styles.none}`}>{s.noShifts}</p>}
       {placeholder && (
         <span className="visually-hidden" role="status" aria-label={t.loadingRows} />
       )}
@@ -1012,12 +1022,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
         />
       )}
       {copying.open && drawn !== undefined && (
-        <CopyWeek
-          week={drawn}
-          signInHref={signInHref}
-          keys={copying.keys}
-          onClose={closed(copying)}
-        />
+        <CopyWeek week={drawn} keys={copying.keys} onClose={closed(copying)} />
       )}
     </>
   );

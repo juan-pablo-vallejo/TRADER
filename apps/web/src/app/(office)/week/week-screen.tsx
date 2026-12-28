@@ -24,7 +24,7 @@ import type { PullOutput } from "@trader/api/contract";
 
 const REFRESH_MS = 60_000;
 
-export function WeekScreen({ signInHref }: { signInHref: string }) {
+export function WeekScreen() {
   const { t } = useStrings();
   const trpc = useTRPC();
   const read = useQuery(
@@ -40,11 +40,7 @@ export function WeekScreen({ signInHref }: { signInHref: string }) {
         ) : blocking([read]) !== undefined ||
           read.data === undefined ||
           now === undefined ? (
-          <Failure
-            error={read.error}
-            signInHref={signInHref}
-            onRetry={() => void read.refetch()}
-          />
+          <Failure error={read.error} onRetry={() => void read.refetch()} />
         ) : (
           <>
             <RefreshFailed reads={[read]} />

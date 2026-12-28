@@ -35,21 +35,6 @@
 .toggle:active {
   background: var(--on-navy-press);
 }
-/* The disclosure's own mark, the account's (account.module.css): a chevron that turns
-   when the menu is open. */
-.toggle::after {
-  content: "";
-  flex: none;
-  width: var(--chevron);
-  height: var(--chevron);
-  border-right: var(--rule) solid currentColor;
-  border-bottom: var(--rule) solid currentColor;
-  transform: translateY(calc(-1 * var(--rule))) rotate(45deg);
-  transition: transform var(--move) var(--ease);
-}
-.toggle[aria-expanded="true"]::after {
-  transform: translateY(var(--rule)) rotate(225deg);
-}
 /* Narrow, the list lies over the page under the header's whole width. */
 .groups {
   display: none;

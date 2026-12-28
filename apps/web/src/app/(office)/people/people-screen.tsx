@@ -41,7 +41,7 @@ import { WriteButton } from "../../write-button";
 // The person whose panel is open, in the address: a panel can be linked and reloaded.
 const PERSON_PANEL = { person: "" };
 
-export function PeopleScreen({ signInHref }: { signInHref: string }) {
+export function PeopleScreen() {
   const { t } = useStrings();
   const list = usePeople();
   // The invite form: its button's, and the command menu's Invite a person.
@@ -50,9 +50,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
   const opened = list.data?.find((row) => row.id === panel.values.person);
   const wide = useWide();
   const failed = useBlocking([list]);
-  const unread = failed && (
-    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
-  );
+  const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
   return (
     <>
       <PageHeader
@@ -68,12 +66,17 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
                 value: String(list.data.filter((p) => p.deactivatedAt === null).length),
               }
         }
-        action={{
-          label: t.addPerson,
-          opens: "invite",
-          held: failed !== undefined,
-          onOpen: () => asked.show(),
-        }}
+        // On a page that is not theirs there is no button, and no room kept for one.
+        action={
+          failed?.refused === true
+            ? undefined
+            : {
+                label: t.addPerson,
+                opens: "invite",
+                held: failed !== undefined,
+                onOpen: () => asked.show(),
+              }
+        }
       />
       <RefreshFailed reads={[list]} />
       {failed?.refused === true ? (
@@ -226,7 +229,7 @@ function InviteForm({
   return (
     <form id={formId} aria-label={t.addPerson} ref={formRef} noValidate onSubmit={submit}>
       <p className={`body ${styles.how}`}>{t.inviteCodeHint}</p>
-      <div className={styles.inviteGrid}>
+      <div className={controls.fields}>
         <Field
           id="invite-phone"
           label={t.mobileNumber}
@@ -263,7 +266,7 @@ function InviteForm({
             }}
           />
         </Field>
-        <Field id="invite-name" label={t.name} className={styles.wide}>
+        <Field id="invite-name" label={t.name} className={controls.across}>
           <input
             id="invite-name"
             className={controls.input}
@@ -274,7 +277,7 @@ function InviteForm({
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <Field id="invite-role" label={t.role} className={styles.wide}>
+        <Field id="invite-role" label={t.role} className={controls.across}>
           <select
             id="invite-role"
             className={controls.select}

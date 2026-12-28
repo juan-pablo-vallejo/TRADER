@@ -25,7 +25,7 @@ import styles from "../week/worker.module.css";
 
 const REFRESH_MS = 60_000;
 
-export function WorkerToday({ signInHref }: { signInHref: string }) {
+export function WorkerToday() {
   const { t, f } = useStrings();
   const trpc = useTRPC();
   const read = useQuery(
@@ -45,7 +45,7 @@ export function WorkerToday({ signInHref }: { signInHref: string }) {
             <StatusBadge tone="neutral" label={t.worker.onBreak} />
           ) : undefined
         }
-        factPending={read.isPending}
+        factPending
         fact={
           today === undefined
             ? undefined
@@ -58,11 +58,7 @@ export function WorkerToday({ signInHref }: { signInHref: string }) {
         ) : blocking([read]) !== undefined ||
           read.data === undefined ||
           today === undefined ? (
-          <Failure
-            error={read.error}
-            signInHref={signInHref}
-            onRetry={() => void read.refetch()}
-          />
+          <Failure error={read.error} onRetry={() => void read.refetch()} />
         ) : (
           <>
             <RefreshFailed reads={[read]} />
@@ -106,7 +102,7 @@ function Shown({
   return (
     <>
       {today.earlier && clock.status !== "off" && (
-        <div className={styles.earlier} role="note">
+        <div className={`${controls.asks} ${styles.earlier}`} role="note">
           <ToneIcon tone="attention" size={16} />
           <p className="body">
             {s.earlier(jobName, f.weekDay(dayIn(clock.since, zone)))}

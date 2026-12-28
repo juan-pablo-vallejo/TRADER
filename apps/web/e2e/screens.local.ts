@@ -16,8 +16,8 @@
 // LOOK_SCREENS narrows a run to some entries, to try a change; such a run is partial, and
 // says so.
 //
-// KNOWN lists the faults still open; it only shrinks. A
-// fault outside it fails the run, and so does a listed fault no longer seen.
+// KNOWN lists the faults still open, and only shrinks: there is none. A fault outside it
+// fails the run, and so does a listed fault no longer seen.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -31,12 +31,7 @@ const WIDTHS = [390, 768, 1280];
 const TWICE = ["390 es", "1280 en"];
 
 // As the run says them, less the count: how many rows a page holds goes by the day.
-const KNOWN: readonly string[] = [
-  // The week that stands while another is read is dimmed (schedule.module.css), its words
-  // with it.
-  "schedule-week-loading 1280 en: axe color-contrast",
-  "schedule-week-loading 390 es: axe color-contrast",
-];
+const KNOWN: readonly string[] = [];
 const uncounted = (fault: string) => fault.replace(/ \(\d+\)$/, "");
 
 const sideways = (page: Page) =>
@@ -67,6 +62,9 @@ test("every screen and state: axe, no sideways scroll, a visible focus in order"
   test.setTimeout(7_200_000);
   if (only.length > 0) console.log(`screens: partial, ${ENTRIES.length} entries`);
   expect(ENTRIES.length, "the run names at least one entry").toBeGreaterThan(0);
+  // A picture and a sweep's record go by the entry's name.
+  const all = SCREENS.map((e) => e.name);
+  expect(all.filter((name, i) => all.indexOf(name) !== i)).toEqual([]);
   const found: string[] = [];
   for (const lang of LANGS) {
     const pages = new Map<string, Page>();

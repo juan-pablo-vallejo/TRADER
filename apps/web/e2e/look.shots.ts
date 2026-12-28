@@ -14,7 +14,15 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { reach, release, signedIn, viewportOf, WIDTHS, widthsOf } from "./reach";
+import {
+  pictured,
+  reach,
+  release,
+  signedIn,
+  viewportOf,
+  WIDTHS,
+  widthsOf,
+} from "./reach";
 import { SCREENS, type As, type Entry, type Lang } from "./screens";
 import { signInByTicket } from "./ticket-session";
 
@@ -52,10 +60,7 @@ async function opened(browser: Browser, as: As, lang: Lang): Promise<Page> {
 async function shoot(page: Page, entry: Entry, lang: Lang, width: number): Promise<void> {
   await page.setViewportSize(viewportOf(width));
   await reach(page, entry, lang);
-  await page.screenshot({
-    path: join(dir, fileOf(width, lang, entry.name)),
-    fullPage: true,
-  });
+  await pictured(page, join(dir, fileOf(width, lang, entry.name)));
   await release(page, entry, lang);
 }
 

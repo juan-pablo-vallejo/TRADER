@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import controls from "../../controls.module.css";
+import { Email } from "../../email";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { signInPhone } from "../../format";
 import { useStrings } from "../../i18n";
@@ -13,7 +14,7 @@ import { useTRPC } from "../../trpc";
 import styles from "../week/worker.module.css";
 import { LanguageField } from "./language-field";
 
-export function WorkerMe({ signInHref }: { signInHref: string }) {
+export function WorkerMe() {
   const { t } = useStrings();
   const s = t.worker;
   const trpc = useTRPC();
@@ -27,11 +28,7 @@ export function WorkerMe({ signInHref }: { signInHref: string }) {
       {me.isPending ? (
         <LoadingRows rows={3} />
       ) : blocking([me]) !== undefined || me.data === undefined ? (
-        <Failure
-          error={me.error}
-          signInHref={signInHref}
-          onRetry={() => void me.refetch()}
-        />
+        <Failure error={me.error} onRetry={() => void me.refetch()} />
       ) : (
         <>
           <dl className={`${styles.list} ${styles.own}`}>
@@ -51,7 +48,9 @@ export function WorkerMe({ signInHref }: { signInHref: string }) {
             {me.data.email !== null && (
               <div>
                 <dt className="secondary">{t.email}</dt>
-                <dd className="body">{me.data.email}</dd>
+                <dd className="body">
+                  <Email address={me.data.email} />
+                </dd>
               </div>
             )}
           </dl>

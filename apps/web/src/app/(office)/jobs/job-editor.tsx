@@ -52,7 +52,6 @@ export const NEW_CUSTOMER = "new";
 export function JobPanel({
   job,
   customers,
-  signInHref,
   said,
   startAt,
   returnTo,
@@ -62,7 +61,6 @@ export function JobPanel({
 }: {
   job: Job;
   customers: ReturnType<typeof useCustomers>;
-  signInHref: string;
   // What the list has to say of the job, over everything else.
   said?: ReactNode;
   startAt?: "location";
@@ -107,7 +105,6 @@ export function JobPanel({
         <Failure
           title={t.jobForm.notLoaded}
           error={customers.error}
-          signInHref={signInHref}
           onRetry={() => void customers.refetch()}
         />
       ) : (
@@ -179,7 +176,7 @@ export function useCustomers() {
   const trpc = useTRPC();
   return useQuery(trpc.customer.list.queryOptions());
 }
-export function useRefresh() {
+function useRefresh() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries(trpc.job.pathFilter());

@@ -1,5 +1,4 @@
 import { FirstRead } from "../../../server/first-read";
-import { signInPath } from "../../../server/identity-mode";
 import { SettingsScreen } from "./settings-screen";
 import { titled } from "../../i18n/server";
 
@@ -14,7 +13,7 @@ export const generateMetadata = () => titled((t) => t.settings.title);
 export default function SettingsPage() {
   return (
     <FirstRead path="/settings">
-      <SettingsScreen signInHref={signInPath(process.env)} />
+      <SettingsScreen />
     </FirstRead>
   );
 }

@@ -61,12 +61,24 @@ async function give(route: Route, gives: Gives): Promise<void> {
   });
 }
 
+// What `held` keeps, by page. Refused once the entry is done: let go, the browser would send
+// it on, and a write kept back would be made.
+const kept = new WeakMap<Page, Route[]>();
+export async function refuseKept(page: Page): Promise<void> {
+  const routes = kept.get(page) ?? [];
+  kept.delete(page);
+  await Promise.all(routes.map((route) => route.abort().catch(() => undefined)));
+}
+
 // `release` (reach.ts) lets it all go.
 export async function network(
   page: Page,
   { held, cut, gives, unread }: Pick<Entry, "held" | "cut" | "gives" | "unread">,
 ): Promise<void> {
-  if (held !== undefined) await page.route(asks([held]), () => undefined);
+  if (held !== undefined)
+    await page.route(asks([held]), (route) => {
+      kept.set(page, [...(kept.get(page) ?? []), route]);
+    });
   if (cut !== undefined) await page.route(asks([cut]), (route) => route.abort());
   if (gives !== undefined)
     await page.route(asks(Object.keys(gives)), (route) => give(route, gives));

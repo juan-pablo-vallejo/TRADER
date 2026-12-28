@@ -42,7 +42,7 @@ const MONDAY = mondayOf(TODAY);
 export const COMPANIES: SeedCompany[] = (
   [
     ["busy", "Busy Look Co.", "Bea Busy"],
-    ["crowded", "Crowded Look Co.", "Cam Crowded"],
+    ["crowded", "Crowded Look Co.", "Cam Crowd"],
     ["quiet", "Quiet Look Co.", "Quinn Quiet"],
   ] as const
 ).map(([key, companyName, adminName]) => ({

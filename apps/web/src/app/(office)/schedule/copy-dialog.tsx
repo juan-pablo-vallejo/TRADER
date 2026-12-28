@@ -22,7 +22,7 @@ import { useStrings } from "../../i18n";
 import { ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useNarrow } from "../../use-wide";
-import { Drawer } from "./drawer";
+import { SidePanel } from "../../side-panel";
 import styles from "./schedule.module.css";
 import {
   copiesIn,
@@ -63,12 +63,10 @@ function Listed({ shifts }: { shifts: Parameters<typeof copyGroups>[0] }) {
 
 export function CopyWeek({
   week,
-  signInHref,
   keys,
   onClose,
 }: {
   week: Week;
-  signInHref: string;
   keys: readonly string[];
   onClose: (note: string | null) => void;
 }) {
@@ -125,7 +123,7 @@ export function CopyWeek({
   const unread = !asked.isPending && (blocking([asked]) !== undefined || !asked.data);
   const creates =
     !asked.isPending && !unread && preview !== undefined && preview.create.length > 0;
-  const said = <Note text={note} tone={note === s.copyStale ? "info" : undefined} />;
+  const said = <Note text={note} tone={note === s.copyStale ? "info" : undefined} over />;
   const narrow = useNarrow();
   const undoes = undoable.map((copy) => (
     <DestructiveAction
@@ -142,7 +140,7 @@ export function CopyWeek({
   ));
   const hasFoot = creates || (!narrow && undoable.length > 0);
   return (
-    <Drawer
+    <SidePanel
       title={s.copyTitle}
       sub={s.copyExplain(
         f.weekDay(addDays(week.weekStart, -7)),
@@ -156,11 +154,7 @@ export function CopyWeek({
       {asked.isPending ? (
         <LoadingRows rows={3} />
       ) : unread ? (
-        <Failure
-          error={asked.error}
-          signInHref={signInHref}
-          onRetry={() => void asked.refetch()}
-        />
+        <Failure error={asked.error} onRetry={() => void asked.refetch()} />
       ) : (
         preview !== undefined && (
           <div className={styles.plan}>
@@ -223,6 +217,6 @@ export function CopyWeek({
       ) : (
         said
       )}
-    </Drawer>
+    </SidePanel>
   );
 }

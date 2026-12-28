@@ -21,7 +21,8 @@ const file = process.env.FIRST_ROW_FILE ?? "";
 const SCREENS: { path: string; row: string }[] = [
   // Today's Needs attention and Money are lists: people, jobs and money.
   { path: "/today", row: "main ul li" },
-  { path: "/schedule", row: "main table:not([aria-hidden]) tbody tr" },
+  // A person's row, never the line that says nobody works on a day.
+  { path: "/schedule", row: "main table:not([aria-hidden]) tbody tr:has(th)" },
   { path: "/invoices", row: "main table:not([aria-hidden]) tbody tr" },
 ];
 

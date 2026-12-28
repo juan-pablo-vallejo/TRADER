@@ -226,6 +226,8 @@ export const en = {
     addShiftFor: (name: string, day: string) => `Add a shift for ${name} on ${day}`,
     copyLastWeek: "Copy last week",
     noShifts: "No shifts this week.",
+    noCrew:
+      "There is no active crew, so there are no shifts to show. Add the people who work for you.",
     // How many a day holds, in the strip of days.
     shifts: (n: number) => (n === 1 ? "1 shift" : `${n} shifts`),
     // How many the week holds, and over who has none on the chosen day: on a phone.
@@ -345,14 +347,8 @@ export const en = {
       started: "someone has already clocked in that day",
     },
   },
-  // A person's status on the company's today, as the phone's Crew tab words it.
-  crewStatus: {
-    working: "On the clock",
-    break: "On a break",
-    late: "Late",
-    expected: "Expected",
-    done: "Done",
-  },
+  // What Today says of a person beside their name, as the phone's Crew tab words it.
+  crewStatus: { break: "On a break", late: "Late" },
   // Today, where the office opens: what needs attention, who is where, and money.
   todayScreen: {
     title: "Today",
@@ -469,7 +465,6 @@ export const en = {
   },
   // Invoices: a draft priced by the admin, issued once, void once.
   invoices: {
-    nav: "Invoices",
     title: "Invoices",
     explain:
       "A draft is yours to change. Issuing gives it the next number and freezes it; after that the only change is to void it.",
@@ -477,7 +472,6 @@ export const en = {
     newDraftExplain: "Starts a draft. Nothing is sent.",
     job: "Job",
     chooseJob: "Choose a job",
-    currency: "Currency",
     start: "Start draft",
     none: "No invoices yet.",
     number: "Number",
@@ -487,7 +481,6 @@ export const en = {
     comesTo: "total",
     // Under an invoice's amount in a narrow row of the list.
     owing: "owed",
-    states: { draft: "Draft", issued: "Issued", void: "Void" },
     // An invoice's status, as contract/invoice-status.ts names it.
     status: {
       draft: "Draft",
@@ -777,7 +770,6 @@ export const en = {
   tryAgain: "Try again",
   pageError: "Something went wrong on this page",
   pageErrorHelp: "Nothing was saved by the step that failed. Try again to carry on.",
-  reload: "Reload",
   // What stands in for a page that could not be shown (status-screen.tsx).
   fallback: {
     notFoundCode: "Error 404",
@@ -832,7 +824,6 @@ export const en = {
   deactivatePersonEffect: (name: string) =>
     `${name} will not be able to sign in or send hours from their phone. Hours the office already has stay on record. Their coming shifts stay on the schedule, marked.`,
   unchanged: "No change.",
-  active: "Active",
   // A customer's status has words of its own: in Spanish "cliente" is masculine where
   // "persona" is feminine.
   customerActive: "Active",
@@ -1071,7 +1062,7 @@ export const en = {
     notesHint: "The crew sees these on their phones, on the job's card.",
     location: "Location (optional)",
     locationHint:
-      "Left empty, the address is looked up when you save. To correct it, paste the coordinates from a map, like 41.8240, -71.4128, or a maps address that shows them.",
+      "Left empty, the address is looked up when you save. To correct it, paste the coordinates from a map, like 41.8240,\u00a0-71.4128, or a maps address that shows them.",
     locationFromCrew:
       "An admin can also set it from the phone's Crew tab, standing at the jobsite.",
     locationProblem: {
@@ -1079,7 +1070,7 @@ export const en = {
       short_link:
         "A short maps link hides the coordinates. Open it, press and hold the place on the map, and copy the two numbers it shows.",
       unreadable:
-        "That is not a pair of coordinates or a maps address that shows them. It looks like 41.8240, -71.4128.",
+        "That is not a pair of coordinates or a maps address that shows them. It looks like 41.8240,\u00a0-71.4128.",
       out_of_range: "Those numbers are not a place: check the coordinates.",
     },
     badRadius: `Enter the radius in whole meters, from ${MIN_JOBSITE_RADIUS_M} to ${MAX_JOBSITE_RADIUS_M}.`,
@@ -1223,8 +1214,9 @@ export const en = {
     `These times give ${worked} worked so far, with no clock out.`,
   previewNone: "Enter every time, in order, to see the hours they give.",
   entryVoids: "Voids this time",
+  // A flag's name: whole in the count's tooltip, and in a line of flags with a capital on the
+  // first alone (status-badge.tsx).
   reasonTags: {
-    // Each starts with a capital, as a badge's word does.
     offline: "Sent later",
     corrected: "Corrected",
     user_timed: "Entered by hand",
@@ -1401,9 +1393,8 @@ export const en = {
   worked: "Worked",
   breaks: "Breaks",
   stillOpen: "Still on the clock",
-  timeCorrected: "Corrected",
   duration: (h: number, m: number) =>
-    `${h}\u00a0h ${String(m).padStart(2, "0")}\u00a0min`,
+    `${h}\u00a0h\u00a0${String(m).padStart(2, "0")}\u00a0min`,
 
   // Me
   adminAddressesCaption: "Ask TRADER support to change it: support@jpteq.app",

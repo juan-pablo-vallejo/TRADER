@@ -17,10 +17,10 @@ import {
 
 type Session = PullOutput["sessions"][number];
 type Shift = PullOutput["shifts"][number];
-export type Flag = PullOutput["events"][number]["flags"][number];
-export type JobFacts = Shift["job"];
+type Flag = PullOutput["events"][number]["flags"][number];
+type JobFacts = Shift["job"];
 
-export type Clock =
+type Clock =
   { status: "off" } | { status: "working" | "paused"; jobId: string; since: Date };
 
 // The open session the server knows of. A voided session still open is open: the server's
@@ -74,7 +74,7 @@ export function liveSessions(data: PullOutput, now: number): Session[] {
 }
 
 // The hours worked on one day of the company's calendar, the running clock counted.
-export const workedOn = (data: PullOutput, day: string, now: number): number =>
+const workedOn = (data: PullOutput, day: string, now: number): number =>
   liveSessions(data, now)
     .filter((s) => s.workDate === day && !s.voided)
     .reduce((sum, s) => sum + s.workedMs, 0);
@@ -105,8 +105,7 @@ function offerAt(shifts: readonly Shift[], day: string, minute: string): Offer {
     : { kind: "later", next };
 }
 
-export type TodayLine =
-  { kind: "none" } | { kind: "over" } | { kind: "later"; start: string };
+type TodayLine = { kind: "none" } | { kind: "over" } | { kind: "later"; start: string };
 
 export type WorkerToday = {
   // The company's calendar day and minute.
@@ -202,7 +201,7 @@ function flagsOf(session: Session, events: PullOutput["events"]): Flag[] {
 export const flagTone = (flag: Flag): "attention" | "neutral" =>
   asksForLook(flag) ? "attention" : "neutral";
 
-export type HoursDay = {
+type HoursDay = {
   day: string;
   workedMs: number;
   sessions: { session: Session; flags: Flag[] }[];

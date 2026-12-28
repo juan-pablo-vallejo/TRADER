@@ -7,7 +7,7 @@ import type { PullOutput } from "@trader/api/contract";
 
 import { PULL_INPUT } from "../src/app/pull-input";
 import { go } from "./go";
-import { network } from "./network";
+import { network, refuseKept } from "./network";
 import { CATALOGS, EMAILS, type As, type Entry, type Lang } from "./screens";
 
 const API = "**/api/trpc/**";
@@ -157,6 +157,10 @@ export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void>
         .catch(() => undefined);
     }
   }
+  // A move to a record takes the page's title off, and puts the record's on as it comes.
+  await page
+    .waitForFunction(() => document.title.trim() !== "", undefined, { timeout: 15_000 })
+    .catch(() => undefined);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // From its top: the header stays in view wherever the page was scrolled to, and a picture
   // of the whole page would show it there, over what it lies on.
@@ -172,8 +176,17 @@ export async function noBadge(page: Page): Promise<void> {
   });
 }
 
+// The page as a picture: whole, but with a panel or a menu open, the window's own. To draw
+// past a window's foot the browser makes it one pixel wide for a moment, and what stands in
+// another place in a narrow window would close the question it asks.
+export async function pictured(page: Page, path: string): Promise<void> {
+  const open = await page.locator("dialog[open]").count();
+  await page.screenshot({ path, fullPage: open === 0 });
+}
+
 // The network let go, and what the entry changed put back.
 export async function release(page: Page, entry?: Entry, lang?: Lang): Promise<void> {
+  await refuseKept(page);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await broken.get(page)?.dispose();
   broken.delete(page);

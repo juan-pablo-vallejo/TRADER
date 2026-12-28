@@ -201,6 +201,8 @@ export const es: Catalog = {
     addShiftFor: (name, day) => `Agregar un turno para ${name} el ${day}`,
     copyLastWeek: "Copiar la semana pasada",
     noShifts: "No hay turnos esta semana.",
+    noCrew:
+      "No hay personal activo, así que no hay turnos que mostrar. Agrega a las personas que trabajan contigo.",
     shifts: (n) => (n === 1 ? "1 turno" : `${n} turnos`),
     inWeek: (n) => (n === 1 ? "1 turno esta semana" : `${n} turnos esta semana`),
     noShiftThisDay: "Sin turno este día",
@@ -307,13 +309,7 @@ export const es: Catalog = {
       started: "alguien ya marcó entrada ese día",
     },
   },
-  crewStatus: {
-    working: "Trabajando",
-    break: "En descanso",
-    late: "Tarde",
-    expected: "Por llegar",
-    done: "Terminó",
-  },
+  crewStatus: { break: "En descanso", late: "Tarde" },
   todayScreen: {
     title: "Hoy",
     attention: "Requiere atención",
@@ -417,7 +413,6 @@ export const es: Catalog = {
     me: "Yo",
   },
   invoices: {
-    nav: "Facturas",
     title: "Facturas",
     explain:
       "Un borrador es tuyo para cambiarlo. Al emitirlo recibe el siguiente número y queda fijo; después lo único que se puede hacer es anularlo.",
@@ -425,7 +420,6 @@ export const es: Catalog = {
     newDraftExplain: "Empieza un borrador. No se envía nada.",
     job: "Obra",
     chooseJob: "Elige una obra",
-    currency: "Moneda",
     start: "Empezar borrador",
     none: "Todavía no hay facturas.",
     number: "Número",
@@ -433,7 +427,6 @@ export const es: Catalog = {
     total: "Total",
     comesTo: "total",
     owing: "saldo",
-    states: { draft: "Borrador", issued: "Emitida", void: "Anulada" },
     status: {
       draft: "Borrador",
       issued: "Emitida",
@@ -699,7 +692,6 @@ export const es: Catalog = {
   tryAgain: "Intentar de nuevo",
   pageError: "Algo salió mal en esta página",
   pageErrorHelp: "El paso que falló no guardó nada. Inténtalo de nuevo para seguir.",
-  reload: "Recargar",
   fallback: {
     notFoundCode: "Error 404",
     notFoundTitle: "No encontramos esa página",
@@ -747,7 +739,6 @@ export const es: Catalog = {
   deactivatePersonEffect: (name) =>
     `${name} no podrá iniciar sesión ni enviar horas desde su teléfono. Las horas que la oficina ya tiene se conservan. Sus turnos por delante se quedan en el horario, marcados.`,
   unchanged: "Sin cambios.",
-  active: "Activa",
   customerActive: "Activo",
   customerDeactivated: "Desactivado",
   invitationStatus: {
@@ -954,7 +945,7 @@ export const es: Catalog = {
     notesHint: "El equipo las ve en su teléfono, en la tarjeta de la obra.",
     location: "Ubicación (opcional)",
     locationHint:
-      "Si la dejas vacía, la dirección se busca al guardar. Para corregirla, pega las coordenadas de un mapa, como 41.8240, -71.4128, o una dirección de mapas que las muestre.",
+      "Si la dejas vacía, la dirección se busca al guardar. Para corregirla, pega las coordenadas de un mapa, como 41.8240,\u00a0-71.4128, o una dirección de mapas que las muestre.",
     locationFromCrew:
       "Un administrador también puede fijarla desde la pestaña Equipo del teléfono, estando en la obra.",
     locationProblem: {
@@ -962,7 +953,7 @@ export const es: Catalog = {
       short_link:
         "Un enlace corto de mapas esconde las coordenadas. Ábrelo, mantén presionado el lugar en el mapa y copia los dos números que muestra.",
       unreadable:
-        "Eso no es un par de coordenadas ni una dirección de mapas que las muestre. Se ve así: 41.8240, -71.4128.",
+        "Eso no es un par de coordenadas ni una dirección de mapas que las muestre. Se ve así: 41.8240,\u00a0-71.4128.",
       out_of_range: "Esos números no son un lugar: revisa las coordenadas.",
     },
     badRadius: `Escribe el radio en metros enteros, de ${MIN_JOBSITE_RADIUS_M} a ${MAX_JOBSITE_RADIUS_M}.`,
@@ -1246,8 +1237,7 @@ export const es: Catalog = {
   worked: "Trabajado",
   breaks: "Descansos",
   stillOpen: "Sigue trabajando",
-  timeCorrected: "Corregido",
-  duration: (h, m) => `${h}\u00a0h ${String(m).padStart(2, "0")}\u00a0min`,
+  duration: (h, m) => `${h}\u00a0h\u00a0${String(m).padStart(2, "0")}\u00a0min`,
 
   adminAddressesCaption: "Pide al soporte de TRADER que lo cambie: support@jpteq.app",
   signInNumber: "Número de acceso",

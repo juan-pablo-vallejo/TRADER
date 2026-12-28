@@ -35,6 +35,22 @@
 .header summary:focus-visible {
   outline-color: var(--on-action);
 }
+/* What opens a menu of the row's, the screens' or the person's: a chevron that turns while it
+   is open. */
+.opens::after {
+  content: "";
+  flex: none;
+  width: var(--chevron);
+  height: var(--chevron);
+  border-right: var(--rule) solid currentColor;
+  border-bottom: var(--rule) solid currentColor;
+  transform: translateY(calc(-1 * var(--rule))) rotate(45deg);
+  transition: transform var(--move) var(--ease);
+}
+.opens[aria-expanded="true"]::after,
+[open] > .opens::after {
+  transform: translateY(var(--rule)) rotate(225deg);
+}
 /* Red never sits on navy: the mark keeps a tile of white. */
 .mark {
   display: inline-flex;

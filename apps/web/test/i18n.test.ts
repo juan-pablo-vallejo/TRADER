@@ -267,7 +267,7 @@ describe("dates and money in each language", () => {
   });
 
   it("write a length of time from the catalog", () => {
-    const length = "7\u00a0h 05\u00a0min";
+    const length = "7\u00a0h\u00a005\u00a0min";
     expect(inEnglish.duration(7 * 3_600_000 + 5 * 60_000)).toBe(length);
     expect(inSpanish.duration(7 * 3_600_000 + 5 * 60_000)).toBe(length);
   });

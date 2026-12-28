@@ -196,9 +196,10 @@ test("an admin signs in, rewrites the fixture customer, and signs out", async ({
   await expect(page.getByRole("button", { name: "Add customer" })).toBeVisible();
   if ((await row.count()) === 0) {
     await page.getByRole("button", { name: "Add customer" }).click();
-    const form = page.getByRole("form", { name: "Add customer" });
-    await form.getByLabel("Name").fill(FIXTURE_CUSTOMER);
-    await form.getByRole("button", { name: "Add customer" }).click();
+    // Its button stands in the panel's foot, outside the form it sends.
+    const adding = page.getByRole("dialog");
+    await adding.getByLabel("Name").fill(FIXTURE_CUSTOMER);
+    await adding.getByRole("button", { name: "Add customer" }).click();
     await expect(row).toHaveCount(1);
   }
 

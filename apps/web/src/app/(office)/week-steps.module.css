@@ -17,8 +17,12 @@
   border-color: transparent;
   box-shadow: none;
 }
+.steps > .step[aria-label] {
+  min-width: var(--target);
+}
 .steps svg {
   display: block;
+  margin: auto;
 }
 .steps > .step:last-child {
   margin-left: var(--space-3);
@@ -56,6 +60,10 @@
     height: var(--target);
     line-height: var(--text-small-line);
     white-space: normal;
+  }
+  /* Dates that are no week have no arrow beside them, and its room. */
+  .steps > .dates:first-child {
+    grid-column: 1 / 4;
   }
   /* With a year in them they are smaller, or they would lie over the arrows. */
   .steps > .dated {

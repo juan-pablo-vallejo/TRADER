@@ -79,6 +79,18 @@
 .none {
   color: var(--ink-secondary);
 }
+/* The job is reached a target's height round its name, over the line under it too; its ring
+   goes round its own line (controls.module.css, .under). */
+.what > p:first-child > a {
+  --reach: calc((var(--target) - var(--letters)) / 2);
+  padding-block: var(--reach);
+}
+.what > p:first-child > a:focus-visible {
+  padding-inline: calc(var(--reach) + var(--rule));
+  margin-inline: calc(-1 * var(--reach) - var(--rule));
+  outline-offset: calc(-1 * var(--reach));
+  box-decoration-break: clone;
+}
 @container (max-width: 699px) {
   .parts {
     gap: var(--space-6);
@@ -101,9 +113,6 @@
     order: -1;
     min-width: 0;
     margin-bottom: var(--space-1);
-  }
-  .what > p:first-child > a {
-    padding-block: var(--space-3);
   }
   .needs > li::after {
     content: "";

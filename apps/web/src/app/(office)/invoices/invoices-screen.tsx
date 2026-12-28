@@ -140,7 +140,7 @@ const shows = (preset: Preset, row: Row): boolean =>
         ? OUTSTANDING.includes(row.status)
         : row.status === preset;
 
-export function InvoicesScreen({ signInHref }: { signInHref: string }) {
+export function InvoicesScreen() {
   const { t, f } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
@@ -159,10 +159,8 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const preset: Preset = (PRESETS as readonly string[]).includes(filters.show)
     ? (filters.show as Preset)
     : "all";
-  const failed = useBlocking([list, jobs]);
-  const unread = failed && (
-    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
-  );
+  const failed = useBlocking([list, jobs], [totals]);
+  const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
   const items = list.data?.items ?? [];
   const add = () => asked.show();
   // An invoice's page leads back to the list as it stands, and the focus to its row.
@@ -204,7 +202,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
           ) : (
             // Known by its status alone, so a narrow row's name is its badge.
             <>
-              <span className={table.forWide}>{s.states.draft}</span>
+              <span className={table.forWide}>{s.status.draft}</span>
               <span className={table.forNarrow}>{badge(i)}</span>
             </>
           )}
@@ -306,7 +304,8 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={s.title}
-        factPending={totals.isPending ? 3 : false}
+        // Their room is kept while the page did not load: they come back with its rows.
+        factPending={totals.isPending || failed?.refused === false ? 3 : false}
         factsSmall
         facts={
           totalled === undefined
@@ -344,7 +343,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
         }}
       />
       <Note text={done} tone="saved" />
-      <RefreshFailed reads={[list, jobs]} />
+      <RefreshFailed reads={[list, jobs, totals]} />
       {asked.open && list.data !== undefined && jobs.data !== undefined && (
         <SidePanel
           title={s.newDraft}

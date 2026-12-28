@@ -11,7 +11,7 @@ import {
   MIN_JOBSITE_RADIUS_M,
 } from "@trader/api/contract";
 
-export type ParsedLocation =
+type ParsedLocation =
   | { ok: true; lat: number; lng: number }
   // `short_link`: an address that hides the coordinates behind a redirect.
   // `unreadable`: neither a pair nor an address that carries one.

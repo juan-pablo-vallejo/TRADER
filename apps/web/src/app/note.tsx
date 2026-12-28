@@ -1,7 +1,7 @@
 // The result note: one `secondary` line beneath the control that caused
-// it, announced to a screen reader. "Saved." reads in `synced`, "No change." in
-// `ink-secondary`, an informational line in `ink`; anything else is a refusal or a failure, in
-// `ink` after the problem's mark and announced at once.
+// it, announced to a screen reader. "Saved." reads in the done tone, "No change."
+// in the second ink, an informational line in ink; anything else is a refusal or a failure, in
+// ink after the problem's mark and announced at once.
 import { useEffect, useRef } from "react";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
@@ -11,7 +11,17 @@ import { es } from "./i18n/es";
 
 type Tone = "saved" | "neutral" | "info" | "error";
 
-export function Note({ text, tone }: { text: string | null; tone?: Tone }) {
+export function Note({
+  text,
+  tone,
+  over = false,
+}: {
+  text: string | null;
+  tone?: Tone;
+  // A whole sentence, or a file's name: in a panel's foot it takes the line over the buttons,
+  // as a refusal does, and they stay where they are.
+  over?: boolean;
+}) {
   const { t } = useStrings();
   // "Saved." or "No change." said before the language changed is said again in the new
   // one, and keeps its tone: never a "Saved." in English, marked as a refusal, on a
@@ -41,6 +51,7 @@ export function Note({ text, tone }: { text: string | null; tone?: Tone }) {
         <p
           className={`secondary ${controls.note} ${shown === "info" ? "" : controls[shown]}`}
           role={shown === "error" ? "alert" : undefined}
+          data-over={over || undefined}
         >
           {/* A saved note leads with the done mark, a refusal or a failure with the
               problem's, as a badge does: never the colour alone. */}

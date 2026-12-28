@@ -48,7 +48,7 @@
     align-items: center;
   }
   /* A field on the row: its name at its left. What a date is refused for takes the line
-     under the row. */
+     under the row, and gives the row no width: the box and Export stay where they are. */
   .lookup > div {
     display: contents;
   }
@@ -61,7 +61,10 @@
   }
   .lookup [role="alert"] {
     order: 1;
-    flex: 0 0 100%;
+    flex: none;
+    width: 0;
+    min-width: 100%;
+    margin-right: calc(-1 * var(--space-3));
   }
   .flagged {
     margin-right: auto;
@@ -80,6 +83,10 @@
   .unfolded {
     order: 0;
     flex-basis: auto;
+  }
+  .lookup:has([role="alert"]) ~ *,
+  .lookup:has([role="alert"]) ~ [data-foot-home] > * > * {
+    align-self: flex-start;
   }
 }
 
@@ -108,25 +115,13 @@
   text-wrap: pretty;
 }
 
-/* Sessions still open: over the table, in attention's tone, for their time is in no figure
-   until somebody writes when it ended. A name opens that person's day, so it is underlined as
-   what goes somewhere is; each has a line of its own, beside the heading or, narrow, under it
-   in the small size of the words around it. Its target reaches over those lines, and never
-   over another name's. */
+/* Sessions still open: over the table, in attention's tone (controls.module.css, .asks), for
+   their time is in no figure until somebody writes when it ended. A name opens that person's
+   day, so it is underlined as what goes somewhere is; each has a line of its own, beside the
+   heading or, narrow, under it in the small size of the words around it. Its target reaches
+   over those lines, and never over another name's. */
 .strip {
   --over: calc((var(--target) - var(--text-line)) / 2);
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--attention-tint);
-  color: var(--attention-ink);
-}
-.strip > svg {
-  flex: none;
-  height: var(--text-line);
 }
 .strip > div {
   min-width: 0;
@@ -138,8 +133,9 @@
   padding: 0;
   list-style: none;
 }
+/* One name's target begins where the one before it ends. */
 .strip li + li {
-  margin-top: calc(2 * var(--over));
+  margin-top: var(--over);
 }
 .strip ul:has(> li + li) + p {
   margin-top: var(--over);
@@ -173,9 +169,6 @@
     font-size: var(--text-small);
     line-height: var(--text-small-line);
   }
-  .strip > svg {
-    height: var(--text-small-line);
-  }
   .strip h2 {
     font-size: inherit;
     line-height: inherit;
@@ -199,22 +192,22 @@
   display: inline-flex;
   color: var(--active-ink);
 }
+/* One line of words, or none: the line is as high as a multiple of the room they leave beside
+   them, a line at most, and nothing where they leave none. The cell's padding is theirs too. */
 .onClock {
   color: var(--active-ink);
   font-size: var(--text-badge);
-  line-height: var(--text-badge-line);
-  /* One line of words, or none: in a column too narrow for them they wrap out of a box one
-     line high. */
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  width: 100%;
-  height: var(--text-badge-line);
+  line-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  width: calc(100% + var(--space-1));
+  margin-left: calc(-1 * var(--space-1));
   overflow: hidden;
 }
 .onClock::before {
   content: "";
-  height: var(--text-badge-line);
+  padding-top: min(var(--text-badge-line), 9999%);
 }
 @container (min-width: 700px) {
   .marks > [role="img"] {
@@ -223,9 +216,6 @@
 }
 /* A day as narrow as a finger: a flag, its number and a clock fit it side by side. */
 @container (max-width: 699px) {
-  .onClock {
-    justify-content: center;
-  }
   .marks {
     gap: var(--rule);
   }

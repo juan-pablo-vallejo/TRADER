@@ -27,9 +27,10 @@ import {
 } from "react";
 
 import controls from "../../controls.module.css";
+import { Email } from "../../email";
 import { Fact, useStored } from "../../fact";
 import { Field } from "../../field";
-import { looksLikeSignInPhone, signInPhone } from "../../format";
+import { heldPhone, looksLikeSignInPhone, signInPhone } from "../../format";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
 import { Note } from "../../note";
@@ -218,7 +219,9 @@ function Person({
           </Fact>
           <Fact
             label={t.email}
-            value={row.email ?? p.refused.no_email}
+            value={
+              row.email === null ? p.refused.no_email : <Email address={row.email} />
+            }
             hint={
               changes
                 ? p.addressesExplain
@@ -550,6 +553,7 @@ function Address({
   const shown = (value: string | null) =>
     value === null ? "" : kind === "email" ? value : signInPhone(value);
   const current = kind === "email" ? row.email : row.signInPhone;
+  const said = (address: string) => (kind === "email" ? address : heldPhone(address));
   const [typed, setTyped] = useState(shown(current));
   const [note, setNote] = useState<string | null>(null);
   // The server's refusal of the address itself: under the field, which takes the focus,
@@ -662,10 +666,10 @@ function Address({
           act={kind === "email" ? p.changeEmail : p.changeNumber}
           effect={
             value === null
-              ? p.removeEffect(row.name, shown(current))
+              ? p.removeEffect(row.name, said(shown(current)))
               : same
-                ? p.sameEffect(row.name, value)
-                : p.changeEffect(row.name, value)
+                ? p.sameEffect(row.name, said(value))
+                : p.changeEffect(row.name, said(value))
           }
           disabled={setEmail.isPending || setNumber.isPending}
           // The value's form is checked before the question states what it will do: an
@@ -707,7 +711,7 @@ function AddressChanges({ row }: { row: Row }) {
         const at = f.stamp(change.at, zone);
         // A number is kept whole on its line.
         const shown = (value: string) =>
-          change.field === "email" ? value : signInPhone(value);
+          change.field === "email" ? value : heldPhone(signInPhone(value));
         return (
           <li key={change.id} className="secondary">
             {change.from === null

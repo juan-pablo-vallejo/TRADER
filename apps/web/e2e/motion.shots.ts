@@ -22,7 +22,7 @@ import { network, type Gives } from "./network";
 import { PANEL, PANEL_BODY, submit } from "./panel";
 import { noBadge, signedIn } from "./reach";
 import { CATALOGS, SCREENS, type As } from "./screens";
-import { IRIS_REMOVED, removed } from "./states";
+import { corrected, IRIS_LATER, IRIS_REMOVED, laterEnd, removed } from "./states";
 
 const dir = process.env.LOOK_DIR ?? "";
 const names = (process.env.LOOK_SCREENS ?? "").split(/\s+/).filter(Boolean);
@@ -99,11 +99,16 @@ const opened: Step = async (page) => {
   await page.locator(rowButton).first().click();
   await page.locator(PANEL).waitFor();
 };
+// The last of a row's days, which a panel beside the week would cover.
+const lastDay: Step = (page) =>
+  page.locator("main tbody tr[data-row]").first().locator("button").last().click();
+const FIGURES = "main tbody td:not(:first-child) > *";
 // Every answer kept back a moment, as a slow line keeps it.
 const slow: Step = async (page) => {
   await page.route("**/api/trpc/**", async (route) => {
     await new Promise((later) => setTimeout(later, 700));
-    await route.continue();
+    // On to what the movement says in the server's place, or to the server.
+    await route.fallback();
   });
 };
 const refused = SCREENS.find((s) => s.name === "schedule-toast-undo-refused")!;
@@ -149,7 +154,7 @@ const MOVES: Record<string, Movement> = {
   "press-card": pressed("/schedule", "main [data-shift]"),
   "hover-second": hovered("/schedule", `${button("secondary")}:not([aria-pressed])`),
   "hover-row": hovered("/people", "main tbody tr[data-row] td:nth-child(4)"),
-  "press-remove": pressed("/people", button("destructive", PANEL), opened),
+  "press-remove": pressed("/people", button("quiet", PANEL), opened),
   "press-text": pressed("/jobs", "header details button", (page) =>
     page.locator("header details summary").click(),
   ),
@@ -227,6 +232,63 @@ const MOVES: Record<string, Movement> = {
     watch: PANEL_BODY,
     act: (page) => page.locator(rowButton).first().click(),
   },
+  // Another day in the column beside the week, and the column's own list again after it.
+  "day-change": {
+    as: "admin",
+    path: "/hours?range=last",
+    watch: PANEL_BODY,
+    ready: opened,
+    act: secondRow,
+  },
+  "day-leave": {
+    as: "admin",
+    path: "/hours?range=last",
+    watch: LEAVING,
+    ready: opened,
+    act: (page) => page.keyboard.press("Escape"),
+  },
+  // Under 1,200 px the days change place beside the panel, by whole columns, and back.
+  "hours-beside": {
+    as: "admin",
+    path: "/hours?range=last",
+    width: 1024,
+    watch: FIGURES,
+    act: lastDay,
+  },
+  "hours-beside-back": {
+    as: "admin",
+    path: "/hours?range=last",
+    width: 1024,
+    watch: FIGURES,
+    ready: async (page, t) => {
+      await lastDay(page, t);
+      await page.locator(PANEL).waitFor();
+    },
+    act: (page) => page.keyboard.press("Escape"),
+  },
+  "schedule-beside": {
+    as: "busy",
+    path: "/schedule",
+    width: 1024,
+    watch: FIGURES,
+    act: (page) => page.locator("main [data-shift]").last().click(),
+  },
+  // Below 768 px a record is a page of its own; Back returns to its row.
+  "record-page": {
+    as: "admin",
+    path: "/people",
+    width: 390,
+    watch: PANEL_BODY,
+    act: (page) => page.locator(rowButton).first().click(),
+  },
+  "record-page-back": {
+    as: "admin",
+    path: "/people",
+    width: 390,
+    watch: PANEL,
+    ready: opened,
+    act: (page) => page.locator(`${PANEL} [data-close]`).click(),
+  },
   // A form, over the page at every width: its words, the shade behind it, and both gone.
   "form-open": {
     as: "admin",
@@ -294,6 +356,13 @@ const MOVES: Record<string, Movement> = {
     width: 390,
     watch: "main details",
     act: (page) => page.locator("main details summary").click(),
+  },
+  "other-dates": {
+    as: "admin",
+    path: "/hours",
+    width: 900,
+    watch: "#hours-dates",
+    act: (page, t) => page.getByRole("button", { name: t.week.otherDates }).click(),
   },
   search: {
     as: "admin",
@@ -408,11 +477,41 @@ const MOVES: Record<string, Movement> = {
     act: (page) => submit(page).click(),
     after: 2_500,
   },
+  // A correction saved: the day takes its form's place.
+  "day-saved": {
+    as: "busy",
+    path: "/hours",
+    watch: PANEL_BODY,
+    gives: { "labor.correct": () => ({ result: "accepted", events: [] }) },
+    ready: corrected,
+    act: (page) => submit(page).click(),
+    after: 1_500,
+  },
+  // A shift's new hours: on its card with the press, "Saving…" after a moment, then what was
+  // done.
+  "shift-changed": {
+    as: "busy",
+    path: "/schedule",
+    watch: `main [data-shift="${SHIFT.iris}"]`,
+    gives: IRIS_LATER,
+    ready: slow,
+    act: laterEnd,
+    after: 2_500,
+  },
+  "shift-said": {
+    as: "busy",
+    path: "/schedule",
+    watch: "[data-toast]",
+    gives: IRIS_LATER,
+    ready: slow,
+    act: laterEnd,
+    after: 2_500,
+  },
   // An answer quicker than the bars.
   "hours-quick": {
     as: "admin",
     path: "/hours",
-    watch: "main tbody td:not(:first-child) > *",
+    watch: FIGURES,
     act: (page, t) => page.getByRole("button", { name: t.schedule.previousWeek }).click(),
     after: 1_000,
   },
@@ -422,6 +521,20 @@ const MOVES: Record<string, Movement> = {
     watch: "main table",
     ready: slow,
     act: (page, t) => page.getByRole("button", { name: t.schedule.previousWeek }).click(),
+    after: 1_500,
+  },
+  // Two weeks back, 60 ms apart: the wait starts again with the second.
+  "hours-weeks": {
+    as: "admin",
+    path: "/hours",
+    watch: "main table",
+    ready: slow,
+    act: async (page, t) => {
+      const before = page.getByRole("button", { name: t.schedule.previousWeek });
+      await before.click();
+      await page.waitForTimeout(60);
+      await before.click();
+    },
     after: 1_500,
   },
   "schedule-week": {

@@ -20,13 +20,7 @@ import { Issued } from "./issued";
 import { Parts } from "./parts";
 import { Said } from "./said";
 
-export function InvoiceScreen({
-  invoiceId,
-  signInHref,
-}: {
-  invoiceId: string;
-  signInHref: string;
-}) {
+export function InvoiceScreen({ invoiceId }: { invoiceId: string }) {
   const { t, f } = useStrings();
   const s = t.invoices;
   const [said, setSaid] = useState<string | null>(null);
@@ -55,15 +49,15 @@ export function InvoiceScreen({
     return (
       <>
         {gone && <title>{`${s.gone} · TRADER`}</title>}
-        <PageHeader above={back} title={gone ? s.gone : undefined} focusTitle={gone} />
+        <PageHeader
+          above={back}
+          title={gone ? s.gone : t.command.kinds.invoice}
+          focusTitle={gone}
+        />
         {gone ? (
           <EmptyState text={t.fallback.notFoundBody} />
         ) : (
-          <Failure
-            error={read.error}
-            signInHref={signInHref}
-            onRetry={() => void read.refetch()}
-          />
+          <Failure error={read.error} onRetry={() => void read.refetch()} />
         )}
       </>
     );
@@ -124,7 +118,6 @@ export function InvoiceScreen({
           <DraftEditor
             key={invoice.id}
             invoice={invoice}
-            signInHref={signInHref}
             deleting={deleting}
             stopReads={setDeleting}
           />

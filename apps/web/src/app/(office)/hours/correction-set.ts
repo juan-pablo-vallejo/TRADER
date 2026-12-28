@@ -12,8 +12,8 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import { uuidv7 } from "../../uuidv7";
 
-export type CorrectionInput = inferRouterInputs<AppRouter>["labor"]["correct"];
-export type Operation = CorrectionInput["operations"][number];
+type CorrectionInput = inferRouterInputs<AppRouter>["labor"]["correct"];
+type Operation = CorrectionInput["operations"][number];
 export type LedgerSession =
   inferRouterOutputs<AppRouter>["labor"]["ledger"]["sessions"][number];
 export type LedgerEvent = LedgerSession["events"][number];
@@ -36,7 +36,7 @@ export type SessionDraft = {
   added: { type: AddedType; at: string }[];
 };
 
-export type Built =
+type Built =
   | { ok: true; operations: Unminted[] }
   // `field` is the entry's id, or `added-N`, `start`, `end`: the control the time is in.
   | { ok: false; problem: "bad_time"; field: string }

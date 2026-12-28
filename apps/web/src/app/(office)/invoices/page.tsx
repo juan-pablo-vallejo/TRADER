@@ -1,5 +1,4 @@
 import { FirstRead } from "../../../server/first-read";
-import { signInPath } from "../../../server/identity-mode";
 import { InvoicesScreen } from "./invoices-screen";
 import { titled } from "../../i18n/server";
 
@@ -19,7 +18,7 @@ export default function InvoicesPage() {
         trpc.job.list.queryOptions(),
       ]}
     >
-      <InvoicesScreen signInHref={signInPath(process.env)} />
+      <InvoicesScreen />
     </FirstRead>
   );
 }

@@ -6,10 +6,6 @@ import { useRole } from "../../use-role";
 import { TodayScreen } from "./today-screen";
 import { WorkerToday } from "./worker-today";
 
-export function TodayByRole({ signInHref }: { signInHref: string }) {
-  return useRole() === "worker" ? (
-    <WorkerToday signInHref={signInHref} />
-  ) : (
-    <TodayScreen signInHref={signInHref} />
-  );
+export function TodayByRole() {
+  return useRole() === "worker" ? <WorkerToday /> : <TodayScreen />;
 }

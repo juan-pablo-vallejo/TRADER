@@ -15,6 +15,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { destinationsOf } from "./destinations";
+import header from "./header.module.css";
 import styles from "./nav.module.css";
 import { useStrings } from "./i18n";
 import { useTRPC } from "./trpc";
@@ -75,7 +76,7 @@ export function Nav() {
       <button
         ref={toggle}
         type="button"
-        className={styles.toggle}
+        className={`${styles.toggle} ${header.opens}`}
         aria-expanded={open}
         aria-controls="office-nav"
         onClick={(e) => {

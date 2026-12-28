@@ -24,7 +24,7 @@ export const appLinks = (env: Env): AppLinks => ({
 // Which phone is asking, from its own description of itself: an iPhone or iPad, an
 // Android phone, or neither (a desktop, or something that does not say), which is shown
 // both. iPadOS calls itself a Mac; a Mac is shown both, which holds the iPhone's link.
-export type Device = "ios" | "android" | "other";
+type Device = "ios" | "android" | "other";
 
 // The other store's, for a phone that was sent its own alone: someone who opened the
 // message on the wrong phone, or is reading it for a workmate. None where both are shown.

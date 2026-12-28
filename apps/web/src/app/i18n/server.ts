@@ -6,7 +6,7 @@ import { en, type Catalog } from "./en";
 import { es } from "./es";
 import { chooseLanguage, LANGUAGE_COOKIE, type Language } from "./language";
 
-export const CATALOGS: Record<Language, Catalog> = { en, es };
+const CATALOGS: Record<Language, Catalog> = { en, es };
 
 export async function requestLanguage(): Promise<Language> {
   const [jar, sent] = await Promise.all([cookies(), headers()]);

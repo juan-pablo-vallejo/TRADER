@@ -206,6 +206,8 @@
 /* The other language: a button that reads as a link. */
 .headLink {
   min-height: var(--home-target);
+  /* On the narrowest phone the words beside it need the gap before it. */
+  margin-left: calc(-1 * var(--space-2));
   padding: 0 var(--space-2);
   border: 0;
   background: none;
@@ -221,7 +223,9 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--home-target);
-  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  /* At its sides a little less where the page is narrow, for its words on one line. */
+  padding: calc(var(--space-3) / 2) min(var(--space-3), 3.4%);
   font-size: var(--home-small);
   font-weight: 600;
   line-height: var(--home-small-line);
@@ -698,6 +702,9 @@
 @media (min-width: 768px) {
   .headChat {
     display: inline-flex;
+  }
+  .headLink {
+    margin-left: 0;
   }
   .brandName {
     display: block;

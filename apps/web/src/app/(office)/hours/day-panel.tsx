@@ -27,6 +27,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -39,7 +40,15 @@ import type { inferRouterOutputs } from "@trpc/server";
 
 import controls from "../../controls.module.css";
 import { hours as figure, jobOption, zoneName } from "../../format";
-import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../failure";
+import {
+  askAgain,
+  blocking,
+  codeOf,
+  EmptyState,
+  Failure,
+  RefreshFailed,
+} from "../../failure";
+import { swaps } from "../../leaving";
 import { LoadingRows } from "../../loading-rows";
 import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
@@ -71,7 +80,7 @@ import {
   type SessionDraft,
   type Unminted,
 } from "./correction-set";
-import { Arrow } from "./arrow";
+import { Arrow } from "../../arrow";
 import {
   aroundDay,
   askingDays,
@@ -158,7 +167,6 @@ export function DayPanel({
   starts,
   onStarted,
   opensFrom,
-  signInHref,
   keys,
   onClose,
   onTold,
@@ -177,7 +185,6 @@ export function DayPanel({
   starts: boolean;
   onStarted: () => void;
   opensFrom?: string;
-  signInHref: string;
   keys: readonly string[];
   onClose: () => void;
   onTold: (told: Told) => void;
@@ -254,7 +261,6 @@ export function DayPanel({
         setOpen={onEdit}
         starts={starts}
         onStarted={onStarted}
-        signInHref={signInHref}
         onTold={onTold}
         onOpen={onOpen}
       />
@@ -434,7 +440,6 @@ function Ledger({
   setOpen,
   starts,
   onStarted,
-  signInHref,
   onTold,
   onOpen,
 }: {
@@ -445,7 +450,6 @@ function Ledger({
   setOpen: (editor: string | null) => void;
   starts: boolean;
   onStarted: () => void;
-  signInHref: string;
   onTold: (told: Told) => void;
   onOpen: (workerId: string, day: string) => void;
 }) {
@@ -476,6 +480,15 @@ function Ledger({
   useEffect(() => {
     if (open === null && back !== null) document.getElementById(toggleId(back))?.focus();
   }, [open, back]);
+  // A correction written: the day comes in where its form stood, as another record's text does.
+  const day = useRef<HTMLElement>(null);
+  const written = useRef(false);
+  useLayoutEffect(() => {
+    if (open !== null || !written.current) return;
+    written.current = false;
+    const [text, box] = [day.current?.parentElement, day.current?.closest("dialog")];
+    if (text && box) swaps({ box, text });
+  }, [open]);
   // The form of the visit left open, as Today's Correct asks: once the day is read as it
   // is, and with it one clock out to type. Ended meanwhile, the day alone.
   const [stopping, setStopping] = useState<string | null>(null);
@@ -520,12 +533,9 @@ function Ledger({
       </>
     );
   if (blocking([ledger]) !== undefined || ledger.data === undefined) {
+    // With it the jobs a correction chooses from, and the day's shift.
     return (
-      <Failure
-        error={ledger.error}
-        signInHref={signInHref}
-        onRetry={() => void ledger.refetch()}
-      />
+      <Failure error={ledger.error} onRetry={() => askAgain([ledger, jobs, planned])} />
     );
   }
   const r = ledger.data;
@@ -592,6 +602,7 @@ function Ledger({
     const at = elsewhere === null ? form : MISSING;
     setNotice({ key: at, text, ok: saved });
     if (!saved || !inEditor) return;
+    written.current = true;
     close(at);
   };
   const noteFor = (form: string) => (
@@ -625,10 +636,10 @@ function Ledger({
   };
   const visits = (corrects: boolean) =>
     r.sessions.length === 0 ? (
-      <>
+      <div className={styles.nothing}>
         <EmptyState text={t.emptyHours} />
         {plan(null)}
-      </>
+      </div>
     ) : (
       r.sessions.map((s) => (
         <Visit
@@ -664,6 +675,7 @@ function Ledger({
 
   return (
     <section
+      ref={day}
       aria-label={r.worker.name}
       className={open === null ? styles.day : undefined}
     >

@@ -1,5 +1,4 @@
 import { FirstRead } from "../../../server/first-read";
-import { signInPath } from "../../../server/identity-mode";
 import { paramsOf, readFilters } from "../../url-filters";
 import { HoursScreen } from "./hours-screen";
 import { HOURS_FILTERS, rangeOf } from "./hours-view";
@@ -35,7 +34,7 @@ export default async function HoursPage(props: PageProps<"/hours">) {
             ];
       }}
     >
-      <HoursScreen signInHref={signInPath(process.env)} />
+      <HoursScreen />
     </FirstRead>
   );
 }

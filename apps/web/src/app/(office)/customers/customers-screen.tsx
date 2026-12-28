@@ -78,7 +78,7 @@ const CUSTOMER_PANEL = { customer: "", at: "" };
 const CUSTOMER = ["customer"] as const;
 const AT_JOBS = "customer-jobs";
 
-export function CustomersScreen({ signInHref }: { signInHref: string }) {
+export function CustomersScreen() {
   const { t } = useStrings();
   const list = useCustomers();
   // The Add form: its button's, and the command menu's New customer.
@@ -89,9 +89,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
   const opened = list.data?.find((row) => row.id === panel.values.customer);
   const wide = useWide();
   const failed = useBlocking([list]);
-  const unread = failed && (
-    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
-  );
+  const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
   const add = () => {
     setAdded(null);
     asked.show();
@@ -100,12 +98,17 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         titles={<JobsTitles on="customers" />}
-        action={{
-          label: t.addCustomer,
-          opens: "customer",
-          held: failed !== undefined,
-          onOpen: add,
-        }}
+        // On a page that is not theirs there is no button, and no room kept for one.
+        action={
+          failed?.refused === true
+            ? undefined
+            : {
+                label: t.addCustomer,
+                opens: "customer",
+                held: failed !== undefined,
+                onOpen: add,
+              }
+        }
       />
       <Note text={added} tone="saved" />
       <RefreshFailed reads={[list]} />
@@ -151,7 +154,6 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
             <CustomerPanel
               read={opened}
               atJobs={panel.values.at === "jobs"}
-              signInHref={signInHref}
               onClose={panel.close}
             />
           )}
@@ -193,20 +195,20 @@ function CustomerFields({
     </Field>
   );
   return (
-    <div className={styles.formGrid}>
+    <div className={controls.fields}>
       {field(
         "name",
         t.name,
         { type: "text", required: true, maxLength: 200 },
-        styles.wide,
+        controls.across,
       )}
-      {field("address", t.address, { type: "text", maxLength: 500 }, styles.wide)}
+      {field("address", t.address, { type: "text", maxLength: 500 }, controls.across)}
       {field("phone", t.phone, { type: "tel", maxLength: 32 })}
       {field("email", t.email, { type: "email", maxLength: 254 })}
       <Field
         id={`${id}-notes`}
         label={t.notes}
-        className={styles.wide}
+        className={controls.across}
         error={errors.notes}
       >
         <textarea
@@ -388,12 +390,10 @@ function CustomersTable({
 function CustomerPanel({
   read,
   atJobs,
-  signInHref,
   onClose,
 }: {
   read: Row;
   atJobs: boolean;
-  signInHref: string;
   onClose: () => void;
 }) {
   const { t } = useStrings();
@@ -416,12 +416,7 @@ function CustomerPanel({
       returnTo={read.id}
     >
       <Editor key={read.id} row={stored} onStored={setStored} />
-      <CustomerJobs
-        key={`${read.id}-jobs`}
-        customerId={read.id}
-        focused={atJobs}
-        signInHref={signInHref}
-      />
+      <CustomerJobs key={`${read.id}-jobs`} customerId={read.id} focused={atJobs} />
     </SidePanel>
   );
 }
@@ -542,15 +537,7 @@ function Editor({ row, onStored }: { row: Stored; onStored: (stored: Stored) => 
 
 // Their jobs, each with its hours and its state and a link to its page: the open ones, then the
 // complete ones, then those archived. `focused` where the panel was opened at them.
-function CustomerJobs({
-  customerId,
-  focused,
-  signInHref,
-}: {
-  customerId: string;
-  focused: boolean;
-  signInHref: string;
-}) {
+function CustomerJobs({ customerId, focused }: { customerId: string; focused: boolean }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const jobs = useQuery(trpc.job.list.queryOptions());
@@ -574,11 +561,7 @@ function CustomerJobs({
       </h3>
       {jobs.data === undefined ? (
         jobs.isError ? (
-          <Failure
-            error={jobs.error}
-            signInHref={signInHref}
-            onRetry={() => void jobs.refetch()}
-          />
+          <Failure error={jobs.error} onRetry={() => void jobs.refetch()} />
         ) : (
           <LoadingRows />
         )

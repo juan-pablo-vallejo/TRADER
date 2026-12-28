@@ -20,7 +20,7 @@ import { homeHref, OFFICE_HOME } from "./sign-in-paths";
 
 type Env = Record<string, string | undefined>;
 
-export type Address =
+type Address =
   | { kind: "serve" }
   // An absolute URL (another host) or a path (this host).
   | { kind: "redirect"; to: string };

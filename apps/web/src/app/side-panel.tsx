@@ -34,6 +34,7 @@ import {
   type RefObject,
 } from "react";
 
+import { BackMark } from "./arrow";
 import controls from "./controls.module.css";
 import {
   controlAt,
@@ -541,19 +542,24 @@ export function SidePanel({
       onClick={() => leave(onClose)}
       data-close
     >
-      <svg
-        width={12}
-        height={12}
-        viewBox="0 0 12 12"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path
-          d={whole ? "M8 1 3 6l5 5" : "m1 1 10 10M11 1 1 11"}
-          fill="none"
-          stroke="currentColor"
-        />
-      </svg>
+      {whole ? (
+        <BackMark />
+      ) : (
+        <svg
+          width={12}
+          height={12}
+          viewBox="0 0 12 12"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="m1 1 10 10M11 1 1 11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+          />
+        </svg>
+      )}
       {whole && <span>{leadsTo === "" ? t.close : leadsTo}</span>}
     </button>
   );

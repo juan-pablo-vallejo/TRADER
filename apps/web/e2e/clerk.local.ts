@@ -15,6 +15,7 @@ import {
 
 import { LAST_ADDRESS_KEY } from "../src/app/(auth)/sign-in/last-address";
 import { clerk, READDRESS_PHONE, readdressLogin } from "./clerk-fixtures";
+import { submit } from "./panel";
 import { noBadge, viewportOf, WIDTHS } from "./reach";
 import { signInByTicket } from "./ticket-session";
 import { mintTicket } from "./tickets";
@@ -389,7 +390,7 @@ test("a save answered after Sign out brings nothing back for Back to show", asyn
   await page.goto("/invoices?do=invoice");
   const form = page.getByRole("form", { name: "New invoice" });
   await form.locator("#invoice-job").selectOption({ index: 1 });
-  await form.locator('button[type="submit"]').click();
+  await submit(page).click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
   const draft = new URL(page.url()).pathname;
   const title = await page.getByRole("heading", { level: 1 }).innerText();
@@ -435,7 +436,7 @@ test("a worker whose phone is lost is signed out everywhere, and so is one given
   const form = page.getByRole("form", { name: "Invite a person" });
   await form.getByLabel("Mobile number").fill(READDRESS_PHONE.slice(2));
   await form.getByLabel("Name").fill(name);
-  await form.getByRole("button", { name: "Invite", exact: true }).click();
+  await submit(page).click();
   await expect(page.getByRole("dialog", { name })).toContainText(
     "They have not signed in yet.",
   );

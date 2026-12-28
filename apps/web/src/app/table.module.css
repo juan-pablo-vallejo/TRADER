@@ -187,9 +187,6 @@
     display: none;
   }
 }
-.status {
-  color: var(--ink-secondary);
-}
 
 /* A row's name as a link to that record's own page: the whole row height is its target.
    The class goes on the link, never on the cell: a cell drawn as a flex box stops being a
@@ -259,6 +256,29 @@
 }
 .number .cellOpen {
   justify-content: flex-end;
+}
+/* So is a count that opens what it counts. */
+@container (min-width: 700px) {
+  .number a {
+    justify-content: flex-end;
+    min-width: var(--target);
+  }
+}
+/* What opens from a cell of its own (Edit, a day of the week, a customer) has its ring inside
+   the row, or the names over the first one would cover its upper edge. It takes the room at
+   the sides of its words only as it is drawn, out of the cell's own padding: nothing moves.
+   The day that is open has its line there already, and its ring round that. */
+@container (min-width: 700px) {
+  .table tbody td:not(:first-child, [data-chosen]) :is(a, .cellOpen):focus-visible {
+    --clear: var(--space-1);
+    padding-inline: var(--clear);
+    margin-inline: calc(-1 * var(--clear));
+    outline-offset: calc(-1 * var(--rule));
+  }
+  .table tbody td:not(:first-child, [data-chosen]) .cellOpen:focus-visible {
+    width: calc(100% + 2 * var(--clear));
+    min-width: calc(var(--target) + 2 * var(--clear));
+  }
 }
 /* A placeholder row while the first rows load (data-table.tsx): a row's height, whatever the
    table's rows are. */
@@ -374,6 +394,13 @@
   tr:has(> td:first-child :is(.cellOpen, .rowLink))
   > td:last-child::after {
   content: "";
+}
+/* In its last cell, or in the row itself where the row is a card (below). */
+.table:not(.lines)
+  tbody
+  tr:has(> td:first-child :is(.cellOpen, .rowLink))
+  > td:last-child::after,
+.table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink))::after {
   position: absolute;
   right: var(--inside);
   top: 50%;
@@ -484,16 +511,11 @@
       );
       height: var(--row-two);
     }
-    /* The name's target stops short of the fact under it: the density's height, from the
-       row's upper edge. */
-    .two tr td:first-child :is(.rowLink, .cellOpen) {
-      --foot: calc(var(--target) - var(--text-line) - var(--cell-pad));
-      min-height: 0;
-      padding: var(--cell-pad) 0 var(--foot);
-      margin: calc(-1 * var(--cell-pad)) 0 calc(-1 * var(--foot));
-    }
-    /* So does a link on another cell's first line (an invoice's customer). */
-    .two tr td:not(:first-child) > a {
+    /* The name's target stops short of the fact under it, a target's height from the row's
+       upper edge; so does a link on another cell's first line (an invoice's customer). */
+    .two tr td:first-child :is(.rowLink, .cellOpen),
+    .two tr td:not(:first-child) > a,
+    .two tr td:not(:first-child) > .forWide > a {
       --foot: calc(var(--target) - var(--text-line) - var(--cell-pad));
       min-height: 0;
       padding: var(--cell-pad) 0 var(--foot);
@@ -505,6 +527,16 @@
       --reach: calc((var(--target) - var(--text-small-line)) / 2);
       padding: var(--reach) 0;
       margin: calc(-1 * var(--reach)) 0;
+    }
+    /* Of two links in one cell each has its ring round its own line, between the two. */
+    .table.two tbody td:not(:first-child, [data-chosen]) a:focus-visible {
+      --clear: calc(var(--foot) + var(--rule));
+      outline-offset: calc(-1 * var(--foot));
+    }
+    .table.two tbody td:not(:first-child, [data-chosen]) .second a:focus-visible {
+      --foot: var(--reach);
+      padding-block: calc(var(--reach) - var(--rule)) calc(var(--reach) + var(--rule));
+      margin-block: calc(var(--rule) - var(--reach)) calc(-1 * var(--reach) - var(--rule));
     }
   }
 }
@@ -626,13 +658,6 @@
   }
 }
 
-/* Inside an editor: sections 32 apart. */
-.section h3 {
-  margin: 0 0 var(--space-3);
-}
-.section + .section {
-  margin-top: var(--space-8);
-}
 /* A destructive action asked for and not yet confirmed: its effect, then the two buttons. */
 .confirm p {
   margin: 0 0 var(--space-3);
@@ -919,14 +944,6 @@
   }
   .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink))::after {
     content: "";
-    position: absolute;
-    right: var(--inside);
-    top: 50%;
-    width: var(--chevron);
-    height: var(--chevron);
-    border-right: var(--rule) solid var(--ink-secondary);
-    border-bottom: var(--rule) solid var(--ink-secondary);
-    transform: translateY(-50%) rotate(-45deg);
   }
   .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
     background: none;

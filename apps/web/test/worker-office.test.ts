@@ -120,12 +120,14 @@ const pull = (over: Partial<PullOutput> = {}): PullOutput => ({
 // The page as a person reads it: a tag is a space, and a space that does not break is one.
 const words = (html: string) =>
   html
+    // A place a word may break at is no space.
+    .replace(/<wbr\/?>/g, "")
     .replace(/<[^>]*>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/[\s\u00a0\u202f]+/g, " ")
     .trim();
-const drawn = (screen: React.ComponentType<{ signInHref: string }>) =>
-  renderToStaticMarkup(React.createElement(screen, { signInHref: "/sign-in" }));
+const drawn = (screen: React.ComponentType) =>
+  renderToStaticMarkup(React.createElement(screen));
 const today = (data: PullOutput) => {
   given.answers = { "sync.pull": data };
   const html = drawn(WorkerToday);

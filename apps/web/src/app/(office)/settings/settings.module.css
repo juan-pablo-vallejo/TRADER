@@ -131,7 +131,7 @@
 @media (min-width: 768px) {
   .name > :first-child,
   .language > * {
-    max-width: var(--ways);
+    max-width: var(--field-alone);
   }
   .name > button {
     margin-top: calc(var(--text-small-line) + var(--space-1));

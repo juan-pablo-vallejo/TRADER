@@ -7,7 +7,7 @@ import type { Catalog } from "./i18n/en";
 import { WORKER_DESTINATIONS } from "./destinations";
 import type { Role } from "./role";
 
-export type Kind = "action" | "screen" | "person" | "job" | "customer" | "invoice";
+type Kind = "action" | "screen" | "person" | "job" | "customer" | "invoice";
 export type Item = {
   id: string;
   kind: Kind;
@@ -29,7 +29,7 @@ export const ASKS = {
 } as const;
 
 // Every screen of an admin's office, in the menu's order, by the name the menu gives it.
-export const SCREENS = [
+const SCREENS = [
   ["today", "/today"],
   ["schedule", "/schedule"],
   ["hours", "/hours"],
@@ -111,7 +111,7 @@ export function itemsOf(t: Catalog, lists: Lists, role: Role | null = "admin"): 
     ...(lists.invoices ?? []).map((i): Item => ({
       id: `invoice-${i.id}`,
       kind: "invoice",
-      label: i.number === null ? t.invoices.states.draft : t.invoices.invoiceNo(i.number),
+      label: i.number === null ? t.invoices.status.draft : t.invoices.invoiceNo(i.number),
       detail: `${i.customer.name} · ${i.job.name}`,
       href: `/invoices/${i.id}`,
     })),

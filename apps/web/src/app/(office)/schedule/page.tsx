@@ -1,5 +1,4 @@
 import { FirstRead } from "../../../server/first-read";
-import { signInPath } from "../../../server/identity-mode";
 import { paramsOf, readFilters } from "../../url-filters";
 import { ScheduleScreen } from "./schedule-screen";
 import { SCHEDULE_FILTERS, scheduleOf } from "./schedule-view";
@@ -31,7 +30,7 @@ export default async function SchedulePage(props: PageProps<"/schedule">) {
             ]),
       ]}
     >
-      <ScheduleScreen signInHref={signInPath(process.env)} />
+      <ScheduleScreen />
     </FirstRead>
   );
 }

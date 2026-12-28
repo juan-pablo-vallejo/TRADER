@@ -1,10 +1,4 @@
-/* The customers screen's own layout: the create form's grid and the editor's columns on wide.
-   The data table itself is table.module.css. */
-.formGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0 var(--space-4);
-}
+/* The customers screen's own. The data table itself is table.module.css. */
 /* In a narrow row a number and an email, which it is looked up for, stand out of its lines. */
 @container (max-width: 699px) {
   .reach {
@@ -14,15 +8,6 @@
 .notes {
   min-height: calc(2 * var(--target));
   resize: vertical;
-}
-
-@media (min-width: 768px) {
-  .formGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .formGrid .wide {
-    grid-column: 1 / -1;
-  }
 }
 
 /* A customer's jobs in their panel, one to a line: the name, a link with a full target, then

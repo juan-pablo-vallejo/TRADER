@@ -263,6 +263,8 @@ const onPhone = (phone: keyof typeof PHONES) => async (page: Page) => {
 // it.
 const partsShown = (page: Page) => main(page).locator("details summary").click();
 
+// Hours takes a second column at 1,200 px, with something in it or nothing.
+const columns = (screen: string) => (screen === "hours" ? { widths: [1200] } : {});
 const OFFICE = ["today", "schedule", "hours", "jobs", "customers", "invoices", "people"];
 
 export const SCREENS: readonly Entry[] = [
@@ -400,7 +402,13 @@ export const SCREENS: readonly Entry[] = [
   },
 
   // The office's screens, as the demo's admin.
-  ...OFFICE.map((s): Entry => ({ name: s, area: "office", path: `/${s}`, as: "admin" })),
+  ...OFFICE.map((s): Entry => ({
+    name: s,
+    area: "office",
+    path: `/${s}`,
+    as: "admin",
+    ...columns(s),
+  })),
   { name: "settings", area: "office", path: "/settings", as: "admin" },
   {
     name: "job",
@@ -425,6 +433,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/invoices",
     as: "admin",
+    widths: [1024, 1200],
     writes: true,
     open: issuedInvoice,
   },
@@ -433,6 +442,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/invoices",
     as: "admin",
+    widths: [1024, 1200],
     writes: true,
     open: (page, t) => invoiceOf("draft", page, t),
   },
@@ -462,6 +472,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/invoices",
     as: "admin",
+    widths: [1024, 1200],
     writes: true,
     open: (page, t) => invoiceOf("paid", page, t),
   },
@@ -470,6 +481,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/invoices",
     as: "admin",
+    widths: [1024, 1200],
     writes: true,
     open: (page, t) => invoiceOf("void", page, t),
   },
@@ -539,6 +551,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/schedule",
     as: "admin",
+    widths: [1024],
     open: async (page) => {
       await busyDay(page);
       await shiftCard(page).first().click();
@@ -593,6 +606,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/hours?range=last",
     as: "admin",
+    widths: [1024, 1200],
     open: firstRowButton,
   },
   {
@@ -600,6 +614,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/hours?do=export",
     as: "admin",
+    widths: [1200],
     open: async (page) => {
       await panel(page).waitFor();
     },
@@ -609,6 +624,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/jobs",
     as: "admin",
+    widths: [1024],
     open: firstRowButton,
   },
   {
@@ -637,6 +653,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/customers",
     as: "admin",
+    widths: [1024],
     open: firstRowButton,
   },
   {
@@ -709,6 +726,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: "/people",
     as: "admin",
+    widths: [1024],
     open: firstRowButton,
   },
   // A worker's panel, at what an admin's has not: the clock by notification, on or off.
@@ -761,6 +779,7 @@ export const SCREENS: readonly Entry[] = [
     area: "office",
     path: `/${s}`,
     as: "empty",
+    ...columns(s),
   })),
   ...["today", "schedule", "hours", "jobs", "invoices", "people"].flatMap(
     (s): Entry[] => [
@@ -770,6 +789,7 @@ export const SCREENS: readonly Entry[] = [
         path: `/${s}`,
         as: "admin",
         state: "first-load",
+        ...columns(s),
       },
       {
         name: `${s}-failure`,
@@ -777,6 +797,7 @@ export const SCREENS: readonly Entry[] = [
         path: `/${s}`,
         as: "admin",
         state: "failure",
+        ...columns(s),
       },
     ],
   ),

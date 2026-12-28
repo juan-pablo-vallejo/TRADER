@@ -34,7 +34,7 @@
   padding: var(--space-1) 0;
 }
 /* In a narrow window a long word on the button takes a line of its own, before it breaks the
-   value's. */
+   value's. An email alone, one word to a browser, breaks where it must (email.tsx). */
 @media (width < 768px) {
   .fact {
     display: flex;
@@ -42,6 +42,11 @@
   }
   .said {
     flex: 1 1 calc(2 * var(--target));
+    min-width: min-content;
+    overflow-wrap: break-word;
+  }
+  .said :has(> wbr) {
+    overflow-wrap: anywhere;
   }
   .fact > :is(button, .end) {
     margin-left: auto;

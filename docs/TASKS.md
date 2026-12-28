@@ -71,53 +71,68 @@ and `www` only send a visitor to `app.jpteq.app`.
   job, set a jobsite's location. Adding a shift opens Schedule's form.
 
 **Office, in English and Spanish.** Its screens are for admins. A worker who signs in there
-sees their own Today, Week and Me, read only, and clocks on the phone.
+sees their own Today, Week and Me, read only, with a total for each whole week and WhatsApp to
+the office, and clocks on the phone.
 
 - Sign in: one field for a mobile number or an email, and a texted or emailed code; or
   Google; then by passkey on a device where the admin added one. The address last used on
-  the device is offered, shown by its ending alone and kept on that device.
-- Today: who is on the clock, who is expected and late, sessions left open, money owed.
+  the device is offered, shown by its ending alone and kept on that device. The language is
+  chosen there too, before signing in. Someone whom no company has added is told so, with
+  the office's WhatsApp and Sign out.
+- Today: how many are on the clock, expected and late, and the money owed, on its head; then
+  what needs attention, a session left open among it, each with its one act; then who is
+  where, and since when. Money (overdue, drafts, complete jobs not invoiced) stands beside
+  them from 1,200 px and under them below.
 - Schedule: weekly; one person, one job, one day, start to end; one shift on several days at
   once; Copy last week. Workers only, the person's last job and hours offered, a jobsite
   with no location marked. A shift's person, job, day and hours can be changed until it
   starts. An admin can end a started shift early to move someone. Removing a shift asks
-  nothing: Undo brings it back.
+  nothing: Undo brings it back. An open shift shows its job's address and notes.
 - Hours: a week of every active worker by days, with hours or without. Every entry counts.
   A flag stands where something asks for a look, a clock-out on a break and more than 12
   hours on the clock among them: in the week a mark with its number, in a day one line of
   words. A day that was only sent later has no mark; a line under the week counts such days,
-  and Flagged only still lists them. A day opens in a side panel, a blank one too, where a
-  mistake is fixed with a correcting entry and missing hours start from that day's shift.
-  Payroll hours export as CSV for any date range, with every flag.
-- Jobs, and a page per job: its people, hours, invoices, notes and location. The location
-  is found from the address when it is saved, and later by itself while the job has none,
-  shown with a link to check it, and corrected by a pasted link or from the phone. Its
-  radius is the jobsite's own, 250 m unless set and 100 m at least, and decides the
-  notification and the flag alike. Customers beside Jobs.
-- Invoices, and one invoice: draft → issued → void, numbered in D'Sierra's series, with a
-  due date and how to pay, PDF, emailed to the customer, payments recorded from what is
-  owed and the method that customer last paid with. The main button is the invoice's next
-  step: Issue, then Send, then Record a payment. The list says Not sent until an email has
-  gone.
+  and Flagged only still lists them. A day opens, a blank one too, where a mistake is fixed
+  with a correcting entry and missing hours start from that day's shift: from 1,200 px in a
+  column beside the week, which at rest lists the days that ask for a look; below that in
+  the side panel. Payroll hours export as CSV for any date range, with every flag.
+- Jobs, and a page per job: its next step, people, hours, invoices, notes and location. The
+  next step is the first one open after the last one reached; once invoiced, what is owed.
+  The location is found from the address when it is saved, and later by itself while the job
+  has none, shown with a link to check it, and corrected by a pasted link or from the phone.
+  Its radius is the jobsite's own, 250 m unless set and 100 m at least, and decides the
+  notification and the flag alike. Customers is the title beside Jobs, and a customer's
+  panel lists their jobs.
+- Invoices, with what is owed, overdue and paid this month, and one invoice: draft → issued →
+  void, numbered in D'Sierra's series, with a due date and how to pay, PDF, emailed to the
+  customer, payments recorded from what is owed and the method that customer last paid with.
+  The main button is the invoice's next step: Issue, then Send, then Record a payment. The
+  list says Not sent until an email has gone. An invoice is drawn as the page its customer
+  reads, a draft's with fields in it; what is owed and the steps stand beside it from
+  1,200 px and over it below, and on a phone the lines come first.
 - People: invite by mobile number, by email or both; send the invitation by WhatsApp or by
   email and see where it stands (not sent, sent, verified); change a worker's email and
   sign-in number, which signs them out and is kept on record; sign a worker out everywhere,
   for a lost phone; make admin, deactivate, reactivate, location on or off per person, the
-  clock by notification on or off per worker.
+  clock by notification on or off per worker. Each fact of a person changes by itself, where
+  it stands.
 - Settings: the company's details as they print on an invoice, schedule enforcement,
   location, Me, language and passkeys.
 
 **Across the office.** The screens are tabs in the header, with no sidebar; below 768 px
 they fold into the menu, and a page's one main button stands in a bar at the window's
 foot. A screen arrives with its rows. One table, one set of status marks (a badge while
-something is open, its word and sign alone once it is finished), a side panel for a row's
-detail (on a phone the whole window), filters kept in the address, Undo on schedule edits,
-keyboard row movement, a command menu. A save over what another screen changed meanwhile
-stops and shows it, except a worker's sign-in email or number, which asks first and then
-saves.
-Compact on a laptop, large targets on a phone. A table shows columns where its own column
-is 700 px or wider; below that, whatever the window, its rows stack in one card, a hairline
-between them: the name first, then its lines, a status or a figure at the right.
+something is open or asks for something, its word and sign alone once it is finished: paid,
+void, complete, archived, verified), one side panel for a row's detail and for whatever is
+added, its buttons in a foot that stays, filters kept in the address, Undo on schedule edits,
+keyboard row movement, a command menu. From 1,024 px the list beside an open record stays in
+use; on a phone the record is the whole window. Back closes it, and typed text is asked about
+before it is lost. A save over what another screen changed meanwhile stops and shows it,
+except a worker's sign-in email or number, which asks first and then saves.
+On a laptop, from 768 px, 15 px text, 36 px controls and rows of 48 px, 64 with two lines; on
+a phone 17 px text and 48 px targets. A table shows columns where its own column is 700 px or
+wider; below that, whatever the window, its rows stack in one card, a hairline between them:
+the name first, then its lines, a status or a figure at the right.
 
 **The look.** D'Sierra's brand. Their roller and brush is the icon. The office, the phone
 app, the homepage and the two sign-in screens are on one scheme: their red for an action,
@@ -125,11 +140,11 @@ the one main button of a view (on the homepage the main action is WhatsApp's own
 drawn as WhatsApp gives it, and Email is the second); their navy for what is chosen, what
 removes, a link, an active tab and a control's edge; the office's current screen is marked in
 white on the navy header. The status tones are their own. Bodoni Moda is for display headings,
-their wordmark and the homepage's fact figures only; everything else is Inter. A phone
-screen opens under their navy, its title in Bodoni Moda and its main fact (Today's clock,
-the person's name) on the navy, over their navy's palest tint. An office screen opens under
-the navy too: the header's tabs, then the title with the screen's figures beside it. Red
-never sits on navy.
+their wordmark and the homepage's fact figures only; everything else is Inter, an invoice's
+number at the head of its page too. A phone screen opens under their navy, its title in
+Bodoni Moda and its main fact (Today's clock, the person's name) on the navy, over their
+navy's palest tint. An office screen opens under the navy too: the header's tabs, then the
+title with the screen's figures beside it. Red never sits on navy.
 
 **Finish line.** D'Sierra's whole crew runs one full pay period on it: every hour clocked on
 a phone, payroll hours exported from TRADER, one real invoice issued and emailed.

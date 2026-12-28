@@ -104,7 +104,7 @@ type Question = {
   person: string | null;
 };
 
-export function HoursScreen({ signInHref }: { signInHref: string }) {
+export function HoursScreen() {
   const { t, f } = useStrings();
   // Today's calendar day: the company's, as the request was answered, while the page is the
   // server's and at its first render in the browser, then the browser's own (now.tsx).
@@ -152,9 +152,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   const on = emptied ? asking : held;
   const blocked = useBlocking([read]);
   const failed = range === null ? undefined : blocked;
-  const unread = failed && (
-    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
-  );
+  const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
   // Export's panel: its button's, and the command menu's Export hours.
   const asked = useAsked("export");
   const exporting = asked.open;
@@ -361,7 +359,6 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
         <ExportDialog
           range={range}
           said={said(range)}
-          signInHref={signInHref}
           keys={asked.keys}
           onClose={asked.close}
         />
@@ -400,7 +397,6 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           starts={starts === key}
           onStarted={() => setStarts(null)}
           opensFrom={by === null ? undefined : `${by}-${key}`}
-          signInHref={signInHref}
           keys={opened.keys}
           onClose={opened.close}
           onTold={(line) =>
@@ -691,7 +687,7 @@ function OpenStrip({
   const { t, f } = useStrings();
   if (cells.length === 0) return null;
   return (
-    <section className={styles.strip} aria-labelledby="hours-open">
+    <section className={`${controls.asks} ${styles.strip}`} aria-labelledby="hours-open">
       <ToneIcon tone="attention" size={16} />
       <div>
         <h2 id="hours-open" className="body-strong">
@@ -734,13 +730,11 @@ function Holds({ of, children }: { of: number; children: string }) {
 function ExportDialog({
   range,
   said,
-  signInHref,
   keys,
   onClose,
 }: {
   range: Range;
   said: string;
-  signInHref: string;
   keys: readonly string[];
   onClose: () => void;
 }) {
@@ -796,7 +790,6 @@ function ExportDialog({
       {failed !== null ? (
         <Failure
           error={failed}
-          signInHref={signInHref}
           said={t.week.exportFailed}
           onRetry={() => {
             setFailed(null);
@@ -820,7 +813,7 @@ function ExportDialog({
       {file !== null && file.csv.trim().split("\n").length <= 1 ? (
         <p className="body">{t.week.exportNothing}</p>
       ) : (
-        <PanelFoot note={<Note text={note} tone="saved" />}>
+        <PanelFoot note={<Note text={note} tone="saved" over />}>
           <button
             type="button"
             className={controls.primary}

@@ -29,7 +29,6 @@ const copyOf = (workDate: string) => `copy-${workDate}`;
 export function JobHours({
   invoiceId,
   lines,
-  signInHref,
   deleting,
   all,
   onAll,
@@ -38,7 +37,6 @@ export function JobHours({
   invoiceId: string;
   // The draft's lines as they are on screen: a day copied into one says so.
   lines: readonly DraftLine[];
-  signInHref: string;
   // Whether the draft's deletion is sent: nothing more of it is read then.
   deleting: boolean;
   // Whether every day is shown: the page's own state, for the list has two places in it.
@@ -87,11 +85,7 @@ export function JobHours({
       {offers.isPending ? (
         <LoadingRows rows={3} />
       ) : offers.data === undefined ? (
-        <Failure
-          error={offers.error}
-          signInHref={signInHref}
-          onRetry={() => void offers.refetch()}
-        />
+        <Failure error={offers.error} onRetry={() => void offers.refetch()} />
       ) : labor.length === 0 ? (
         <p className="body">{s.nothingToDraw}</p>
       ) : (

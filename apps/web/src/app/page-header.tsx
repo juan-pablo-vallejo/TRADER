@@ -88,8 +88,7 @@ export function PageHeader({
   action,
   actions,
 }: {
-  // None while a record is still being read, or is not there: the title row keeps its height
-  // under the way back.
+  // None while a record is still being read: the title row keeps its height under the way back.
   title?: string;
   // The title is what a record is called by its number (Invoice 4), or a draft with none: set
   // in the office's own face, as a figure is, and not in the display face.

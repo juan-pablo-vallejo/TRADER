@@ -29,20 +29,6 @@
 summary.name::-webkit-details-marker {
   display: none;
 }
-/* The disclosure's own mark: a chevron that turns when the menu is open. */
-summary.name::after {
-  content: "";
-  flex: none;
-  width: var(--chevron);
-  height: var(--chevron);
-  border-right: var(--rule) solid currentColor;
-  border-bottom: var(--rule) solid currentColor;
-  transform: translateY(calc(-1 * var(--rule))) rotate(45deg);
-  transition: transform var(--move) var(--ease);
-}
-.account[open] summary.name::after {
-  transform: translateY(var(--rule)) rotate(225deg);
-}
 .name:hover,
 .account[open] .name {
   background: color-mix(in srgb, currentColor 14%, transparent);

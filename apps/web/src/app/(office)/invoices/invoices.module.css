@@ -1,6 +1,7 @@
 /* The invoices' list. One invoice is [invoiceId]/invoice.module.css. */
 /* Under the list, small: what a draft and an issued invoice are. */
 .rule {
+  text-wrap: pretty;
   margin: var(--space-3) 0 0;
   color: var(--ink-secondary);
 }
@@ -30,6 +31,7 @@
 .dueLine {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0 var(--space-3);
 }
@@ -43,6 +45,7 @@
 .marks {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1);
 }
 @container (min-width: 700px) {

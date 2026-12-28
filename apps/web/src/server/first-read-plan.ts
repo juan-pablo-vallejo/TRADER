@@ -81,7 +81,7 @@ async function zoneOf(
   return (role === "worker" ? company?.company?.timezone : company?.timezone) ?? null;
 }
 
-export type Plan =
+type Plan =
   // Nothing read: a move within the browser, or nobody the API answers for.
   | { kind: "none"; day: null }
   // A person whose office has no such screen, taken to the one theirs has.

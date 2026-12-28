@@ -98,7 +98,7 @@ export function missingDraft(
 
 // The missing hours' form: what stands in it, whether that came from the shift, and
 // whether the admin has changed it since.
-export type MissingForm = {
+type MissingForm = {
   draft: { jobId: string; start: string; end: string };
   filled: boolean;
   touched: boolean;

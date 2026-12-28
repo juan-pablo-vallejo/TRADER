@@ -261,6 +261,29 @@ describe("the theme", () => {
     );
   });
 
+  // Opened, a panel or a message is read; closed, it is in the way.
+  it("takes a panel and a message away in less time than they come in", () => {
+    const ms = (name: string) =>
+      Number(new RegExp(`^  --${name}: (\\d+)ms;`, "m").exec(css)?.[1]);
+    expect(ms("leave")).toBeLessThan(ms("open"));
+    expect(ms("toast-leave")).toBeLessThan(ms("open"));
+    // Its words go first, in a part of that time.
+    expect(ms("leave-text")).toBeLessThan(ms("leave"));
+    const panel = read("../src/app/side-panel.module.css");
+    expect(panel).toMatch(
+      /\.panel\[data-enter="open"\] > \.body,[^{}]*\{\s*animation: written var\(--open\)/,
+    );
+    expect(panel).toMatch(
+      /\n\.panel\[data-leaving\] \{[^}]*animation: emptied calc\(var\(--leave\) - var\(--leave-text\)\) ease-out var\(--leave-text\)\s+both;/,
+    );
+    expect(panel).toMatch(
+      /\n\.panel\[data-leaving\] > \.body,[^{}]*\{\s*animation: unwritten var\(--leave-text\) /,
+    );
+    const toast = read("../src/app/toast.module.css");
+    expect(toast).toMatch(/animation: rises var\(--open\) /);
+    expect(toast).toMatch(/animation: fades var\(--toast-leave\) /);
+  });
+
   // What removes is in the action's navy, and a refusal's sentence in ink: the problem's
   // dark red is left for the mark of what is overdue or refused, a refused field's edge, and
   // what did not load.
@@ -352,30 +375,14 @@ describe("the theme", () => {
   // of the office names it, so it never lands on a status or on the navy. Their navy is
   // the office's header and each screen's band, as the phone's, and may be named.
   it("puts the red on the primary button alone", () => {
-    const office = [
-      "controls",
-      "table",
-      "nav",
-      "header",
-      "account",
-      "shell",
-      "command-menu",
-      "side-panel",
-      "toast",
-      "badge",
-      "(office)/schedule/schedule",
-      "(office)/hours/hours",
-      "(office)/jobs/jobs",
-      "(office)/invoices/invoices",
-      "(office)/invoices/[invoiceId]/invoice",
-      "(office)/today/today",
-      "(office)/people/people",
-    ];
+    // Every stylesheet but the homepage's and sign-in's, which have a scale of their own.
+    const app = fileURLToPath(new URL("../src/app/", import.meta.url));
+    const office = readdirSync(app, { recursive: true, encoding: "utf8" }).filter(
+      (file) => file.endsWith(".module.css") && !/\((auth|public)\)/.test(file),
+    );
+    expect(office).toContain("controls.module.css");
     for (const name of office) {
-      const sheet = read(`../src/app/${name}.module.css`).replace(
-        /\/\*[\s\S]*?\*\//g,
-        "",
-      );
+      const sheet = read(`../src/app/${name}`).replace(/\/\*[\s\S]*?\*\//g, "");
       expect([name, /--brand(?![\w-])/.test(sheet)]).toEqual([name, false]);
       for (const m of sheet.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
         if (!/var\(--primary(-pressed)?\)/.test(m[2]!)) continue;

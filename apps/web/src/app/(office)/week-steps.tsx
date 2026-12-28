@@ -4,9 +4,9 @@
 // and Schedule's week.
 import type { Ref } from "react";
 
+import { Arrow } from "../arrow";
 import controls from "../controls.module.css";
 import { useStrings } from "../i18n";
-import { Arrow } from "./hours/arrow";
 import styles from "./week-steps.module.css";
 
 export function WeekSteps({

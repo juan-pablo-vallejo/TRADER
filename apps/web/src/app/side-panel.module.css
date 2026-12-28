@@ -169,7 +169,16 @@
 }
 /* A link in that line (a job's customer) is reached a target's height round its words. */
 .head p a {
-  padding-block: calc((var(--target) - var(--text-small-line)) / 2);
+  --reach: calc((var(--target) - var(--letters)) / 2);
+  padding-block: var(--reach);
+}
+/* Its ring goes round its own line, clear of the title over it (controls.module.css, a
+   page's own). */
+.head p a:focus-visible {
+  padding-inline: calc(var(--reach) + var(--rule));
+  margin-inline: calc(-1 * var(--reach) - var(--rule));
+  outline-offset: calc(-1 * var(--reach));
+  box-decoration-break: clone;
 }
 /* A target's square, its cross in line with the body's right edge. */
 .close {
@@ -187,9 +196,6 @@
   border: 0;
   border-radius: var(--radius-card);
   cursor: pointer;
-}
-.close path {
-  stroke-width: 1.75;
 }
 @media (hover: hover) and (pointer: fine) {
   .close:hover {
@@ -230,11 +236,8 @@
 .slot:has(~ .slot:not(:empty)) {
   display: none;
 }
-.foot p {
-  margin: 0;
-}
 .foot .unsaved {
-  margin-bottom: var(--space-3);
+  margin: 0 0 var(--space-3);
 }
 .foot .unsaved > svg {
   color: var(--attention-ink);
@@ -245,6 +248,9 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
+.row p {
+  margin: 0;
+}
 .row > button {
   width: auto;
 }
@@ -252,8 +258,8 @@
 .row > .words {
   margin-left: calc(-1 * var(--space-2));
 }
-/* What the last press came to stands at the row's right; a refusal, and why the main button
-   waits, take the line over it. The region is there before its words. */
+/* What the last press came to stands at the row's right; a refusal, a whole sentence, and why
+   the main button waits, take the line over it. The region is there before its words. */
 .note {
   min-width: 0;
 }
@@ -265,11 +271,11 @@
   text-align: right;
 }
 .over,
-.note:has([role="alert"]) {
+.note:has([role="alert"], [data-over]) {
   order: -1;
   flex: 0 0 100%;
 }
-.note:has([role="alert"]) p {
+.note:has([role="alert"], [data-over]) p {
   justify-content: flex-start;
   text-align: left;
 }
@@ -383,7 +389,10 @@
   .head:has(> .tools) p {
     grid-column: 1 / -1;
   }
+  /* Over the way back's foot, which reaches into this line: with long dates its words end
+     under them, and a press there is theirs. */
   .head > .tools {
+    position: relative;
     gap: var(--space-2);
   }
   /* Its buttons are in the bar a page's main button has (foot-bar.module.css): what goes
@@ -446,6 +455,10 @@
 }
 .foot * {
   scroll-margin-bottom: calc(-1 * var(--foot));
+}
+/* A form opened further down is brought into view clear of the head. */
+.body form {
+  scroll-margin-top: var(--space-3);
 }
 /* A field is brought into view with its label, which stands above it. */
 .body :is(input, select, textarea) {

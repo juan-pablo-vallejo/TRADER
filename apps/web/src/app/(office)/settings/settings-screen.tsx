@@ -41,7 +41,7 @@ import styles from "./settings.module.css";
 import { WorkerMe } from "./worker-me";
 import { WriteButton } from "../../write-button";
 
-export function SettingsScreen({ signInHref }: { signInHref: string }) {
+export function SettingsScreen() {
   const { t } = useStrings();
   const trpc = useTRPC();
   const me = useQuery(trpc.me.get.queryOptions());
@@ -52,7 +52,7 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
       <>
         <PageHeader title={t.settings.me} />
         <div className={worker.column}>
-          <WorkerMe signInHref={signInHref} />
+          <WorkerMe />
           {clerkOn && <PasskeySection className={`${styles.card} ${styles.row}`} />}
         </div>
       </>
@@ -65,9 +65,9 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
         // Who is signed in is not known yet; most who open Settings are admins.
         <CompanyPlaceholder />
       ) : (
-        me.data?.role === "admin" && <CompanyParts signInHref={signInHref} />
+        me.data?.role === "admin" && <CompanyParts />
       )}
-      <MeForm signInHref={signInHref} />
+      <MeForm />
     </>
   );
 }
@@ -116,17 +116,11 @@ function CompanyPlaceholder() {
   );
 }
 
-function CompanyParts({ signInHref }: { signInHref: string }) {
+function CompanyParts() {
   const company = useCompany();
   if (company.isPending) return <CompanyPlaceholder />;
   if (blocking([company]) !== undefined || company.data === undefined) {
-    return (
-      <Failure
-        error={company.error}
-        signInHref={signInHref}
-        onRetry={() => void company.refetch()}
-      />
-    );
+    return <Failure error={company.error} onRetry={() => void company.refetch()} />;
   }
   return (
     <>

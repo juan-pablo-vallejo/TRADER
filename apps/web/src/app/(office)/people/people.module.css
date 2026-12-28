@@ -1,24 +1,11 @@
-/* The People screen's own layout: the invite form's grid, and a person's panel. The data
-   table itself is table.module.css. */
-.inviteGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0 var(--space-4);
-}
+/* The People screen's own layout: what explains the invite form, and a person's panel. The
+   data table itself is table.module.css. */
 /* On a phone what explains the form is as quiet as the line in the band it goes on from. */
 @media (width < 768px) {
   .how {
     color: var(--ink-secondary);
     font-size: var(--text-small);
     line-height: var(--text-small-line);
-  }
-}
-@media (min-width: 768px) {
-  .inviteGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .inviteGrid .wide {
-    grid-column: 1 / -1;
   }
 }
 
@@ -66,10 +53,20 @@
 :is(.group, .invitation) + .group {
   margin-top: var(--space-6);
 }
-/* A number is one link, whole on its line where the line has the room for it. */
+/* A number is one link, whole on its line where the line has the room for it, reached a
+   target's height round its words. Its ring goes round its own line, clear of the name over
+   it (controls.module.css, a page's own). */
 .number {
+  --reach: calc((var(--target) - var(--text-line)) / 2);
   display: block;
   width: fit-content;
+  padding-block: var(--reach);
+  margin-block: calc(-1 * var(--reach));
+}
+.number:focus-visible {
+  padding-inline: calc(var(--reach) + var(--rule));
+  margin-inline: calc(-1 * var(--reach) - var(--rule));
+  outline-offset: calc(-1 * var(--reach));
 }
 /* When the office changed an address and each time the invitation went out, one to a line. */
 .changes {

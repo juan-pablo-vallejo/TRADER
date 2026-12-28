@@ -19,7 +19,7 @@ import { editedShift, planOf, type ShiftPlan } from "@trader/api/contract";
 import type { Stored, Week, WeekShift } from "./schedule-view";
 
 // What a shift's form holds: its day, its hours, its person and its job.
-export type Form = Pick<
+type Form = Pick<
   WeekShift,
   "workDate" | "expectedStart" | "expectedEnd" | "worker" | "job"
 >;

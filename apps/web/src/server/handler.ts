@@ -85,7 +85,7 @@ const serverTiming = (calls: readonly CallLine[]): string =>
     .map((c) => `call;desc="${c.path}, ${c.statements} statements";dur=${c.ms}`)
     .join(", ");
 
-export type ContextDependencies = Omit<
+type ContextDependencies = Omit<
   HandlerDependencies,
   "edge" | "logCall" | "timingHeaders"
 >;
