@@ -606,6 +606,8 @@ const offer = (who) =>
 async function stops(base) {
   // Where a sheet scrolls, from its tree at the top: its head and foot stand still.
   const within = middleOf(join(cellDir, `${base}.json`));
+  // Over a question a sheet keeps less than a line of its form: there is nothing to go to.
+  if (within !== null && within[1] - within[0] < 10) return 0;
   // A drag that did not run leaves the screen as it was, which reads as its foot: said.
   const scroll = async (again) => {
     const r = await timed(`${base}-scroll`, () =>

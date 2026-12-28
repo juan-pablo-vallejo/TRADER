@@ -99,7 +99,7 @@ export function KeptOffline({
     <>
       <NoticeBox
         testID={`${name}-offline`}
-        mark={refused ? "flag" : "cloud-offline-outline"}
+        mark={!refused && online === false ? "cloud-offline-outline" : "flag"}
         under={
           apart && (
             <>

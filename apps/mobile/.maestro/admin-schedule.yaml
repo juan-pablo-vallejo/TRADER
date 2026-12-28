@@ -46,7 +46,8 @@ appId: app.jpteq.trader
           timeout: 10000
 - extendedWaitUntil:
     visible:
-      id: "invoices-age"
+      id: "invoices-refresh"
+      enabled: true
     timeout: 30000
 # Schedule, on today.
 - retry:
@@ -60,7 +61,8 @@ appId: app.jpteq.trader
           timeout: 10000
 - extendedWaitUntil:
     visible:
-      id: "schedule-age"
+      id: "schedule-refresh"
+      enabled: true
     timeout: 30000
 - takeScreenshot: schedule-${LANG}
 # The week's day after today, or the day before on a Sunday: where the shift is moved.

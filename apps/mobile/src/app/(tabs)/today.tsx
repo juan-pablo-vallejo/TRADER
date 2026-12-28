@@ -4,11 +4,11 @@
 // counts: of the entries it refused, the newest nobody has answered is said here first, with
 // its reason and the way to the office. Under the job stand the day's entries, each with
 // where it stands (sync/day-entries.ts). A tap on a notification's offer (arrival.tsx) lands
-// here answered as a tap on the button is. Clock out asks once; nothing else asks. The timer
-// is spoken as hours and minutes, and its size grows with the phone's text only as far as the
-// screen's width.
+// here answered as a tap on the button is; what a tap could not do is said over the buttons.
+// Clock out asks once; nothing else asks. The timer is spoken as hours and minutes, its size
+// grows with the phone's text only as far as the screen's width, and while the page is
+// scrolled it goes on, small, in the shut band.
 import { wallClock, whatsAppLink } from "@trader/api/contract";
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, type TextStyle, View } from "react-native";
 
@@ -18,13 +18,14 @@ import { dayName, duration, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { lastReading } from "../../location";
 import type { Captured } from "../../sync/capture";
-import { offerAt, type Tap } from "../../sync/clock";
+import { offerAt, shiftOffered, type Tap } from "../../sync/clock";
 import { clockEntry, dayEntries, entryState } from "../../sync/day-entries";
 import { whyRefused } from "../../sync/entry";
 import { useSync } from "../../sync/provider";
 import {
   type Asking,
   askStands,
+  clockHold,
   clockWords,
   dayHours,
   jobOffered,
@@ -36,7 +37,6 @@ import {
   sendingNow,
   sessionWorkedMs,
   spokenTimer,
-  tapHold,
   timer,
   unanswered,
 } from "../../sync/today";
@@ -49,6 +49,7 @@ import { Band, Fact } from "../../ui/band";
 import { ChoiceMark } from "../../ui/choice";
 import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
 import { DayEntries, EntryRow } from "../../ui/day-entries";
+import { Icon } from "../../ui/icon";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
 import { Notice, NoticeBox, noticeText } from "../../ui/notice";
 import { Press } from "../../ui/press";
@@ -56,10 +57,11 @@ import { Card, Chevron, Row } from "../../ui/rows";
 import { Sheet, SheetAct, SheetPage, SheetRow } from "../../ui/sheet";
 import { ShiftCard } from "../../ui/shift-card";
 import { SignInAgain } from "../../ui/sign-in-again";
+import { StillCard } from "../../ui/still";
 import { SyncChip } from "../../ui/sync-chip";
 import { Text } from "../../ui/text";
 
-// How long the check mark stays after a tap was saved.
+// How long the mark stays after a tap was saved, unless its entry is sent sooner.
 const CAPTURED_MS = 1600;
 
 export default function Today() {
@@ -83,12 +85,17 @@ export default function Today() {
   // A tap the store would not write: said until the next tap.
   const [notSaved, setNotSaved] = useState(false);
   const capturedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // For a second after a tap is saved the clock's buttons do nothing (today.ts, tapHold).
-  const [hold] = useState(() => tapHold(() => Date.now()));
   // The second moves the timer while the clock runs; the minute moves the offer and the
-  // hours otherwise. Nothing else on the screen needs a clock.
+  // hours otherwise. Nothing else on the screen needs a clock. As the clock begins to run, or
+  // stops, the moment is read anew in the same frame: the last one read can be twenty seconds
+  // old, and the timer would begin that much behind.
   const [now, setNow] = useState(() => Date.now());
   const running = clock.status === "working";
+  const [ran, setRan] = useState(running);
+  if (ran !== running) {
+    setRan(running);
+    setNow(Date.now());
+  }
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), running ? 1000 : 20_000);
     return () => clearInterval(tick);
@@ -112,7 +119,7 @@ export default function Today() {
       return;
     }
     if (done !== "saved") return;
-    hold.saved();
+    clockHold.saved();
     setCaptured(true);
     if (capturedTimer.current !== null) clearTimeout(capturedTimer.current);
     capturedTimer.current = setTimeout(() => setCaptured(false), CAPTURED_MS);
@@ -144,7 +151,7 @@ export default function Today() {
   const at = useMemo(() => wallClock(new Date(now), zone), [now, zone]);
 
   if (snapshot === null || data === null) {
-    const reason = nothingLoaded(last, refused);
+    const reason = nothingLoaded(last, refused, online);
     const said = {
       offline: t.today.nothingLoaded.offline,
       failed: t.today.nothingLoaded.failed,
@@ -156,16 +163,14 @@ export default function Today() {
       <Screen
         testID="today"
         band={
-          <Band title={t.today.title} beside={<SyncChip />}>
+          <Band title={t.today.title} beside={<SyncChip title={t.today.title} />}>
             <Fact>{null}</Fact>
           </Band>
         }
       >
         <Page>
           {reason === null ? (
-            <Text testID="today-loading" style={text.body}>
-              {t.loading}
-            </Text>
+            <StillCard />
           ) : (
             <>
               <Notice
@@ -255,18 +260,21 @@ export default function Today() {
     setNothingWhy(null);
     after(await tap(what));
   };
-  // A press on one of the clock's buttons, those of its two sheets included. A tap on an
-  // offer is confirmed by a face or a finger, and is never held (arrival.tsx).
-  const press = (act: () => void) => () => hold.press(act);
+  // A press on one of the clock's buttons, those of its two sheets included: none is taken for
+  // a second after a saved tap, or after a page that gave way to this one (sync/today.ts,
+  // tapHold). A tap on an offer is confirmed by a face or a finger, and is never held
+  // (arrival.tsx).
+  const press = (act: () => void) => () => clockHold.press(act);
 
   // The card's job: the one the clock is on; else, under the schedule, the one a start would go
-  // to. Without the schedule that one is chosen in the list, which says it.
-  const cardJob = current ?? (offer === null ? null : target);
+  // to, or that of the next shift, later today: it stands with its hours over the sentence that
+  // says when the clock can start. Without the schedule the job is chosen in the list, which
+  // says it.
+  const shift = clock.status === "off" && offer !== null ? shiftOffered(offer) : null;
+  const cardJob = current ?? shift?.job.id ?? null;
   const card = cardJob === null ? null : (facts.get(cardJob) ?? null);
-  const shift =
-    offer?.kind === "eligible" && offer.shift.job.id === cardJob ? offer.shift : null;
   const shiftHours =
-    shift === null || clock.status !== "off"
+    shift === null
       ? null
       : t.today.shiftHours(
           wallTime(shift.start, language),
@@ -297,6 +305,9 @@ export default function Today() {
     noShift === null ? null : tomorrowShift(data, at, clock.status === "off");
   const sheetJob = opened === null ? null : (facts.get(opened) ?? null);
   const refusal = unanswered(data, records);
+  // Whether the office has a number to write to: its button and the words that name it stand
+  // only then.
+  const chat = whatsAppLink(data.company.phone) !== null;
   // The day's entries, but the one that stands over them with its reason.
   const entries = dayEntries({
     data,
@@ -315,6 +326,7 @@ export default function Today() {
       ? (words?.since ?? null)
       : null;
 
+  const state = clock.status === "paused" ? t.today.onBreak : t.today.onTheClock;
   // The clock's state and its timer, on the navy band.
   const clockPart = (onNavy: boolean) =>
     clock.status === "off" ? (
@@ -326,7 +338,7 @@ export default function Today() {
         <View style={styles.statusLine}>
           {/* Crew's marks and tones for the same two states: a break is the pause mark in
               the neutral ink, on the clock the clock in the active ink. */}
-          <Ionicons
+          <Icon
             name={clock.status === "paused" ? "pause-circle" : "time"}
             size={icon.line}
             color={
@@ -341,7 +353,7 @@ export default function Today() {
             testID={`clock-${clock.status}`}
             style={[text.bodyStrong, onNavy && styles.onNavy]}
           >
-            {clock.status === "paused" ? t.today.onBreak : t.today.onTheClock}
+            {state}
           </Text>
           {since !== null && (
             <Text
@@ -387,27 +399,58 @@ export default function Today() {
       </>
     );
 
+  // The timer in a shut band's one line, in its title's place (ui/band.tsx).
+  const smallClock =
+    clock.status === "off" ? undefined : (
+      <View
+        testID="clock-small"
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={[
+          t.today.title,
+          state,
+          t.today.timerSpoken(spoken.hours, spoken.minutes),
+        ].join(", ")}
+        style={styles.small}
+      >
+        <Icon
+          name={clock.status === "paused" ? "pause-circle" : "time"}
+          size={icon.line}
+          color={color.onAction}
+        />
+        <Text
+          style={[
+            text.bodyStrong,
+            styles.smallTimer,
+            clock.status === "paused" ? styles.onNavySoft : styles.onNavy,
+          ]}
+        >
+          {shown}
+        </Text>
+      </View>
+    );
+
   // The mark after a tap. It looks as the chip's Saved on phone does, never as Sent: a tap is
-  // saved on this phone, and sending is the chip's to say. It stands for its moment where the
-  // day's hours do, so the entries under it hold still; at the largest text, under the clock.
-  const savedMark = captured && (
+  // saved on this phone, and sending is the chip's to say; once its entry says Sent it is gone.
+  // It stands for its moment where the day's hours do, so the entries under it hold still; at
+  // the largest text, under the clock.
+  const savedMark = captured && entries[0]?.state !== "sent" && (
     <View
       testID="capture-saved"
       accessibilityLabel={t.today.captured}
       style={styles.statusLine}
     >
-      <Ionicons name="phone-portrait-outline" size={icon.line} color={color.neutralInk} />
+      <Icon name="phone-portrait-outline" size={icon.line} color={color.neutralInk} />
       <Text style={[text.secondary, { color: color.neutralInk }]}>
         {t.today.captured}
       </Text>
     </View>
   );
 
-  // Under the band: the clock's state at the largest text, and what a tap could not do.
-  const statusPart = (huge || notSaved || nothingWhy !== null) && (
-    <View style={styles.close}>
-      {huge && clockPart(false)}
-      {huge && savedMark}
+  // What a tap could not do, until the next one: over the foot's buttons, where the finger is,
+  // at every text size.
+  const undone = (notSaved || nothingWhy !== null) && (
+    <>
       {notSaved && (
         <Notice testID="capture-not-saved" accessibilityRole="alert">
           {t.today.notSaved}
@@ -418,13 +461,20 @@ export default function Today() {
           {nothingWhy}
         </Notice>
       )}
+    </>
+  );
+  // At the largest text the band holds only its title: the clock's state opens the page.
+  const statusPart = huge && (
+    <View style={styles.close}>
+      {clockPart(false)}
+      {savedMark}
     </View>
   );
 
   // The foot of the screen: its one main button, lowest, and over it what else can be done or
   // why the button cannot. With nothing to clock in to it is the way to the office. At the
-  // largest text the main button alone stands at the foot, and the rest follows the job on the
-  // page.
+  // largest text the main button stands there alone, but for what a tap could not do, and the
+  // rest follows the job on the page.
   const toClockIn = clock.status === "off" && !nothing;
   const main = toClockIn ? (
     <Button
@@ -441,7 +491,8 @@ export default function Today() {
       })}
     />
   ) : clock.status === "off" ? (
-    whatsAppLink(data.company.phone) === null ? null : (
+    // A refused entry's card has the way to the office already, first on the page.
+    refusal !== null || !chat ? null : (
       <AskOffice testID="whatsapp-office" label />
     )
   ) : (
@@ -487,17 +538,16 @@ export default function Today() {
   );
   // Nothing to clock in to and no way to write to the office: nothing stands there.
   const foot =
-    huge || main === null ? (
-      main
-    ) : (
+    main === null && undone === false ? null : (
       <>
-        {rest}
+        {undone}
+        {!huge && rest}
         {main}
       </>
     );
   // Another job to go to while working: in the job's card, under what opens it. One is named,
   // and the press makes the switch; of several, the press asks which.
-  const swap = <Ionicons name="swap-horizontal" size={icon.line} color={color.action} />;
+  const swap = <Icon name="swap-horizontal" size={icon.line} color={color.action} />;
   const mayGo = clock.status === "working" && switchTo.length > 0;
 
   // The entries, and for a screen reader the foot's buttons right over them: it reads a page
@@ -533,16 +583,26 @@ export default function Today() {
     <Screen
       testID="today"
       band={
-        <Band title={t.today.title} beside={<SyncChip />}>
+        <Band
+          title={t.today.title}
+          beside={
+            <SyncChip
+              title={t.today.title}
+              clock={smallClock === undefined ? undefined : shown}
+            />
+          }
+          shutTo={{
+            words: clock.status === "off" ? t.today.off : state,
+            clock: smallClock,
+          }}
+        >
           <View>{clockPart(true)}</View>
         </Band>
       }
       foot={reader ? null : foot}
     >
       <Page>
-        {/* At the largest text the band holds only its title: the status and the clock
-            open the page. */}
-        {huge && statusPart}
+        {statusPart}
 
         {refusal !== null && (
           <Card>
@@ -557,9 +617,9 @@ export default function Today() {
               zone={zone}
               day="job"
               job={nameOf(refusal.payload.jobId)}
-              note={whyRefused(refusal, clock, t.entry)}
+              note={whyRefused(refusal, clock, chat, t.entry)}
             >
-              <AskOffice testID="today-refused-whatsapp" />
+              {chat && <AskOffice testID="today-refused-whatsapp" />}
             </EntryRow>
           </Card>
         )}
@@ -591,7 +651,10 @@ export default function Today() {
                 <View style={[styles.fill, styles.close]}>
                   <Text style={text.heading}>{card.name}</Text>
                   {shiftHours !== null && (
-                    <Text testID="offer-eligible" style={text.bodyStrong}>
+                    <Text
+                      testID={target === null ? undefined : "offer-eligible"}
+                      style={text.bodyStrong}
+                    >
                       {shiftHours}
                     </Text>
                   )}
@@ -631,7 +694,6 @@ export default function Today() {
         )}
 
         {huge && clock.status !== "off" && rest}
-        {!huge && statusPart}
 
         {noShift !== null && (
           <View>
@@ -691,7 +753,7 @@ export default function Today() {
                             ring="inside"
                             style={styles.openArrow}
                           >
-                            <Ionicons
+                            <Icon
                               name="chevron-forward"
                               size={icon.line}
                               color={color.inkSecondary}
@@ -781,7 +843,7 @@ export default function Today() {
                   })}
                   style={styles.row}
                 >
-                  <Ionicons name="swap-horizontal" size={icon.row} color={color.action} />
+                  <Icon name="swap-horizontal" size={icon.row} color={color.action} />
                   <View style={styles.fill}>
                     <Text style={text.bodyStrong}>{nameOf(jobId)}</Text>
                     {address !== null && <Text style={text.secondary}>{address}</Text>}
@@ -821,6 +883,8 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   timerPaused: { color: color.inkSecondary },
+  small: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  smallTimer: { fontVariant: ["tabular-nums"] },
   onNavy: { color: color.onAction },
   onNavySoft: { color: color.onBrandNavySoft },
   list: { gap: space[2] },

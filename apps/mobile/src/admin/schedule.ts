@@ -23,6 +23,7 @@ import {
   wall,
 } from "../sync/crew";
 import { size, space } from "../theme";
+import type { Kept } from "./kept";
 
 export type Week = Awaited<ReturnType<Api["shift"]["week"]["query"]>>;
 export type WeekShift = Week["shifts"][number];
@@ -92,8 +93,8 @@ export function offeredTimes(
 // schedule-view.ts, offeredShift): the job and the hours of their latest shift in the weeks
 // this phone has kept (the contract's lastShift), the job only while it is one a shift may
 // still name. Today the hours still start from now once that start has passed. With no
-// shift of theirs kept, or nobody chosen yet: no job, and the usual day. `filled` is what
-// the form then says.
+// shift of theirs kept, or nobody chosen yet: no job, and the usual day. `filled`: there is
+// such a shift, and the form says what it filled in (filledIn).
 export function offeredShift(
   weeks: readonly (Week | null | undefined)[],
   personId: string | null,
@@ -109,6 +110,20 @@ export function offeredShift(
     filled: true,
   };
 }
+
+// What of the form that shift filled in, by its sentence (i18n, crew.form): not a job that no
+// shift may name any more, and nothing the admin had set by hand before.
+export const filledIn = (
+  given: { jobId: string | null },
+  byHand: { job: boolean; hours: boolean },
+): "lastFilled" | "lastJob" | "lastHours" | null =>
+  given.jobId !== null && !byHand.job
+    ? byHand.hours
+      ? "lastJob"
+      : "lastFilled"
+    : byHand.hours
+      ? null
+      : "lastHours";
 
 // What a new shift still lacks, by its sentence (i18n, crew.form); null once it has both.
 export const lacking = (
@@ -165,6 +180,14 @@ export function restoreOf(shift: WeekShift, mint: () => string): CreateInput {
 // since, but for one someone has clocked in on meanwhile, shown as it is now.
 export const sheetShift = (held: WeekShift, week: Week | null): WeekShift =>
   week?.shifts.find((s) => s.id === held.id && s.locked) ?? held;
+
+// A shift as the office holds it after a save here, from the week read again since: null while
+// that read has not come, and once the shift is in this week no more.
+export const storedNow = (
+  week: Pick<Kept<Week>, "value" | "stale">,
+  id: string,
+): WeekShift | null =>
+  week.stale ? null : (week.value?.shifts.find((s) => s.id === id) ?? null);
 
 // A shift's sheet, saved: what is sent, and what Undo sends to put it back. Each says what
 // it saw, so neither writes over what somebody else changed meanwhile. The person and the

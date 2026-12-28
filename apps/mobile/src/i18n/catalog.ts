@@ -3,7 +3,6 @@
 // key missing from either language does not compile, and a test holds the two to the same
 // keys with nothing left blank (test/i18n.test.ts). No library: two objects.
 export type Catalog = {
-  loading: string;
   // A write in flight: the act named, never "Loading…".
   saving: string;
   retry: string;
@@ -15,6 +14,9 @@ export type Catalog = {
     ask: string;
     keep: string;
     discard: string;
+    // The same where a try got no answer, and it may have been saved.
+    askUnknown: string;
+    leave: string;
     // After why a save was not made, where the sign-in ended: the form is as it was left.
     kept: string;
     // Before it over a form that offers the way back in itself (ui/sign-in-act.tsx).
@@ -94,6 +96,7 @@ export type Catalog = {
     offerBody: (name: string) => string;
     prompt: string;
     turnOn: (name: string) => string;
+    turningOn: string;
     notNow: string;
     failed: string;
     meLabel: (name: string) => string;
@@ -114,16 +117,20 @@ export type Catalog = {
   // An admin's screen with no connection, showing the last answer it kept and its time
   // (admin/kept.ts): with the day too when that answer is not today's.
   kept: {
-    // Why the answer shown is an older one, on a phone that has a connection; on one that has
-    // none it is sync.offline. It stands under a greyed button too.
+    // Why the answer shown is an older one, or there is none, on a phone that has a connection;
+    // on one that has none it is sync.offline.
     noAnswer: string;
     // When that answer arrived: today, or on another day.
     stood: (time: string) => string;
     stoodOn: (day: string, time: string) => string;
     // After it, on a phone with no connection.
     readsAgain: string;
-    // Under a button that changes something, greyed on a phone with no connection.
+    // After `noAnswer`, where this phone keeps no answer to show.
+    nothing: string;
+    // Over a button that changes something, greyed on a phone with no connection; and on one
+    // the office's system did not answer.
     needsConnection: string;
+    needsAnswer: string;
   };
   // Schedule, admins only: the crew's week a day at a time (app/(tabs)/schedule.tsx). A
   // change is said in a toast with Undo, in the office's words (apps/web's schedule).
@@ -155,7 +162,9 @@ export type Catalog = {
     did: {
       added: (name: string, day: string) => string;
       moved: (name: string, day: string) => string;
-      // `hours`: a range as `today.shiftHours` writes it.
+      // Until the week is read again; and then with the hours it holds, a range as
+      // `today.shiftHours` writes it.
+      edited: (name: string) => string;
       changed: (name: string, hours: string) => string;
       removed: (name: string, day: string) => string;
     };
@@ -359,8 +368,8 @@ export type Catalog = {
     types: { started: string; paused: string; resumed: string; ended: string };
     // When one saved on this phone goes out.
     unsent: string;
-    // Why, and what to do, for every code a phone's own entry can get (a test holds it).
-    // Each says to message the office on WhatsApp: the button under it is the logo alone.
+    // Why, and what to do on the phone, for every code a phone's own entry can get (a test
+    // holds it). What to ask of the office comes after it, below.
     refusals: {
       not_scheduled: string;
       // By what was tapped: that is what to do again. `since`: the clock has moved on, and
@@ -382,8 +391,16 @@ export type Catalog = {
       id_conflict: string;
       not_permitted: string;
       invalid_record: string;
+      // After what to ask, below.
       other: (code: string) => string;
     };
+    // What to ask of the office after a refusal: to add hours it does not have, or to check
+    // those it has. On WhatsApp, whose button under the words is the logo alone, or where the
+    // office has set no number to write to.
+    askAdd: string;
+    askAddNoChat: string;
+    askCheck: string;
+    askCheckNoChat: string;
   };
   sync: {
     upToDate: string;
@@ -445,8 +462,9 @@ export type Catalog = {
     // Each list's heading names its span, once; in few words on a small phone.
     shifts: string;
     shiftsShort: string;
+    // In the list's place where no shift is ahead, which the band's line says: whom to write
+    // to or, where the office has set no number, whom to ask.
     empty: string;
-    // The same, where the office has set no number to write to.
     emptyNoChat: string;
     today: string;
     hours: string;
@@ -485,8 +503,8 @@ export type Catalog = {
     unsentBody: string;
   };
   // Before the phone first asks for location (app/location-page.tsx): fixed words that only
-  // the owner changes; test/i18n.test.ts exempts them from its word rules. A paragraph ends
-  // at an empty line, here and in `arrival.body`.
+  // the owner changes, as he does `arrival.body`; test/i18n.test.ts exempts them from its word
+  // rules. A paragraph ends at an empty line in both.
   locationPage: {
     title: string;
     body: string;
@@ -612,8 +630,11 @@ export type Catalog = {
       pickBoth: string;
       pickPerson: string;
       pickJob: string;
-      // Between who and the job: what the person's latest shift has filled in.
+      // Between who and the job: what the person's latest shift has filled in, both or the
+      // one that was left to it (admin/schedule.ts, filledIn).
       lastFilled: string;
+      lastJob: string;
+      lastHours: string;
       // The people could not be read: nobody to choose.
       noPeople: string;
     };

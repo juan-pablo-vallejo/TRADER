@@ -35,6 +35,7 @@ import { AskOffice } from "../../ask-office";
 import { heldPhone, signInPhone as shownNumber } from "../../format";
 import { useStrings } from "../../i18n";
 import { ToneIcon } from "../../status-badge";
+import { useServed } from "../../use-served";
 import styles from "../auth.module.css";
 import google from "./google-button.module.css";
 import { endingOf, keptFrom, readKept, writeKept } from "./last-address";
@@ -68,13 +69,14 @@ const CLERK_LOAD_WAIT_MS = 10_000;
 // or the wait is over with nothing loaded. Shared with the Google return (sso-callback).
 export function useClerkStalled(): boolean {
   const clerk = useClerk();
+  const served = useServed();
   const [late, setLate] = useState(false);
   useEffect(() => {
     if (clerk.loaded) return;
     const timer = window.setTimeout(() => setLate(true), CLERK_LOAD_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [clerk.loaded]);
-  return !clerk.loaded && (late || clerk.status === "error");
+  return !served && !clerk.loaded && (late || clerk.status === "error");
 }
 
 // How long a step waits for the sign-in it needs to be the one Clerk's library holds
@@ -109,6 +111,8 @@ export function SignInForm({
   const { t } = useStrings();
   const s = t.signInForm;
   const clerk = useClerk();
+  // What the form says of Clerk: on its way, until the page is the browser's (use-served.ts).
+  const loaded = !useServed() && clerk.loaded;
   const { signIn } = useSignIn();
   const [typed, setTyped] = useState("");
   // Where the code went, once one has: the form is then on its second step.
@@ -401,14 +405,14 @@ export function SignInForm({
     </>
   );
   // While Clerk is on its way the buttons wait, and say so: never disabled with no word.
-  const getting = !clerk.loaded && shown === null && (
+  const getting = !loaded && shown === null && (
     <p className={styles.waiting} role="status">
       {s.gettingReady}
     </p>
   );
   const invalid = note !== null && ABOUT_THE_FIELD.has(note);
   // Until Clerk has loaded there is nothing to send a code with.
-  const idle = busy || !clerk.loaded;
+  const idle = busy || !loaded;
 
   if (sentTo === null) {
     return (

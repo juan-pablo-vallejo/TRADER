@@ -147,8 +147,8 @@ export type Outcome<A> =
   | { outcome: "done"; answer: A }
   // The server said no: its answer carries the code.
   | { outcome: "refused"; answer: A }
-  // No answer came.
-  | { outcome: "failed" };
+  // No answer came, for the reason the call threw.
+  | { outcome: "failed"; error: unknown };
 
 // Draws the change, sends it, and puts its shift back as it was unless the server took it.
 // The others stay as they are by then: an answer can be waited for while more is changed.
@@ -172,10 +172,10 @@ export async function attempt<A extends { result: string }>(
   let answer: A;
   try {
     answer = await send();
-  } catch {
+  } catch (error) {
     putBack();
     void cache.refresh();
-    return { outcome: "failed" };
+    return { outcome: "failed", error };
   }
   if (answer.result === "rejected") {
     putBack();

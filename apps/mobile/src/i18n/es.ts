@@ -14,7 +14,6 @@ const counted = (seconds: number) => String(seconds).padStart(2, FIGURE);
 const nb = (time: string) => String(time).replace(/ /g, NBSP);
 
 export const es: Catalog = {
-  loading: "Cargando…",
   saving: "Guardando…",
   retry: "Intentar de nuevo",
   sheet: {
@@ -22,6 +21,8 @@ export const es: Catalog = {
     ask: "Lo que cambiaste aquí no está guardado. ¿Descartarlo?",
     keep: "Seguir editando",
     discard: "Descartar",
+    askUnknown: "No pudimos saber si esto se guardó. ¿Salir sin intentarlo de nuevo?",
+    leave: "Salir",
     kept: "Lo que elegiste se queda aquí.",
     signInEnded: "El sistema de la oficina no aceptó este inicio de sesión.",
     cancel: "Cancelar",
@@ -38,7 +39,7 @@ export const es: Catalog = {
     badAddress: "Escribe un número de celular de diez dígitos o un correo.",
     codeTitle: "Escribe el código",
     codeTexted: (number) => `Lo enviamos por mensaje de texto al ${number}.`,
-    codeEmailed: "Lo enviamos por correo a",
+    codeEmailed: `Lo enviamos por correo${NBSP}a`,
     code: "Código",
     digits: (count) => `${count} dígitos`,
     checking: "Revisando…",
@@ -81,12 +82,17 @@ export const es: Catalog = {
       "Inicio de sesión de desarrollo: no se envía ningún código, y el código es 123456. No está en una versión publicada.",
   },
   biometric: {
-    names: { faceId: "Face ID", touchId: "Touch ID", fingerprint: "huella digital" },
+    names: {
+      faceId: `Face${NBSP}ID`,
+      touchId: `Touch${NBSP}ID`,
+      fingerprint: "huella digital",
+    },
     offerTitle: "Inicia sesión más rápido",
     offerBody: (name) =>
       `La próxima vez, inicia sesión con ${name} en lugar de un código. También sirve la clave de desbloqueo de tu teléfono.`,
     prompt: "Iniciar sesión en TRADER",
     turnOn: (name) => `Activar ${name}`,
+    turningOn: "Activando…",
     notNow: "Ahora no",
     failed: "No se pudo completar. Puedes activarlo después en la pestaña Yo.",
     meLabel: (name) => `Iniciar sesión con ${name}`,
@@ -107,7 +113,9 @@ export const es: Catalog = {
     stood: (time) => end(`Así estaba a ${las(time)} ${nb(time)}`),
     stoodOn: (day, time) => end(`Así estaba el ${day} a ${las(time)} ${nb(time)}`),
     readsAgain: "Se vuelve a leer cuando este teléfono llegue a la oficina.",
+    nothing: "No se muestra nada hasta que responda.",
     needsConnection: "Un cambio necesita conexión.",
+    needsAnswer: "Un cambio necesita respuesta del sistema.",
   },
   schedule: {
     title: "Horario",
@@ -127,7 +135,7 @@ export const es: Catalog = {
     remove: "Quitar el turno",
     lockedExplain:
       "Alguien marcó entrada en este turno, así que su obra, su día y su inicio quedan fijos. Puede terminar antes. Las horas registradas no cambian: marca salida en su propio teléfono.",
-    endEarlyAt: "Termina a las",
+    endEarlyAt: "Termina",
     endEarly: "Terminar antes",
     endedEarly: "El turno ahora termina antes.",
     notAfterStart: "Elige una hora posterior al inicio del turno.",
@@ -135,6 +143,7 @@ export const es: Catalog = {
     did: {
       added: (name, day) => `Turno agregado para ${name} el ${day}.`,
       moved: (name, day) => `El turno de ${name} se movió al ${day}.`,
+      edited: (name) => `El turno de ${name} cambió.`,
       // The range begins with "De", which inside a sentence has no capital.
       changed: (name, hours) =>
         end(`El turno de ${name} cambió: ${hours}`.replace(/: De(?=\s)/, ": de")),
@@ -333,41 +342,33 @@ export const es: Catalog = {
     },
     unsent: "Se enviará cuando TRADER esté abierto y haya conexión.",
     refusals: {
-      not_scheduled:
-        "No tenías turno en esa obra a esa hora. Escribe a la oficina por WhatsApp para que agregue tus horas.",
+      not_scheduled: "No tenías turno en esa obra a esa hora.",
       time_in_future: {
         started:
-          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a marcar entrada. Escribe a la oficina por WhatsApp para que revise tus horas.",
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a marcar entrada.",
         paused:
-          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a empezar el descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a empezar el descanso.",
         resumed:
-          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a terminar el descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a terminar el descanso.",
         ended:
-          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a marcar salida. Escribe a la oficina por WhatsApp para que revise tus horas.",
-        since:
-          "El reloj de este teléfono estaba adelantado. Pon la hora en automático. Escribe a la oficina por WhatsApp para que revise tus horas.",
+          "El reloj de este teléfono estaba adelantado. Pon la hora en automático y vuelve a marcar salida.",
+        since: "El reloj de este teléfono estaba adelantado. Pon la hora en automático.",
       },
-      session_already_open:
-        "Ya habías marcado entrada. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      no_open_session:
-        "No habías marcado entrada. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      already_paused:
-        "Ya estabas en descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      not_paused:
-        "No estabas en descanso. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      breaks_following_event:
-        "La oficina ya tenía un registro posterior. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      job_id_mismatch:
-        "Habías marcado entrada en otra obra. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      id_conflict:
-        "La oficina ya tenía otro registro en su lugar. Escribe a la oficina por WhatsApp para que revise tus horas.",
-      not_permitted:
-        "Esa obra está cerrada. Escribe a la oficina por WhatsApp para que agregue tus horas.",
-      invalid_record:
-        "No se pudo leer. Escribe a la oficina por WhatsApp para que agregue tus horas.",
-      other: (code) =>
-        `Escribe a la oficina por WhatsApp para que agregue tus horas. Diles: ${code}.`,
+      session_already_open: "Ya habías marcado entrada.",
+      no_open_session: "No habías marcado entrada.",
+      already_paused: "Ya estabas en descanso.",
+      not_paused: "No estabas en descanso.",
+      breaks_following_event: "La oficina ya tenía un registro posterior.",
+      job_id_mismatch: "Habías marcado entrada en otra obra.",
+      id_conflict: "La oficina ya tenía otro registro en su lugar.",
+      not_permitted: "Esa obra está cerrada.",
+      invalid_record: "No se pudo leer.",
+      other: (code) => `Diles: ${code}.`,
     },
+    askAdd: "Escribe a la oficina por WhatsApp para que agregue tus horas.",
+    askAddNoChat: "Pídele a la oficina que agregue tus horas.",
+    askCheck: "Escribe a la oficina por WhatsApp para que revise tus horas.",
+    askCheckNoChat: "Pídele a la oficina que revise tus horas.",
   },
   sync: {
     upToDate: "Todo está enviado.",
@@ -429,8 +430,8 @@ export const es: Catalog = {
     staleSignIn: "Puede estar desactualizado. Inicia sesión de nuevo para revisarlo.",
     shifts: "Tus turnos, las próximas dos semanas",
     shiftsShort: "Tus turnos, próximas 2 semanas",
-    empty: "No tienes turnos. Escribe a la oficina por WhatsApp.",
-    emptyNoChat: "No tienes turnos. Pregunta a la oficina.",
+    empty: "Escribe a la oficina por WhatsApp.",
+    emptyNoChat: "Pregunta a la oficina.",
     today: "Hoy",
     hours: "Tus horas, las últimas dos semanas",
     hoursShort: "Tus horas, últimas 2 semanas",
@@ -569,6 +570,8 @@ export const es: Catalog = {
       pickPerson: "Elige una persona.",
       pickJob: "Elige una obra.",
       lastFilled: "Están puestas su última obra y sus horas.",
+      lastJob: "Está puesta su última obra.",
+      lastHours: "Están puestas sus últimas horas.",
       noPeople: "No se pudo leer el equipo. Revisa tu conexión e inténtalo de nuevo.",
     },
     refusal: {
@@ -621,7 +624,7 @@ export const es: Catalog = {
     invalid: "Escribe un correo completo.",
     send: "Envíame un código",
     sending: "Enviando…",
-    codeTitle: (email) => `Escribe el código que enviamos a ${email}`,
+    codeTitle: (email) => `Escribe el código que enviamos${NBSP}a\n${email}`,
     codeHelp: "Sirve durante 10 minutos.",
     code: "Código",
     add: "Agregar el correo",

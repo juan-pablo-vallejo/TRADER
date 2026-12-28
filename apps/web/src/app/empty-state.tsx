@@ -2,6 +2,7 @@
 // first the main one. Its own file so failure.tsx and clerk-session.tsx can both draw it
 // without importing each other.
 import controls from "./controls.module.css";
+import { leavesFocus } from "./toast";
 
 export function EmptyState({
   text,
@@ -14,7 +15,7 @@ export function EmptyState({
   second?: React.ReactNode;
 }) {
   return (
-    <div className={controls.empty}>
+    <div ref={leavesFocus} className={controls.empty}>
       <p className="body">{text}</p>
       {second === undefined ? (
         action

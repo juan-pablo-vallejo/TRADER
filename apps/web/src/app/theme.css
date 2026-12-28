@@ -76,6 +76,9 @@
   --pinned-head: var(--head);
   --pinned-strip: 0px;
   --pinned-names: 0px;
+  /* How far inside a scroller's two ends that is counted from: half a field. A browser may
+     bring a field's words into view, and not its edge (Safari, and Chrome a date's). */
+  --half-field: calc(var(--target) / 2);
   /* Where a narrow window's record starts: right under the header, or at the window's top
      where the header goes with the page (side-panel.module.css). */
   --under-head: var(--pinned-head);
@@ -151,6 +154,9 @@
   --text-fact-line: 30px;
   --text-band: 30px;
   --text-band-line: 36px;
+  /* How far that face reaches out of its line, over it and under it: a target beside a title
+     stands clear of so much. */
+  --text-band-over: 5px;
   /* The narrowest a line of words takes before its neighbour wraps under it (Today), the
      dates between a week's two arrows, Schedule's column of names, and the least a customer's
      name keeps beside a job's. */
@@ -176,7 +182,12 @@
   --select-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%234b5563' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
   --select-mark-width: 12px;
   --check: 24px;
+  /* A placeholder's bar: how tall, and how wide in a figure's place on the band. The least
+     an amount takes there where three share a phone's line: $1,000.00 as they are set, and a
+     little over. */
   --placeholder-bar: 10px;
+  --figure-bar: 64px;
+  --figure-min: 108px;
   --badge: 24px;
   --text-badge: 13px;
   --text-badge-line: 16px;
@@ -273,11 +284,12 @@
    office is narrow, one column with its navigation in a menu; from it wide, a laptop, so
    15 px text and 36 px controls. 1,024 px: from it each fact of a list has a column of its
    own, and Hours' dates share one row with their controls; under it a second fact stands
-   under the first. 1,200 px: from it Hours and Today have a second column. A list's own
-   column is asked one width, 700 px: a table from it, cards under it; and Hours' column a
-   second, 336 px: a week's seven days in one row from it, four and three under it. A query
-   cannot read a custom property, so each module writes the number; the sizes themselves
-   change here and nowhere else. */
+   under the first. 1,200 px: from it Hours, Today, a job and an invoice have a second column,
+   and in Invoices the job and the day of issue have theirs. A list's own column is asked one
+   width, 700 px: a table from it, cards under it; and Hours' column a second, 336 px: a
+   week's seven days in one row from it, four and three under it. A query cannot read a custom
+   property, so each module writes the number; the sizes themselves change here and nowhere
+   else. */
 @media (min-width: 768px) {
   :root {
     --gutter: 32px;
@@ -307,7 +319,6 @@
 @media (width < 768px) {
   :root {
     --at-foot: var(--panel-now, var(--bar-now, 0px));
-    scroll-padding-bottom: var(--at-foot);
   }
 }
 @media (min-width: 1200px) {
@@ -493,6 +504,22 @@ summary {
 [open] > summary {
   transition-duration: 0s;
 }
+/* Windows' high contrast (forced colours) takes every ground and shadow away. What is chosen,
+   a filter, a day, a shift, a line of the search, or the row whose record is open, keeps an
+   edge of its own there, thicker than its neighbours'. What has the focus has its ring. */
+@media (forced-colors: active) {
+  :where(
+    [aria-pressed="true"],
+    [aria-selected="true"],
+    [data-shift][aria-current],
+    tr[aria-current] > td:first-child,
+    td[data-chosen]
+  ) {
+    --edge: calc(var(--rule) + var(--hairline));
+    outline: var(--edge) solid;
+    outline-offset: calc(-1 * var(--edge));
+  }
+}
 /* A row the person's own act just added to a list or changed in it fades in, alone and once,
    so the eye finds it (use-fresh-rows.ts). Opacity only: a table row does not take a
    transform in every engine. */
@@ -524,6 +551,14 @@ tbody tr {
   border-radius: var(--radius-small);
   background: var(--neutral-tint);
   animation: appears var(--bars) ease-in var(--wait) both;
+}
+/* So does the line that says a page is asked for again (failure.tsx), once the wait is over. */
+[data-checking] {
+  animation: appears var(--bars) ease-in both;
+}
+/* On the navy it is a white wash. */
+[data-navy] [data-bar] {
+  background: var(--on-navy-press);
 }
 @keyframes appears {
   from {

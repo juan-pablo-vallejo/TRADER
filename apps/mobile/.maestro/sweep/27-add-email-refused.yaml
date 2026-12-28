@@ -17,18 +17,19 @@ appId: app.jpteq.trader
       id: "add-email-address"
     timeout: 20000
 # At the largest text (its foot has no Cancel) the field is the last of what scrolls, and may
-# lie behind the foot, which Maestro counts as in view: down to the end.
+# lie behind the foot, which Maestro counts as in view: down to the end. Each swipe starts and
+# ends in what scrolls, on every phone: one on the shade over a low sheet would close it.
 - runFlow:
     when:
       notVisible:
         id: "add-email-cancel"
     commands:
       - repeat:
-          times: 2
+          times: 4
           commands:
             - swipe:
-                start: 3%, 50%
-                end: 3%, 30%
+                start: 3%, 75%
+                end: 3%, 64%
                 duration: 500
 # A tap made as the sheet settles can leave the field without focus, and the address typed
 # goes nowhere (the iPhone 17 Pro Max at the largest text): typed again until it is there.

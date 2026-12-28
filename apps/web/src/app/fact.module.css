@@ -30,6 +30,13 @@
   grid-column: 1 / -1;
   min-width: 0;
 }
+/* A refusal, over the button. */
+.note:has([role="alert"]) {
+  order: -1;
+}
+.note [role="alert"] {
+  margin-top: 0;
+}
 .choice {
   padding: var(--space-1) 0;
 }

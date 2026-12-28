@@ -3,9 +3,8 @@
 // Schedule, Invoices, Crew and Me. Which exist is the last pull's to say: before it, a
 // person is shown a worker's. It opens on Today for everyone. Nobody signed in is sent to
 // sign in.
-import { Ionicons } from "@expo/vector-icons";
-import { type ErrorBoundaryProps, Redirect, Tabs } from "expo-router";
-import { useState } from "react";
+import { type ErrorBoundaryProps, Redirect, Tabs, useSegments } from "expo-router";
+import { useLayoutEffect, useState } from "react";
 import { type ColorValue, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,11 +13,12 @@ import { ArrivalProvider } from "../../arrival";
 import { useStrings } from "../../i18n";
 import { failureReference, reportScreenFailure } from "../../report";
 import { Fallback } from "../../ui/fallback";
+import { Icon } from "../../ui/icon";
 import { Text } from "../../ui/text";
 import { RemindersProvider } from "../../reminders";
 import { useSession } from "../../session";
 import { SyncProvider, useSync } from "../../sync/provider";
-import { updateScreen, updateStands } from "../../sync/today";
+import { clockHold, frontOf, updateScreen, updateStands } from "../../sync/today";
 import { UpdateRequired } from "../../ui/update-required";
 import { color, grows, size, type } from "../../theme";
 
@@ -35,12 +35,17 @@ const icon =
     color: ColorValue;
     size: number;
   }) => (
-    <Ionicons
+    <Icon
       name={focused ? name : `${name}-outline`}
       size={size}
       color={typeof tint === "string" ? tint : undefined}
+      most={null}
     />
   );
+
+// A tab's word is its name for a screen reader too: an iPhone's would else be named in
+// English, "Week, tab, 2 of 3", whatever the app's language.
+const named = (word: string) => ({ title: word, tabBarAccessibilityLabel: word });
 
 export default function TabsLayout() {
   const { session } = useSession();
@@ -79,6 +84,11 @@ function AppTabs() {
     unsent: where.unsent,
     loaded: snapshot !== null,
   });
+  // What is in front, the update's screen included: Today's clock buttons take no press for a
+  // second after a page gives way to them (sync/today.ts, tapHold).
+  const tab = frontOf(useSegments());
+  const front = update === null ? tab : "page";
+  useLayoutEffect(() => clockHold.front(front), [front]);
   const insets = useSafeAreaInsets();
   // How far the tab's word has grown with the phone's text, to its cap.
   const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.tab));
@@ -131,7 +141,7 @@ function AppTabs() {
           <Tabs.Screen
             name="today"
             options={{
-              title: t.tabs.today,
+              ...named(t.tabs.today),
               tabBarButtonTestID: "tab-today",
               tabBarIcon: icon("time"),
             }}
@@ -139,7 +149,7 @@ function AppTabs() {
           <Tabs.Screen
             name="week"
             options={{
-              title: t.tabs.week,
+              ...named(t.tabs.week),
               tabBarButtonTestID: "tab-week",
               tabBarIcon: icon("calendar"),
               // A worker's own week: an admin is never scheduled, and has Schedule.
@@ -149,7 +159,7 @@ function AppTabs() {
           <Tabs.Screen
             name="schedule"
             options={{
-              title: t.tabs.schedule,
+              ...named(t.tabs.schedule),
               tabBarButtonTestID: "tab-schedule",
               tabBarIcon: icon("calendar"),
               href: admin ? "/schedule" : null,
@@ -158,7 +168,7 @@ function AppTabs() {
           <Tabs.Screen
             name="invoices"
             options={{
-              title: t.tabs.invoices,
+              ...named(t.tabs.invoices),
               tabBarButtonTestID: "tab-invoices",
               tabBarIcon: icon("document-text"),
               href: admin ? "/invoices" : null,
@@ -167,7 +177,7 @@ function AppTabs() {
           <Tabs.Screen
             name="crew"
             options={{
-              title: t.tabs.crew,
+              ...named(t.tabs.crew),
               tabBarButtonTestID: "tab-crew",
               tabBarIcon: icon("people"),
               // Admins only: for anyone else the tab does not exist.
@@ -177,7 +187,7 @@ function AppTabs() {
           <Tabs.Screen
             name="me"
             options={{
-              title: t.tabs.me,
+              ...named(t.tabs.me),
               tabBarButtonTestID: "tab-me",
               tabBarIcon: icon("person"),
             }}

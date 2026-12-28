@@ -2,13 +2,15 @@
 
 // The second column of Hours in a wide window, where a day opens (day-panel.tsx): with none
 // open, the days that ask for a look, one row each, by the panel's own order. The same answer
-// as the table, so a filter narrows both. Its ground stands from the page's first draw, so a
-// day the address opens takes a place that is already there; in a window without the room it
-// is not drawn (day-pane.module.css).
-import { asksForLook } from "@trader/api/contract";
+// as the table, so a filter narrows both. Its ground and its title stand from the page's first
+// draw, so a day the address opens takes a place that is already there; in a window without
+// the room it is not drawn (day-pane.module.css).
+import { asksForLook, dayIn } from "@trader/api/contract";
 import { useId, useRef } from "react";
 
 import { useStrings } from "../../i18n";
+import { Bars } from "../../loading-rows";
+import { useInstant } from "../../now";
 import { useListTop } from "../../side-panel";
 import { FlagWords } from "../../status-badge";
 import { usePane } from "../../use-wide";
@@ -18,6 +20,7 @@ import {
   dayKey,
   daysSentLater,
   isWeek,
+  stillOpen,
   type Hours,
   type Range,
 } from "./hours-view";
@@ -36,6 +39,7 @@ export function DayPane({
   onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f } = useStrings();
+  const { at } = useInstant();
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useListTop(ref, usePane());
@@ -44,18 +48,27 @@ export function DayPane({
   const dayOf = isWeek(range) ? f.weekColumn : f.weekDay;
   return (
     <div ref={ref} className={styles.pane}>
-      {!covered && answer !== undefined && (
+      {!covered && (
         <section aria-labelledby={titleId}>
           <div className={styles.head}>
             <h2 id={titleId} className="title">
               {t.week.asksForLook}
             </h2>
             <p className="secondary">
-              {t.week.askingDays(asking.length, f.range(range.from, range.to, false))}
+              {answer === undefined
+                ? "\u00a0"
+                : t.week.askingDays(asking.length, f.range(range.from, range.to, false))}
             </p>
           </div>
-          {asking.length === 0 ? (
-            <p className={`body ${styles.none}`}>{t.week.emptyFlagged}</p>
+          {answer === undefined ? (
+            [0, 1, 2].map((row) => <Bars key={row} />)
+          ) : asking.length === 0 ? (
+            // Whose clock was left open is said over the table, with a flag of its own.
+            <p className={`body ${styles.none}`}>
+              {stillOpen(answer, dayIn(new Date(at), answer.timezone)).left.length > 0
+                ? t.week.nothingElseFlagged
+                : t.week.emptyFlagged}
+            </p>
           ) : (
             <ul>
               {asking.map(({ worker, day }) => (

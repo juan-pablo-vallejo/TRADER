@@ -46,9 +46,12 @@
 }
 .foot {
   bottom: 0;
-  margin-top: auto;
   padding: var(--space-3) var(--inside);
   border-top: var(--hairline) solid var(--border);
+}
+/* At the pane's end, however few the rows over it. */
+.pane .foot {
+  margin-top: auto;
 }
 .none {
   padding: var(--inside);

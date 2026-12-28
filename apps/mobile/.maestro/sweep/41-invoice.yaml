@@ -1,18 +1,12 @@
 # One invoice, over the list: what is owed, its lines, payments and emails, and its three
-# actions.
+# actions. Opened from the list's top: the step before leaves the list at its end, where a
+# tall row's name can start under the band.
 appId: app.jpteq.trader
 ---
 - runFlow:
-    file: close-sheets.yaml
-# Its title's top edge, the one part sure to be above the tab bar (16-crew-person.yaml).
-- runFlow:
-    file: over-foot.yaml
+    file: bill-open.yaml
     env:
-      NAME: "invoices-row-0-title.*"
-      TAB: "tab-invoices"
-- tapOn:
-    id: "invoices-row-0-title.*"
-    point: "50%,0%"
+      ROW: "0"
 - extendedWaitUntil:
     visible:
       id: "invoice-figures"

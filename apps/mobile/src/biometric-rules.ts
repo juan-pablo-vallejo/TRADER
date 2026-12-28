@@ -68,11 +68,13 @@ export const keyIsGone = (refused: boolean, reason: Unavailable | null): boolean
   refused || (reason !== null && canHoldKey(reason));
 
 // Me's switch for it: on when this person's key is here, offered wherever one could be.
+// `untold`: nobody can say, as before the provider has started (biometrics.ts).
 export function keySwitch(
   reason: Unavailable | null,
   keyFor: string | null,
   who: string,
-): "on" | "off" | "absent" {
+): "on" | "off" | "absent" | "untold" {
+  if (reason === "environment_unavailable") return "untold";
   if (!canHoldKey(reason)) return "absent";
   return reason === null && keyFor === who ? "on" : "off";
 }

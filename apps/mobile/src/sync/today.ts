@@ -82,7 +82,8 @@ function marksOf(
 // every break start and end the phone knows of, to `now`. The pull's events first, then
 // the records it does not show yet, in the order they happened. An entry the office
 // replaced is read in its corrected form only on the next pull's own hours (Week): this is
-// a running timer, and it never claims to be payroll.
+// a running timer, and it never claims to be payroll. A `now` read before the last of them
+// takes nothing back from what is already worked, as in the hours below.
 export function sessionWorkedMs(
   data: PullOutput,
   records: readonly OutboxRecord[],
@@ -106,8 +107,8 @@ export function sessionWorkedMs(
       workingSince = mark.at;
     }
   }
-  if (workingSince !== null) worked += now - workingSince;
-  return Math.max(0, worked);
+  if (workingSince !== null) worked += Math.max(0, now - workingSince);
+  return worked;
 }
 
 type Session = PullOutput["sessions"][number];
@@ -488,12 +489,26 @@ export const checkedStands = (before: boolean, where: Waiting): boolean =>
 export const chipWord = (where: Waiting): ChipState | "refused" =>
   where.state === "attention" && where.unanswered !== null ? "refused" : where.state;
 
-// Why sending is held, in words. That entries are saved on this phone is said only while one
-// waits here: with nothing unsent the words claim none.
+// The number behind that word, of what the word names: how many were refused, where more
+// than one was; else how many are not sent yet. Null where it needs none.
+export const chipCount = (where: Waiting): number | null => {
+  if (chipWord(where) === "refused") return where.refused > 1 ? where.refused : null;
+  return where.unsent > 0 ? where.unsent : null;
+};
+
+// Why sending is held, in words: that the phone has no connection, only where the phone itself
+// says so. That entries are saved on this phone is said only while one waits here: with nothing
+// unsent the words claim none.
 export function heldWords(
   held: Held,
   unsent: number,
-  { sync, today, update }: Pick<Catalog, "sync" | "today" | "update">,
+  online: boolean | null,
+  {
+    kept: page,
+    sync,
+    today,
+    update,
+  }: Pick<Catalog, "kept" | "sync" | "today" | "update">,
 ): string {
   const kept = unsent > 0;
   switch (held) {
@@ -506,8 +521,10 @@ export function heldWords(
     // Only with an entry waiting (waiting, above).
     case "read_only":
       return sync.readOnly;
-    case "offline":
-      return kept ? `${sync.offline} ${sync.keptHere}` : sync.offline;
+    case "offline": {
+      const why = online === false ? sync.offline : page.noAnswer;
+      return kept ? `${why} ${sync.keptHere}` : why;
+    }
   }
 }
 
@@ -567,27 +584,51 @@ export function noShiftWords(
   return { kind: "later", said, old };
 }
 
-// Today's clock buttons: a press does nothing for a second after a tap was saved. The button
-// under the finger has just become another one (Start break is End break, Clock out is Clock
-// in), and the second of two quick taps would undo the first. Both times are the phone's
-// clock: one set back since holds nothing, so the buttons never stay dead.
+// What stands in front of a person: Today, another tab, or a page a press takes away: sign-in,
+// an offer, the page about the location, a link to no screen. The app's index and the address
+// Google's sheet comes back to draw nothing and lead on, so they are passed over.
+export type Front = "today" | "tab" | "page";
+export function frontOf([first, second]: readonly string[]): Front | null {
+  if (first === undefined || first === "sso-callback") return null;
+  if (first !== "(tabs)") return "page";
+  return second === "today" ? "today" : "tab";
+}
+
+// Today's clock buttons: a press does nothing for a second after a tap was saved, and for a
+// second after a page gave way to Today. The button under the finger has just become another
+// one (Start break is End break, Clock out is Clock in, a page's Not now is Clock in), and the
+// second of two quick taps would undo the first, or clock in a person who said no more than
+// Not now. Neither the app's own opening nor a tab's press holds anything. The times are the
+// phone's clock: one set back since holds nothing, so the buttons never stay dead.
 const HOLD_MS = 1000;
 export function tapHold(now: () => number): {
   // A tap was written.
   saved: () => void;
+  // What stands in front, told each time it changes.
+  front: (what: Front | null) => void;
   press: (act: () => void) => void;
 } {
-  let savedAt: number | null = null;
+  let since: number | null = null;
+  let before: Front | null = null;
+  const begin = () => {
+    since = now();
+  };
   return {
-    saved: () => {
-      savedAt = now();
+    saved: begin,
+    front: (what) => {
+      if (what === null) return;
+      if (before === "page" && what === "today") begin();
+      before = what;
     },
     press: (act) => {
       const at = now();
-      if (savedAt === null || at < savedAt || at - savedAt >= HOLD_MS) act();
+      if (since === null || at < since || at - since >= HOLD_MS) act();
     },
   };
 }
+// The app's own: Today presses through it, and the layouts and what stands in for a screen
+// (app/_layout, app/(tabs)/_layout, ui/fallback) tell it what is in front.
+export const clockHold = tapHold(() => Date.now());
 
 // The jobs a start or a switch may name, in name order, as Crew and the office list them. The
 // pull carries the archived jobs of the person's own hours as well, for their names alone.
@@ -655,16 +696,17 @@ export function mapsLink(address: string, platform: "ios" | "android" | string):
 
 // Why Today has nothing to show: no pull has ever reached this phone. The session refused
 // first, since signing in again is then the only way; then what the last cycle met. A
-// connection is asked for only when the server was not reached. Null before the first
+// connection is asked for only where the phone itself says it has none. Null before the first
 // cycle ends: still loading.
 export type NothingLoaded = "sign_in" | "update" | "paused" | "offline" | "failed";
 export function nothingLoaded(
   last: CycleResult | null,
   refused: boolean,
+  online: boolean | null,
 ): NothingLoaded | null {
   if (refused) return "sign_in";
   if (last === null) return null;
-  if (last.outcome === "unreachable") return "offline";
+  if (last.outcome === "unreachable") return online === false ? "offline" : "failed";
   if (last.outcome === "held") return last.state === "paused" ? "paused" : "update";
   return "failed";
 }
@@ -725,11 +767,18 @@ export const sendNowHeld = (input: {
 }): boolean => input.syncing || (input.unsent > 0 && input.online === false);
 
 // The main button of the sheet the chip opens. Sign in again while the server refuses the
-// sign-in: until then a send and a check are refused alike. Else Send now with an entry
+// sign-in: until then a send and a check are refused alike. None while it asks for a newer
+// build: this one gets the same answer however often it asks. Else Send now with an entry
 // waiting, and Check now with none.
 export type SheetButton = "sign_in" | "send" | "check";
-export const sheetButton = (where: Waiting): SheetButton =>
-  where.held === "sign_in" ? "sign_in" : where.unsent > 0 ? "send" : "check";
+export const sheetButton = (where: Waiting): SheetButton | null =>
+  where.held === "sign_in"
+    ? "sign_in"
+    : where.held === "update"
+      ? null
+      : where.unsent > 0
+        ? "send"
+        : "check";
 
 // Whether Sign in again is greyed: on a phone with no connection by its own reading, as Send
 // now is. The sign-in screen could not let the person in, and behind it there is no clock.

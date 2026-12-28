@@ -70,6 +70,21 @@ export async function roleOf(asker: Asker, catalog: Catalog): Promise<Role | und
   return me?.role;
 }
 
+// Who asks, for the page that tells a refusal from a failure ((auth)/signed-out/page.tsx): their
+// role; nobody, where the API refuses them; unread, where it gave no answer.
+export async function whoOf(
+  asker: Asker,
+  catalog: Catalog,
+): Promise<Role | "nobody" | "unread"> {
+  const role = await roleOf(asker, catalog);
+  if (role !== undefined) return role;
+  // The API's own refusal, as a call on the server throws it.
+  const error: unknown = asker.queryClient.getQueryState(catalog.me.queryKey)?.error;
+  return (error as { code?: string } | null | undefined)?.code === "UNAUTHORIZED"
+    ? "nobody"
+    : "unread";
+}
+
 // The company's zone, from the shell's company read; null when it was not answered.
 async function zoneOf(
   asker: Asker,

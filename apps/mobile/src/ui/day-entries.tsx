@@ -1,31 +1,46 @@
 // The day's entries (sync/day-entries.ts) as a person reads them: what was pressed, when, and
 // where it stands, a sign and the chip's own word. Today lists them under the job, the newest
 // first; the sheet the chip opens writes its rows the same way (ui/sync-chip.tsx).
-import { Ionicons } from "@expo/vector-icons";
 import { type ReactNode, useEffect, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 
-import { dayName, DOT, timeOfDay } from "../format";
+import { dayName, DOT, parted, timeOfDay } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import { underEdge, useLayout } from "../layout";
 import type { DayEntry, EntryState } from "../sync/day-entries";
-import { border, color, grows, icon, space } from "../theme";
+import { border, color, icon, space } from "../theme";
 import { useBandFrame } from "./band-frame";
 import { text } from "./controls";
+import { Icon, type IconName } from "./icon";
 import { Card, Row } from "./rows";
 import { Text } from "./text";
 
-const SIGNS: Record<EntryState, { icon: keyof typeof Ionicons.glyphMap; ink: string }> = {
+const SIGNS: Record<EntryState, { icon: IconName; ink: string }> = {
   sent: { icon: "checkmark", ink: color.inkSecondary },
   saved: { icon: "phone-portrait-outline", ink: color.neutralInk },
   sending: { icon: "arrow-up-circle-outline", ink: color.activeInk },
   refused: { icon: "alert-circle", ink: color.problemInk },
 };
 
+// The two ends of an entry's line: what was pressed, and when; with its day, where given.
+export function useEnds(
+  zone: string,
+): (entry: Pick<DayEntry, "type" | "at">, day?: string) => [string, string] {
+  const { t, language } = useStrings();
+  return ({ type, at }, day) => {
+    const time = timeOfDay(at, zone, language);
+    return [
+      t.entry.types[type],
+      day === undefined ? time : `${dayName(day, language)}, ${time}`,
+    ];
+  };
+}
+
 export function EntryRow({
   testID,
   entry,
   zone,
+  under = false,
   day,
   job,
   note = null,
@@ -36,6 +51,8 @@ export function EntryRow({
   entry: Pick<DayEntry, "type" | "at" | "day" | "state">;
   // The company's.
   zone: string;
+  // The time under what was pressed, as in every row of its list (layout.ts, beside).
+  under?: boolean;
   // Where the entry's day is written: beside its time, beside its job, or nowhere, for one of
   // today's.
   day?: "time" | "job";
@@ -49,13 +66,11 @@ export function EntryRow({
 }) {
   const { t, language } = useStrings();
   const speech = useSpeech();
+  const huge = useLayout().text === "huge";
   const sign = SIGNS[entry.state];
   const word = t.sync.chip[entry.state];
-  const pressed = t.entry.types[entry.type];
-  const on = dayName(entry.day, language);
-  const time = timeOfDay(entry.at, zone, language);
-  const when = day === "time" ? `${on}, ${time}` : time;
-  const about = [day === "job" ? on : undefined, job].filter(
+  const [pressed, when] = useEnds(zone)(entry, day === "time" ? entry.day : undefined);
+  const about = [day === "job" ? dayName(entry.day, language) : undefined, job].filter(
     (part) => part !== undefined,
   );
   // Read whole in one stop, but where it holds something to press.
@@ -75,21 +90,15 @@ export function EntryRow({
       }
       style={[styles.row, entry.state === "refused" && styles.refused]}
     >
-      <View style={styles.first}>
+      <View style={!under && styles.first}>
         <Text style={text.bodyStrong}>{pressed}</Text>
         <Text style={[text.body, styles.figures]}>{when}</Text>
       </View>
-      {about.length > 0 && <Text style={text.secondary}>{about.join(DOT)}</Text>}
+      {about.length > 0 && (
+        <Text style={text.secondary} {...parted(about.join(DOT), huge)} />
+      )}
       <View style={styles.state}>
-        <Ionicons
-          name={sign.icon}
-          size={icon.small}
-          color={sign.ink}
-          allowFontScaling
-          maxFontSizeMultiplier={grows.mark}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        />
+        <Icon name={sign.icon} size={icon.small} color={sign.ink} />
         <Text style={[text.secondary, styles.word, { color: sign.ink }]}>{word}</Text>
       </View>
       {note !== null && (
@@ -135,7 +144,11 @@ export function DayEntries({
   onAbout: (whole: boolean) => void;
 }) {
   const { t } = useStrings();
-  const huge = useLayout().text === "huge";
+  const layout = useLayout();
+  const huge = layout.text === "huge";
+  const ends = useEnds(zone);
+  const dayOf = (entry: DayEntry) => (entry.day === today ? undefined : entry.day);
+  const under = !layout.beside(entries.map((entry) => ends(entry, dayOf(entry))));
   const { view } = useBandFrame();
   const [list, setList] = useState<Place>();
   const [head, setHead] = useState<Place>();
@@ -199,7 +212,8 @@ export function DayEntries({
             testID={`today-entry-${i}`}
             entry={entry}
             zone={zone}
-            day={entry.day === today ? undefined : "time"}
+            under={under}
+            day={dayOf(entry) === undefined ? undefined : "time"}
             job={jobs.size > 1 ? jobName(entry.jobId) : undefined}
             onLayout={(event) => {
               const at = placeOf(event);

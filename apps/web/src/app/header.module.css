@@ -13,6 +13,10 @@
   color: var(--on-action);
   border-bottom: var(--hairline) solid var(--on-navy-line);
 }
+/* Always in view: taking the focus, what stands in it scrolls nothing. */
+.header * {
+  scroll-margin-top: calc(-1 * (var(--pinned-head) + var(--half-field)));
+}
 .row {
   display: flex;
   align-items: center;

@@ -18,7 +18,9 @@
 // is open is the screen's to keep, in the address (use-url-filters.ts, `usePanel`).
 //
 // With something typed and not sent, whatever would close it, or put another in its place,
-// asks first, once, in the foot in place of the buttons (leave-guard.ts).
+// asks first, once, in the foot in place of the buttons (leave-guard.ts). Only its two buttons,
+// Escape and typing on answer that: a Back or Forward has it said again. It goes with what it
+// asks about.
 import { useRouter } from "next/navigation";
 import {
   Fragment,
@@ -42,13 +44,16 @@ import {
   listTop,
   rowControl,
   rowIndex,
+  startOf,
   tabFrom,
   toWindow,
+  wasChosen,
 } from "./beside";
 import { useStrings } from "./i18n";
 import { askOnLinks, guardLeaving, otherPanel } from "./leave-guard";
 import { comes, goes, placed, swaps } from "./leaving";
 import { inFront, type Panel, PanelContext, useSecondPress } from "./panel-foot";
+import { heardIn } from "./press";
 import styles from "./side-panel.module.css";
 import { ToneIcon } from "./status-badge";
 import { toHeading } from "./toast";
@@ -66,9 +71,10 @@ function measure(
   dialog.style.setProperty("--foot", `${foot.offsetHeight}px`);
 }
 
+type Typed = HTMLInputElement | HTMLTextAreaElement;
 // A field that is typed in: what it holds is lost with the panel. A choice in a list, a box
 // or a switch is made again in a moment.
-const isTyped = (el: EventTarget | null): el is HTMLInputElement | HTMLTextAreaElement =>
+const isTyped = (el: EventTarget | null): el is Typed =>
   el instanceof HTMLTextAreaElement ||
   (el instanceof HTMLInputElement && !["checkbox", "radio"].includes(el.type));
 // A key that may change a date or a time in its field, where the browser may say so only
@@ -168,20 +174,32 @@ export function SidePanel({
   const opener = useRef<Element | null>(null);
   const router = useRouter();
   // The fields typed in and not sent. One that has left the panel (an editor closed, another
-  // record opened) holds nothing.
-  const typed = useRef(new Set<Element>());
+  // record opened) holds nothing, nor does one typed back to what it held before (`before`: as
+  // the focus first reached it). None is known of a date or a time, whose field may not say yet
+  // that it changed, nor of a field that was sent.
+  const typed = useRef(new Set<Typed>());
+  const before = useRef(new WeakMap<Element, string | null>());
+  const goesOut = useCallback((el: Typed) => {
+    typed.current.delete(el);
+    before.current.set(el, null);
+  }, []);
   // Those of the form sent last: a question may still answer it with Cancel.
-  const sent = useRef<Element[]>([]);
-  // Something was typed or sent here, so a refusal is of the person's own.
-  const touched = useRef(false);
+  const sent = useRef<Typed[]>([]);
+  // Where something was typed or sent last, so that a refusal is of the person's own: the form,
+  // and the panel itself where it opened on one. With its form gone it holds nothing.
+  const touched = useRef<Element | null>(null);
   // What was typed was given up: nothing asks again until more is.
   const discarded = useRef(false);
   // What was pressed with something typed in this record, waiting for the answer; null when
-  // nothing asks.
-  const [asking, setAsking] = useState<{ go: () => void; of?: string } | null>(null);
+  // nothing asks. `time`: asked again, it is drawn anew, and the focus that goes into it has a
+  // screen reader say it.
+  type Asking = { go: () => void; of?: string; time: number };
+  const [asking, setAsking] = useState<Asking | null>(null);
   const leaving = asking !== null && asking.of === returnTo ? asking : null;
   const setLeaving = (go: (() => void) | null) =>
-    setAsking(go === null ? null : { go, of: returnTo });
+    setAsking((was) =>
+      go === null ? null : { go, of: returnTo, time: (was?.time ?? 0) + 1 },
+    );
   const keep = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLElement | null>(null);
   const second = useSecondPress();
@@ -231,11 +249,16 @@ export function SidePanel({
   }, [leaving]);
   // It comes in as it opens, another record's text as it takes the place of the one before,
   // and a picture of it leaves once it is off the page (leaving.ts). Nothing waits for them.
+  // The press that closed it goes no further (press.ts).
   useLayoutEffect(() => {
     const [dialog, text] = [ref.current, body.current];
     if (dialog === null || text === null) return;
     placed("panel", dialog);
-    return () => goes("panel", { box: dialog, text });
+    const closed = heardIn(dialog);
+    return () => {
+      closed?.();
+      goes("panel", { box: dialog, text });
+    };
   }, []);
   useLayoutEffect(() => {
     // Read before the page behind goes out of sight, and what opened the panel with it.
@@ -280,22 +303,11 @@ export function SidePanel({
       if (body.current !== null) comes("panel", { box: dialog, text: body.current });
     }
     if (!beside && (!modal || !opened.current)) {
-      // The focus goes to what the panel is for: the field a form marks `data-autofocus`,
-      // else its first field, else the top, its Close.
-      const top = dialog.querySelector<HTMLElement>("[data-close]");
-      const field =
-        opensAt === "top"
-          ? top
-          : (dialog.querySelector<HTMLElement>("[data-autofocus]") ??
-            dialog.querySelector<HTMLElement>(
-              "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])",
-            ) ??
-            top);
       if (opened.current && inside) active.focus();
-      else field?.focus();
+      else startOf(dialog)?.focus();
     }
     opened.current = true;
-    // As it opens, and as the window crosses: what it opens at is fixed then.
+    // As it opens, and as the window crosses.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beside, whole, wide]);
   // Opened again on a change that was refused: that is not saved either. Read once the foot is
@@ -305,9 +317,10 @@ export function SidePanel({
     if (
       row !== null &&
       dialog !== null &&
-      (refused || dialog.matches(":modal, [data-whole]"))
+      (refused || dialog.matches(":modal, [data-whole]")) &&
+      dialog.querySelector(REFUSED) !== null
     )
-      touched.current ||= dialog.querySelector(REFUSED) !== null;
+      touched.current ??= dialog;
   }, [row, refused]);
   // Another record in its place: nothing of the one before is left, and it starts at its top.
   const held = useRef(returnTo);
@@ -315,15 +328,17 @@ export function SidePanel({
     if (held.current === returnTo) return;
     held.current = returnTo;
     typed.current.clear();
+    before.current = new WeakMap();
     sent.current = [];
     field.current = null;
-    touched.current = false;
+    touched.current = null;
     discarded.current = false;
     ref.current?.scrollTo(0, 0);
   }, [returnTo]);
   // Beside its list, a record leaves the focus on its row, and gives it there where the row's
   // own opener is covered or nothing has it; a control of the panel's head that led to it
-  // keeps it. It is said once, and so is one that takes another's place over the page.
+  // keeps it. It is said once, and so is one that takes another's place over the page. One
+  // chosen in the search takes the focus, which says it.
   const said = useRef<HTMLParagraphElement>(null);
   const shown = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -332,7 +347,10 @@ export function SidePanel({
     if (wideNow() !== wide) return;
     const another = shown.current !== undefined;
     shown.current = returnTo;
+    const sought = wasChosen(returnTo);
     if (!beside && !another) return;
+    if (sought && ref.current !== null)
+      return startOf(ref.current)?.focus({ preventScroll: true });
     const active = document.activeElement;
     const led = another && head.current?.contains(active) === true;
     if (
@@ -382,10 +400,14 @@ export function SidePanel({
     if (at !== -1) place.current = at;
   });
   useEffect(() => {
+    const page = window.location.pathname;
     // Registered on every mount, the second of a development double mount included, so the
     // focus goes back however the panel was mounted.
     return () => {
       const back = () => {
+        // Its page has gone with it, by Back or by a link: nothing on the page that took its
+        // place is the panel's, and that one stays where it is under its heading.
+        if (window.location.pathname !== page) return toHeading({ still: true });
         // A record's own row comes first: a panel opened by its address has no opener, and
         // the page may have put the focus anywhere as it loaded. What a button opened goes
         // back to that button, and to the page's main one where the address opened it. A
@@ -438,11 +460,16 @@ export function SidePanel({
       if (standing.current === cancel) standing.current = null;
     };
   }, []);
+  // What closes the forms that stand open in the panel, the last one opened at the end.
+  const inner = useRef<(() => void)[]>([]);
   // Whether the panel holds something not saved: typed and not sent, or refused.
   const holds = (): boolean =>
     !discarded.current &&
-    ([...typed.current].some((el) => el.isConnected) ||
-      (touched.current && ref.current?.querySelector(REFUSED) != null));
+    ([...typed.current].some(
+      (el) => el.isConnected && el.value !== before.current.get(el),
+    ) ||
+      (touched.current?.isConnected === true &&
+        ref.current?.querySelector(REFUSED) != null));
   // Whether what was pressed may go ahead. With something not saved it is asked about, and
   // `go` waits for the answer; an act's question standing meanwhile is withdrawn.
   const may = (go: () => void): boolean => {
@@ -456,6 +483,11 @@ export function SidePanel({
   };
   const leave = (go: () => void) => {
     if (may(go)) go();
+  };
+  // A Back or Forward while the question stands: it is said again.
+  const again = (): boolean => {
+    if (leaving !== null) setLeaving(leaving.go);
+    return leaving !== null;
   };
   // Back to what was being typed.
   const stay = () => {
@@ -473,18 +505,32 @@ export function SidePanel({
     setLeaving(null);
     go?.();
   };
-  // Escape: it goes on with what is typed, answers the act's question with Cancel, or
-  // closes the panel.
+  // A form in the panel has closed: with it goes a question about what was typed there. The
+  // focus is where that form gave it, or on the panel's own.
+  const closed = () => {
+    if (leaving === null || holds()) return;
+    if (keep.current?.closest("[role=group]")?.contains(document.activeElement)) stay();
+    else setLeaving(null);
+  };
+  // Escape: it goes on with what is typed, answers the act's question with Cancel, closes the
+  // form that stands open in the panel, or the panel.
   const escaped = () => {
     if (leaving !== null) stay();
     else if (standing.current !== null) standing.current(true);
-    else leave(onClose);
+    else leave(inner.current.at(-1) ?? onClose);
   };
   // What the listeners put in place once call, as the panel stands now.
-  const now = useRef({ escaped, may, leave, holds, onClose, asking: false });
+  const now = useRef({ escaped, may, leave, holds, again, closed, onClose });
   useEffect(() => {
-    now.current = { escaped, may, leave, holds, onClose, asking: leaving !== null };
+    now.current = { escaped, may, leave, holds, again, closed, onClose };
   });
+  const opens = useCallback((cancel: () => void) => {
+    inner.current.push(cancel);
+    return () => {
+      inner.current = inner.current.filter((one) => one !== cancel);
+      now.current.closed();
+    };
+  }, []);
   // Escape is caught as a key, before the browser acts on it: from inside a date or time
   // field Chrome closes the dialog without a `cancel` to stop. `onCancel` stays for whatever
   // else asks the dialog to close.
@@ -498,8 +544,7 @@ export function SidePanel({
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, []);
-  // A link, another record, the command menu, Back and the closing of the tab ask here too. A
-  // Back made while the question stands is its answer.
+  // A link, another record, the command menu, Back and the closing of the tab ask here too.
   const names = keys?.join(" ");
   useEffect(() => {
     if (names === undefined) return;
@@ -507,7 +552,7 @@ export function SidePanel({
       guardLeaving((href, go) => now.current.may(go ?? (() => router.push(href))), {
         leaves: otherPanel(names.split(" ")),
         holds: () => now.current.holds(),
-        asking: () => now.current.asking,
+        again: () => now.current.again(),
       }),
       askOnLinks(),
     ];
@@ -520,14 +565,15 @@ export function SidePanel({
       ask,
       close: () => now.current.onClose(),
       leave: (go) => now.current.leave(go),
+      opens,
       // What an act took is sent; what else is typed is not.
       acted: (from) => {
         const part = from?.closest("form, section");
-        for (const el of typed.current) if (part?.contains(el)) typed.current.delete(el);
+        for (const el of typed.current) if (part?.contains(el)) goesOut(el);
         sent.current = [];
       },
     }),
-    [row, question, ask],
+    [row, question, ask, opens, goesOut],
   );
   // The first thing in a whole window, where it is the way back over the title; the last of
   // the head's row in a panel. Read and reached where it is seen.
@@ -541,6 +587,7 @@ export function SidePanel({
       aria-label={whole && leadsTo !== "" ? `${t.close}, ${leadsTo}` : t.close}
       onClick={() => leave(onClose)}
       data-close
+      data-autofocus={opensAt === "top" || undefined}
     >
       {whole ? (
         <BackMark />
@@ -569,7 +616,7 @@ export function SidePanel({
         <h2 id={titleId} className="title">
           {title}
         </h2>
-        {sub !== undefined && <p className="secondary">{sub}</p>}
+        {sub !== undefined && <p className={`secondary ${controls.under}`}>{sub}</p>}
       </div>
       {tools !== undefined && <div className={styles.tools}>{tools}</div>}
     </Fragment>
@@ -577,7 +624,7 @@ export function SidePanel({
   const typedIn = (target: EventTarget) => {
     if (!isTyped(target)) return;
     typed.current.add(target);
-    touched.current = true;
+    touched.current = target.form ?? target;
     discarded.current = false;
     field.current = target;
     // Typing again is an answer: it goes on.
@@ -592,6 +639,7 @@ export function SidePanel({
       // effect above.
       open={beside || whole}
       data-whole={whole ? "" : undefined}
+      data-record={returnTo}
       // Closed by the browser itself: the screen forgets the panel. Not where it was only
       // turned from one kind into the other.
       onClose={(e) => {
@@ -604,8 +652,11 @@ export function SidePanel({
       // A browser brings only the first line of a box of text into view. A pressed one stays
       // where it was pressed.
       onFocus={(e) => {
-        if (e.target instanceof HTMLTextAreaElement && !e.target.matches(":active"))
-          e.target.scrollIntoView({ block: "nearest" });
+        const at: EventTarget = e.target;
+        if (at instanceof HTMLTextAreaElement && !at.matches(":active"))
+          at.scrollIntoView({ block: "nearest" });
+        if (isTyped(at) && !TIMES.includes(at.type) && !before.current.has(at))
+          before.current.set(at, at.value);
       }}
       onChange={(e) => typedIn(e.target)}
       onInput={(e) => typedIn(e.target)}
@@ -615,11 +666,9 @@ export function SidePanel({
         if (!e.ctrlKey && !e.metaKey && !PASSING.includes(e.key)) typedIn(at);
       }}
       onSubmit={(e) => {
-        sent.current = [...typed.current].filter(
-          (el) => (el as HTMLInputElement).form === e.target,
-        );
-        for (const el of sent.current) typed.current.delete(el);
-        touched.current = true;
+        sent.current = [...typed.current].filter((el) => el.form === e.target);
+        for (const el of sent.current) goesOut(el);
+        if (e.target instanceof HTMLFormElement) touched.current = e.target;
         discarded.current = false;
         setLeaving(null);
       }}
@@ -641,7 +690,7 @@ export function SidePanel({
         <div ref={setQuestion} className={styles.slot} />
         <div className={styles.slot}>
           {leaving !== null && (
-            <div role="group" aria-labelledby={questionId}>
+            <div key={leaving.time} role="group" aria-labelledby={questionId}>
               <p id={questionId} className={`body ${controls.note} ${styles.unsaved}`}>
                 <ToneIcon tone="attention" />
                 <span>
@@ -649,7 +698,7 @@ export function SidePanel({
                   {t.unsaved.ask}
                 </span>
               </p>
-              <div className={styles.row}>
+              <div ref={heardIn} className={styles.row}>
                 <button
                   ref={keep}
                   type="button"

@@ -12,26 +12,29 @@
 // draft for a jobsite — its customer is the jobsite's — under an id minted here for that
 // jobsite, so a start sent again is the same draft, and opens it.
 import { OUTSTANDING } from "@trader/api/contract";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
-import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
 import { jobOption } from "../../format";
 import { DataTable, type Column } from "../../data-table";
 import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { Field } from "../../field";
+import { useSayNo } from "../../late-words";
+import { answered, idFor } from "../../new-id";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
 import { Presets } from "../../presets";
+import { writeFailed } from "../../refusal";
 import { SidePanel } from "../../side-panel";
 import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
 import { INVOICE_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
+import { useOnScreen } from "../../use-on-screen";
 import { useAsked, useUrlFilters, writeFilters } from "../../use-url-filters";
 import { keepList, takeSeen } from "../way-back";
 import styles from "./invoices.module.css";
@@ -50,36 +53,29 @@ function NewDraft({
   const { t } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const formId = useId();
   const [jobId, setJobId] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  // The draft's id: made for the job chosen and kept while it is the same, so a retry after
-  // a lost answer is the same draft; another job, or a conflict, takes a new one.
-  const minted = useRef<{ jobId: string; id: string } | null>(null);
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
   const create = useMutation(
     trpc.invoice.create.mutationOptions({
       onSuccess: (answer, asked) => {
-        if (answer.result === "rejected") {
-          setNote(t.requestFailed);
-          return;
-        }
-        onStarted(asked.id);
+        answered("draft", asked.id);
+        if (answer.result === "rejected")
+          return sayNo(s.newDraft, t.requestFailed, setNote);
+        // Left by then, it takes nobody to the draft: the list has it.
+        if (onScreen()) onStarted(asked.id);
+        else void queryClient.invalidateQueries(trpc.invoice.pathFilter());
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(s.newDraft, writeFailed(t, error), setNote),
     }),
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setNote(null);
-    if (minted.current?.jobId !== jobId) minted.current = { jobId, id: uuidv7() };
-    create.mutate(
-      { ...minted.current, currency: "USD" },
-      {
-        onSuccess: (answer) => {
-          if (answer.result === "rejected") minted.current = null;
-        },
-      },
-    );
+    create.mutate({ id: idFor("draft", jobId), jobId, currency: "USD" });
   };
   return (
     <form id={formId} onSubmit={submit} aria-label={s.newDraft}>
@@ -185,6 +181,12 @@ export function InvoicesScreen() {
             items[0]?.currency ??
             "USD",
         );
+  // A figure's name stands from the first frame, over a bar until the figures are read, so
+  // that its line is the same when they come.
+  const figure = (label: string, sums?: Parameters<typeof money>[0]) =>
+    sums === undefined
+      ? { label, value: "", awaited: true }
+      : { label, value: money(sums) };
   // After the status in the table; in a narrow row at the end of the due day's line.
   const unsent = (i: Row) =>
     notSent(i) && <StatusBadge {...INVOICE_LOOK.not_sent} label={s.notSent} />;
@@ -212,8 +214,14 @@ export function InvoicesScreen() {
     {
       key: "customer",
       header: s.customer,
+      // Over the job in one cell only the job is a link: two would stand in one row's height.
       cell: (i) => (
-        <Link href={`/customers?customer=${i.customer.id}`}>{i.customer.name}</Link>
+        <>
+          <span className={table.forOne}>
+            <Link href={`/customers?customer=${i.customer.id}`}>{i.customer.name}</Link>
+          </span>
+          <span className={table.forBoth}>{i.customer.name}</span>
+        </>
       ),
       // A narrow row has room for one press, which opens the invoice: there the customer and
       // the job are words.
@@ -223,6 +231,7 @@ export function InvoicesScreen() {
       key: "job",
       header: s.job,
       under: { column: "customer", named: t.both.customerJob },
+      later: true,
       cell: (i) => <Link href={`/jobs/${i.job.id}`}>{i.job.name}</Link>,
       narrow: { at: "line", cell: (i) => i.job.name },
     },
@@ -230,6 +239,7 @@ export function InvoicesScreen() {
       key: "issued",
       header: s.issuedOn,
       wideOnly: true,
+      later: true,
       narrow: { at: "none" },
       number: true,
       empty: (i) => i.issuedAt === null,
@@ -304,16 +314,17 @@ export function InvoicesScreen() {
     <>
       <PageHeader
         title={s.title}
-        // Their room is kept while the page did not load: they come back with its rows.
-        factPending={totals.isPending || failed?.refused === false ? 3 : false}
         factsSmall
+        // While the page did not load they are left out, and their room is kept.
+        factPending={failed?.refused === false ? 3 : false}
+        factFailed={failed !== undefined}
         facts={
-          totalled === undefined
+          totalled === undefined && (failed !== undefined || !totals.isPending)
             ? undefined
             : [
-                { label: s.owed, value: money(totalled.outstanding) },
-                { label: s.figures.overdue, value: money(totalled.overdue) },
-                { label: s.figures.paidThisMonth, value: money(totalled.paidThisMonth) },
+                figure(s.owed, totalled?.outstanding),
+                figure(s.figures.overdue, totalled?.overdue),
+                figure(s.figures.paidThisMonth, totalled?.paidThisMonth),
               ]
         }
         // The filters share the action's row, from the first load on: the list comes in

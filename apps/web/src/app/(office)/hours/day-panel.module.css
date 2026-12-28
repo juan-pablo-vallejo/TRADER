@@ -92,7 +92,8 @@
   cursor: pointer;
 }
 
-/* A visit: its job and its hours on one line, its facts under them with Correct beside. */
+/* A visit: its job and its hours on one line, when it was under them, and its other facts with
+   Correct beside. */
 .session {
   margin: var(--space-4) 0 0;
 }
@@ -126,26 +127,36 @@
 .facts {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  column-gap: var(--space-4);
 }
 .facts > :first-child {
   flex: 1 1 var(--line-min);
 }
+.times,
 .facts p {
   margin: 0;
-  color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
 }
+/* Not the note under Correct, which has its own ink. */
+.times,
+.facts > :first-child p {
+  color: var(--ink-secondary);
+}
+/* Clear of the line over it, the visit's first or, where the two do not stand side by side,
+   the last of its facts, with its ring too. What came of the last correction goes under it. */
 .actions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-1);
+  margin-top: var(--space-2);
 }
 .actions button {
   width: auto;
+}
+.actions > div:not(:empty) {
+  margin-top: var(--space-1);
 }
 
 /* The entries, each a point on one line. */

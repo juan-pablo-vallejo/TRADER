@@ -89,11 +89,12 @@
   padding: var(--space-2) var(--space-4) var(--space-1);
   font-weight: 600;
 }
-/* What was found: its name, and at the line's end whose it is and what it is. The chosen one
-   has the navy's tint and a bar at its left, so it is told by more than its colour. */
+/* What was found: its name, and at the line's end whose it is and what it is. Where they do not
+   fit, the shorter of the first two stays whole and the longer takes a second line. The chosen
+   one has the navy's tint and a bar at its left, so it is told by more than its colour. */
 .option {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(50%) auto;
+  grid-template-columns: auto auto max-content;
   align-items: center;
   min-height: var(--menu-line);
   box-sizing: border-box;
@@ -144,6 +145,9 @@
 .none p + p {
   margin-top: var(--space-1);
 }
+.none button {
+  margin-top: var(--space-3);
+}
 .foot {
   flex: none;
   margin: 0;
@@ -151,6 +155,9 @@
   border-top: var(--hairline) solid var(--border);
 }
 @media (min-width: 768px) {
+  .detail {
+    text-align: right;
+  }
   .hintTouch {
     display: none;
   }

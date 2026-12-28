@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { clerkEnv } from "../../../server/clerk-env";
-import { signedInRole } from "../../../server/first-read";
+import { whoAsks } from "../../../server/first-read";
 import { DEV_EMAIL_COOKIE } from "../../../server/identity";
 import { identityMode } from "../../../server/identity-mode";
 import { devSignInFrom, returnPath, UNSAVED } from "../../../server/sign-in-paths";
@@ -30,6 +30,9 @@ import { reopens } from "./reopens";
 //   answers 401 either way. The page says so, with the office's WhatsApp and Sign out, and no
 //   form, which would only bring them back here.
 //
+// Where somebody is and who they are could not be read, neither is known: the page says that it
+// failed, with the way to try again.
+//
 // Somebody the API does answer, signed in again on another tab, goes on to the address. It
 // exists under either identity (identity-mode.ts): the development one has its own way in.
 export const dynamic = "force-dynamic";
@@ -44,8 +47,9 @@ const holdsSignIn = cache(async (): Promise<boolean> => {
 });
 
 export async function generateMetadata() {
-  const held = await holdsSignIn();
-  return titled((t) => (held ? t.notAdded.title : t.signedOut.title));
+  if (!(await holdsSignIn())) return titled((t) => t.signedOut.title);
+  const unread = (await whoAsks()) === "unread";
+  return titled((t) => (unread ? t.pageError : t.notAdded.title));
 }
 
 export default async function SignedOutPage({
@@ -56,9 +60,22 @@ export default async function SignedOutPage({
   const { t } = await requestStrings();
   const asked = await searchParams;
   const returnTo = returnPath(asked.redirect_url);
-  if ((await signedInRole()) !== undefined) redirect(returnTo);
+  const who = await whoAsks();
+  if (who !== "nobody" && who !== "unread") redirect(returnTo);
   const askHref = whatsAppLink(HOME.phone);
   if (await holdsSignIn()) {
+    if (who === "unread") {
+      return (
+        <SignInFrame help={false}>
+          <FocusedHeading className={styles.heading}>{t.pageError}</FocusedHeading>
+          <p className={styles.said}>{t.loadFailedHelp}</p>
+          <a className={styles.send} href={returnTo}>
+            {t.tryAgain}
+          </a>
+          <NotAddedSignOut />
+        </SignInFrame>
+      );
+    }
     return (
       <SignInFrame help={false}>
         <FocusedHeading className={styles.heading}>{t.notAdded.title}</FocusedHeading>

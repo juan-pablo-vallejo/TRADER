@@ -1,4 +1,5 @@
-// What a sheet does with a press (src/sheet-rules.ts), and that every sheet can be left.
+// What a sheet does with a press (src/sheet-rules.ts), that every sheet can be left, and what
+// a form does with the office's answer.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -185,11 +186,11 @@ function tags(source: string, name: string): string[] {
   return found;
 }
 
-describe("every sheet", () => {
-  const pages = sources.flatMap(([file, source]) =>
-    tags(source, "SheetPage").map((tag) => [file, tag] as const),
-  );
+const pages = sources.flatMap(([file, source]) =>
+  tags(source, "SheetPage").map((tag) => [file, tag] as const),
+);
 
+describe("every sheet", () => {
   it("has a way out: an X, or the two answers of a question", () => {
     expect(pages.length).toBeGreaterThan(8);
     for (const [file, tag] of pages) {
@@ -204,6 +205,21 @@ describe("every sheet", () => {
     }
   });
 
+  it("lends its answers to the pages that ask, which come up under the finger too", () => {
+    const page = sources.find(([file]) => file === "ui/disclosure.tsx")![1];
+    expect(tags(page, "SheetAct")).toHaveLength(3);
+    expect(tags(page, "Button")).toEqual([]);
+    const asking = sources.filter(([, source]) => tags(source, "AskPage").length > 0);
+    expect(asking.map(([file]) => file)).toContain("app/biometric-offer.tsx");
+  });
+
+  // The failure: Cancel came in wearing the pressed tint of the Keep editing it took the
+  // place of, still fading on Android.
+  it("draws each button at its foot anew, never one in another's place", () => {
+    const sheet = sources.find(([file]) => file === "ui/sheet.tsx")![1];
+    expect(sheet).toMatch(/<Button key=\{props\.testID\} /);
+  });
+
   it("is the app's one modal, and shows a page with that way out", () => {
     const modal = sources.filter(([, source]) => /<Modal\b/.test(source));
     expect(modal.map(([file]) => file)).toEqual(["ui/sheet.tsx"]);
@@ -212,5 +228,59 @@ describe("every sheet", () => {
       const shown = tags(source, "SheetPage").length;
       expect([file, shown >= sheets]).toEqual([file, true]);
     }
+  });
+});
+
+// An admin's: a move, a shift, a payment, an email.
+describe("a form the office answers", () => {
+  const forms = sources.filter(([, source]) => source.includes("= useSignInAct("));
+
+  // The failure: the next form opened already "Saving…", and could not be left, until every
+  // list on screen had been read again.
+  it("is done with the answer, whatever is read again after it", () => {
+    for (const [file, source] of sources) {
+      const waits = source.match(/\bawait (?:\w+\.)?(?:wrote|written)\(/g);
+      expect([file, waits]).toEqual([file, null]);
+    }
+  });
+
+  // The failure: "Choose a job." over the button, with a job chosen.
+  it("drops why it was not saved at the first change to any of its fields", () => {
+    expect(forms.map(([file]) => file).sort()).toEqual([
+      "app/(tabs)/invoices/[id].tsx",
+      "app/(tabs)/schedule.tsx",
+      "ui/add-shift.tsx",
+      "ui/person-sheet.tsx",
+    ]);
+    const fields = forms.flatMap(([file, source]) =>
+      ["Choice", "Stepper", "TimeStepper", "WeekSteps", "DayStrip", "Field"]
+        .flatMap((name) => tags(source, name))
+        .map((tag) => [file, /testID=\W*([\w-]+)/.exec(tag)![1]!, tag] as const)
+        // The page's own week and day are no field of a form.
+        .filter(([, id]) => !id.startsWith("schedule-")),
+    );
+    expect(fields.length).toBeGreaterThan(15);
+    for (const [file, id, tag] of fields) {
+      const drops = /[pP]roblem\(null\)|\bchange\(|\btouch\(/.test(tag);
+      expect([file, id, drops]).toEqual([file, id, true]);
+    }
+  });
+
+  // The failure: a payment's said "What you chose stays here." and had no way to sign in.
+  it("has Sign in again at its foot once the sign-in has ended", () => {
+    for (const [file, source] of forms) {
+      for (const tag of tags(source, "SheetPage")) {
+        const id = /testID="([^"]+)"/.exec(tag)?.[1];
+        const way = !/\bform=/.test(tag) || tag.includes("...ended");
+        expect([file, id, way]).toEqual([file, id, true]);
+      }
+    }
+  });
+
+  // The failure: the two lines came with the choice, and moved the jobs under the finger.
+  it("asks for the job of a move from the start, in the room of what it will say", () => {
+    const [, move] = pages.find(([, tag]) => tag.includes('testID="move-sheet"'))!;
+    expect(move).toContain("t.crew.form.pickJob");
+    expect(move).toMatch(/\broom: /);
   });
 });

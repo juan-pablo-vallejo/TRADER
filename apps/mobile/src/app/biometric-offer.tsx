@@ -64,7 +64,7 @@ export default function BiometricOffer() {
       }}
       yes={{
         testID: "biometric-on",
-        label: busy ? t.loading : b.turnOn(name),
+        label: busy ? b.turningOn : b.turnOn(name),
         disabled: busy,
         onPress: () => void turnOn(),
       }}

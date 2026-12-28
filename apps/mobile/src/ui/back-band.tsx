@@ -6,7 +6,6 @@
 // The one place that draws a Back of the app's own: the system's header is hidden over such
 // a page (app/(tabs)/invoices/_layout.tsx), and the swipe and Android's key stay the
 // system's. Each system's own arrow leads it.
-import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { Platform, StyleSheet, type TextStyle, View } from "react-native";
@@ -16,6 +15,7 @@ import { NBSP } from "../format";
 import { useLayout } from "../layout";
 import { color, icon, size, space, type } from "../theme";
 import { useBandFrame } from "./band-frame";
+import { Icon } from "./icon";
 import { Press } from "./press";
 import { Text } from "./text";
 
@@ -63,7 +63,7 @@ export function BackBand({
           onPress={onBack}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         >
-          <Ionicons
+          <Icon
             name={Platform.OS === "ios" ? "chevron-back" : "arrow-back"}
             size={icon.control}
             color={color.onAction}

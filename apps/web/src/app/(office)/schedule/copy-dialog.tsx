@@ -14,13 +14,17 @@ import { useState } from "react";
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
+import { heldHours } from "../../format";
+import { useSayNo } from "../../late-words";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PanelFoot } from "../../panel-foot";
+import { writeFailed } from "../../refusal";
 import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useOnScreen } from "../../use-on-screen";
 import { useNarrow } from "../../use-wide";
 import { SidePanel } from "../../side-panel";
 import styles from "./schedule.module.css";
@@ -33,6 +37,7 @@ import {
   leftOutText,
   type Week,
 } from "./schedule-view";
+import type { Close } from "./shift-dialog";
 import { WriteButton } from "../../write-button";
 
 // The shifts of a copy: a person, and each of their jobs with its days and hours.
@@ -48,7 +53,7 @@ function Listed({ shifts }: { shifts: Parameters<typeof copyGroups>[0] }) {
               <li key={job.key}>
                 <p className="body">{job.name}</p>
                 <p className={`secondary ${styles.hours}`}>
-                  {daysText(job.days, f)} · {hoursOf(job, f)}
+                  {daysText(job.days, f)} · {heldHours(hoursOf(job, f))}
                   {job.reason !== undefined &&
                     ` · ${leftOutText(t.schedule, job.reason)}`}
                 </p>
@@ -68,7 +73,7 @@ export function CopyWeek({
 }: {
   week: Week;
   keys: readonly string[];
-  onClose: (note: string | null) => void;
+  onClose: Close;
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
@@ -88,19 +93,25 @@ export function CopyWeek({
   const [note, setNote] = useState<string | null>(null);
   const preview = newer ?? asked.data;
 
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
   const confirm = useMutation(
     trpc.shift.copyConfirm.mutationOptions({
       onSuccess: async (answer) => {
         if (answer.result === "stale") {
-          setNewer(answer.preview);
-          setNote(s.copyStale);
+          sayNo(s.copyTitle, t.changedElsewhere.late, () => {
+            setNewer(answer.preview);
+            setNote(s.copyStale);
+          });
           return;
         }
         await refresh();
-        onClose(answer.result === "nothing" ? s.copyNothing : s.copyDone(answer.created));
+        if (answer.result === "nothing") sayNo(s.copyTitle, s.copyNothing, onClose);
+        else onClose(s.copyDone(answer.created), !onScreen());
       },
       // The same copy again: its id is kept, so nothing can be created twice.
-      onError: () => setNote(s.copyFailed),
+      onError: (error) =>
+        sayNo(s.copyTitle, writeFailed(t, error, s.copyFailed), setNote),
     }),
   );
   const undo = useMutation(
@@ -110,12 +121,19 @@ export function CopyWeek({
         await refresh();
         if (answer.result === "rejected") {
           // Of the copy, which goes whole or not at all.
-          setNote(answer.code === "locked" ? s.undoLocked(count) : s.issue.changed);
+          sayNo(
+            s.copyTitle,
+            answer.code === "locked" ? s.undoLocked(count) : s.issue.changed,
+            setNote,
+          );
           return;
         }
-        onClose(answer.result === "undone" ? s.undone(answer.removed) : t.unchanged);
+        onClose(
+          answer.result === "undone" ? s.undone(answer.removed) : t.unchanged,
+          !onScreen(),
+        );
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(s.copyTitle, writeFailed(t, error), setNote),
     }),
   );
   const copies = copiesIn(week.shifts);

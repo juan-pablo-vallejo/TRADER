@@ -16,6 +16,8 @@ appId: app.jpteq.trader
       visible:
         id: "biometric-offer"
     commands:
+      # The answer takes no press until the page has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "biometric-not-now"
 - runFlow:

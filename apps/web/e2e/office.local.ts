@@ -13,15 +13,19 @@ import {
   webkit,
   type Browser,
   type BrowserContext,
+  type BrowserContextOptions,
   type Locator,
   type Page,
   type Route,
 } from "@playwright/test";
 
+import { ROLE_COOKIE } from "../src/app/role";
 import { elsewhere } from "./elsewhere";
-import { INVOICE, JOB, SHIFT } from "./look-ids";
+import { INVOICE, JOB, NOBODYS, PERSON, SHIFT } from "./look-ids";
 import { network } from "./network";
-import { noBadge, signedIn } from "./reach";
+import { confirmed } from "./panel";
+import { noBadge, reach, release, signedIn } from "./reach";
+import { SCREENS as CATALOGUE } from "./screens";
 import { tabWalk } from "./tab-walk";
 
 const ADMIN = "office@demo.invalid";
@@ -570,6 +574,12 @@ const uncovered = (at: Locator) =>
     const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
     return top !== null && el.contains(top);
   });
+
+// The middle of a control, for a press by its place alone.
+async function middle(at: Locator): Promise<[number, number]> {
+  const { x, y, width, height } = (await at.boundingBox())!;
+  return [x + width / 2, y + height / 2];
+}
 
 test("in a scrolled panel at phone width, what is not saved is said in sight, and a refused field stands clear of the title", async ({
   page,
@@ -1126,8 +1136,219 @@ test("what is typed in a panel is asked about once, whichever way the panel is l
       () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
     ),
   ).toBe(true);
-  // Back once more, with the question standing, goes back.
+  // A Back while the question stands is no answer to it: it goes on standing, and only Discard
+  // gives the text up.
+  const asked = page.url();
   await back();
+  await expect(keep).toBeFocused();
+  await expect(question).toBeVisible();
+  await expect(name).toHaveValue("Typed and kept");
+  await expect(page).toHaveURL(asked);
+  await discard.click();
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL(/\/customers$/);
+});
+
+test("on a visit that begins on Today, Back asks about what is typed on the next page and keeps it, and a filter changed beside a record stays changed", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const header = page.locator("header");
+  const panel = page.getByRole("dialog");
+  const back = () => page.evaluate(() => window.history.back());
+  const begin = async () => {
+    await page.goto("/today");
+    await page.waitForLoadState("networkidle");
+  };
+  const toJobs = async () => {
+    await header.getByRole("link", { name: "Jobs", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/jobs$/);
+    await page.waitForLoadState("networkidle");
+  };
+
+  await begin();
+  await toJobs();
+  await page.getByRole("button", { name: "Add job", exact: true }).click();
+  const name = panel.getByLabel("Job", { exact: true });
+  await name.fill("Typed on the way");
+  await back();
+  await expect(
+    panel.getByText("What you changed here is not saved. Discard it?"),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs\?do=job$/);
+  await panel.getByRole("button", { name: "Keep editing" }).click();
+  await expect(name).toHaveValue("Typed on the way");
+  await closeAndDiscard(panel);
+
+  await begin();
+  await toJobs();
+  await main.locator("[data-open]").first().click();
+  await expect(panel).toBeVisible();
+  await main
+    .getByRole("group", { name: "Show" })
+    .getByRole("button", { name: /^All, \d+$/ })
+    .click();
+  await expect(page).toHaveURL(/status=all/);
+  await back();
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL(/\/jobs\?status=all$/);
+
+  // Settings asks in the browser's own window.
+  await begin();
+  await header.locator("summary").click();
+  await header.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.waitForLoadState("networkidle");
+  const company = page.locator("#company-name");
+  await company.click();
+  await company.fill("Changed, not saved");
+  const asked = page.waitForEvent("dialog", { timeout: 10_000 });
+  await back();
+  const question = await asked;
+  expect(question.message()).toBe("What you changed here is not saved. Discard it?");
+  await question.dismiss();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(company).toHaveValue("Changed, not saved");
+});
+
+// The failure: a second Back was taken for the answer to the question the first had raised, and
+// what was typed went with it.
+test("two to five quick presses of Back or Forward are no answer to the question about what is typed: it stands, and Discard goes where the first one asked, in this engine and in Safari's", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(600_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const main = page.getByRole("main");
+    const panel = page.getByRole("dialog");
+    const notes = panel.getByLabel("Notes");
+    const question = panel.getByText("What you changed here is not saved. Discard it?");
+    const record = main.locator("[data-open]").first();
+    const added = page.getByRole("button", { name: "Add customer" });
+    // By links alone, so that every page is an entry of one document.
+    const customers = async () => {
+      await page.goto("/jobs");
+      await page.waitForLoadState("networkidle");
+      await main.getByRole("link", { name: "Customers", exact: true }).first().click();
+      await expect(page).toHaveURL(/\/customers$/);
+      await page.waitForLoadState("networkidle");
+    };
+    for (const width of [1280, 390])
+      for (const [opener, way, times, apart] of [
+        [record, "Back", 2, 60],
+        [record, "Back", 5, 300],
+        [record, "Forward", 2, 150],
+        [record, "Forward", 3, 600],
+        [added, "Back", 3, 150],
+        [added, "Back", 2, 600],
+      ] as const) {
+        const at = `${engine} at ${width}: ${way}, ${times} times, ${apart} ms apart`;
+        await resized(page, width, 844);
+        await customers();
+        await opener.click();
+        await expect(panel, at).toBeVisible();
+        if (way === "Forward") {
+          // A page ahead: left for it by a link, and come back from.
+          await page.evaluate(() =>
+            document.querySelector<HTMLElement>('nav a[href="/people"]')!.click(),
+          );
+          await expect(page).toHaveURL(/\/people$/);
+          await page.waitForLoadState("networkidle");
+          await page.evaluate(() => window.history.back());
+          await expect(panel, at).toBeVisible();
+          await page.waitForLoadState("networkidle");
+        }
+        const here = page.url();
+        await notes.fill("Typed and kept");
+        await page.evaluate(
+          async ([by, presses, wait]) => {
+            for (let n = 0; n < presses; n++) {
+              if (n > 0) await new Promise((done) => setTimeout(done, wait));
+              window.history.go(by);
+            }
+          },
+          [way === "Back" ? -1 : 1, times, apart] as const,
+        );
+        // Whatever the last of them did, it has done by then.
+        await page.waitForTimeout(700);
+        await expect(question, at).toBeVisible();
+        await expect(
+          panel.getByRole("button", { name: "Keep editing" }),
+          at,
+        ).toBeFocused();
+        await expect(notes, at).toHaveValue("Typed and kept");
+        await expect(page, at).toHaveURL(here);
+        await panel.getByRole("button", { name: "Discard", exact: true }).click();
+        await expect(panel, at).toBeHidden();
+        await expect(page, at).toHaveURL(way === "Back" ? /\/customers$/ : /\/people$/);
+      }
+  });
+});
+
+// The failure: the question stood on over a field that was gone, about words nobody could see.
+test("the question about what is typed goes with it: once its field is cancelled, or its words are typed back to what they were", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const panel = page.getByRole("dialog");
+  const question = panel.getByText("What you changed here is not saved. Discard it?");
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+  const change = panel.getByRole("button", { name: "Change the email" });
+  const email = panel.locator('input[type="email"]');
+  await change.click();
+  await email.fill("typed@demo.invalid");
+  await panel.getByRole("button", { name: "Change the sign-in number" }).click();
+  await expect(question).toBeVisible();
+  await bodyOf(panel).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(email).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+  await expect(change).toBeFocused();
+  await expect(panel.locator('input[type="tel"]')).toHaveCount(0);
+  // Nothing is left to ask about.
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+
+  // Nor of a refusal that comes to a fact once its own form was cancelled.
+  await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+  let lose: () => void = () => {};
+  const lost = new Promise<void>((done) => (lose = done));
+  const stamps = "**/api/trpc/**people.setLocationStamps**";
+  await page.route(stamps, async (route) => {
+    await lost;
+    await route.abort();
+  });
+  await panel.getByRole("button", { name: "Change location stamps" }).click();
+  const place = panel.getByLabel("Location stamps", { exact: true });
+  await place.selectOption("on");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(place).toHaveCount(0);
+  lose();
+  await expect(panel.getByRole("alert")).toHaveText(
+    "That may not have gone through. Trying again is safe.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
+  await page.unroute(stamps);
+
+  await page.goto("/customers");
+  await page.getByRole("main").locator("[data-open]").first().click();
+  const name = panel.getByLabel("Name", { exact: true });
+  const was = await name.inputValue();
+  await name.fill(`${was}, typed`);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(question).toBeVisible();
+  await name.fill(was);
+  await expect(question).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await page.evaluate(() => window.history.back());
   await expect(panel).toBeHidden();
   await expect(page).toHaveURL(/\/customers$/);
 });
@@ -1226,6 +1447,14 @@ test("from 1,024 px the list beside a record stays in use, and nothing in it mov
     await page.keyboard.press("k");
     await page.keyboard.press("Enter");
     await expect(marked, `${path}: Enter`).toHaveAttribute("data-row", ids[1]!);
+    // Its tint goes on to the panel, over the columns that are left out, inside its ring.
+    const onward = await marked.locator("> td[data-covered]").evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { backgroundColor, top } = getComputedStyle(cell, "::before");
+        return `${backgroundColor} ${top}`;
+      }),
+    );
+    expect(new Set(onward), path).toEqual(new Set(["rgb(227, 224, 236) 2px"]));
     await expect(page).toHaveURL(new RegExp(`${name}=${ids[1]}`));
     // Another by the mouse, and one Back closes whichever is open.
     await main
@@ -1616,7 +1845,7 @@ test("a form half typed as the window crosses 768 px both ways keeps its text, i
   await expect.poll(() => place(page)).toBe(start);
 });
 
-test("below 768 px a record comes and goes in a 140 ms fade, without travel", async ({
+test("below 768 px a record comes in a 140 ms fade, without travel, and going back is at once", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1624,7 +1853,6 @@ test("below 768 px a record comes and goes in a 140 ms fade, without travel", as
   await page.goto("/customers");
   await page.waitForLoadState("networkidle");
   const opener = page.getByRole("main").locator("[data-open]").first();
-  const row = await opener.getAttribute("data-open");
   await opener.click();
   const panel = page.getByRole("dialog");
   await expect(panel).toBeVisible();
@@ -1633,27 +1861,28 @@ test("below 768 px a record comes and goes in a 140 ms fade, without travel", as
       ["--open", "--open-from"].map((name) => getComputedStyle(d).getPropertyValue(name)),
     ),
   ).toEqual(["140ms", "0px"]);
-  // Left the page at once: what fades is a picture of it, over the list in use again.
-  const left = await untilLeft(page);
-  await panel.getByRole("button", { name: "Close" }).click();
-  expect(await left()).toEqual({
-    inert: true,
-    hidden: "true",
-    named: 0,
-    focus: row,
-    reached: true,
-    dialogs: 0,
-    after: 0,
+  // No picture of it is left over the list, whichever way back is taken.
+  await page.evaluate(() => {
+    const at = window as unknown as { pictures: number };
+    at.pictures = 0;
+    new MutationObserver(() => {
+      at.pictures += document.querySelectorAll("[data-leaving]").length;
+    }).observe(document.body, { childList: true, subtree: true });
   });
-  // Under reduced motion there is none.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await opener.click();
-  await expect(panel).toBeVisible();
-  await page.evaluate(() =>
-    document.querySelector<HTMLElement>("dialog [data-close]")!.click(),
-  );
-  await expect(panel).toHaveCount(0);
-  await expect(picture(page)).toHaveCount(0);
+  for (const go of [
+    () => panel.getByRole("button", { name: "Close" }).click(),
+    () => page.keyboard.press("Escape"),
+    () => page.evaluate(() => window.history.back()),
+  ]) {
+    if ((await panel.count()) === 0) await opener.click();
+    await expect(panel).toBeVisible();
+    await go();
+    await expect(panel).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+  expect(
+    await page.evaluate(() => (window as unknown as { pictures: number }).pictures),
+  ).toBe(0);
 });
 
 test("a panel closed while it opens, and opened while it leaves, goes on from where its text stands; with motion reduced nothing is left behind", async ({
@@ -1861,6 +2090,8 @@ test("beside its list, a record with something typed asks before another row, a 
   await expect(panel.getByRole("heading").first()).toHaveText(title);
   await expect(panel.getByText("Saved.", { exact: true })).toHaveCount(0);
   await expect(panel.getByLabel("Notes")).not.toHaveValue("Said late");
+  // Nor on the page: only what came to nothing is said there.
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
 });
 
 test("Jobs and Customers are two titles in one band, each list with its counts, and a job's customer opens in Customers", async ({
@@ -1968,6 +2199,57 @@ test("a list of invoices that is cut short says no count, and a job from outside
   );
 });
 
+// The failure: the focus was on the page or its heading, a whole list away from the link.
+test("a link in a row that leads to another page has the focus again after Back, and the page its scroll: a job's customer, an invoice's customer and its job, a customer's job; in this engine and in Safari's", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const look = async (page: Page, engine: string) => {
+    const main = page.getByRole("main");
+    const panel = page.getByRole("dialog");
+    const draft = await newDraft(page);
+    const inRow = (href: string) =>
+      main.locator(`tr[data-row] a[href^="${href}"]`).filter({ visible: true });
+    for (const [from, link, by] of [
+      ["/jobs", inRow("/customers?customer=").last(), "Enter"],
+      ["/jobs", inRow("/customers?customer=").first(), "Enter, and Escape"],
+      ["/invoices", inRow("/customers?customer=").first(), "a click"],
+      ["/invoices", inRow("/jobs/").first(), "Enter"],
+      ["/customers", panel.locator('a[href^="/jobs/"]').first(), "a click"],
+    ] as const) {
+      const at = `${engine}: ${from}, ${by}`;
+      await page.goto(from);
+      await page.waitForLoadState("networkidle");
+      if (from === "/customers")
+        await main.getByRole("button", { name: "Open Harbor View Condos" }).click();
+      await link.scrollIntoViewIfNeeded();
+      const here = page.url();
+      const [href, row, stood] = await link.evaluate((el) => [
+        el.getAttribute("href"),
+        el.closest<HTMLElement>("tr[data-row]")?.dataset.row ?? null,
+        window.scrollY,
+      ]);
+      if (by === "a click") await link.click();
+      else await link.press("Enter");
+      await expect(page, at).toHaveURL((url) => `${url.pathname}${url.search}` === href);
+      await page.waitForLoadState("networkidle");
+      if (by.endsWith("Escape")) {
+        await page.keyboard.press("Escape");
+        await expect(panel, at).toBeHidden();
+      }
+      await page.evaluate(() => window.history.back());
+      await expect(page, at).toHaveURL(here);
+      await expect(link, at).toBeFocused();
+      expect(await rowInFocus(page), at).toBe(row);
+      expect(await page.evaluate(() => window.scrollY), at).toBe(stood);
+    }
+    await page.goto(draft);
+    await deleteDraft(page);
+  };
+  await onPhones(browser, baseURL!, look, { viewport: { width: 1280, height: 700 } });
+});
+
 test("a job set to a status its list leaves out says so in its panel, and closing goes to the row in its place", async ({
   page,
 }) => {
@@ -2004,6 +2286,7 @@ test("a job set to a status its list leaves out says so in its panel, and closin
   await expect(own).toHaveCount(0);
   await panel.getByRole("button", { name: "Show it under All" }).click();
   await expect(own).toHaveAttribute("aria-current", "true");
+  await expect(panel.getByRole("heading", { level: 2 }).first()).toBeFocused();
   await expect(panel.getByText("It is no longer under Complete.")).toHaveCount(0);
 });
 
@@ -2238,6 +2521,10 @@ test("Settings on a phone has no bar: each Save stands under its fields, with wh
     await save.click();
     await expect(part.getByRole("alert")).toBeInViewport({ ratio: 1 });
     await expect(save).toBeInViewport({ ratio: 1 });
+    const refusal = (await part.getByRole("alert").boundingBox())!;
+    expect(refusal.y + refusal.height, button).toBeLessThanOrEqual(
+      (await save.boundingBox())!.y,
+    );
     await page.unrouteAll({ behavior: "wait" });
     for (const value of [changed, was]) {
       await input.fill(value);
@@ -2351,6 +2638,81 @@ test("Settings and Me ask before a changed form is left, and not once it is as i
   }
 });
 
+// The failure, in Safari's engine: one Back was asked about twice, and loaded the page behind
+// anew.
+test("Settings, Me and a draft: a no keeps the page at every Back, and one yes goes back one page and asks no more, in this engine and in Safari's", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const asked: string[] = [];
+    let yes = false;
+    page.on("dialog", (dialog) => {
+      asked.push(dialog.message());
+      void (yes ? dialog.accept() : dialog.dismiss());
+    });
+    const back = () => page.evaluate(() => window.history.back());
+    const same = () =>
+      page.evaluate(() => (window as unknown as { same?: boolean }).same === true);
+    // From the page of a changed field to the one before it.
+    const leaves = async (field: Locator, path: string, words: string) => {
+      const at = `${engine}, back to ${path}`;
+      const here = page.url();
+      await field.fill("Typed and kept");
+      await page.evaluate(() => ((window as unknown as { same: boolean }).same = true));
+      [asked.length, yes] = [0, false];
+      for (const times of [1, 2]) {
+        await back();
+        await expect.poll(() => asked.length, at).toBe(times);
+        await expect(page, at).toHaveURL(here);
+        await expect(field, at).toHaveValue("Typed and kept");
+      }
+      // Pressed again before the first of them is answered.
+      await page.evaluate(async () => {
+        window.history.back();
+        await new Promise((done) => setTimeout(done, 60));
+        window.history.back();
+      });
+      await page.waitForTimeout(700);
+      expect(asked.length, at).toBeGreaterThan(2);
+      expect(new Set(asked), at).toEqual(new Set([words]));
+      await expect(page, at).toHaveURL(here);
+      await expect(field, at).toHaveValue("Typed and kept");
+      [asked.length, yes] = [0, true];
+      await back();
+      await expect(page, at).toHaveURL(new RegExp(`${path}$`));
+      // Asked again, or loaded anew, it would be by then.
+      await page.waitForTimeout(700);
+      expect(asked, at).toEqual([words]);
+      await expect(page, at).toHaveURL(new RegExp(`${path}$`));
+      expect(await same(), at).toBe(true);
+    };
+    for (const field of ["#company-name", "#profile-name"]) {
+      await page.goto("/people");
+      await page.waitForLoadState("networkidle");
+      await page.locator("header summary").click();
+      await page.getByRole("link", { name: "Settings" }).click();
+      await expect(page).toHaveURL(/\/settings$/);
+      await page.waitForLoadState("networkidle");
+      await leaves(
+        page.locator(field),
+        "/people",
+        "What you changed here is not saved. Discard it?",
+      );
+    }
+    const draft = await newDraft(page);
+    await page.getByRole("button", { name: "Add a line" }).click();
+    await leaves(
+      page.getByLabel("Description").last(),
+      "/invoices",
+      "This draft has changes that are not saved. Leave without saving them?",
+    );
+    await page.goto(draft);
+    await deleteDraft(page);
+  });
+});
+
 test("Add shift at phone width: Days stands with its own days, and with the text spaced out at 320 px nothing runs sideways", async ({
   page,
 }) => {
@@ -2383,6 +2745,36 @@ test("Add shift at phone width: Days stands with its own days, and with the text
   const field = (await panel.getByLabel("Person").boundingBox())!;
   expect(Math.round(field.x)).toBe(16);
   expect(Math.round(320 - field.x - field.width)).toBe(16);
+});
+
+test("a choice too long for its field ends in an ellipsis, clear of the field's mark", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await signedIn(browser, baseURL!, "busy", "es", {
+    viewport: { width: 320, height: 640 },
+    reducedMotion: "reduce",
+  });
+  await page.goto("/schedule?do=shift");
+  const job = page.getByRole("dialog").getByLabel("Obra", { exact: true });
+  await job.selectOption({ label: "Cedar school hallway (Terminada)" });
+  const { needs, room, over, mark } = await job.evaluate((field) => {
+    const select = field as HTMLSelectElement;
+    const { font, paddingLeft, paddingRight, textOverflow } = getComputedStyle(select);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = font;
+    return {
+      needs: pen.measureText(select.selectedOptions[0]!.text).width,
+      room: select.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+      over: textOverflow,
+      mark: parseFloat(paddingRight),
+    };
+  });
+  expect(needs).toBeGreaterThan(room);
+  expect(over).toBe("ellipsis");
+  // The mark, 12 px, and as much on both sides of it.
+  expect(mark).toBe(36);
+  await page.context().close();
 });
 
 test("Schedule keeps its week through a reload", async ({ page }) => {
@@ -2445,6 +2837,27 @@ test("Schedule: This week is pressed on this week and returns to it, one person 
 
   const strip = main.locator("[data-strip]");
   await expect(strip).toContainText("No location: ");
+  // Each job named there is pressed in a control's height, and takes nothing of a control's.
+  for (const width of [800, 1024, 1280]) {
+    await resized(page, width, 800);
+    const small = await strip.evaluate((el) => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const controls = [...el.querySelectorAll("button, select")]
+        .map(box)
+        .filter((b) => b.width > 0);
+      return [...el.querySelectorAll("p a")].flatMap((link) => {
+        const a = box(link);
+        const over = controls.some(
+          (b) =>
+            a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
+        );
+        return Math.round(a.height) === 36 && !over
+          ? []
+          : [`${link.textContent}: ${a.height} px${over ? ", over a control" : ""}`];
+      });
+    });
+    expect(small, `at ${width}`).toEqual([]);
+  }
   await strip.getByRole("link", { name: "Harbor View unit 4B" }).click();
   await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Harbor View unit 4B");
@@ -2473,6 +2886,79 @@ test("Schedule: the plus of a day that has a shift comes under the pointer and t
   const panel = page.getByRole("dialog");
   await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(1);
   await panel.getByRole("button", { name: "Close" }).click();
+});
+
+// The failure: the plus answered in a square of 36 px and was drawn in 20, so a tenth of a card
+// opened "Add a shift" instead of the shift; and its circle hid the end of "3:30 p. m." in a
+// narrow window.
+test("Schedule: a shift's card answers everywhere but at the plus on its corner, and the plus hides none of its words", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const wrong: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    const page = await signedIn(browser, baseURL!, "busy", lang, {
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    await page.goto("/schedule");
+    const cells = page
+      .getByRole("main")
+      .locator("td", { has: page.locator("[data-shift]") });
+    await expect(cells.first()).toBeVisible();
+    for (const width of [784, 820, 976, 1024, 1100, 1280, 1440]) {
+      await resized(page, width, 900);
+      const found = await cells.evaluateAll((all) =>
+        all.flatMap((cell) => {
+          const card = [...cell.querySelectorAll("[data-shift]")].at(-1)!;
+          const plus = cell.querySelector<HTMLElement>("button:not([data-shift])");
+          if (plus === null) return [];
+          card.scrollIntoView({ block: "center" });
+          const box = card.getBoundingClientRect();
+          const sign = plus.querySelector("svg")!.getBoundingClientRect();
+          const at = { x: (sign.left + sign.right) / 2, y: (sign.top + sign.bottom) / 2 };
+          const target = plus.getBoundingClientRect();
+          const out: string[] = [];
+          // A control's size, and no more of the card than a quarter of a circle round its corner.
+          if (Math.round(target.width) !== 36 || Math.round(target.height) !== 36)
+            out.push(`the plus answers in ${target.width} by ${target.height} px`);
+          // Every point of the card, its round corners left out.
+          let lost = 0;
+          for (let y = box.top + 2; y < box.bottom - 2; y += 2)
+            for (let x = box.left + 2; x < box.right - 2; x += 2) {
+              const corner =
+                Math.min(x - box.left, box.right - x) < 8 &&
+                Math.min(y - box.top, box.bottom - y) < 8;
+              const its = Math.hypot(target.right - x, target.bottom - y) <= 36 + 2;
+              if (corner || its) continue;
+              if (!card.contains(document.elementFromPoint(x, y))) lost += 1;
+            }
+          if (lost > 0) out.push(`${lost} points of the card do not open it`);
+          const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+          while (texts.nextNode() !== null) {
+            const node = texts.currentNode;
+            if (node.parentElement!.closest(".visually-hidden") !== null) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const line of range.getClientRects()) {
+              // A line's letters stand on its foot less what hangs under it.
+              const near = {
+                x: Math.min(Math.max(at.x, line.left), line.right),
+                y: Math.min(Math.max(at.y, line.top), line.bottom - 4),
+              };
+              if (Math.hypot(near.x - at.x, near.y - at.y) < sign.width / 2)
+                out.push(`the plus lies on "${node.textContent}"`);
+            }
+          }
+          return out;
+        }),
+      );
+      wrong.push(...new Set(found.map((what) => `${lang} at ${width}: ${what}`)));
+    }
+    await page.context().close();
+  }
+  expect(wrong).toEqual([]);
 });
 
 test.describe("by touch", () => {
@@ -2595,6 +3081,150 @@ test("Schedule: no word leaves its card and nothing moves when a past week opens
     }
   }
   expect(wrong).toEqual([]);
+});
+
+// The failure: from 784 px, where the seven days begin, to 976 "Empezado" stood out of its card by
+// up to 30 px, and "Started" to 850; at 1,024 its tint lay over the card's edge. The widths
+// looked at were 768 and 1,024.
+test("Schedule: the seven days of a narrow window hold a card's hours and its marks, each on its line on a tablet, and with a reader's own spacing too", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const wrong: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    const page = await signedIn(browser, baseURL!, "busy", lang, {
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    // Every shift is under way, somebody's who was deactivated since, and begins at ten.
+    await network(page, {
+      unread: true,
+      gives: {
+        "shift.week": (_, said) => ({
+          ...said,
+          shifts: said.shifts.map((shift) => ({
+            ...shift,
+            locked: true,
+            worker: { ...shift.worker, active: false },
+            expectedStart: "10:00",
+            expectedEnd: "18:30",
+          })),
+        }),
+      },
+    });
+    const cards = page.getByRole("main").locator("[data-shift]");
+    // What of a card's words and tints goes past its border, and a mark of more lines than one.
+    const seen = () =>
+      cards.evaluateAll((all) =>
+        all.flatMap((card) => {
+          const { left, right } = card.getBoundingClientRect();
+          const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+          const found: { what: string; out: number; lines: number }[] = [];
+          while (texts.nextNode() !== null) {
+            const node = texts.currentNode;
+            if (node.parentElement!.closest(".visually-hidden") !== null) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
+            found.push({
+              what: node.textContent ?? "",
+              out: Math.max(
+                ...lines.map((line) =>
+                  Math.max(line.right - right + 1, left + 1 - line.left),
+                ),
+              ),
+              lines: lines.length,
+            });
+          }
+          for (const tint of card.querySelectorAll("span")) {
+            const box = tint.getBoundingClientRect();
+            const { backgroundColor } = getComputedStyle(tint);
+            if (box.width === 0 || backgroundColor === "rgba(0, 0, 0, 0)") continue;
+            const out = Math.max(box.right - right + 1, left + 1 - box.left);
+            found.push({ what: `the tint of ${tint.textContent}`, out, lines: 1 });
+          }
+          return found;
+        }),
+      );
+    for (const view of ["", "?view=jobsite"]) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`/schedule${view}`);
+      await expect(cards.first()).toBeVisible();
+      const marks =
+        lang === "en" ? ["Started", "Deactivated"] : ["Empezado", "Desactivada"];
+      const words = marks.slice(0, view === "" ? 1 : 2);
+      // A started mark is always one line, the longer one from where a tablet begins. (Linux gives
+      // each letter a whole pixel: there "Desactivada" is whole from 834, not from 810.)
+      const holds = async (at: string, whole: readonly string[]) => {
+        const texts = await seen();
+        for (const word of words)
+          expect(
+            texts.some(({ what }) => what === word),
+            `${at}: ${word}`,
+          ).toBe(true);
+        for (const { what, out, lines } of texts) {
+          if (out > 0.5)
+            wrong.push(`${at}, ${what}: ${Math.round(out)} px out of its card`);
+          if (whole.includes(what) && lines > 1) wrong.push(`${at}, ${what} breaks`);
+        }
+      };
+      // The narrowest week, the tablets upright (810, 820, 834), and up to where it is wide.
+      for (const width of [784, 810, 820, 834, 900, 976, 1023, 1024, 1100, 1200]) {
+        await resized(page, width, 900);
+        await holds(
+          `${lang} at ${width}${view}`,
+          width < 834 ? marks.slice(0, 1) : marks,
+        );
+      }
+      // A reader's own spacing (WCAG 1.4.12).
+      await page.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(
+          "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }",
+        );
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      });
+      for (const width of [784, 820]) {
+        await resized(page, width, 900);
+        await holds(`${lang} at ${width}${view}, spaced out`, []);
+      }
+    }
+    await page.context().close();
+  }
+  expect(wrong).toEqual([]);
+});
+
+test("Schedule: the jobs with no location keep one line however long their names are, and how many more there are stands whole at its end", async ({
+  browser,
+  baseURL,
+}) => {
+  for (const [lang, rest, widths] of [
+    ["es", "Y 10 más", [768, 800, 1200]],
+    ["en", "And 10 more", [768, 1200, 1280]],
+  ] as const) {
+    const page = await signedIn(browser, baseURL!, "crowded", lang, {
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    await page.goto("/schedule");
+    const more = page.getByRole("link", { name: rest, exact: true });
+    await expect(more).toBeVisible();
+    const line = page.getByRole("main").locator("p", { has: more });
+    for (const width of widths) {
+      await resized(page, width, 900);
+      const at = `${lang} at ${width}`;
+      const [own, end] = [(await line.boundingBox())!, (await more.boundingBox())!];
+      expect(own.height, at).toBe(22);
+      expect(end.x + end.width, at).toBeLessThanOrEqual(own.x + own.width + 0.5);
+      expect(
+        await more.evaluate((link) => link.scrollWidth <= link.clientWidth + 1),
+        at,
+      ).toBe(true);
+      await expect(line.getByRole("link"), at).toHaveCount(3);
+    }
+    await page.context().close();
+  }
 });
 
 test("Schedule: at 768 and 390 the week is seven days in one row, each with how many shifts it holds", async ({
@@ -2905,9 +3535,10 @@ test("Schedule on a phone: every shift and every plus is a target of its own, th
       );
       expect(await uncovered(bar.getByRole("button")), at).toBe(true);
 
+      // At 320 px its three lines of choices stand over it.
       await resized(page, width, 400);
       await page.evaluate(() => window.scrollTo(0, 0));
-      expect((await bar.boundingBox())!.y, at).toBeGreaterThan(400);
+      await inItsPlace(page, at, width === 320 ? 460 : 400);
     }
   });
 });
@@ -3103,6 +3734,40 @@ test("another week in Schedule: its days with the press, no shift of the week be
   ).toBeEnabled();
 });
 
+test("on a phone another week of Schedule shows a bar in every row, one that is a name alone too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  await page.goto("/schedule");
+  const grid = page.getByRole("main").getByRole("table");
+  await expect(
+    grid.getByRole("button", { name: /^Add a shift for / }).first(),
+  ).toBeVisible();
+  await holdReads(page, "shift.week");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(grid).toHaveAttribute("aria-busy", "true");
+  // Whose bar is out of the row, or under its name.
+  const lost = await grid.locator("tbody tr").evaluateAll((rows) =>
+    rows
+      .filter((row) => {
+        const bars = [...row.querySelectorAll("[data-bar]")];
+        const bar = bars.find((one) => one.checkVisibility())?.getBoundingClientRect();
+        const name = row.querySelector("th > span")!.getBoundingClientRect();
+        const { top, bottom, right } = row.getBoundingClientRect();
+        return (
+          bar === undefined ||
+          bar.top < top ||
+          bar.bottom > bottom ||
+          bar.right > right ||
+          bar.left < name.right
+        );
+      })
+      .map((row) => row.textContent),
+  );
+  expect(lost).toEqual([]);
+});
+
 // A week's dates as the band of Hours says them: "Dec 14 – 20, 2026".
 const DATES = /^\w{3}\s\d+(,\s\d{4})?\s–\s(\w{3}\s)?\d+,\s\d{4}$/;
 
@@ -3143,6 +3808,11 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   const { bars } = await barsOf(table);
   expect(bars.filter(([at, seen]) => at < 300 && seen > 0)).toEqual([]);
   expect(bars.at(-1)![1]).toBe(1);
+  // One for the total too, and in the second column, whose heading stands.
+  const asks = main.getByRole("region", { name: "Asks for a look" });
+  await expect(asks.getByRole("heading")).toBeVisible();
+  for (const bar of [total.locator("[data-bar]"), asks.locator("[data-bar]").first()])
+    await expect(bar).toHaveCSS("opacity", "1");
   const before = await standing(table);
   await letGo(0);
   await expect(table).not.toHaveAttribute("aria-busy", "true");
@@ -3173,6 +3843,8 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   await letGo(1);
   await expect(table).not.toHaveAttribute("aria-busy", "true");
   await expect(main.getByRole("row").filter({ hasText: "Sam Carter" })).toHaveCount(0);
+  // The band says what the week holds, whatever the filter leaves of it.
+  expect((await shown()).total).toBe(lastWeek.total);
 
   // Dates that cannot be read say so under the dates asked for, never under the ones before.
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -3181,6 +3853,30 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   await expect(main.getByRole("alert")).toContainText("Try again");
   await expect(main.getByText(thisWeek.dates).first()).toBeVisible();
   await expect(main.getByText(lastWeek.dates)).toHaveCount(0);
+});
+
+test("Hours opened on its flagged days alone says what the whole week holds, on the band and beside a person's name in a day", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const recorded = main
+    .getByText("Recorded", { exact: true })
+    .locator("xpath=following-sibling::*");
+  await page.goto("/hours?range=last");
+  await expect(recorded).toHaveText(/^[\d,.]+\sh$/);
+  const week = (await recorded.textContent())!;
+  const [day] = await askingCells(page);
+  const total = main.locator(`tr[data-row="${day!.open.slice(0, 36)}"] td`).last();
+  const inAll = (await total.innerText()).trim();
+
+  // By its address: no answer of the whole week is on hand yet.
+  await page.goto("/hours?range=last&flagged=1");
+  await expect(total).not.toHaveText(inAll);
+  await expect(recorded).toHaveText(week);
+  await main.locator(`td [data-open="${day!.open}"]`).click();
+  await expect(page.getByRole("dialog")).toContainText(`: ${inAll}\u00a0h`);
 });
 
 test("Hours: the arrows beside the dates go one week, never past this one, and leave with dates that are no week", async ({
@@ -3196,11 +3892,13 @@ test("Hours: the arrows beside the dates go one week, never past this one, and l
   const thisWeek = main.getByRole("button", { name: "This week", exact: true });
   const from = page.locator("#hours-from");
   const monday = (weeks: number) => companyDay(lastMonday() + 7 * weeks).iso;
-  // This week: nothing is recorded after it.
+  // This week: nothing is recorded after it, and its button says that it is the one shown.
   await expect(from).toHaveValue(monday(1));
   await expect(on).toHaveCount(0);
+  await expect(thisWeek).toHaveAttribute("aria-pressed", "true");
   await back.click();
   await expect(from).toHaveValue(monday(0));
+  await expect(thisWeek).toHaveAttribute("aria-pressed", "false");
   await expect(page).toHaveURL(/range=last/);
   await back.click();
   await expect(from).toHaveValue(monday(-1));
@@ -3363,6 +4061,9 @@ test("a first load shows the page's own frame at once, and its rows take the bar
     await expect(page.getByRole("status", { name: "Loading" })).toBeAttached();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: act, exact: true })).toBeVisible();
+    // The figure in the band has its name before it has its number.
+    if (path === "/people")
+      await expect(page.locator("main [data-navy]").getByText("Active")).toBeVisible();
     expect((await table.locator("thead").innerText()).trim(), path).not.toBe("");
     const { bars } = await barsOf(table);
     expect(bars.filter(([at, seen]) => at < 300 && seen > 0)).toEqual([]);
@@ -3384,6 +4085,89 @@ test("a first load shows the page's own frame at once, and its rows take the bar
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
+});
+
+test("a job and an invoice opened from their list have their name, whose they are and the band's full height from the first frame", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const page = await signedIn(browser, baseURL!, "busy", "en", {
+    reducedMotion: "reduce",
+  });
+  const main = page.getByRole("main");
+  const band = main.locator("[data-navy]");
+  for (const width of [390, 1280])
+    for (const [list, read, id] of [
+      ["/jobs?show=all", "job.read", JOB.elm],
+      ["/invoices?show=all", "invoice.read", INVOICE.overdue],
+      ["/invoices?show=all", "invoice.read", INVOICE.draft],
+    ] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(list);
+      await page.waitForLoadState("networkidle");
+      const letGo = await holdReads(page, read);
+      const name = main.locator(`tr[data-row="${id}"] a`).first();
+      const called = await name.innerText();
+      await name.click();
+      await page.waitForURL(`**/${id}`);
+      const at = `${called} at ${width}`;
+      await expect(band.getByRole("heading", { level: 1 }), at).toHaveText(called);
+      await expect(band.locator('a[href^="/customers?customer="]'), at).toBeVisible();
+      const before = await band.boundingBox();
+      await letGo(0);
+      await expect(main.getByRole("heading", { level: 2 }).first(), at).toBeAttached();
+      expect(await band.boundingBox(), at).toEqual(before);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+});
+
+test("Hours' rows stand where their bars stood while somebody is at work: only a clock left open on an earlier day takes room over them", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const page = await signedIn(browser, baseURL!, "busy", "en", {
+    reducedMotion: "reduce",
+  });
+  let answer: () => void = () => undefined;
+  let answered = Promise.resolve();
+  // Rosa and Dev are on the clock; Grace, since yesterday, is taken out of the answer.
+  await network(page, {
+    gives: {
+      "labor.hours": (_, said) => ({
+        ...said,
+        cells: said.cells.filter((cell) => cell.worker.name !== "Grace Kim"),
+      }),
+    },
+  });
+  await page.route("**/api/trpc/**labor.hours**", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  const table = page.locator("main table");
+  const stand = () =>
+    table.evaluate((el) =>
+      [el, ...[...el.querySelectorAll("tr")].slice(0, 4)].map((at) =>
+        Math.round(at.getBoundingClientRect().top),
+      ),
+    );
+  for (const width of [390, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
+    answered = new Promise<void>((done) => (answer = done));
+    await page.locator('nav a[href="/hours"]').first().dispatchEvent("click");
+    await expect(table.locator("[data-bar]").first()).toBeAttached();
+    const bars = await stand();
+    answer();
+    await expect(page.getByRole("region", { name: "On the clock now:" })).toContainText(
+      "Rosa Medina",
+    );
+    await expect(table.locator("tr[data-row]").first()).toBeVisible();
+    expect(await stand(), `at ${width}`).toEqual(bars);
+  }
+  await page.context().close();
 });
 
 // A list whose first read does not come, and one with nothing in it, are the page as it always
@@ -3422,6 +4206,9 @@ test("a list that does not load or has nothing in it keeps its card and its colu
       if (width < 768) await page.getByRole("button", { name: "Menu" }).click();
       await page.getByRole("link", { name, exact: true }).click();
       await expect(failed, `${name}, ${width}`).toContainText("This page did not load.");
+      await expect(main.locator("[data-bar]"), `${name}: nothing on its way`).toHaveCount(
+        0,
+      );
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
       expect((await names.allInnerTexts()).join("").trim(), name).not.toBe("");
       // The names and what is the matter are in one card.
@@ -3466,6 +4253,51 @@ test("a list that does not load or has nothing in it keeps its card and its colu
   await main.getByRole("button", { name: "Show all" }).click();
   await expect(page.getByLabel("Flagged only")).not.toBeChecked();
   await expect(main.locator("tbody tr").first()).toContainText("0.00");
+
+  // A filter that leaves nothing: Show all goes with what it said, and the title has the focus.
+  await network(page, {
+    unread: true,
+    gives: { "job.list": (_, said) => said.filter((job) => job.status === "open") },
+  });
+  await page.goto("/jobs?status=archived");
+  await main.getByRole("button", { name: "Show all" }).click();
+  await expect(main.locator("tbody tr[data-row]").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+// Safari gives a pressed button no focus, so none is lost as it goes: the title has it there
+// all the same.
+test("on a phone Try again leaves the focus on the title of what came, the page's or the panel's, in this engine and in Safari's", async ({
+  browser,
+  baseURL,
+}) => {
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const main = page.getByRole("main");
+    const again = page.getByRole("button", { name: "Try again" });
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
+    await page.route("**/api/trpc/**labor.hours**", (route) => route.abort());
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("link", { name: "Hours", exact: true }).click();
+    await expect(again, engine).toBeVisible();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await again.click();
+    await expect(again, engine).toHaveCount(0);
+    await expect(main.getByRole("heading", { level: 1 }), engine).toBeFocused();
+
+    await page.goto("/hours?range=last");
+    await page.waitForLoadState("networkidle");
+    await page.route("**/api/trpc/**labor.ledger**", (route) => route.abort());
+    await main.locator("[data-open]").first().click();
+    await expect(again, engine).toBeVisible();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await again.click();
+    await expect(again, engine).toHaveCount(0);
+    await expect(
+      page.getByRole("dialog").getByRole("heading", { level: 2 }).first(),
+      engine,
+    ).toBeFocused();
+  });
 });
 
 test("a job and an invoice that do not load are named on the band, and a page of the admins' keeps no room for its button", async ({
@@ -3485,8 +4317,13 @@ test("a job and an invoice that do not load are named on the band, and a page of
     await network(page, { unread: true, cut });
     await page.goto(path);
     await expect(main.getByRole("alert"), path).toContainText("This page did not load.");
-    await expect(main.getByRole("heading", { level: 1 }), path).toHaveText(title);
+    await expect(main.locator("[data-bar]"), path).toHaveCount(0);
+    const heading = main.getByRole("heading", { level: 1 });
+    await expect(heading, path).toHaveText(title);
     await page.unrouteAll({ behavior: "ignoreErrors" });
+    await main.getByRole("button", { name: "Try again" }).click();
+    await expect(heading, path).not.toHaveText(title);
+    await expect(heading, path).toBeFocused();
   }
   await page.goto(draft);
   await deleteDraft(page);
@@ -3517,6 +4354,25 @@ test("a job and an invoice that do not load are named on the band, and a page of
   }
 });
 
+test("where who is signed in cannot be read, a page is drawn whatever role this browser last had, and nobody is asked for without end", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  await network(page, { unread: true, cut: "me.get" });
+  await page
+    .context()
+    .addCookies([{ name: ROLE_COOKIE, value: "worker", url: page.url() }]);
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("me.get")) asked += 1;
+  });
+  await page.goto("/people");
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
+  expect(asked).toBeLessThan(10);
+});
+
 // A read that fails behind rows already on screen: every later read answers 500, the
 // clock moves past the 30 s a list stays fresh, and the tab is shown again, which is when
 // TanStack Query refetches.
@@ -3532,6 +4388,39 @@ async function failTheNextRefresh(page: Page): Promise<void> {
     document.dispatchEvent(new Event("visibilitychange"));
   });
 }
+
+test("a refresh that takes its time says how old the rows are, in a line under them, and moves none of them", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  await page.clock.install();
+  const list = page.getByRole("main").getByRole("table");
+  const line = page.locator("[data-checking]");
+  for (const [width, lang, words] of [
+    [1280, "en", /^As of \d{1,2}:\d\d\s[AP]M · checking$/],
+    [390, "es", /^A las? \d{1,2}:\d\d\s[ap]\.\sm\. · actualizando$/],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await inLanguage(page, lang);
+    await page.goto("/jobs");
+    await expect(list.getByRole("row").nth(1)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(line).toHaveCount(0);
+    const stood = (await list.boundingBox())!;
+    const letGo = await holdReads(page, "job.list");
+    await page.clock.fastForward("01:00");
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(line).toHaveText(words);
+    expect((await list.boundingBox())!).toEqual(stood);
+    expect((await line.boundingBox())!.y).toBeGreaterThan(stood.y + stood.height);
+    await letGo(0);
+    await expect(line).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
 
 test("a failed refresh keeps the rows on Today, Schedule, Hours, an invoice and a day", async ({
   page,
@@ -3627,23 +4516,35 @@ test("what is said at a field or over a panel's buttons moves none of them, and 
   ).toBeVisible();
   expect(await place(early)).toEqual(stood);
 
-  // Its question, in the panel's foot: 12 px over its button, as every question is.
+  // Its question, in the panel's foot: 12 px over its button, as every question is. While it
+  // asks, its button is the one red in view, and the page's own is outlined.
   await time.fill(now);
+  const own = busy.getByRole("button", { name: "Add shift", exact: true });
+  const red = "rgb(188, 12, 12)";
+  await expect(own).toHaveCSS("background-color", red);
+  const size = await place(own);
   await early.click();
   const question = shift.getByRole("group", { name: "End early" });
+  await expect(question.getByRole("button", { name: "End early" })).toHaveCSS(
+    "background-color",
+    red,
+  );
+  await expect(own).not.toHaveCSS("background-color", red);
+  expect(await place(own)).toEqual(size);
   const says = await place(question.locator("p"));
   const agree = await place(question.getByRole("button", { name: "End early" }));
   expect(agree.y - says.y - says.height).toBeCloseTo(12, 0);
   await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(own).toHaveCSS("background-color", red);
 
-  // Hours names who is still on the clock there: each name's target begins where the one
-  // before it ends.
+  // Hours names who is on the clock there: each name's target begins where the one before it
+  // ends.
   await busy.setViewportSize({ width: 390, height: 800 });
   await busy.goto("/hours");
   const names = busy
-    .getByRole("region", { name: "Still on the clock" })
+    .getByRole("region", { name: "On the clock now:" })
     .getByRole("button");
-  await expect(names).toHaveCount(3);
+  await expect(names).toHaveCount(2);
   const targets = await Promise.all((await names.all()).map(place));
   for (const [i, target] of targets.slice(1).entries())
     expect(target.y).toBeCloseTo(targets[i]!.y + targets[i]!.height, 0);
@@ -3661,7 +4562,9 @@ test("what is said at a field or over a panel's buttons moves none of them, and 
   const off = (await middle(running.locator("svg"))) - (await middle(row));
   expect(Math.abs(off)).toBeLessThan(1.5);
   await busy.setViewportSize(viewport);
-  const words = running.getByText("on the clock");
+  // The words take no height themselves (hours.module.css, .onClock): their line is what holds
+  // them.
+  const words = running.getByText("on the clock").locator("xpath=..");
   expect((await place(words)).height).toBeGreaterThan(12);
   expect(await middle(words)).toBeGreaterThan(await middle(running.locator("svg")));
 
@@ -3720,6 +4623,91 @@ test("what is said at a field or over a panel's buttons moves none of them, and 
   await expect(panel.getByRole("status").getByText(/\.csv/)).toBeVisible();
   await expect(download).toBeEnabled();
   expect(await place(download)).toEqual(before);
+});
+
+test("what an act is refused with stands over its button at every width, and what it came to stands under it", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const page = await signedIn(browser, baseURL!, "busy", "en", {
+    reducedMotion: "reduce",
+  });
+  const wrong: string[] = [];
+  // Whether the words end over the pressed button's own at each width: a word in a list has a
+  // target that reaches round it.
+  const measured = async (state: string, act: string, words: Locator, over: boolean) => {
+    const button = page.getByRole("button", { name: act }).filter({ visible: true });
+    for (const width of [1280, 1024, 768, 390]) {
+      await resized(page, width, width < 768 ? 844 : 900);
+      await expect(words, `${state}, ${width}`).toHaveCount(1);
+      const said = (await words.boundingBox())!;
+      const pressed = await button.first().evaluate((b) => {
+        const own = document.createRange();
+        own.selectNodeContents(b);
+        const { top, bottom } = own.getBoundingClientRect();
+        return { top, bottom };
+      });
+      const stands = over
+        ? said.y + said.height <= pressed.top
+        : said.y >= pressed.bottom;
+      if (!stands)
+        wrong.push(`${state}, ${width}: words at ${said.y}, button at ${pressed.top}`);
+    }
+    await release(page);
+    await resized(page, 1280, 900);
+  };
+  // A note's own: the router keeps an alert of its own on the page.
+  const refusal = page.locator('p[role="alert"]').filter({ visible: true });
+  const entry = (name: string) => CATALOGUE.find((one) => one.name === name)!;
+  for (const [name, act] of [
+    ["invoice-issue-refused", "Issue invoice"],
+    ["invoice-save-lost", "Save draft"],
+    ["invoice-delete-lost", "Delete draft"],
+    ["invoice-reverse-refused", "Reverse"],
+    ["invoice-pdf-failed", "Download PDF"],
+    ["invoice-payment-lost-closed", "Record a payment"],
+    ["jobs-status-refused", "Set status"],
+    ["people-role-refused", "Make an admin"],
+  ] as const) {
+    await reach(page, entry(name), "en");
+    await measured(name, act, refusal, true);
+  }
+  await reach(page, entry("invoice-pdf-saved"), "en");
+  await measured("invoice-pdf-saved", "Download PDF", page.getByText(/\.pdf/), false);
+
+  // The acts that no entry of the catalogue refuses: a job's invoice, a shift under way, and
+  // what a person loses.
+  const dialog = page.getByRole("dialog");
+  await page.goto(`/jobs/${JOB.elm}`);
+  await page.waitForLoadState("networkidle");
+  await network(page, { cut: "invoice.create" });
+  await page.getByRole("button", { name: "Create invoice" }).click();
+  await measured("a job's invoice", "Create invoice", refusal, true);
+  await page.goto(`/schedule?shift=${SHIFT.rosa}`);
+  await page.waitForLoadState("networkidle");
+  await network(page, { cut: "shift.endEarly" });
+  await confirmed(dialog, "End early");
+  await measured("a shift ended early", "End early", refusal, true);
+  await page.goto(`/schedule?shift=${SHIFT.rosa}`);
+  await page.waitForLoadState("networkidle");
+  await network(page, { cut: "shift.moveToday" });
+  await dialog.getByLabel("Move to", { exact: true }).selectOption(JOB.lofts);
+  await confirmed(dialog, "Move to another job");
+  await measured("a shift moved", "Move to another job", refusal, true);
+  await page.goto(`/people?person=${PERSON.rosa}`);
+  await page.waitForLoadState("networkidle");
+  await network(page, { cut: "people.deactivate" });
+  await resized(page, 390, 844);
+  await confirmed(dialog, "Deactivate");
+  // The last thing in a long panel: it comes into view with the button under it.
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "Deactivate" })).toBeInViewport({
+    ratio: 1,
+  });
+  await measured("a person", "Deactivate", refusal, true);
+  expect(wrong).toEqual([]);
+  await page.context().close();
 });
 
 test("a job's second Create invoice opens the same draft, and each act ends with its sentence", async ({
@@ -4403,6 +5391,136 @@ test("Hours: a line of Still on the clock opens that person's day, on dates whos
   expect(wrong, "nothing went wrong").toEqual([]);
 });
 
+test("Hours: a clock left open on an earlier day is flagged over the table, and whoever is at work today stands in a plain line under it, each name the way to its day", async ({
+  browser,
+  baseURL,
+}) => {
+  const viewport = { width: 1280, height: 900 };
+  const still = { viewport, reducedMotion: "reduce" } as const;
+  const page = await signedIn(browser, baseURL!, "busy", "en", still);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const left = main.getByRole("region", { name: "Still on the clock" });
+  const now = main.getByRole("region", { name: "On the clock now:" });
+  const list = main.getByRole("region", { name: "Asks for a look" });
+  // The company's today and the day before it, which may be of another week.
+  const [before, today] = await page.evaluate(() =>
+    [-1, 0].map((n) => {
+      const day = new Date();
+      day.setDate(day.getDate() + n);
+      return day.toLocaleDateString("en-CA");
+    }),
+  );
+  const both = `/hours?range=dates&from=${before}&to=${today}`;
+  await page.goto(both);
+  await expect(left.getByRole("button")).toHaveText([
+    /^Grace Kim at Harbor lofts, unit 3A, since /,
+  ]);
+  const names = now.getByRole("button");
+  await expect(names).toHaveText([
+    "Rosa Medina at Elm Street exterior",
+    "Dev Patel at Harbor lofts, unit 3A",
+  ]);
+  await expect(now).toContainText("This time is in no figure yet.");
+  // The flag stands where something asks for a look, and nowhere else.
+  await expect(left.locator("svg")).toHaveCount(1);
+  await expect(now.locator("svg")).toHaveCount(0);
+  await expect(list).toContainText("Nothing else is flagged on these days.");
+
+  // One over the table, one under the figures' note; each name a whole target of its own.
+  for (const [width, target] of [
+    [1280, 36],
+    [768, 36],
+    [390, 48],
+    [320, 48],
+  ] as const) {
+    await resized(page, width, 900);
+    const box = async (at: Locator) => (await at.boundingBox())!;
+    const [over, table, note] = [
+      await box(left),
+      await box(main.getByRole("table")),
+      await box(main.getByText(/^Work dates in /)),
+    ];
+    // Where its words and its targets begin.
+    const begins = await now.evaluate((region) => {
+      const range = document.createRange();
+      range.selectNodeContents(region);
+      return Math.min(...[...range.getClientRects()].map(({ top }) => top));
+    });
+    expect(over.y + over.height, `at ${width}`).toBeLessThanOrEqual(table.y);
+    expect(table.y + table.height, `at ${width}`).toBeLessThanOrEqual(note.y);
+    expect(note.y + note.height, `at ${width}`).toBeLessThanOrEqual(begins);
+    // A name's target takes no room of its own in a sentence: its two lines are as close as
+    // any.
+    if (width === 768) {
+      const [one, two] = await linesOf(now);
+      expect(two! - one!, `at ${width}`).toBeCloseTo(18, 0);
+    }
+    const each = [await box(names.first()), await box(names.last())];
+    for (const { x, width: wide, height } of each) {
+      expect(height, `at ${width}`).toBeGreaterThanOrEqual(target);
+      expect(x + wide, `at ${width}`).toBeLessThanOrEqual(width);
+    }
+    const [rosa, dev] = each;
+    expect(
+      rosa!.x + rosa!.width <= dev!.x || rosa!.y + rosa!.height <= dev!.y + 0.1,
+      `apart at ${width}`,
+    ).toBe(true);
+  }
+
+  await resized(page, 1280, 900);
+  await names.first().press("Enter");
+  await expect(panel).toHaveAccessibleName("Rosa Medina");
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(names.first()).toBeFocused();
+
+  // One person's hours, at work today: nothing is flagged, and nothing speaks of something else.
+  const rosa = (await names.first().getAttribute("data-open"))!.slice(0, 36);
+  await page.goto(`${both}&person=${rosa}`);
+  await expect(names).toHaveCount(1);
+  await expect(left).toHaveCount(0);
+  await expect(list).toContainText("Nothing is flagged on these days.");
+  await page.context().close();
+});
+
+test("Hours: a day's pane flags a clock left open since an earlier day, and nothing of somebody simply at work today", async ({
+  browser,
+  baseURL,
+}) => {
+  const viewport = { width: 1280, height: 900 };
+  const page = await signedIn(browser, baseURL!, "busy", "en", { viewport });
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const flag = panel.locator('p[role="status"]:has(> svg)');
+  const [before, today] = await page.evaluate(() =>
+    [-1, 0].map((n) => {
+      const day = new Date();
+      day.setDate(day.getDate() + n);
+      return day.toLocaleDateString("en-CA");
+    }),
+  );
+  await page.goto(`/hours?range=dates&from=${before}&to=${today}`);
+  await main
+    .getByRole("region", { name: "On the clock now:" })
+    .getByRole("button", { name: /^Rosa Medina / })
+    .click();
+  await expect(panel).toHaveAccessibleName("Rosa Medina");
+  await expect(panel.getByRole("listitem").first()).toContainText("Clock in");
+  await expect(panel.getByText("Still on the clock").first()).toBeVisible();
+  await expect(flag).toHaveCount(0);
+
+  await main
+    .getByRole("region", { name: "Still on the clock" })
+    .getByRole("button", { name: /^Grace Kim / })
+    .click();
+  await expect(panel).toHaveAccessibleName("Grace Kim");
+  await expect(flag).toHaveCount(1);
+  await expect(flag).toContainText("Still on the clock");
+  // Amber, and its words in ink.
+  await expect(flag.locator("svg")).toHaveCSS("color", "rgb(146, 64, 14)");
+  await page.context().close();
+});
+
 // The days of last week that ask for a look, as the table marks them: by date, and on one
 // date by row.
 const askingCells = (page: Page) =>
@@ -4549,6 +5667,15 @@ test("Today's Correct opens the week, the day and one empty clock out; neither a
   await correct.click();
   const out = panel.getByLabel("Clock out", { exact: true });
   await expect(out).toBeFocused();
+  // The day from its top, where it says what is wrong with it, and the field in view.
+  await expect(out).toBeInViewport({ ratio: 1 });
+  expect(await panel.evaluate((d) => d.scrollTop)).toBe(0);
+  // What was worked so far, up to now.
+  await expect(
+    panel.getByText(
+      /^These times give [1-9]\d*\sh\s\d\d\smin worked so far, with no clock out\.$/,
+    ),
+  ).toBeVisible();
   // No time is proposed.
   await expect(out).toHaveValue("");
   await expect(
@@ -4569,6 +5696,22 @@ test("Today's Correct opens the week, the day and one empty clock out; neither a
   await page.goBack();
   await expect(panel.getByRole("button", { name: /^Correct / })).toBeVisible();
   await expect(panel.locator("form")).toHaveCount(0);
+
+  // From Today and Back: it stands as it stood, with the focus on the Correct that was pressed.
+  await planThisWeek(page, companyDay(0));
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.goto("/today");
+  await expect(main.locator("tr[data-row] a").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await correct.scrollIntoViewIfNeeded();
+  const stood = await page.evaluate(() => window.scrollY);
+  await correct.click();
+  await expect(out).toBeFocused();
+  await page.goBack();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(correct).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(stood);
+  await page.setViewportSize({ width: 1000, height: 800 });
 
   // Again from Today, and written.
   await page.goto("/today");
@@ -4805,6 +5948,103 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
   await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
 });
 
+test("Today on a phone: a break and an earlier day stand on the name's line and the time on the job's, and one day is written one way", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  for (const lang of ["en", "es"] as const) {
+    const page = await signedIn(browser, baseURL!, "busy", lang, {
+      viewport: { width: 390, height: 844 },
+    });
+    const main = page.getByRole("main");
+    await page.goto("/today");
+    const line = (name: string) => main.locator("tr[data-row]").filter({ hasText: name });
+    // On a break, and on the clock since yesterday.
+    for (const width of [390, 320]) {
+      await resized(page, width, 844);
+      for (const name of ["Dev Patel", "Grace Kim"]) {
+        const apart = await line(name).evaluate((tr) => {
+          // The middle of each line of words in a cell.
+          const middles = (cell: Element) => {
+            const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            const found: number[] = [];
+            while (words.nextNode()) {
+              const range = document.createRange();
+              range.selectNodeContents(words.currentNode);
+              for (const { top, bottom, width } of range.getClientRects())
+                if (width > 2) found.push((top + bottom) / 2);
+            }
+            return found;
+          };
+          const [person, job, time] = [...tr.children].map(middles);
+          return [time![0]! - person![0]!, time![1]! - job![0]!].map(Math.abs);
+        });
+        expect(Math.max(...apart), `${lang}, ${width}: ${name}`).toBeLessThanOrEqual(1);
+      }
+    }
+    // The day as the list over it writes it, and the time after it.
+    const said = main.getByRole("listitem").filter({ hasText: "Grace Kim" });
+    const since = (await said.locator("p").last().innerText()).replace(
+      /^.*, (?=since|desde)/,
+      "",
+    );
+    await expect(line("Grace Kim"), lang).toContainText(`${since}, `);
+    await page.context().close();
+  }
+});
+
+test("on a phone Today's band is as tall before its first answer as after it, its figures named from the first frame", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const band = page.getByRole("main").locator("[data-navy]");
+  const tall = async () => (await band.boundingBox())!.height;
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [320, 360, 390, 430]) {
+      await resized(page, width, 844);
+      await page.goto("/jobs");
+      await page.waitForLoadState("networkidle");
+      const letGo = await holdReads(page, "overview.today");
+      await page.getByRole("button", { name: lang === "en" ? "Menu" : "Menú" }).click();
+      await page
+        .getByRole("link", { name: lang === "en" ? "Today" : "Hoy", exact: true })
+        .click();
+      await page.waitForURL("**/today");
+      const names =
+        lang === "en"
+          ? ["On the clock now", "Expected", "Late", "Owed"]
+          : ["Trabajando ahora", "Por llegar", "Tarde", "Por cobrar"];
+      for (const name of names)
+        await expect(band.getByText(name, { exact: true })).toBeVisible();
+      await expect(band.getByText(/As of|A las?/)).toBeHidden();
+      const before = await tall();
+      await letGo(0);
+      await expect(band.getByText(/As of|A las?/)).toBeVisible();
+      await expect(band.getByRole("link")).toBeVisible();
+      expect(await tall(), `${lang} at ${width}`).toBe(before);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  }
+  await inLanguage(page, "en");
+});
+
+test("Today with nothing to look at says so in plain words after their mark, with no tint", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await signedIn(browser, baseURL!, "quiet", "en");
+  await page.goto("/today");
+  const said = page.getByRole("main").getByText("Nothing needs attention.");
+  await expect(said).toBeVisible();
+  await expect(said.locator("svg")).toHaveCount(1);
+  await expect(said).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.context().close();
+});
+
 test("Hours: at rest its second column lists the days that ask for a look; a row opens its day, three follow each other without a close, and Close gives the row back", async ({
   page,
 }) => {
@@ -4936,9 +6176,13 @@ test("Hours: one address is a column at 1,200 px and a panel at 1,199, and what 
     // Under 768 px it is the whole window, and the header stays in use.
     await expect(page.locator("dialog:modal")).toHaveCount(width === 1023 ? 1 : 0);
   }
+  // Escape closes what is open first, here as its Cancel does: the correction, then the day.
   await page.keyboard.press("Escape");
   await expect(panel.getByText(/is not saved/)).toBeVisible();
   await panel.getByRole("button", { name: "Discard" }).click();
+  await expect(time).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^Correct / }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
 });
 
@@ -5000,6 +6244,65 @@ test("Hours at 1,100 px: each day of the week opens whole beside the names, with
     await expect(panel).toBeHidden();
     await expect(cell.getByRole("button"), day.weekDay).toBeFocused();
     expect(await columns(), "the week as it was").toEqual(were);
+  }
+});
+
+test("Hours from 1,024 to 1,199 px: what stands under the table keeps to the room beside an open day, and has the page's width back when it closes", async ({
+  browser,
+  baseURL,
+}) => {
+  for (const lang of ["en", "es"] as const) {
+    const page = await signedIn(browser, baseURL!, "busy", lang, {
+      viewport: { width: 1199, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const main = page.getByRole("main");
+    const panel = page.getByRole("dialog");
+    await page.goto("/hours");
+    // The figures' note, and whoever is on the clock.
+    const under = [
+      main.getByText(/^(Work dates|Días de trabajo) /),
+      main.getByRole("region", { name: /^(On the clock now|Trabajando ahora):$/ }),
+    ];
+    for (const width of [1199, 1024]) {
+      await resized(page, width, 900);
+      await under[1]!.getByRole("button").first().click();
+      await expect(panel).toBeVisible();
+      const beside = (await panel.boundingBox())!.x;
+      for (const at of under) {
+        const ends = await at.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          return Math.max(...[...words.getClientRects()].map((line) => line.right));
+        });
+        expect(ends, `${lang} at ${width}`).toBeLessThan(beside);
+        const { x, width: wide } = (await at.boundingBox())!;
+        expect(x + wide, `${lang} at ${width}`).toBeLessThan(beside);
+      }
+      await panel.getByRole("button", { name: /^(Close|Cerrar)$/ }).click();
+      await expect(panel).toBeHidden();
+      const table = (await main.getByRole("table").boundingBox())!;
+      for (const at of under)
+        expect((await at.boundingBox())!.width).toBeCloseTo(table.width, 0);
+    }
+    await page.context().close();
+  }
+});
+
+test("Hours: an address that names nobody of the company's opens its dates alone, and the person and the day leave it", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  const day = companyDay(lastMonday() + 1).iso;
+  for (const width of [390, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/hours?range=last&who=${NOBODYS}&day=${day}`);
+    await page.waitForURL((url) => url.search === "?range=last");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("main tbody tr[data-row]").first()).toBeVisible();
+    await expect(page.getByText("This screen is for the office's admins.")).toHaveCount(
+      0,
+    );
   }
 });
 
@@ -5245,6 +6548,154 @@ test("Hours' week on a phone says a day's flags and a clock still running to a s
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("On a phone the dates between their arrows are over neither of them, also with a reader's own spacing, no arrow moves from week to week, and dates that are no week start at the gutter", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const group = page.locator("main [data-navy]").getByRole("group");
+  // Where the words of the dates are, and each button beside them.
+  const places = () =>
+    group.evaluate((steps) => {
+      const words = document.createRange();
+      words.selectNodeContents(steps.querySelector("p > span")!);
+      const lines = [...words.getClientRects()].filter((line) => line.width > 0);
+      return {
+        from: Math.round(Math.min(...lines.map((line) => line.left))),
+        to: Math.round(Math.max(...lines.map((line) => line.right))),
+        buttons: [...steps.querySelectorAll("button")].map((button) => {
+          const { left, right, top, bottom } = button.getBoundingClientRect();
+          return [left, right, top, bottom].map(Math.round);
+        }),
+      };
+    });
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    // As the office is set, then with WCAG 1.4.12's spacing.
+    for (const spaced of [false, true]) {
+      const seen: number[][][] = [];
+      // Dates of two years, of two months, and of one.
+      for (const week of ["2026-12-28", "2026-11-30", "2026-08-24"]) {
+        await page.goto(`/schedule?week=${week}`);
+        await expect(group).toBeVisible();
+        if (spaced)
+          await page.evaluate(() => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(
+              "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }",
+            );
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+          });
+        const { from, to, buttons } = await places();
+        expect(from, `${lang} ${week}`).toBeGreaterThanOrEqual(buttons[0]![1]!);
+        expect(to, `${lang} ${week}`).toBeLessThanOrEqual(buttons[1]![0]!);
+        seen.push(buttons);
+      }
+      expect(seen).toEqual(seen.map(() => seen[0]));
+    }
+    await page.goto("/hours?range=dates&from=2026-12-07&to=2026-12-20");
+    await expect(group).toBeVisible();
+    expect((await places()).from).toBe(16);
+  }
+});
+
+// The failure: at 768 px in Spanish a job's page ran 40 px sideways, Jobs 20 and People 10.
+test("with a reader's own spacing no page of the office runs sideways in the narrowest table", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const wide: string[] = [];
+  for (const who of ["busy", "crowded"] as const) {
+    const page = await signedIn(browser, baseURL!, who, "es", {
+      viewport: { width: 768, height: 900 },
+      reducedMotion: "reduce",
+    });
+    for (const path of [
+      "/people",
+      "/jobs?status=all",
+      ...(who === "busy" ? [`/jobs/${JOB.elm}`, `/jobs/${JOB.lofts}`] : []),
+      "/customers",
+      "/invoices?show=all",
+      "/hours?range=last",
+      "/schedule",
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole("main").getByRole("table").first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(
+          "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }",
+        );
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      });
+      for (const width of [768, 800]) {
+        await resized(page, width, 900);
+        const over = await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        );
+        // Nothing over, where a letter keeps its own width; Linux gives each a whole pixel, which
+        // is up to four over a table's.
+        if (over > 4) wide.push(`${who} ${path} at ${width}: ${over} px`);
+      }
+    }
+    await page.context().close();
+  }
+  expect(wide).toEqual([]);
+});
+
+test("at a desk Hours' two dates are a set width, and with a reader's own spacing as much wider as a date read whole beside its sign asks for", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const dates = page.locator("#hours-from, #hours-to");
+  // How wide each is, and what its date leaves of its room, as it is written.
+  const fields = () =>
+    dates.evaluateAll((all) =>
+      all.map((field) => {
+        const { font, letterSpacing, paddingLeft, paddingRight } =
+          getComputedStyle(field);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = font;
+        pen.letterSpacing = letterSpacing === "normal" ? "0px" : letterSpacing;
+        return {
+          width: field.getBoundingClientRect().width,
+          left:
+            field.clientWidth -
+            parseFloat(paddingLeft) -
+            parseFloat(paddingRight) -
+            pen.measureText("12/27/2026").width,
+        };
+      }),
+    );
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [1280, 1024]) {
+      await resized(page, width, 900);
+      await page.goto("/hours");
+      await expect(dates).toHaveCount(2);
+      const at = `${lang} at ${width}`;
+      expect(
+        (await fields()).map((field) => field.width),
+        at,
+      ).toEqual([144, 144]);
+      await page.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(
+          "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }",
+        );
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      });
+      // The sign is 24 px wide, and the date stands clear of it.
+      for (const { left } of await fields())
+        expect(left, `${at}, spaced out`).toBeGreaterThanOrEqual(30);
+    }
+  }
+});
+
 test("Hours' band on a phone keeps one height while its figures come and with every range, at 360 and 390 px in both languages", async ({
   page,
 }) => {
@@ -5380,10 +6831,10 @@ test("Hours on a phone: Export stands once in the bar, takes the dates just type
       await expect(panel, at).toHaveCount(0);
       await expect(button, at).toBeFocused();
     }
-    // 400 px high: the bar goes with the page.
+    // 400 px high: no bar, and the button is over the table.
     await resized(page, 390, 400);
     await page.evaluate(() => window.scrollTo(0, 0));
-    expect((await page.locator(FOOT).boundingBox())!.y, engine).toBeGreaterThan(400);
+    await inItsPlace(page, engine);
   });
 });
 
@@ -5435,8 +6886,8 @@ test("a day of Hours on a phone is the whole window: its way back names the date
         );
       }
       expect((await box(after)).x, at).toBeGreaterThanOrEqual((await box(before)).x + 48);
-      // A week over New Year has longer dates: they end under the first arrow, whose whole
-      // target is its own there too.
+      // A week over New Year has longer dates: they run on over the first arrow, clear of its
+      // whole target.
       const words = back.locator("span");
       const say = (text: string) =>
         words.evaluate((el, said) => {
@@ -5446,7 +6897,9 @@ test("a day of Hours on a phone is the whole window: its way back names the date
       await say("Hours, Dec 28, 2026 – Jan 3, 2027");
       const [way, first] = [await box(back), await box(before)];
       expect(way.x + way.width, `${at}: longer dates`).toBeGreaterThan(first.x + 8);
-      expect(way.y + way.height, `${at}: longer dates`).toBeGreaterThan(first.y + 8);
+      expect(way.y + way.height, `${at}: longer dates`).toBeLessThanOrEqual(
+        first.y + 0.5,
+      );
       expect(
         await before.evaluate(
           (el, [x, y]) => el.contains(document.elementFromPoint(x!, y!)),
@@ -5488,6 +6941,112 @@ test("a day of Hours on a phone is the whole window: its way back names the date
       await expect(panel, at).toHaveCount(0);
     }
   });
+});
+
+test("in a day a visit's lines stand at one step with no dot at their ends and Correct clear of them, and its form's main button has a row of its own at 320 px, its words on one line, Cancel under it", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const panel = page.getByRole("dialog");
+  const visits = panel.locator('[class*="day-panel_session__"]');
+  await page
+    .getByRole("main")
+    .locator("tbody td[data-key] button")
+    .filter({ hasText: /^[1-9]/ })
+    .first()
+    .click();
+  await expect(visits.first()).toBeVisible();
+  const day = page.url();
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    await page.goto(day);
+    await expect(visits.first()).toBeVisible();
+    for (const [width, step] of [
+      [1280, 18],
+      [768, 18],
+      [390, 20],
+      [320, 20],
+    ] as const) {
+      await resized(page, width, 900);
+      for (const visit of await visits.all()) {
+        const at = `${lang} at ${width}`;
+        const said = await visit.evaluate((el) => {
+          const [when, facts] = ["times", "facts"].map((name) =>
+            el.querySelector(`[class*="day-panel_${name}__"]`)!,
+          );
+          const correct = facts!.querySelector("button")!.getBoundingClientRect();
+          const range = document.createRange();
+          const letters: { middle: number; right: number; says: string }[] = [];
+          let under = 0;
+          for (const place of [when!, facts!.firstElementChild!]) {
+            const words = document.createTreeWalker(place, NodeFilter.SHOW_TEXT);
+            while (words.nextNode()) {
+              const text = words.currentNode as Text;
+              const half = parseFloat(getComputedStyle(text.parentElement!).fontSize) / 2;
+              for (let i = 0; i < text.length; i++) {
+                range.setStart(text, i);
+                range.setEnd(text, i + 1);
+                const { left, right, top, bottom } = range.getBoundingClientRect();
+                if (right <= left) continue;
+                const middle = (top + bottom) / 2;
+                letters.push({ middle, right, says: text.data[i]! });
+                // The button with its ring, which stands 4 px out.
+                if (
+                  left < correct.right + 4 &&
+                  right > correct.left - 4 &&
+                  middle - half < correct.bottom + 4 &&
+                  middle + half > correct.top - 4
+                )
+                  under++;
+              }
+            }
+          }
+          const lines = [...new Set(letters.map(({ middle }) => Math.round(middle)))]
+            .sort((a, b) => a - b)
+            .filter((line, i, all) => i === 0 || line - all[i - 1]! > 4);
+          return {
+            steps: lines.slice(1).map((line, i) => line - lines[i]!),
+            // The last letter of each line.
+            ends: lines.map(
+              (line) =>
+                letters
+                  .filter(({ middle }) => Math.abs(middle - line) <= 4)
+                  .sort((a, b) => b.right - a.right)[0]!.says,
+            ),
+            under,
+          };
+        });
+        expect(said.steps.length, at).toBeGreaterThan(0);
+        for (const one of said.steps)
+          expect(Math.abs(one - step), `${at}: ${said.steps.join(", ")}`).toBeLessThan(2);
+        expect(said.ends, at).not.toContain("·");
+        expect(said.under, `${at}: letters under Correct`).toBe(0);
+      }
+    }
+  }
+
+  // In Spanish at 320 px the two of its form do not fit side by side.
+  await visits
+    .first()
+    .getByRole("button", { name: /^Corregir/ })
+    .click();
+  const both = footOf(panel).getByRole("button");
+  await expect(both).toHaveText(["Guardar corrección", "Cancelar"]);
+  for (const width of [320, 360]) {
+    await resized(page, width, 900);
+    const [save, cancel] = await Promise.all(
+      (await both.all()).map(async (one) => (await one.boundingBox())!),
+    );
+    expect(await linesOf(both.first()), `at ${width}`).toHaveLength(1);
+    if (width === 320) {
+      expect(save!.width).toBe(288);
+      expect(cancel!.y).toBeGreaterThanOrEqual(save!.y + save!.height);
+    } else expect(cancel!.x).toBeGreaterThanOrEqual(save!.x + save!.width);
+  }
 });
 
 test("the office for a screen reader: titles, names, row headers, quiet regions, the skip link", async ({
@@ -5533,6 +7092,27 @@ test("the office for a screen reader: titles, names, row headers, quiet regions,
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
+
+  // It leaves no step in the history: a record opened after it closes on the same page, which
+  // is not loaded anew, and the focus is on the record's row.
+  await page.goto("/jobs");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => ((window as unknown as { same: boolean }).same = true));
+  const steps = await page.evaluate(() => history.length);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  expect(await page.evaluate(() => [history.length, location.hash])).toEqual([steps, ""]);
+  const row = page.locator("main table tbody tr button").first();
+  await row.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await page.waitForLoadState("networkidle");
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(
+    true,
+  );
 });
 
 test("focus is placed, the account menu closes, a wrong address keeps the office's header", async ({
@@ -5552,6 +7132,11 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   await page.goto("/today");
   const name = page.locator("header summary");
   await name.click();
+  // The list of keys is opened from here by its name: "?" opens it in a table alone, so the
+  // line neither shows nor says that key.
+  const shortcuts = page.getByRole("button", { name: "Keyboard shortcuts", exact: true });
+  await expect(shortcuts).toHaveText("Keyboard shortcuts");
+  await expect(shortcuts).not.toHaveAttribute("aria-keyshortcuts");
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings/);
   await expect(page.locator("header details")).not.toHaveAttribute("open", "");
@@ -5603,6 +7188,69 @@ test("focus is placed, the account menu closes, a wrong address keeps the office
   ).toBeFocused();
 });
 
+// The failure: in a narrow window, or at 200 % zoom, the list of keys had no way to it but a
+// key pressed in a table.
+test("the person's menu leads to the list of keys at every width of a computer's window, where it is whole; on a phone, which has no keys, the line is not there", async ({
+  browser,
+  baseURL,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signIn(page, ADMIN);
+  const name = page.locator("header summary");
+  const line = page.getByRole("button", { name: "Keyboard shortcuts", exact: true });
+  const list = page.getByRole("dialog", { name: "Keyboard", exact: true });
+  for (const [width, height] of [
+    [1280, 900],
+    [768, 900],
+    [767, 900],
+    [640, 400],
+    [390, 844],
+    [320, 800],
+  ] as const) {
+    const at = `at ${width}`;
+    await resized(page, width, height);
+    await page.goto("/jobs");
+    await page.waitForLoadState("networkidle");
+    await name.click();
+    await expect(line, at).toBeInViewport({ ratio: 1 });
+    await line.click();
+    await expect(list, at).toBeVisible();
+    await expect(page.locator("header details"), at).not.toHaveAttribute("open", "");
+    // Every key and its sentence is read whole, and nothing runs sideways once it has come in.
+    await expect
+      .poll(
+        () =>
+          list.evaluate(
+            (d) =>
+              [d, ...d.querySelectorAll("dl, dt, dd")].filter(
+                (el) => el.scrollWidth > el.clientWidth + 1,
+              ).length,
+          ),
+        at,
+      )
+      .toBe(0);
+    const sentences = await list.locator("dd").all();
+    expect(sentences.length, at).toBeGreaterThan(5);
+    for (const sentence of sentences) {
+      await sentence.scrollIntoViewIfNeeded();
+      await expect(sentence, at).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press("Escape");
+    await expect(list, at).toHaveCount(0);
+    await expect(name, at).toBeFocused();
+  }
+  const phone = await signedIn(browser, baseURL!, "admin", "en", devices["Pixel 7"]);
+  await phone.goto("/jobs");
+  await phone.waitForLoadState("networkidle");
+  await phone.locator("header summary").click();
+  await expect(phone.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(
+    phone.getByRole("button", { name: "Keyboard shortcuts", exact: true }),
+  ).toBeHidden();
+  await phone.context().close();
+});
+
 // Safari gives a pressed link or button no focus, so the name loses its own to nothing as
 // the press lands: a thing Chrome never does, nor Safari's own engine off a Mac, and why
 // this one runs in that engine and on a Mac alone.
@@ -5622,7 +7270,11 @@ test("the person's menu takes a press in Safari", async ({ baseURL }) => {
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings/);
     await name.click();
+    // The page is asked for again in the other language. Safari cancels what is on its way
+    // as the sign-out's form is sent, and Next then loads the page anew over it.
+    const drawn = page.waitForResponse((r) => new URL(r.url()).searchParams.has("_rsc"));
     await page.getByRole("button", { name: "Español" }).click();
+    await (await drawn).finished();
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
     await expect(page.locator("header details")).not.toHaveAttribute("open", "");
     await name.click();
@@ -5631,6 +7283,126 @@ test("the person's menu takes a press in Safari", async ({ baseURL }) => {
   } finally {
     await browser.close();
   }
+});
+
+// The failure: in Safari a tab pressed first of all kept a ring round it.
+test("a tab pressed by the pointer wears no ring, and one pressed by a key does; in this engine and in Safari's", async ({
+  browser,
+  baseURL,
+}) => {
+  const look = async (page: Page, engine: string) => {
+    const tab = page.locator('nav a[href="/jobs"]');
+    const ring = () =>
+      tab.evaluate((el) => [document.activeElement === el, el.matches(":focus-visible")]);
+    for (const by of ["the pointer", "a key"]) {
+      const at = `${engine}: ${by}`;
+      await page.goto("/settings");
+      await page.waitForLoadState("networkidle");
+      if (by === "a key") await tab.press("Enter");
+      else await tab.click();
+      await expect(page, at).toHaveURL(/\/jobs$/);
+      await expect(
+        page.getByRole("main").locator("tr[data-row]").first(),
+        at,
+      ).toBeVisible();
+      expect(await ring(), at).toEqual([true, by === "a key"]);
+    }
+  };
+  await onPhones(browser, baseURL!, look, { viewport: { width: 1280, height: 900 } });
+});
+
+// The failure: the session ended first, and what was typed went with it unasked.
+test("Sign out asks about what is typed, once and before the session ends: a no keeps it, a yes signs out", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const question = "What you changed here is not saved. Discard it?";
+  const asked: string[] = [];
+  let yes = false;
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    void (yes ? dialog.accept() : dialog.dismiss());
+  });
+  const menu = page.locator("header details");
+  const out = async () => {
+    if ((await menu.getAttribute("open")) === null) await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "Sign out" }).click();
+  };
+
+  // A panel asks in its own foot, with the menu out of its way.
+  await page.goto("/customers");
+  await page.getByRole("main").locator("[data-open]").first().click();
+  const panel = page.getByRole("dialog");
+  const notes = panel.getByLabel("Notes");
+  await notes.fill("Typed and kept");
+  await out();
+  await expect(panel.getByText(question)).toBeVisible();
+  await expect(menu).not.toHaveAttribute("open", "");
+  await panel.getByRole("button", { name: "Keep editing" }).click();
+  await expect(notes).toHaveValue("Typed and kept");
+  await closeAndDiscard(panel);
+
+  // A page asks in the browser's window.
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const company = page.locator("#company-name");
+  await company.fill("Changed, not saved");
+  await out();
+  await expect.poll(() => asked).toEqual([question]);
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(company).toHaveValue("Changed, not saved");
+  yes = true;
+  await out();
+  await page.waitForURL((url) => url.pathname === "/dev-signin");
+  expect(asked).toEqual([question, question]);
+});
+
+// The failure: the press that closed the menu went on to the row under the finger.
+test("on a phone a tap beside an open menu of the header closes it and does nothing else; the next opens what is there", async ({
+  browser,
+  baseURL,
+}) => {
+  await onPhones(
+    browser,
+    baseURL!,
+    async (page, engine) => {
+      const toggle = page.locator('nav button[aria-controls="office-nav"]');
+      const panel = page.getByRole("dialog");
+      for (const [menu, opener, shown] of [
+        ["the pages'", toggle, page.locator("#office-nav")],
+        [
+          "the person's",
+          page.locator("header summary"),
+          page.locator("header details > div"),
+        ],
+      ] as const) {
+        const at = `${engine}, ${menu}`;
+        await page.goto("/people");
+        await page.waitForLoadState("networkidle");
+        await opener.tap();
+        await expect(shown, at).toBeVisible();
+        // A row in sight beside it.
+        const row = await page
+          .getByRole("main")
+          .locator("[data-open]")
+          .evaluateAll((all) =>
+            all
+              .map((el) => el.getBoundingClientRect())
+              .map(({ x, y, width, height }) => [x + width / 2, y + height / 2] as const)
+              .find(([x, y]) => document.elementFromPoint(x, y)?.closest("tr[data-row]")),
+          );
+        await page.touchscreen.tap(...row!);
+        await expect(shown, at).toBeHidden();
+        // What the tap would have opened stands by then.
+        await page.waitForTimeout(700);
+        await expect(panel, at).toHaveCount(0);
+        await page.touchscreen.tap(...row!);
+        await expect(panel, at).toBeVisible();
+      }
+    },
+    { hasTouch: true },
+  );
 });
 
 test("People: Make a worker asks first and not on one's own row; J leaves a control outside a table alone", async ({
@@ -5695,8 +7467,12 @@ test("People: Make a worker asks first and not on one's own row; J leaves a cont
     await expect(panel).toBeHidden();
     await row.click();
   }
+  const invite = page.getByRole("button", { name: "Invite a person" });
+  await expect(invite).toHaveCSS("background-color", "rgb(188, 12, 12)");
   await panel.getByRole("button", { name: "Make a worker" }).click();
   await expect(panel.getByText(/will no longer open this office/)).toBeVisible();
+  // One red button in view: the question's.
+  await expect(invite).not.toHaveCSS("background-color", "rgb(188, 12, 12)");
   // A worker made an admin here is put back: the screens' sweep (screens.local.ts) later
   // removes a shift and undoes it, and an admin has no shifts, so the undo is refused.
   if (promoted) {
@@ -5752,10 +7528,16 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
   await panel.getByLabel("Status").selectOption("archived");
   await panel.getByRole("button", { name: "Set status" }).click();
   await expect(panel.getByText(/leaves the phones' job list/)).toBeVisible();
-  // Escape answers the question with Cancel and leaves the panel; pressed again, it closes.
+  // Escape answers the question with Cancel and leaves the choice; pressed again, it closes
+  // that, and then the panel.
   await page.keyboard.press("Escape");
   await expect(panel.getByText(/leaves the phones' job list/)).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Set status" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "Set status" })).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "Change the job's status" }),
+  ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await page.waitForLoadState("networkidle");
@@ -5766,6 +7548,47 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
   await expect(
     page.getByText("Ask TRADER support to change it: support@jpteq.app").first(),
   ).toBeVisible();
+});
+
+// The failures: the first choice's late answer closed the one opened since, with what was typed
+// in it, and a refusal was said nowhere; and the answer brought into sight took the field in use
+// out of it.
+test("a person's fact left while its change is on its way: the answer is said at that fact, and the one opened since keeps what is typed and its place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  const letGo = await holdReads(page, "people.setLocationStamps");
+  const place = panel.getByLabel("Location stamps", { exact: true });
+  const email = panel.locator('input[type="email"]');
+  const saved = panel.getByText("Saved.", { exact: true });
+  for (const [nth, choice] of ["on", "company"].entries()) {
+    await panel.getByRole("button", { name: "Change location stamps" }).click();
+    await place.selectOption(choice);
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    // Escape is its Cancel, here as everywhere: the panel stays.
+    await page.keyboard.press("Escape");
+    await expect(place).toHaveCount(0);
+    await panel.getByRole("button", { name: "Change the email" }).click();
+    await email.fill(`typed${nth}@demo.invalid`);
+    const { y } = (await email.boundingBox())!;
+    await letGo(nth);
+    await expect(saved).toBeVisible();
+    // Said under the window's edge, two frames ago and more: nothing went there.
+    await page.waitForTimeout(100);
+    await expect(saved).not.toBeInViewport();
+    expect((await email.boundingBox())!.y).toBe(y);
+    await expect(email).toHaveValue(`typed${nth}@demo.invalid`);
+    await page.keyboard.press("Escape");
+    await panel.getByRole("button", { name: "Discard" }).click();
+    await expect(email).toHaveCount(0);
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
 });
 
 test("I sent it says what it did, and the focus goes to the button that stays", async ({
@@ -5785,11 +7608,16 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
     .click();
   const panel = page.getByRole("dialog");
   const copy = panel.getByRole("button", { name: "Copy the message" });
+  // One red button in view: the page's own, until the panel beside the list has one.
+  const invite = page.getByRole("button", { name: "Invite a person" });
+  const red = "rgb(188, 12, 12)";
+  await expect(invite).toHaveCSS("background-color", red);
   await copy.click();
   const sent = panel.getByRole("button", { name: "I sent it" });
   // The server notes it and its answer is lost: pressed again, it is the same note.
   const notes = "**/api/trpc/**noteInvitation**";
-  await expect(sent).toBeVisible();
+  await expect(sent).toHaveCSS("background-color", red);
+  await expect(invite).not.toHaveCSS("background-color", red);
   await page.route(notes, async (route) => {
     await route.fetch();
     await route.abort();
@@ -5806,6 +7634,37 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
   await expect(panel.getByText(/^By WhatsApp from /)).toHaveCount(1);
   await expect(sent).toHaveCount(0);
   await expect(copy).toBeFocused();
+  await expect(invite).toHaveCSS("background-color", red);
+});
+
+test("a job or a customer open beside the list has the one red button, and the page's own stands back as large as it was", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const red = "rgb(188, 12, 12)";
+  for (const [path, act] of [
+    ["/jobs", "Add job"],
+    ["/customers", "Add customer"],
+  ] as const) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const own = page.getByRole("button", { name: act, exact: true });
+    await expect(own).toHaveCSS("background-color", red);
+    const size = (await own.boundingBox())!;
+    await page.locator("main table tbody tr button").first().click();
+    const panel = page.getByRole("dialog");
+    await expect(footOf(panel).getByRole("button").first()).toHaveCSS(
+      "background-color",
+      red,
+    );
+    await expect(own).not.toHaveCSS("background-color", red);
+    const { width, height } = (await own.boundingBox())!;
+    expect([width, height], path).toEqual([size.width, size.height]);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(own).toHaveCSS("background-color", red);
+  }
 });
 
 test("People: somebody invited opens in the form's place, with the message to send and the row marked behind", async ({
@@ -5829,6 +7688,8 @@ test("People: somebody invited opens in the form's place, with the message to se
   await expect(panel.locator("h3").first()).toHaveText("Invitation");
   await expect(panel.locator("[data-invitation]")).toContainText("Zoe Invited");
   await expect(headOf(panel)).toContainText("Not sent");
+  const told = "Zoe Invited is invited. Now tell them where to get the app.";
+  await expect(footOf(panel).getByRole("status").getByText(told)).toBeVisible();
   for (const way of ["Send by WhatsApp", "Send by email"])
     await expect(
       footOf(panel)
@@ -5843,6 +7704,8 @@ test("People: somebody invited opens in the form's place, with the message to se
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Their panel again, deactivated: why nothing changes, and the one act that is left.
   await page.getByRole("button", { name: "Open Zoe Invited", exact: true }).click();
+  await expect(panel.locator("[data-invitation]")).toBeVisible();
+  await expect(panel.getByText(told)).toHaveCount(0);
   await panel.getByRole("button", { name: "Deactivate" }).click();
   await panel
     .getByRole("group", { name: "Deactivate" })
@@ -5971,6 +7834,14 @@ test("a person on a phone: a fact opens with its Save and Cancel whole and in vi
     expect([chat.y, chat.height], `at ${width}`).toEqual([email.y, email.height]);
     expect(Math.abs(chat.width - email.width), `at ${width}`).toBeLessThanOrEqual(1);
     await expect(bodyOf(panel).getByRole("button", { name: "Deactivate" })).toBeVisible();
+    // While a fact is open the ways to send wait, and no strip stands in the bar's place: what
+    // is there is where the next words will be said.
+    await panel.getByRole("button", { name: "Change the email" }).click();
+    await expect(ways).toHaveCount(0);
+    await expect(footOf(panel).getByRole("status")).toHaveCount(1);
+    expect((await footOf(panel).boundingBox())!.height, `at ${width}`).toBe(0);
+    await bodyOf(panel).getByRole("button", { name: "Cancel" }).click();
+    await expect(ways).toHaveCount(2);
   }
 });
 
@@ -6012,12 +7883,30 @@ test("a customer's jobs are in their panel, each with its state, and the list's 
   await expect(page).toHaveURL(new RegExp(`customer=${customerId}&at=jobs`));
   await expect(jobs.getByRole("heading", { name: "Jobs" })).toBeFocused();
   await expect(jobs.getByRole("listitem")).toHaveCount(2);
+  for (const item of await jobs.getByRole("listitem").all())
+    await expect(item).toBeInViewport({ ratio: 1 });
   await expect(jobs.getByRole("listitem").first()).toContainText(/Fixture open.*Open/);
   await expect(jobs.getByRole("listitem").last()).toContainText(/Fixture done.*Archived/);
   // Escape closes it, beside its list, and the focus is on the customer's row.
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect.poll(() => rowInFocus(page)).toBe(customerId);
+  // On a phone, where the fields over them fill the window, their heading stands where the
+  // first field does, however few they are.
+  for (const width of [390, 320]) {
+    await resized(page, width, 844);
+    await page.goto("/customers");
+    await main.getByRole("link", { name: "1 job of Jobs Fixture" }).click();
+    const heading = jobs.getByRole("heading", { name: "Jobs" });
+    await expect(heading).toBeFocused();
+    await expect
+      .poll(async () => {
+        const head = (await headOf(panel).boundingBox())!;
+        return Math.round((await heading.boundingBox())!.y - head.y - head.height);
+      }, `at ${width}`)
+      .toBe(16);
+  }
+  await resized(page, 1280, 900);
 
   // Deactivated, they are still in the list and a link opens them, their state at the head.
   await elsewhere(page, "job.setStatus", { jobId: made[1], status: "archived" });
@@ -6340,7 +8229,7 @@ test("Schedule: what somebody else changed while a panel was open is kept, and t
     dialog.getByText(/^Changed on another screen to: 2:00\sPM$/),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Save shift" }).click();
-  await expect(toast.getByText(/changed to 9:00\sAM–5:00\sPM/)).toBeVisible();
+  await expect(toast.getByText(/changed to 9:00\sAM–\u20605:00\sPM/)).toBeVisible();
   await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   await page.reload();
@@ -6499,9 +8388,28 @@ test("Schedule: a shift goes to another week, what stands there stops it in word
   await dialog.getByLabel("Day").fill(nextMonday.iso);
   await dialog.getByRole("button", { name: "Save shift" }).click();
   await expect(toast).toContainText(
-    /Nothing was saved\. This shift and another shift overlap during 8:00\sAM–12:00\sPM\./,
+    /Nothing was saved\. This shift and another shift overlap during 8:00\sAM–\u206012:00\sPM\./,
   );
   await expect(card).toBeVisible();
+  // The hours stand on one line whatever the window is: none ends at their dash.
+  for (let width = 320; width <= 480; width += 8) {
+    await resized(page, width, 800);
+    const lines = await toast.evaluate((box) => {
+      const all = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      while (all.nextNode() !== null) {
+        const text = all.currentNode as Text;
+        const hours = /\d+:\d+\s[AP]M–.\d+:\d+\s[AP]M/.exec(text.data);
+        if (hours === null) continue;
+        const range = document.createRange();
+        range.setStart(text, hours.index);
+        range.setEnd(text, hours.index + hours[0].length);
+        return new Set([...range.getClientRects()].map((line) => line.top)).size;
+      }
+      return 0;
+    });
+    expect(lines, `at ${width}`).toBe(1);
+  }
+  await resized(page, 1280, 900);
 
   // Opened again on the day chosen; another day of that week is free.
   await toast.getByRole("button", { name: "Open it again" }).click();
@@ -6523,6 +8431,62 @@ test("Schedule: a shift goes to another week, what stands there stops it in word
   await page.reload();
   await expect(card).toBeVisible();
   expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("Schedule: the week under a shift is the one its day is in, whatever week the page goes to: a line for each day, and nothing of a week not read yet", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const theirs = panel.getByRole("complementary");
+  const lines = theirs.locator("dl > div");
+  // This week, on five days of which Ana has a shift, and the page gone a week on from it.
+  await page.goto("/schedule");
+  const row = main.getByRole("row").filter({ hasText: "Ana Ruiz" });
+  await row.locator("[data-shift]").nth(2).click();
+  await expect(theirs.getByRole("heading")).toHaveText("Ana Ruiz's week");
+  await expect(lines.nth(4)).toBeVisible();
+  // The shift that is open is said more strongly, and is no taller for it.
+  const heights = await lines
+    .locator("dd")
+    .evaluateAll((all) => all.map((line) => line.getBoundingClientRect().height));
+  expect(new Set(heights).size, `${heights}`).toBe(1);
+  const said = await theirs.innerText();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page).toHaveURL(new RegExp(`week=${companyDay(lastMonday() + 14).iso}`));
+  await expect(main.getByRole("table")).not.toHaveAttribute("aria-busy", "true");
+  expect(await theirs.innerText()).toBe(said);
+
+  // A shift nobody has started, given a day of another week: that week's shifts of theirs.
+  const [monday, next, after] = [freeDay(40), freeDay(41), freeDay(42)];
+  const other = await planOne(page, next.iso, "09:00", "12:00");
+  const id = await planOne(page, monday.iso, "08:00", "16:00");
+  await page.locator(`[data-shift="${id}"]`).click();
+  await expect(lines).toHaveText([/8:00\sAM–4:00\sPM/]);
+  const day = panel.getByLabel("Day");
+  await day.fill(next.iso);
+  await expect(lines).toHaveText([/9:00\sAM–12:00\sPM/]);
+  // Of a week still on its way only the name stands; then what it holds.
+  const letGo = await holdReads(page, "shift.week");
+  await day.fill(after.iso);
+  await expect(lines).toHaveCount(0);
+  await expect(theirs).toHaveText(/^[^']+'s week$/);
+  await letGo(0);
+  await expect(theirs).toContainText("No shifts this week yet.");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // Both leave as they came.
+  for (const [week, shift] of [
+    [monday.iso, id],
+    [next.iso, other],
+  ]) {
+    await page.goto(`/schedule?week=${week}&shift=${shift}`);
+    await panel.getByRole("button", { name: "Remove shift" }).click();
+    await expect(page.locator("[data-toast]")).toContainText("removed");
+  }
 });
 
 test("Schedule: a change that is refused or gets no answer opens again with everything chosen, and no answer claims nothing", async ({
@@ -6732,6 +8696,387 @@ test("a call that never gets an answer is given up: Schedule puts the shift back
     await page.waitForLoadState("networkidle");
     await expect(address).toHaveValue(value);
   }
+});
+
+// The failure: once what had asked was gone its answer was said nowhere, and a change that was
+// never made looked made.
+test("a write that comes to nothing once its panel, its form or its fact has been left is said on the page with whose it was, once, and stays there until it is closed", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const monday = freeDay(27);
+  const shift = await planOne(page, monday.iso, "08:00", "12:00");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const toast = page.locator("[data-toast]");
+  const said = toast.getByRole("alert");
+  // Every write waits until what sent it has gone, and is lost then: none of them is made.
+  const held: Route[] = [];
+  const writes = "**/api/trpc/**";
+  await page.route(writes, (route) =>
+    route.request().method() === "POST" ? void held.push(route) : route.fallback(),
+  );
+  const press = (name: string) =>
+    panel.getByRole("button", { name, exact: true }).first().click();
+  const agree = (to: string) =>
+    panel.getByRole("group", { name: to }).getByRole("button").first().click();
+  const notes = async (save: string) => {
+    await panel.getByLabel("Notes").fill("Never stored");
+    await press(save);
+  };
+  const cross = () => press("Close");
+  const escape = () => page.keyboard.press("Escape");
+  const cancel = () => press("Cancel");
+  const back = () => page.evaluate(() => window.history.back());
+  const link = () => page.locator('header a[href="/today"]').first().click();
+  const record = main.locator("[data-open]");
+  const adds = (what: string) => main.locator(`[data-opens="${what}"]`).first();
+  const luis = page.getByRole("button", { name: "Open Luis Herrera", exact: true });
+  const [unsure, stillIn, unseen] = [
+    "That may not have gone through. Trying again is safe.",
+    "That may not have gone through: they may still be signed in. Trying again is safe.",
+    "We could not tell whether that went through. Look at the week. Trying again is safe.",
+  ];
+  // Where it is written, how it is left, what it is called where it is no record yet, and what
+  // is said where that is not the usual sentence.
+  const cases: [
+    path: string,
+    opener: Locator,
+    send: () => Promise<void>,
+    leave: () => Promise<void>,
+    name?: string,
+    why?: string,
+  ][] = [
+    ["/customers", record.first(), () => notes("Save"), cross],
+    [
+      "/customers",
+      adds("customer"),
+      async () => {
+        await panel.getByLabel("Name").fill("Never Stored");
+        await press("Add customer");
+      },
+      back,
+      "Add customer",
+    ],
+    ["/jobs", record.first(), () => notes("Save details"), link],
+    [
+      "/jobs",
+      record.first(),
+      async () => {
+        await press("Change the job's status");
+        await panel.getByLabel("Status").selectOption("complete");
+        await press("Set status");
+      },
+      cross,
+    ],
+    [
+      "/jobs",
+      adds("job"),
+      async () => {
+        await panel.getByLabel("Customer").selectOption({ index: 2 });
+        await panel.getByLabel("Job", { exact: true }).fill("Never Stored");
+        await press("Add job");
+      },
+      escape,
+      "Add job",
+    ],
+    [
+      "/people",
+      adds("invite"),
+      async () => {
+        await panel.getByLabel("Email").fill("never.stored@demo.invalid");
+        await panel.getByLabel("Name").fill("Never Stored");
+        await press("Invite");
+      },
+      cancel,
+      "Invite a person",
+    ],
+    [
+      "/people",
+      luis,
+      async () => {
+        await press("Change location stamps");
+        await panel.getByLabel("Location stamps", { exact: true }).selectOption("on");
+        await press("Save");
+      },
+      back,
+    ],
+    [
+      "/people",
+      luis,
+      async () => {
+        await press("Change the email");
+        await panel.locator('input[type="email"]').fill("never.stored@demo.invalid");
+        await press("Save");
+        await agree("Change the email");
+      },
+      link,
+    ],
+    [
+      "/people",
+      luis,
+      async () => {
+        await press("Sign out everywhere");
+        await agree("Sign out everywhere");
+      },
+      cross,
+      undefined,
+      stillIn,
+    ],
+    [
+      "/invoices",
+      adds("invoice"),
+      async () => {
+        await panel.locator("#invoice-job").selectOption({ index: 1 });
+        await panel.locator('button[type="submit"]').click();
+      },
+      escape,
+      "New invoice",
+    ],
+    [
+      `/schedule?week=${monday.iso}`,
+      adds("shift"),
+      async () => {
+        await panel.getByLabel("Person").selectOption({ index: 2 });
+        await panel.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+        await panel.getByRole("checkbox").first().check();
+        await panel.getByLabel("Start").fill("08:00");
+        await panel.getByLabel("End").fill("12:00");
+        await press("Add 1 shift");
+      },
+      back,
+      "Add shift",
+    ],
+  ];
+  for (const [nth, [path, opener, send, leave, name, why = unsure]] of cases.entries()) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await opener.click();
+    const whose =
+      name ?? (await panel.getByRole("heading", { level: 2 }).first().innerText());
+    const at = `${nth}: ${whose}`;
+    await send();
+    await expect.poll(() => held.length, at).toBe(1);
+    await leave();
+    await expect(panel, at).toBeHidden();
+    await held.pop()!.abort();
+    await expect(said, at).toHaveText(`${whose}: ${why}`);
+    await expect(page.getByText(why), at).toHaveCount(1);
+  }
+  await page.clock.fastForward("00:30");
+  await expect(said).toBeVisible();
+  await toast.getByRole("button", { name: "Close" }).click();
+  await expect(toast).toHaveCount(0);
+
+  // A shift's own save closes its panel at once: said where Schedule was left for.
+  await main.locator(`[data-shift="${shift}"]`).click();
+  const whose = await panel.getByRole("heading", { level: 2 }).first().innerText();
+  await panel.getByLabel("End").fill("11:00");
+  await press("Save shift");
+  await expect.poll(() => held.length).toBe(1);
+  await link();
+  await expect(page).toHaveURL(/\/today$/);
+  await held.pop()!.abort();
+  await expect(said).toHaveText(`${whose}, ${monday.weekDay}: ${unseen}`);
+
+  // Of one record twice it is one line, and of two a line for each; and what the server itself
+  // answers is said as the form would have said it.
+  await page.goto("/customers");
+  await page.waitForLoadState("networkidle");
+  const names: string[] = [];
+  for (const nth of [0, 0, 1]) {
+    await record.nth(nth).click();
+    names[nth] = await panel.getByRole("heading", { level: 2 }).first().innerText();
+    await notes("Save");
+    await expect.poll(() => held.length).toBe(1);
+    await cross();
+    await expect(panel).toBeHidden();
+    await held.pop()!.abort();
+  }
+  const lines = async () => (await said.innerText()).split("\n");
+  await expect.poll(lines).toEqual(names.map((name) => `${name}: ${unsure}`));
+  await toast.getByRole("button", { name: "Close" }).click();
+  await page.goto("/people");
+  await page.waitForLoadState("networkidle");
+  await adds("invite").click();
+  await panel.getByLabel("Email").fill("luis.herrera@demo.invalid");
+  await panel.getByLabel("Name").fill("Never Stored");
+  await press("Invite");
+  await expect.poll(() => held.length).toBe(1);
+  await cancel();
+  await held.pop()!.continue();
+  await expect(said).toHaveText(
+    "Invite a person: Luis Herrera already has that email. Nothing was changed.",
+  );
+
+  await page.unroute(writes);
+  await page.goto(`/schedule?week=${monday.iso}`);
+  await main.locator(`[data-shift="${shift}"]`).click();
+  await press("Remove shift");
+  await expect(main.locator("[data-shift]")).toHaveCount(0);
+});
+
+// The failure: the refusal stood by the form like any other, and nothing said that nobody was
+// signed in.
+test("a save after the session has ended leads to the signed-out page, which says so where something typed was not saved", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const panel = page.getByRole("dialog");
+  const saves: [
+    path: string,
+    back: string,
+    typed: boolean,
+    press: () => Promise<void>,
+  ][] = [
+    // Its first field had the focus as the page opened.
+    [
+      "/customers?do=customer",
+      "Sign in and Customers opens again.",
+      true,
+      async () => {
+        await panel.getByLabel("Name").fill("Nobody signed in");
+        await page.context().clearCookies();
+        await panel.getByRole("button", { name: "Add customer" }).click();
+      },
+    ],
+    // Its panel is gone before the answer comes.
+    [
+      `/schedule?week=${freeDay(26).iso}&do=shift`,
+      "Sign in and Schedule opens again, on the same week.",
+      true,
+      async () => {
+        await panel.getByLabel("Person").selectOption({ index: 1 });
+        await panel.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+        await panel.getByRole("checkbox").first().check();
+        await panel.getByLabel("Start").fill("06:15");
+        await panel.getByLabel("End").fill("16:00");
+        await page.context().clearCookies();
+        await panel.getByRole("button", { name: "Add 1 shift" }).click();
+      },
+    ],
+    // Nothing was typed.
+    [
+      "/people",
+      "Sign in and People opens again.",
+      false,
+      async () => {
+        await page
+          .getByRole("button", { name: "Open Luis Herrera", exact: true })
+          .click();
+        await panel.getByRole("button", { name: "Sign out everywhere" }).click();
+        await page.context().clearCookies();
+        await panel.getByRole("button", { name: "Sign out everywhere" }).last().click();
+      },
+    ],
+  ];
+  for (const [path, back, typed, press] of saves) {
+    await signIn(page, ADMIN);
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await press();
+    await page.waitForURL((url) => url.pathname === "/signed-out");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "You are signed out",
+    );
+    await expect(page.getByText(back)).toBeVisible();
+    await expect(page.getByText("What you had typed was not saved.")).toHaveCount(
+      typed ? 1 : 0,
+    );
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Sign in" }),
+    ).toBeVisible();
+  }
+});
+
+test("a save pressed without a connection is not sent, says so at once and keeps what was typed; pressed again with one, it is saved", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/trpc/")) sent.push(r.url());
+  });
+  const words = {
+    en: "No connection, so this was not sent. Try again once you are back online.",
+    es: "Sin conexión: esto no se envió. Vuelve a intentarlo cuando haya conexión.",
+  };
+  const offline = (off: boolean) => page.context().setOffline(off);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const toast = page.locator("[data-toast]");
+
+  // A record's panel, in both languages, and a page's own form.
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    await page.goto("/customers");
+    await main.locator("[data-open]").first().click();
+    const notes = panel.locator("textarea");
+    const was = await notes.inputValue();
+    const save = panel.getByRole("button", {
+      name: lang === "en" ? "Save" : "Guardar",
+      exact: true,
+    });
+    await notes.fill("Ring twice");
+    await offline(true);
+    await save.click();
+    await expect(panel.getByText(words[lang])).toBeVisible();
+    await expect(notes).toHaveValue("Ring twice");
+    expect(sent).toEqual([]);
+    await offline(false);
+    for (const value of ["Ring twice", was]) {
+      await notes.fill(value);
+      await save.click();
+      await expect(
+        panel.getByText(lang === "en" ? "Saved." : "Guardado.", { exact: true }),
+      ).toBeVisible();
+      await expect(panel.getByText(words[lang])).toHaveCount(0);
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      await expect(notes).toHaveValue(value);
+    }
+    sent.length = 0;
+  }
+  await inLanguage(page, "en");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const company = page.locator("#company-name");
+  await company.fill("Changed, not saved");
+  await offline(true);
+  await page.getByRole("button", { name: "Save company" }).click();
+  await expect(main.getByText(words.en)).toBeVisible();
+  await expect(company).toHaveValue("Changed, not saved");
+  await offline(false);
+  page.once("dialog", (question) => void question.accept());
+
+  // Schedule draws a change before its answer: taken back, and opened again as it was typed.
+  const id = await planOne(page, freeDay(26).iso, "08:00", "12:00");
+  const card = main.locator(`[data-shift="${id}"]`);
+  const saveShift = panel.getByRole("button", { name: "Save shift" });
+  await card.click();
+  await panel.getByLabel("Start").fill("06:15");
+  sent.length = 0;
+  await offline(true);
+  await saveShift.click();
+  await expect(toast).toContainText(words.en);
+  await expect(card).toContainText(/8:00\sAM–12:00\sPM/);
+  // It comes to stand by where Save was, whose double press it does not take.
+  await page.waitForTimeout(600);
+  await toast.getByRole("button", { name: "Open it again" }).click();
+  await expect(panel.getByLabel("Start")).toHaveValue("06:15");
+  expect(sent).toEqual([]);
+  await offline(false);
+  await saveShift.click();
+  await expect(card).toContainText(/6:15\sAM–12:00\sPM/);
+  await card.click();
+  await panel.getByRole("button", { name: "Remove shift" }).click();
+  await expect(card).toHaveCount(0);
 });
 
 test("People: the clock by notification is turned on and off for a worker, and an admin has no such switch", async ({
@@ -7107,6 +9452,77 @@ test("Invoices' band always says three figures: a zero where there is none, and 
   await page.unrouteAll({ behavior: "wait" });
 });
 
+test("Invoices' band on a phone names its figures from the first frame and keeps its height when they come, at 360, 384 and 390 px in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const band = page.locator("main [data-navy]");
+  const names = { en: "Paid this month", es: "Cobrado este mes" };
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    // What a busy company is owed, owed too long, and was paid: thousands share a line from
+    // 384 px, ten thousands from 390, which leaves four invoices in view.
+    for (const [width, owed, late, paid, says, rows] of [
+      [360, 1_294_000, 310_000, 1_148_000, "$11,480.00", 2],
+      [384, 294_000, 110_000, 148_000, "$1,480.00", 1],
+      [390, 1_294_000, 310_000, 1_148_000, "$11,480.00", 1],
+    ] as const) {
+      await resized(page, width, 844);
+      await page.goto("/settings");
+      await page.waitForLoadState("networkidle");
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((done) => (answer = done));
+      await page.route("**/api/trpc/**invoice.totals**", async (route) => {
+        await answered;
+        const response = await route.fetch();
+        let body = await response.text();
+        for (const [name, cents] of [
+          ["outstanding", owed],
+          ["overdue", late],
+          ["paidThisMonth", paid],
+        ] as const)
+          body = body.replace(
+            new RegExp(`"${name}":\\[[^\\]]*\\]`),
+            `"${name}":[{"currency":"USD","cents":${cents}}]`,
+          );
+        await route.fulfill({ response, body });
+      });
+      await page.locator('nav a[href="/invoices"]').first().dispatchEvent("click");
+      await page.waitForURL("**/invoices");
+      const last = band.locator("p").last();
+      await expect(last).toContainText(names[lang]);
+      await expect(last.locator("[data-bar]")).toBeAttached();
+      const waited = (await band.boundingBox())!.height;
+      answer();
+      await expect(last).toHaveText(`${names[lang]}${says}`);
+      expect((await band.boundingBox())!.height, `${lang} at ${width}`).toBe(waited);
+      const { lines, gaps } = await band.locator("p").evaluateAll((all) => {
+        const at = all.map((p) => {
+          const words = document.createRange();
+          words.selectNodeContents(p);
+          const { left, right } = words.getBoundingClientRect();
+          return { left, right, top: p.getBoundingClientRect().top };
+        });
+        return {
+          lines: new Set(at.map(({ top }) => top)).size,
+          gaps: at
+            .slice(1)
+            .flatMap(({ left, top }, i) =>
+              top === at[i]!.top ? [left - at[i]!.right] : [],
+            ),
+        };
+      });
+      expect(lines, `${lang} at ${width}`).toBe(rows);
+      // Two figures beside each other never read as one.
+      for (const gap of gaps)
+        expect(gap, `${lang} at ${width}`).toBeGreaterThanOrEqual(12);
+      await page.unrouteAll({ behavior: "wait" });
+    }
+  }
+});
+
 // The header holds the room the person's name last took (name-room.ts), so the search
 // beside it stands, on the first paint, where it stays once the name has come.
 test("the header's search does not move when the person's name arrives", async ({
@@ -7331,6 +9747,123 @@ test("the command menu reaches every screen and every new action by keyboard, in
   expect(new Set(edges).size).toBe(1);
 });
 
+// The failure: from another page the record opened, and the focus stayed on the header's Search.
+test("a person or a customer chosen in the search has the focus in the record that opens, by a click and by a key; closed without a choice, Search has it back", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const opener = page.locator("header").getByRole("button", { name: /^Search/ });
+  const menu = page.locator("dialog[data-command]");
+  const panel = page.getByRole("dialog").filter({ has: page.locator("[data-close]") });
+  // From a page of its own, from its list, and from its list with another record open.
+  for (const [path, record] of [
+    ["/today", "Luis Herrera"],
+    ["/people", "Luis Herrera"],
+    ["/jobs", "Harbor View Condos"],
+    ["/customers", "Harbor View Condos"],
+  ] as const) {
+    for (const by of ["a click", "a key", "a click, over another"]) {
+      const at = `${record} from ${path} by ${by}`;
+      const over = by.endsWith("another");
+      if (over && !["/people", "/customers"].includes(path)) continue;
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      if (over) await page.getByRole("main").locator("[data-open]").last().click();
+      await opener.click();
+      await menu.getByRole("combobox").fill(record);
+      const found = menu.getByRole("option").filter({ hasText: record }).first();
+      await expect(found, at).toBeVisible();
+      if (by === "a key") await page.keyboard.press("Enter");
+      else await found.click();
+      await expect(menu, at).toHaveCount(0);
+      await expect(panel.getByRole("heading", { level: 2 }).first(), at).toHaveText(
+        record,
+      );
+      await expect(panel.locator(":focus"), at).toHaveCount(1);
+    }
+  }
+  await opener.click();
+  await expect(menu.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("a search whose lists did not load offers Try again, which reads them, with the field as it was and the focus in it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const lists = /(people|job|customer|invoice)\.list/;
+  await page.route(lists, (route) => route.abort());
+  await page
+    .locator("header")
+    .getByRole("button", { name: /^Search/ })
+    .click();
+  const menu = page.locator("dialog[data-command]");
+  const field = menu.getByRole("combobox");
+  const again = menu.getByRole("button", { name: "Try again" });
+  await field.fill("luis");
+  await expect(again).toBeVisible();
+  await expect(menu.getByRole("status")).toHaveText(
+    "The search did not load. Check the connection and try again.",
+  );
+  await page.unroute(lists);
+  await again.click();
+  await expect(menu.getByRole("option").first()).toContainText("Luis Herrera");
+  await expect(again).toHaveCount(0);
+  await expect(field).toHaveValue("luis");
+  await expect(field).toBeFocused();
+});
+
+// The failure: at the narrowest the field cut the hint off in the middle of a word.
+test("the hint in the search's field is whole at 320 px, an admin's and a worker's, in both languages", async ({
+  browser,
+  baseURL,
+}) => {
+  for (const [who, lang] of [
+    ["admin", "en"],
+    ["admin", "es"],
+    ["worker", "en"],
+    ["worker", "es"],
+  ] as const) {
+    const at = `${who}, ${lang}`;
+    const page = await signedIn(browser, baseURL!, who, lang, {
+      viewport: { width: 320, height: 800 },
+    });
+    await page.waitForLoadState("networkidle");
+    await page
+      .locator("header")
+      .getByRole("button", { name: lang === "en" ? /^Search/ : /^Buscar/ })
+      .click();
+    const field = page.locator("dialog[data-command]").getByRole("combobox");
+    await expect(field, at).toHaveAttribute("placeholder", /./);
+    const [words, room] = await field.evaluate((input: HTMLInputElement) => {
+      const style = getComputedStyle(input);
+      const pen = document.createElement("canvas").getContext("2d")!;
+      pen.font = style.font;
+      // Not its clientWidth: of a field, one engine counts the padding in it and one does not.
+      const beside = [
+        style.paddingLeft,
+        style.paddingRight,
+        style.borderLeftWidth,
+        style.borderRightWidth,
+      ].map(parseFloat);
+      return [
+        pen.measureText(input.placeholder).width,
+        beside.reduce((room, by) => room - by, input.getBoundingClientRect().width),
+      ] as const;
+    });
+    expect(words, at).toBeGreaterThan(80);
+    expect(words, at).toBeLessThanOrEqual(room);
+    await page.context().close();
+  }
+});
+
 // The office in a language: its cookie, set before the next page is drawn.
 async function inLanguage(page: Page, lang: "en" | "es"): Promise<void> {
   await page
@@ -7338,6 +9871,115 @@ async function inLanguage(page: Page, lang: "en" | "es"): Promise<void> {
     .addCookies([{ name: "trader_lang", value: lang, url: new URL(page.url()).origin }]);
 }
 const inSpanish = (page: Page) => inLanguage(page, "es");
+
+test("a correction, a payment, an email or a reversal that comes to nothing once Hours or the invoice has been left is said on the page opened since", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const invoice = await issuedInvoice(page);
+  const number = await page.getByRole("heading", { level: 1 }).innerText();
+  const panel = page.getByRole("dialog");
+  const amount = panel.getByLabel("Amount", { exact: true });
+  const reverse = page.getByRole("button", { name: "Reverse the payment of $10.00" });
+  const pay = async (sum: string) => {
+    await page.getByRole("button", { name: "Record a payment" }).click();
+    await amount.fill(sum);
+    await amount.press("Enter");
+  };
+  await pay("10.00");
+  await expect(reverse).toHaveCount(1);
+
+  // Every write waits until the page that sent it has been left for Today.
+  const writes = "**/api/trpc/**";
+  const held: Route[] = [];
+  await page.route(writes, (route) =>
+    route.request().method() === "POST" ? void held.push(route) : route.fallback(),
+  );
+  const toast = page.locator("[data-toast]");
+  const lost =
+    "We could not tell whether that went through. The invoice was read again: look at it, and trying again is safe.";
+  const thursday = companyDay(lastMonday() + 3);
+  const cases: [
+    path: string,
+    send: () => Promise<void>,
+    answer: (route: Route) => Promise<void>,
+    says: string,
+  ][] = [
+    [
+      invoice,
+      () => pay("5.00"),
+      (route) => route.abort(),
+      `${number} · Record a payment: ${lost}`,
+    ],
+    // The server's own no, which writes nothing.
+    [
+      invoice,
+      () => pay("99999.00"),
+      (route) => route.continue(),
+      `${number} · Record a payment: That is more than the $490.00 still owed.`,
+    ],
+    [
+      invoice,
+      async () => {
+        await page.getByRole("button", { name: "Send invoice" }).click();
+        await panel.getByLabel("Send to").fill("never.sent@demo.invalid");
+        await panel.getByLabel("Send to").press("Enter");
+      },
+      (route) => route.abort(),
+      `${number} · Send invoice: ${lost}`,
+    ],
+    [
+      invoice,
+      async () => {
+        await reverse.click();
+        await reverse.last().click();
+      },
+      (route) => route.abort(),
+      `${number} · Reverse: ${lost}`,
+    ],
+    [
+      "/hours?range=last",
+      async () => {
+        await page
+          .getByRole("row")
+          .filter({ hasText: "Sam Carter" })
+          .locator(`td[data-key="${thursday.iso}"]`)
+          .getByRole("button")
+          .click();
+        await panel.getByRole("button", { name: "Add missing hours" }).click();
+        await panel.locator("#missing-job").selectOption({ index: 1 });
+        await panel.locator("#missing-start").fill(`${thursday.iso}T09:00`);
+        await panel.locator("#missing-end").fill(`${thursday.iso}T12:00`);
+        await panel.getByRole("button", { name: /^Add hours/ }).press("Enter");
+      },
+      (route) => route.abort(),
+      `Sam Carter, ${thursday.weekDay}: We could not tell whether that went through. Look at the day's hours before you try again.`,
+    ],
+  ];
+  for (const [path, send, answer, says] of cases) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await send();
+    await expect.poll(() => held.length, says).toBe(1);
+    // A panel that a button opened covers the page, menu and all: it is closed first.
+    if ((await page.locator("dialog:modal").count()) > 0)
+      await panel.getByRole("button", { name: "Close" }).click();
+    await page.locator('header a[href="/today"]').first().click();
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(toast).toHaveCount(0);
+    await answer(held.pop()!);
+    await expect(toast.getByRole("alert"), says).toHaveText(says);
+  }
+
+  await page.unroute(writes);
+  await page.goto(invoice);
+  await reverse.click();
+  await reverse.last().click();
+  await expect(page.getByText("Payment reversed.")).toBeVisible();
+  await voidInvoice(page, invoice);
+});
 
 test("a required field is refused under it in the office's language, not the browser's bubble", async ({
   page,
@@ -7788,6 +10430,23 @@ test("at 1280 every row of the office's lists is one row high, in both languages
   expect(tall).toEqual([]);
 });
 
+// The middle of each line of words in a place, from the first to the last.
+const linesOf = (at: Locator): Promise<number[]> =>
+  at.evaluate((el) => {
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const middles: number[] = [];
+    while (words.nextNode()) {
+      if (words.currentNode.parentElement!.closest(".visually-hidden")) continue;
+      range.selectNodeContents(words.currentNode);
+      for (const { top, bottom, width } of range.getClientRects())
+        if (width > 0) middles.push((top + bottom) / 2);
+    }
+    return middles
+      .sort((a, b) => a - b)
+      .filter((middle, i, all) => i === 0 || middle - all[i - 1]! > 4);
+  });
+
 // Forty rows in the page's list: its own, copied on the page alone.
 async function forty(page: Page): Promise<Locator> {
   const table = page.getByRole("main").getByRole("table").first();
@@ -7934,6 +10593,7 @@ test("the keyboard's ring is whole in a list's first row, touches no other line'
     // The customer over the job, in one cell.
     [768, "/invoices", `${row} td:nth-child(2) a`],
     [768, "/invoices", `${row} td:nth-child(2) div a`],
+    [1100, "/invoices", `${row} td:nth-child(2) div a`],
     [390, "/today", "main a:has-text('$')"],
     [390, `/jobs/${JOB.elm}`, "main a[href^='/customers']"],
   ];
@@ -7992,6 +10652,82 @@ async function resized(page: Page, width: number, height: number): Promise<void>
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
 }
+
+// The failure: brought into view at the window's top edge, a field stood under the header that
+// stays there, in Safari's engine on Settings and in both on a draft.
+test("on a phone no field the keyboard reaches on Settings or a draft stands under the header or the bar at the foot, up or down; and what stands in the header takes the focus without moving the page", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const draft = await newDraft(page);
+    await addLine(page, "Walls, two coats");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    const covered: string[] = [];
+    for (const height of [700, 844]) {
+      await page.setViewportSize({ width: 390, height });
+      for (const path of ["/settings", new URL(draft).pathname]) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        const fields = page
+          .getByRole("main")
+          .locator("input:visible, select:visible, textarea:visible");
+        for (const [key, from] of [
+          ["Tab", fields.first()],
+          ["Shift+Tab", fields.last()],
+        ] as const) {
+          await from.focus();
+          for (let stop: string | null = ""; stop !== null;) {
+            await page.keyboard.press(key);
+            stop = await page.evaluate(async () => {
+              // Safari's engine brings a field into view with the next frame.
+              for (let frame = 0; frame < 2; frame++)
+                await new Promise(requestAnimationFrame);
+              const el = document.activeElement;
+              if (el === null || el.closest("main") === null) return null;
+              if (!el.matches("input, select, textarea")) return "";
+              const { left, width, top, bottom } = el.getBoundingClientRect();
+              // A tall field may run past the window's foot: nothing lies over it there.
+              const shows = (y: number) => {
+                const seen = Math.min(Math.max(y, 0), window.innerHeight - 1);
+                const at = document.elementFromPoint(left + width / 2, seen);
+                return at === el || at?.closest("label")?.contains(el) === true;
+              };
+              return shows(top + 3) && shows(bottom - 3)
+                ? ""
+                : `${el.id} at ${Math.round(top)}`;
+            });
+            if (stop) covered.push(`${engine}, ${height} px, ${path}, ${key}: ${stop}`);
+          }
+        }
+      }
+    }
+    expect(covered).toEqual([]);
+
+    await page.goto("/people");
+    await page.waitForLoadState("networkidle");
+    const moved = await page.evaluate(async () => {
+      const moves: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(
+        "header :is(a, button, summary)",
+      )) {
+        if (!el.checkVisibility()) continue;
+        window.scrollTo(0, 200);
+        const stood = window.scrollY;
+        el.focus();
+        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+        if (stood === 0 || window.scrollY !== stood)
+          moves.push(`${el.textContent}: ${stood} to ${window.scrollY}`);
+      }
+      return moves;
+    });
+    expect(moved, engine).toEqual([]);
+    await page.goto(draft);
+    await deleteDraft(page);
+  });
+});
 
 test("the navy band has two heights from 768 px up, and nothing under it moves when what it waits for comes", async ({
   page,
@@ -8217,6 +10953,7 @@ async function onPhones(
   browser: Browser,
   baseURL: string,
   look: (page: Page, engine: string) => Promise<void>,
+  options: BrowserContextOptions = {},
 ): Promise<void> {
   const engines: [string, () => Promise<Browser>][] = [
     ["Chromium", () => Promise.resolve(browser)],
@@ -8233,6 +10970,7 @@ async function onPhones(
     const page = await signedIn(opened, baseURL, "admin", "en", {
       viewport: { width: 390, height: 844 },
       reducedMotion: "reduce",
+      ...options,
     });
     try {
       await look(page, engine);
@@ -8244,43 +10982,62 @@ async function onPhones(
 }
 // The bar at the window's foot, and the page's main button in it.
 const FOOT = "[data-foot]";
+// A window under 480 px high has no bar: the main button stands among the filters, over the
+// list, in the first view of the page or at the most a line under it.
+async function inItsPlace(page: Page, at: string, within = 400) {
+  await expect(page.locator(FOOT), at).toBeHidden();
+  const main = page.locator("main > [data-strip] [data-opens]").last();
+  const { y, height } = (await main.boundingBox())!;
+  expect(y + height, at).toBeLessThanOrEqual(within);
+  await main.scrollIntoViewIfNeeded();
+  expect(await uncovered(main), at).toBe(true);
+}
 
 // The failure: the bar is carried to its place as the page wakes, and a press that had come
-// first lost its button from under it.
+// first lost its button from under it; and again where its release was what woke the page.
 test("on a phone a press on the main button that comes before the page is awake is taken", async ({
   browser,
   baseURL,
 }) => {
   test.setTimeout(180_000);
   await onPhones(browser, baseURL!, async (page, engine) => {
-    await page.goto("/invoices");
-    await page.waitForLoadState("networkidle");
-    // Come again, its scripts wait until the button is held down.
-    let wake = () => {};
-    const down = new Promise<void>((done) => (wake = done));
-    await page.route(/\/_next\/static\/.+\.js/, async (route) => {
-      await down;
-      await route.continue();
-    });
-    await page.reload({ waitUntil: "commit" });
     const act = page.getByRole("button", { name: "New invoice" });
-    const { x, y, width, height } = (await act.boundingBox())!;
-    await page.mouse.move(x + width / 2, y + height / 2);
-    await page.mouse.down();
-    wake();
-    await expect
-      .poll(
-        () =>
-          act.evaluate((button) =>
-            Object.keys(button).some((key) => key.startsWith("__reactProps")),
-          ),
-        { message: `${engine}: awake`, timeout: 60_000 },
-      )
-      .toBe(true);
-    await page.mouse.up();
-    await expect(page.getByRole("dialog", { name: "New invoice" }), engine).toBeVisible();
-    await expect(page.locator(FOOT).getByText("New invoice"), engine).toHaveCount(1);
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // Let go of as the first of the page wakes, and once the button itself has woken.
+    for (const [when, part] of [
+      ["as the page wakes", page.locator("header *")],
+      ["awake", act],
+    ] as const) {
+      const at = `${engine}: ${when}`;
+      await page.goto("/invoices");
+      await page.waitForLoadState("networkidle");
+      // Come again, its scripts wait until the button is held down.
+      let wake = () => {};
+      const down = new Promise<void>((done) => (wake = done));
+      await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+        await down;
+        await route.continue();
+      });
+      await page.reload({ waitUntil: "commit" });
+      const { x, y, width, height } = (await act.boundingBox())!;
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      wake();
+      await expect
+        .poll(
+          () =>
+            part.evaluateAll((all) =>
+              all.some((one) =>
+                Object.keys(one).some((key) => key.startsWith("__reactProps")),
+              ),
+            ),
+          { message: at, timeout: 60_000, intervals: [5] },
+        )
+        .toBe(true);
+      await page.mouse.up();
+      await expect(page.getByRole("dialog", { name: "New invoice" }), at).toBeVisible();
+      await expect(page.locator(FOOT).getByText("New invoice"), at).toHaveCount(1);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
   });
 });
 
@@ -8380,7 +11137,7 @@ test("below 768 px the main button stands once, in a bar at the window's foot, a
   });
 });
 
-test("the bar at a phone's foot: a message stands over it, a low window pins nothing, and the main button keeps the focus as the window crosses 768 px", async ({
+test("the bar at a phone's foot: a message stands over it, a low window has none, and the main button keeps the focus as the window crosses 768 px", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -8413,22 +11170,57 @@ test("the bar at a phone's foot: a message stands over it, a low window pins not
   await resized(page, 390, 844);
   await expect(bar.getByRole("button", { name: "Add job" })).toBeFocused();
 
-  // 400 px high: the header, the filters and the bar all go with the page.
+  // 400 px high: the header and the filters go with the page, and the main button is among
+  // them, not under a list of forty jobs. The focus on it stays.
   await resized(page, 390, 400);
-  await page.goto("/jobs?status=all");
-  await page.waitForLoadState("networkidle");
-  await forty(page);
-  expect((await bar.boundingBox())!.y).toBeGreaterThan(400);
-  await page.evaluate(() => window.scrollTo(0, 600));
-  const pinned = await page.evaluate(() =>
-    ["header", "main > [data-strip]", "[data-foot]"].filter((at) => {
-      const { top, bottom } = document.querySelector(at)!.getBoundingClientRect();
-      return bottom > 0 && top < innerHeight;
-    }),
-  );
-  expect(pinned).toEqual([]);
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect(add).toBeInViewport({ ratio: 1 });
+  await expect(add).toBeFocused();
+  for (const [width, height] of [
+    [390, 400],
+    [640, 400],
+  ] as const) {
+    await resized(page, width, height);
+    await page.goto("/jobs?status=all");
+    await page.waitForLoadState("networkidle");
+    await forty(page);
+    await inItsPlace(page, `${width} x ${height}`);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const pinned = await page.evaluate(() =>
+      ["header", "main > [data-strip]"].filter((at) => {
+        const { top, bottom } = document.querySelector(at)!.getBoundingClientRect();
+        return bottom > 0 && top < innerHeight;
+      }),
+    );
+    expect(pinned).toEqual([]);
+  }
+
+  // A draft's total and its two buttons stand over its lines there, each with its room.
+  await resized(page, 1280, 844);
+  await newDraft(page);
+  for (const [width, height] of [
+    [390, 400],
+    [640, 400],
+  ] as const) {
+    await resized(page, width, height);
+    const [total, issue, save, lines] = await page
+      .locator("section:has(> #invoice-stands)")
+      .evaluate((stands) => {
+        const heading = [...document.querySelectorAll("main h2, main h3")].find((h) =>
+          h.textContent!.startsWith("Lines"),
+        )!;
+        return [
+          stands.querySelector("p")!,
+          ...stands.querySelectorAll("button"),
+          heading,
+        ].map((el) => {
+          const { top, bottom, left, right } = el.getBoundingClientRect();
+          return { top, bottom, left, right };
+        });
+      });
+    const at = `${width} x ${height}`;
+    expect(issue!.top - total!.bottom, at).toBeGreaterThanOrEqual(8);
+    expect(save!.left - issue!.right, at).toBeGreaterThanOrEqual(8);
+    expect(lines!.top - save!.bottom, at).toBeGreaterThanOrEqual(24);
+  }
 });
 
 test("the bar at a phone's foot holds two buttons with a total and a refusal over them, whole, under 245 px at 320 px in Spanish", async ({
@@ -8728,10 +11520,7 @@ test("on a phone three jobs, four invoices and six people are in view, a fact a 
     const [name, state, due, unsent] = await Promise.all(
       [
         invoice.locator("td:first-child a"),
-        invoice
-          .locator('td[data-key="status"]')
-          .getByText(lang === "en" ? "Issued" : "Emitida")
-          .last(),
+        invoice.locator("td:first-child").getByText(lang === "en" ? "Issued" : "Emitida"),
         invoice
           .locator('td[data-key="due"]')
           .getByText(lang === "en" ? /^Due / : /^Vence /)
@@ -8772,19 +11561,19 @@ test("on a phone three jobs, four invoices and six people are in view, a fact a 
     for (const width of [390, 320]) {
       await resized(page, width, 844);
       const [number, status, amount] = await invoice.evaluate((row) =>
-        ["number", "status", "balance"].map((key) => {
-          const cell = row.querySelector(`td[data-key="${key}"]`)!;
-          const words = document.createRange();
-          words.selectNodeContents(cell);
-          const { left, top } = cell.getBoundingClientRect();
-          const drawn = [...words.getClientRects()].filter((box) => box.width > 0);
-          return {
-            left,
-            top,
-            right: Math.max(...drawn.map((box) => box.right)),
-            bottom: Math.max(...drawn.map((box) => box.bottom)),
-          };
-        }),
+        ["td:first-child a", '[class*="table_beside"]', 'td[data-key="balance"]'].map(
+          (at) => {
+            const words = document.createRange();
+            words.selectNodeContents(row.querySelector(at)!);
+            const drawn = [...words.getClientRects()].filter((box) => box.width > 0);
+            return {
+              left: Math.min(...drawn.map((box) => box.left)),
+              top: Math.min(...drawn.map((box) => box.top)),
+              right: Math.max(...drawn.map((box) => box.right)),
+              bottom: Math.max(...drawn.map((box) => box.bottom)),
+            };
+          },
+        ),
       );
       const at = `${lang} at ${width}`;
       expect(amount!.top, `${at}: what is owed`).toBe(number!.top);
@@ -8826,6 +11615,77 @@ test("on a phone three jobs, four invoices and six people are in view, a fact a 
   }
   await inLanguage(page, "en");
   await voidInvoice(page, issued);
+});
+
+test("on a phone a status keeps its words on one line, beside the name or whole under it, and a list's columns have no names in sight, from 320 to 430 px in both languages", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(240_000);
+  const wrong: string[] = [];
+  for (const lang of ["es", "en"] as const) {
+    const page = await signedIn(browser, baseURL!, "busy", lang, {
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    const main = page.getByRole("main");
+    const badges = main.locator('tbody [class*="badge_badge__"]');
+    for (const path of ["/invoices?show=all", "/jobs?status=all", `/jobs/${JOB.row}`]) {
+      await page.goto(path);
+      await expect(badges.filter({ visible: true }).first()).toBeVisible();
+      for (const width of [320, 360, 375, 390, 402, 430]) {
+        await resized(page, width, 844);
+        const found = await main.evaluate((el) => {
+          const linesIn = (of: Element) => {
+            const words = document.createRange();
+            words.selectNodeContents(of);
+            return [...words.getClientRects()];
+          };
+          const seen = [...el.querySelectorAll('tbody [class*="badge_badge__"]')].filter(
+            (badge) => badge.checkVisibility(),
+          );
+          return [
+            ...seen.flatMap((badge) => {
+              const own = badge.getBoundingClientRect();
+              const row = badge.closest("tr")!;
+              const { right } = row.getBoundingClientRect();
+              // Whose status it is, and what else stands in its row.
+              const besides = [...row.querySelectorAll("a, td:not(:first-child)")]
+                .filter((other) => !other.contains(badge) && other.checkVisibility())
+                .flatMap(linesIn)
+                .filter(
+                  (line) =>
+                    Math.min(line.right, own.right) - Math.max(line.left, own.left) >
+                      0.5 &&
+                    Math.min(line.bottom, own.bottom) - Math.max(line.top, own.top) > 2,
+                );
+              return [
+                ...(own.height > 24 ? ["breaks in two"] : []),
+                ...(own.right > right ? ["leaves its row"] : []),
+                ...(besides.length > 0 ? ["lies over other words"] : []),
+              ].map((what) => `${badge.textContent} ${what}`);
+            }),
+            ...[...el.querySelectorAll("thead th")]
+              .filter((name) => name.getBoundingClientRect().right > 0)
+              .map((name) => `${name.textContent}: a column's name in sight`),
+          ];
+        });
+        wrong.push(...found.map((what) => `${lang} ${path} at ${width}: ${what}`));
+      }
+    }
+    // The longest there is.
+    await page.goto("/invoices?show=all");
+    await expect(
+      badges
+        .filter({
+          visible: true,
+          hasText: lang === "es" ? "Pagada en parte" : "Partly paid",
+        })
+        .first(),
+    ).toBeVisible();
+    await page.context().close();
+  }
+  expect(wrong).toEqual([]);
 });
 
 // The controls of a page or a panel, each under or beside the one before it: read and reached
@@ -9153,8 +12013,8 @@ test("on a phone the header's menus: a choice opens its page at the top, and Tab
 
     // The search's hint is the short one from its first frame.
     for (const [lang, hint] of [
-      ["en", "A person, a job, a customer…"],
-      ["es", "Una persona, una obra, un cliente…"],
+      ["en", "Person, job, customer…"],
+      ["es", "Persona, obra, cliente…"],
     ] as const) {
       await inLanguage(page, lang);
       await page.goto("/customers");
@@ -9221,6 +12081,60 @@ test("the chosen filter has a box and the others none, and choosing another move
     expect(after.map((b) => b.boxed)).toEqual(after.map((b) => b.chosen));
     expect(after.map((b) => b.place)).toEqual(before.map((b) => b.place));
   }
+});
+
+// High contrast draws every ground and every line in the system's own few colours: what a tint
+// alone says is not said there.
+test("in Windows' high contrast the chosen filter, the open row, the open day, the open shift and the current page keep a mark of their own", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  // The outlines of what is marked, and of its like that is not.
+  const edges = (all: string, marked: string) =>
+    main.locator(all).evaluateAll((found, marked) => {
+      const drawn = (is: boolean) => [
+        ...new Set(
+          found
+            .filter((el) => el.matches(marked) === is)
+            .map((el) => {
+              const { outlineStyle, outlineWidth } = getComputedStyle(el);
+              return outlineStyle === "none" ? "none" : outlineWidth;
+            }),
+        ),
+      ];
+      return { marked: drawn(true), others: drawn(false) };
+    }, marked);
+  const told = { marked: ["3px"], others: ["none"] };
+
+  await page.goto("/jobs");
+  await main.locator("[data-open]").nth(1).click();
+  await expect(main.locator("tr[aria-current]")).toHaveCount(1);
+  expect(await edges("button[aria-pressed]", '[aria-pressed="true"]')).toEqual(told);
+  expect(await edges("tbody tr > td:first-child", "tr[aria-current] > td")).toEqual(told);
+  // The line under the current page's name is the only one drawn.
+  const lines = await page.locator("#office-nav a").evaluateAll((all) => {
+    const ground = getComputedStyle(document.querySelector("header")!).backgroundColor;
+    return all.map((a) => [
+      a.hasAttribute("aria-current"),
+      getComputedStyle(a).borderBottomColor !== ground,
+    ]);
+  });
+  expect(lines.filter(([, drawn]) => drawn)).toEqual([[true, true]]);
+  expect(lines.length).toBeGreaterThan(4);
+
+  await page.goto("/hours?range=last");
+  await main.locator("td [data-open]").first().click();
+  await expect(main.locator("td[data-chosen]")).toHaveCount(1);
+  expect(await edges("tbody td", "[data-chosen]")).toEqual(told);
+
+  await planThisWeek(page, companyDay(0));
+  await page.goto("/schedule");
+  await main.locator("[data-shift]").first().click();
+  await expect(main.locator("[data-shift][aria-current]")).toHaveCount(1);
+  expect(await edges("[data-shift]", "[aria-current]")).toEqual(told);
 });
 
 test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fields sit level", async ({
@@ -9308,23 +12222,121 @@ test("a draft with no lines says why by its buttons, and once deleted is not rea
   expect(wrong, "nothing asked of the deleted draft").toEqual([]);
 });
 
-test("dates typed into Hours before the page takes over are kept", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn(page, ADMIN);
-  // The page's scripts are held back until the dates are typed into its markup.
+// A page's own fields filled in before it takes over: its scripts are held back until each has
+// its value in the markup, and its value is still there afterwards.
+async function filledEarly(
+  page: Page,
+  path: string,
+  values: Record<string, string>,
+): Promise<void> {
   let release: () => void = () => {};
   const held = new Promise<void>((done) => (release = done));
-  await page.route("**/_next/static/chunks/**", async (route) => {
+  const scripts = "**/_next/static/chunks/**";
+  await page.route(scripts, async (route) => {
     await held;
     await route.continue();
   });
-  await page.goto("/hours", { waitUntil: "domcontentloaded" });
-  await page.locator("#hours-from").fill("2026-01-05");
-  await page.locator("#hours-to").fill("2026-01-11");
+  // Safari's engine waits for the scripts before it says that the markup has come.
+  await page.goto(path, { waitUntil: "commit" });
+  for (const [field, value] of Object.entries(values)) {
+    const at = page.locator(field);
+    const list = await at.evaluate((el) => el instanceof HTMLSelectElement);
+    await (list ? at.selectOption(value) : at.fill(value));
+  }
   release();
   await page.waitForLoadState("networkidle");
-  await expect(page.locator("#hours-from")).toHaveValue("2026-01-05");
-  await expect(page.locator("#hours-to")).toHaveValue("2026-01-11");
+  for (const [field, value] of Object.entries(values))
+    await expect(page.locator(field)).toHaveValue(value);
+  await page.unroute(scripts);
+}
+
+test("dates typed into Hours before the page takes over are kept", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await filledEarly(page, "/hours", {
+    "#hours-from": "2026-01-05",
+    "#hours-to": "2026-01-11",
+  });
+});
+
+// The failure: it stood in the fields and counted for nothing. Nobody was asked as the page was
+// left, and Save sent what had been stored before.
+test("what is typed on a draft, in Settings and in Me before the page takes over is kept, asked about and saved, in this engine and in Safari's", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const look = async (page: Page, engine: string) => {
+    const main = page.getByRole("main");
+    const asks = async (words: string) => {
+      const asked = page.waitForEvent("dialog");
+      const pressed = page.locator('header a[href="/people"]').first().click();
+      const dialog = await asked;
+      await dialog.dismiss();
+      await pressed;
+      expect(dialog.message(), engine).toBe(words);
+    };
+    const draft = await newDraft(page);
+    await addLine(page, "Walls, two coats");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    const typed = {
+      "#invoice-due": "2030-01-31",
+      'main input[id$="-d"]': "Typed early",
+      'main input[id$="-q"]': "3",
+      'main input[id$="-u"]': "days",
+      'main input[id$="-p"]': "999.00",
+      "#invoice-tax": "7.25",
+    };
+    await filledEarly(page, draft, typed);
+    await asks("This draft has changes that are not saved. Leave without saving them?");
+    await expect(
+      main.getByText("$3,004.25").filter({ visible: true }).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    for (const [field, value] of Object.entries(typed))
+      await expect(page.locator(field), `${engine}: ${field}`).toHaveValue(value);
+    await deleteDraft(page);
+
+    // What is asked to be stored is looked at, and nothing is.
+    const unsaved = "What you changed here is not saved. Discard it?";
+    await page.route(/(company|me)\.update/, (route) => route.abort());
+    for (const [values, write, save] of [
+      [
+        {
+          "#company-name": "Typed Early Painting",
+          "#company-address": "1 Early Street\nWarwick, RI 02886",
+          "#company-phone": "(401) 555-0199",
+          "#company-email": "typed.early@demo.invalid",
+          "#company-pay": "By check, early",
+          "#company-terms": "21",
+        },
+        /company\.update/,
+        "Save company",
+      ],
+      [{ "#profile-name": "Typed Early" }, /me\.update/, "Save"],
+    ] as const) {
+      await filledEarly(page, "/settings", values);
+      await asks(unsaved);
+      const sent = page.waitForRequest(write);
+      await main.getByRole("button", { name: save, exact: true }).click();
+      const body = (await sent).postData()!;
+      // As JSON has them, but for the quotes: the days are a number.
+      for (const value of Object.values(values))
+        expect(body, engine).toContain(JSON.stringify(value).slice(1, -1));
+    }
+
+    // The language is changed at once, and the page turns to the one chosen.
+    await filledEarly(page, "/settings", { "#profile-language": "es" });
+    await expect(page.locator("html"), engine).toHaveAttribute("lang", "es");
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText("Ajustes");
+    await page.locator("#profile-language").selectOption("en");
+    await expect(page.locator("html"), engine).toHaveAttribute("lang", "en");
+  };
+  await onPhones(browser, baseURL!, look, { viewport: { width: 1280, height: 900 } });
 });
 
 test("a row just added fades in and no other; a draft asks the command menu too; a taken address names who has it; a refused clock-in is said under it", async ({
@@ -9470,6 +12482,9 @@ test("a row just added fades in and no other; a draft asks the command menu too;
 // person reaches it.
 async function newDraft(page: Page, job?: string): Promise<string> {
   await page.goto("/invoices");
+  // As the page wakes, React's development build runs every effect twice, and the bar at the
+  // foot is carried home and back: a press in that instant is lost, there alone.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "New invoice" }).click();
   const form = page.getByRole("dialog", { name: "New invoice" });
   await form
@@ -9499,8 +12514,9 @@ async function deleteDraft(page: Page): Promise<void> {
 
 // The failure: the id was the form's, whatever job it held. Once a lost answer had made the
 // first draft, a start for another job was refused at every press, which said that trying
-// again is safe.
-test("a new invoice whose answer is lost is one draft for its job, and another job's is its own", async ({
+// again is safe. Then the id outlived its form, and what it had made: a start for the same job
+// opened that draft again, one issued since too.
+test("a new invoice whose answer is lost is one draft for its job, in a form opened anew too, until it has been opened, and another job's is its own", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -9519,27 +12535,253 @@ test("a new invoice whose answer is lost is one draft for its job, and another j
     await route.fetch();
     await route.abort();
   });
-  await job.selectOption({ index: 1 });
-  for (const presses of [1, 2]) {
+  const again = async () => {
     await start.click();
     await expect(
       form.getByText("That may not have gone through. Trying again is safe."),
     ).toBeVisible();
-    expect(ids).toHaveLength(presses);
-  }
-  expect(ids[1], "the same start").toBe(ids[0]);
+  };
+  const anew = async () => {
+    await page.getByRole("button", { name: "New invoice" }).click();
+    await job.selectOption({ index: 1 });
+  };
+  await job.selectOption({ index: 1 });
+  await again();
+  await again();
+  await closeAndDiscard(form);
+  await anew();
+  await again();
+  expect(ids, "the same start").toEqual([ids[0], ids[0], ids[0]]);
+  // Found in the list, read again, and opened. Nothing more reaches the server for that job.
+  await page.unroute(/invoice\.create/);
+  await page.route(/invoice\.create/, (route) => route.abort());
+  await closeAndDiscard(form);
+  const menu = page.getByRole("banner").getByRole("navigation");
+  await menu.getByRole("link", { name: "People", exact: true }).click();
+  await expect(page).toHaveURL(/\/people$/);
+  await menu.getByRole("link", { name: "Invoices", exact: true }).click();
+  await page.locator(`main tr[data-row="${ids[0]}"] a`).first().click();
+  await page.waitForURL(`**/invoices/${ids[0]}`);
+  await expect(page.getByRole("button", { name: "Delete draft" })).toBeVisible();
+  await page.goBack();
+  await anew();
+  await again();
+  expect(ids, "one more start").toHaveLength(4);
+  expect(ids[3], "another draft of the same job").not.toBe(ids[0]);
   await page.unroute(/invoice\.create/);
   await job.selectOption({ index: 2 });
   await start.click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname), {
     timeout: 90_000,
   });
-  expect(ids[2], "another draft").not.toBe(ids[0]);
-  expect(page.url()).toContain(ids[2]!);
+  expect(ids.slice(0, 4), "another job's draft").not.toContain(ids[4]);
+  expect(page.url()).toContain(ids[4]!);
   await deleteDraft(page);
   // The one whose answer was lost was made, once.
   await page.goto(`/invoices/${ids[0]}`);
   await deleteDraft(page);
+});
+
+// The failure: the customer made for a new job was done with at its own answer. With the job's
+// answer lost, the same words in a form opened anew made that customer twice, and so a second
+// job, once the page had said that trying again is safe. Then they did so where another had been
+// added in between. And a customer deactivated since was taken for the new one: the job was
+// refused at every press, and Customers said that it was added.
+test("a job added with a new customer, its answer lost, is the same customer and the same job in a form opened anew, until that customer is deactivated", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const sent = { customer: [] as string[], job: [] as string[] };
+  page.on("request", (r) => {
+    const kind = /(customer|job)\.create/.exec(r.url())?.[1] as
+      keyof typeof sent | undefined;
+    if (kind !== undefined)
+      sent[kind].push(/"id":"([0-9a-f-]{36})"/.exec(r.postData() ?? "")?.[1] ?? "none");
+  });
+  // Nothing reaches the server: what it would say of a customer is given here.
+  let deactivated: string | undefined;
+  const answering = () =>
+    network(page, {
+      gives: {
+        "customer.create": ({ id, name }) => ({
+          result:
+            sent.customer.indexOf(id) < sent.customer.length - 1
+              ? "duplicate"
+              : "created",
+          customer: {
+            id,
+            name,
+            address: null,
+            phone: null,
+            email: null,
+            notes: null,
+            deactivatedAt: id === deactivated ? new Date() : null,
+            unarchivedJobs: 0,
+          },
+        }),
+      },
+    });
+  const lost = "That may not have gone through. Trying again is safe.";
+  const inactive = "That customer is deactivated.";
+  await answering();
+  await network(page, { cut: "job.create" });
+  await page.goto("/jobs");
+  await page.waitForLoadState("networkidle");
+  const panel = page.getByRole("dialog", { name: "Add job" });
+  const press = () => panel.getByRole("button", { name: "Add job", exact: true }).click();
+  const add = async (customer: string, says: string) => {
+    await page.getByRole("button", { name: "Add job", exact: true }).click();
+    await panel.locator("#new-job-customerId").selectOption("new");
+    await panel.locator("#new-job-newCustomer").fill(customer);
+    await panel.locator("#new-job-name").fill(`${customer} lobby`);
+    await press();
+    await expect(panel.getByText(says)).toBeVisible();
+  };
+  for (const customer of ["Maple Court", "Alder House", "Maple Court"]) {
+    await add(customer, lost);
+    await closeAndDiscard(panel);
+  }
+  const [maple, alder] = sent.customer;
+  expect(alder, "another customer").not.toBe(maple);
+  expect(sent.customer, "a customer a name").toEqual([maple, alder, maple]);
+  expect(sent.job, "a job a customer").toEqual([sent.job[0], sent.job[1], sent.job[0]]);
+
+  // Deactivated since: said once, and the next press makes another.
+  deactivated = maple;
+  await network(page, {
+    gives: { "job.create": () => ({ result: "rejected", code: "customer_inactive" }) },
+  });
+  await add("Maple Court", inactive);
+  await press();
+  await expect.poll(() => sent.job.length).toBe(5);
+  expect(sent.customer[3], "the one deactivated").toBe(maple);
+  expect(sent.customer[4], "another").not.toBe(maple);
+  await closeAndDiscard(panel);
+
+  // Customers adds one alone, and says the same.
+  await page.getByRole("link", { name: "Customers", exact: true }).first().click();
+  await page.waitForURL("**/customers");
+  await network(page, { cut: "customer.create" });
+  const alone = page.getByRole("dialog", { name: "Add customer" });
+  const send = alone.getByRole("button", { name: "Add customer", exact: true });
+  await page.getByRole("button", { name: "Add customer", exact: true }).click();
+  await alone.getByLabel("Name").fill("Birch House");
+  await send.click();
+  await expect(alone.getByText(lost)).toBeVisible();
+  deactivated = sent.customer.at(-1);
+  await answering();
+  await send.click();
+  await expect(alone.getByText(inactive)).toBeVisible();
+  await send.click();
+  await expect(page.getByText("Birch House added.")).toBeVisible();
+  expect(sent.customer.at(-1), "another").not.toBe(deactivated);
+});
+
+// The failure: a yes that came late closed the panel opened since, and took a person who had
+// gone on elsewhere to the draft just made, or to the list of the one just deleted.
+test("a yes that comes once its panel or its page has been left closes nothing opened since and takes nobody to another page", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(240_000);
+  const page = await signedIn(browser, baseURL!, "busy", "en", {
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+  });
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const toast = page.locator("[data-toast]");
+  // Every write waits until what sent it has gone, and is a yes then that no server gave.
+  await network(page, {
+    gives: {
+      "shift.create": ({ days }) => ({
+        result: "planned",
+        days: days.map((day) => ({ ...day, result: "created" })),
+      }),
+      "shift.endEarly": () => ({ result: "updated" }),
+      "invoice.create": () => ({ result: "created" }),
+      "invoice.remove": () => ({ result: "removed" }),
+    },
+  });
+  const held: Route[] = [];
+  await page.route("**/api/trpc/**", (route) =>
+    route.request().method() === "POST" ? void held.push(route) : route.fallback(),
+  );
+  const onItsWay = () => expect.poll(() => held.length).toBe(1);
+  const yes = async () => {
+    const answer = page.waitForResponse((r) => r.request().method() === "POST");
+    await held.pop()!.fallback();
+    await answer;
+    await page.waitForLoadState("networkidle");
+  };
+  const close = async () => {
+    await panel.getByRole("button", { name: "Close", exact: true }).first().click();
+    await expect(panel).toBeHidden();
+  };
+
+  // The form opened anew stands, with whom it is for by then, over what is said of the first.
+  await page.goto("/schedule");
+  await page.waitForLoadState("networkidle");
+  const add = page.getByRole("button", { name: "Add shift", exact: true });
+  const who = panel.getByLabel("Person");
+  await add.click();
+  await who.selectOption(PERSON.abel);
+  await panel.getByLabel("Job", { exact: true }).selectOption(JOB.elm);
+  await panel.getByRole("checkbox").last().check();
+  await panel.getByLabel("Start").fill("19:00");
+  await panel.getByLabel("End").fill("20:00");
+  await panel.getByRole("button", { name: "Add 1 shift" }).click();
+  await onItsWay();
+  await close();
+  await add.click();
+  await who.selectOption(PERSON.ben);
+  await yes();
+  await expect(toast).toContainText("1 shift added.");
+  await expect(who).toHaveValue(PERSON.ben);
+  await close();
+
+  // A started shift's panel, closed and opened again.
+  const rosa = main.locator(`[data-shift="${SHIFT.rosa}"]`);
+  await rosa.click();
+  await panel.getByLabel("Ends at").fill("15:00");
+  await confirmed(panel, "End early");
+  await onItsWay();
+  await close();
+  await rosa.click();
+  await yes();
+  await expect(toast).toContainText("The shift now ends earlier.");
+  await expect(panel).toBeVisible();
+
+  // A draft started from the list and from a job's page, and one deleted: whoever has gone on
+  // to People stays there.
+  const people = page.getByRole("link", { name: "People", exact: true });
+  const stays = async () => {
+    await people.click();
+    await expect(page).toHaveURL(/\/people$/);
+    await yes();
+    await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+    await expect(page).toHaveURL(/\/people$/);
+  };
+  await page.goto("/invoices");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "New invoice" }).click();
+  await panel.locator("#invoice-job").selectOption({ index: 1 });
+  await panel.locator('button[type="submit"]').click();
+  await onItsWay();
+  await close();
+  await stays();
+  await page.goto(`/jobs/${JOB.elm}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Create invoice" }).click();
+  await onItsWay();
+  await stays();
+  await page.goto(`/invoices/${INVOICE.draft}`);
+  await page.waitForLoadState("networkidle");
+  await confirmed(main, "Delete draft");
+  await onItsWay();
+  await stays();
+  await page.context().close();
 });
 
 // The failure: both said what is said of a write ("That may not have gone through"), and
@@ -9623,6 +12865,7 @@ test("Export's file, a day and a job's hours that cannot be read say so, and Try
   await expect(panel.getByRole("alert")).toContainText("This page did not load.");
   await page.unroute(day);
   await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("heading", { level: 2 }).first()).toBeFocused();
   await panel.getByRole("button", { name: "Add missing hours" }).click();
   await expect(
     panel.locator("#missing-job option", { hasText: "Whitmore exterior repaint" }),
@@ -9688,6 +12931,47 @@ test("a draft: Save is the main button until it is saved, then Issue; Back asks 
   await expect(page).toHaveURL(/\/invoices$/);
   await page.goto(draft);
   await deleteDraft(page);
+});
+
+test("of a draft's buttons only the one pressed says that it waits, and the others stand off", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const page = await signedIn(browser, baseURL!, "busy", "en");
+  const main = page.getByRole("main");
+  await page.goto(`/invoices/${INVOICE.draft}`);
+  await page.waitForLoadState("networkidle");
+  const waits = async (pressed: string) => {
+    for (const name of ["Issue invoice", "Save draft", "Delete draft"]) {
+      const button = main.getByRole("button", { name });
+      if (name === pressed) {
+        await expect(button).toHaveText(`${name}…`);
+        await expect(button).toHaveAttribute("aria-busy", "true");
+      } else {
+        await expect(button).toHaveText(name);
+        await expect(button).toBeDisabled();
+        await expect(button).not.toHaveAttribute("aria-busy");
+      }
+    }
+  };
+  await network(page, { held: "invoice.issue" });
+  await confirmed(main, "Issue invoice");
+  await waits("Issue invoice");
+  await release(page);
+  await expect(main.getByRole("alert")).toBeVisible();
+
+  // Nor does one whose own act came to nothing, when another's is on its way after it.
+  await network(page, { cut: "invoice.remove" });
+  await confirmed(main, "Delete draft");
+  await expect(main.getByRole("alert")).toHaveCount(2);
+  await network(page, { held: "invoice.update" });
+  await page.locator("#invoice-due").fill("2030-01-31");
+  await main.getByRole("button", { name: "Save draft" }).click();
+  await waits("Save draft");
+  await release(page);
+  await expect(main.getByRole("alert")).toHaveCount(2);
+  await page.context().close();
 });
 
 test("a job's hours by day say where a day is billed already, and who is still on the clock", async ({
@@ -9918,8 +13202,16 @@ test("on a phone a draft's total, what is said of it and its two buttons are the
   // Said in the bar, and the page under it stays where it is.
   await page.evaluate(() => scrollTo(0, 300));
   const scroll = await page.evaluate(() => scrollY);
+  // It goes by what was saved, before the invoice is read again.
+  const letGo = await holdReads(page, "invoice.read");
   await drawn.last().click();
   await expect(foot.getByText("Draft saved.")).toBeVisible();
+  await expect(
+    foot.getByText("This draft cannot be issued until it has a line."),
+  ).toHaveCount(0);
+  await letGo(0);
+  await expect(drawn.first()).toBeEnabled();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
   expect(await uncovered(foot.getByText("Draft saved."))).toBe(true);
   expect(await tall()).toBeLessThan(125);
@@ -10005,8 +13297,6 @@ test("a draft's fields are met in the order they are read, at 1,280 and at 1,199
       if (name !== met.at(-1)) met.push(name);
     }
     expect(met.slice(0, 11), `at ${width}`).toEqual([
-      "Issue invoice",
-      "Save draft",
       "Add them",
       "Due",
       "Description",
@@ -10016,6 +13306,8 @@ test("a draft's fields are met in the order they are read, at 1,280 and at 1,199
       "Remove line 1",
       "Add a line",
       "Tax",
+      "Issue invoice",
+      "Save draft",
     ]);
     expect(met.slice(11, -2).every((name) => name.startsWith("Copy hours: "))).toBe(true);
     expect(met.at(-2)).toMatch(/^Show all \d+ days$/);
@@ -10224,6 +13516,20 @@ test("a job's hours show their last three days and any day with somebody on the 
   await expect(days).toHaveCount(count);
   await expect(all).toHaveCount(0);
   await expect(days.nth(3).getByRole("button")).toBeFocused();
+  // With a day that has only a clock still running, the hours over the list are of fewer days
+  // than the list has: its button names no number.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/api/trpc/**invoice.suggest**", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text())
+      .replace(/"hundredths":\d+/, '"hundredths":0')
+      .replace('"onTheClock":0', '"onTheClock":1');
+    await route.fulfill({ response, body });
+  });
+  await page.reload();
+  await expect(
+    drawn.getByRole("button", { name: "Show all days", exact: true }),
+  ).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await deleteDraft(page);
 });
@@ -10381,9 +13687,7 @@ test("a draft's own saves follow one another, with answers lost among them", asy
     await words.fill(text);
     await save.click();
     await expect(
-      page.getByText(
-        "We could not tell whether that went through. The invoice was read again: look at it, and trying again is safe.",
-      ),
+      page.getByText("That may not have gone through. Trying again is safe."),
     ).toBeVisible({ timeout: 30_000 });
     await page.unroute(writes);
   };
@@ -10431,7 +13735,10 @@ test("a payment and an email whose answers are lost are not made twice", async (
   await page.getByRole("button", { name: "Record a payment" }).click();
   await amount.fill("100.00");
   await amount.press("Enter");
-  await expect(dialog.getByText(unknown)).toBeVisible({ timeout: 30_000 });
+  await expect(
+    dialog.getByText("That may not have gone through. Trying again is safe."),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByText(unknown)).toHaveCount(0);
   // Sent again as it stands: the same payment, listed once.
   await page.unroute(writes);
   await page.unroute(reads);
@@ -10758,6 +14065,10 @@ test("an issued invoice says where it stands in each of its states, with one red
   const reverse = async (sum: string) => {
     const act = page.getByRole("button", { name: `Reverse the payment of ${sum}` });
     await act.click();
+    // The payment's words are small, the question's two buttons a control's size.
+    const question = page.getByRole("group", { name: `Reverse the payment of ${sum}` });
+    for (const button of await question.getByRole("button").all())
+      await expect(button).toHaveCSS("font-size", "15px");
     await act.last().click();
     await expect(act).toHaveCount(0);
   };
@@ -10866,6 +14177,55 @@ test("an issued invoice says where it stands in each of its states, with one red
   await expect(main.getByText("Owed", { exact: true })).toHaveCount(0);
   await expect(main.getByRole("button")).toHaveText(["Download PDF"]);
   expect(found).toEqual([]);
+});
+
+test("an overdue invoice says so once, by its title, with what is owed and its day plain under it, and no other state has a badge there", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  for (const [lang, overdue, due] of [
+    ["en", "Overdue", /Due\s*[A-Z][a-z]{2}\s\d+,\s\d{4}/],
+    ["es", "Vencida", /Vence\s*\d+\s[a-z]+\s\d{4}/],
+  ] as const) {
+    const page = await signedIn(browser, baseURL!, "busy", lang, {
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const main = page.getByRole("main");
+    const band = main.locator("[data-navy]");
+    const badge = band.locator('[class*="badge_badge__"]');
+    await page.goto(`/invoices/${INVOICE.overdue}`);
+    await page.waitForLoadState("networkidle");
+    for (const width of [1280, 1024, 768, 390, 320]) {
+      await resized(page, width, 900);
+      const at = `${lang}, ${width}`;
+      await expect(badge, at).toHaveText([overdue]);
+      const said = main.getByText(overdue, { exact: true }).filter({ visible: true });
+      await expect(said, at).toHaveCount(1);
+      const name = (await band.getByRole("heading", { level: 1 }).boundingBox())!;
+      const mark = (await badge.boundingBox())!;
+      expect(mark.x, at).toBeGreaterThan(name.x);
+      expect(mark.y, at).toBeGreaterThanOrEqual(name.y);
+      expect(mark.y + mark.height, at).toBeLessThanOrEqual(name.y + name.height);
+      // The day is on the band, in the page under the card, or beside the page in the card.
+      const card = main.locator("section", { has: page.locator("#invoice-stands") });
+      const seen = { useInnerText: true };
+      if (width < 768) await expect(band, at).toContainText(due, seen);
+      else if (width < 1200) {
+        await expect(card, at).not.toContainText(due, seen);
+        await expect(main, at).toContainText(due, seen);
+      } else await expect(card, at).toContainText(due, seen);
+    }
+    await resized(page, 1280, 900);
+    for (const id of ["draft", "sent", "part", "paid", "void"] as const) {
+      await page.goto(`/invoices/${INVOICE[id]}`);
+      await page.waitForLoadState("networkidle");
+      await expect(band.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(badge, `${lang}, ${id}`).toHaveCount(0);
+    }
+    await page.context().close();
+  }
 });
 
 test("on a phone sending and recording share the bar, the invoice's next step first and red, what is owed and when is on the band, and each act is one and the same at every width", async ({
@@ -10981,6 +14341,18 @@ test("on a phone sending and recording share the bar, the invoice's next step fi
     ["Anotar un pago", "outlined"],
   ]);
   expect((await page.locator(FOOT).boundingBox())!.height).toBeLessThanOrEqual(146);
+  // And in the panel's own foot, where the amount makes the words longer.
+  await acts.last().click();
+  const pair = footOf(panel).getByRole("button");
+  await expect(pair).toHaveText(["Anotar pago de $500.00", "Cancelar"]);
+  const [pay, leave] = await Promise.all(
+    (await pair.all()).map(async (one) => (await one.boundingBox())!),
+  );
+  expect(pay!.width).toBe(288);
+  expect(await linesOf(pair.first())).toHaveLength(1);
+  expect(leave!.y).toBeGreaterThanOrEqual(pay!.y + pay!.height);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
   await inLanguage(page, "en");
 
   // Void, there is nothing to do: no bar, and nothing owed.
@@ -11034,10 +14406,12 @@ test("an issued invoice is read by the keyboard as it stands, leads back to its 
       ["over", "Void"],
       ["done", "Issued"],
       ["over", "Email to the customer"],
+      ["over", "Payments"],
     ],
     red: [],
   });
   await expect(main.getByText("It was never sent.")).toBeVisible();
+  await expect(main.getByText("No payment recorded yet.")).toBeVisible();
 
   await page.goto("/invoices/00000000-0000-4000-8000-000000000000");
   await expect(heading).toHaveText("There is no invoice at this address");
@@ -11045,7 +14419,235 @@ test("an issued invoice is read by the keyboard as it stands, leads back to its 
   await expect(page).toHaveTitle("There is no invoice at this address · TRADER");
 });
 
-test("a job's page: whose it is, what comes next once, its details beside it from 1,024 px, and its panel over it", async ({
+test("a title's letters are text alone, and the way back over them and each link under them answer to all of their own words and to a target's height, clear of one another", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  for (const [who, lang, width] of [
+    ["busy", "es", 320],
+    ["busy", "en", 390],
+    ["crowded", "es", 390],
+    ["busy", "es", 768],
+    ["busy", "en", 1280],
+  ] as const) {
+    const page = await signedIn(browser, baseURL!, who, lang, {
+      viewport: { width, height: 844 },
+      reducedMotion: "reduce",
+    });
+    const paths =
+      who === "crowded"
+        ? [`/invoices/${INVOICE.crowded}`]
+        : [
+            `/invoices/${INVOICE.sent}`,
+            `/invoices/${INVOICE.draft}`,
+            `/jobs/${JOB.elm}`,
+            `/jobs?job=${JOB.elm}`,
+          ];
+    for (const path of paths) {
+      const at = `${who} ${lang} ${width} ${path}`;
+      await page.goto(path);
+      const head = path.includes("?job=")
+        ? headOf(page.getByRole("dialog"))
+        : page.locator("main [data-navy]");
+      await expect(head.locator('[class*="controls_under"] a').first(), at).toBeVisible();
+      const { taken, met, over } = await head.evaluate((el) => {
+        const linesIn = (of: Node) => {
+          const range = document.createRange();
+          range.selectNodeContents(of);
+          return [...range.getClientRects()].filter(({ width }) => width > 8);
+        };
+        const pressed = (x: number, y: number) =>
+          document.elementFromPoint(x, y)?.closest("a, button") ?? null;
+        // The title's letters, line by line, from a capital's head to a tail's foot: what
+        // else a press on them would be.
+        const title = el.querySelector("h1, h2")!;
+        const { fontWeight, fontSize, fontFamily } = getComputedStyle(title);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+        const [capital, tail] = [pen.measureText("H"), pen.measureText("g")];
+        const taken = linesIn(title).flatMap(({ left, top, width }) => {
+          const foot = top + capital.fontBoundingBoxAscent;
+          return [0.02, 0.25, 0.5, 0.75, 0.98].flatMap((part) =>
+            [
+              foot - capital.actualBoundingBoxAscent + 1,
+              foot - capital.actualBoundingBoxAscent / 2,
+              foot + tail.actualBoundingBoxDescent - 1,
+            ].flatMap((y) => pressed(left + width * part, y)?.textContent ?? []),
+          );
+        });
+        const targets = [
+          ...el.querySelectorAll(
+            '[class*="controls_backLink"], [data-close], [class*="controls_under"] a',
+          ),
+        ].filter((one) => one.checkVisibility({ visibilityProperty: true }));
+        // For each line of their words, at three places along it: how much of the line's own
+        // height answers to them, and how much in one piece round it.
+        const met = targets.flatMap((target) =>
+          linesIn(target).flatMap(({ left, top, bottom, width }) =>
+            [0.1, 0.5, 0.9].map((part) => {
+              const x = left + width * part;
+              const own = (y: number) => pressed(x, y) === target;
+              const mid = Math.round((top + bottom) / 2);
+              let [first, last] = [mid, mid];
+              while (own(first - 1)) first -= 1;
+              while (own(last + 1)) last += 1;
+              return {
+                words: own(top + 2) && own(mid) && own(bottom - 2),
+                high: last - first + 1,
+              };
+            }),
+          ),
+        );
+        // Two targets that share more than an edge.
+        const boxes = targets.map((target) => [...target.getClientRects()]);
+        const over = targets.flatMap((target, i) =>
+          targets
+            .slice(i + 1)
+            .flatMap((other, j) =>
+              boxes[i]!.some((a) =>
+                boxes[i + 1 + j]!.some(
+                  (b) =>
+                    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+                    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5,
+                ),
+              )
+                ? [`${target.textContent} and ${other.textContent}`]
+                : [],
+            ),
+        );
+        return { taken, met, over };
+      });
+      expect(taken, `${at}: a press on the title`).toEqual([]);
+      expect(over, `${at}: one over the other`).toEqual([]);
+      expect(met.length, at).toBeGreaterThan(0);
+      for (const { words, high } of met) {
+        expect(words, at).toBe(true);
+        expect(high, at).toBeGreaterThanOrEqual(width < 768 ? 47 : 36);
+      }
+    }
+    await page.context().close();
+  }
+});
+
+test("in Invoices the due day has its column from 1,024 px, the job and the day of issue from 1,200, and a customer is a link in a column of its own alone", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await signedIn(browser, baseURL!, "busy", "en", {
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+  });
+  await page.goto("/invoices?show=all");
+  const row = page.locator("main tbody tr").first();
+  const links = async () => {
+    const all = await row.locator("a").filter({ visible: true }).all();
+    return Promise.all(
+      all.map(async (a) => (await a.getAttribute("href"))!.split(/[/?]/)[1]),
+    );
+  };
+  await expect(row).toBeVisible();
+  const name = await row.locator('a[href^="/customers"]').textContent();
+  const own = ["Number", "Customer", "Job", "Issued", "Due", "Owed", "Status"];
+  const both = ["Customer, job", "Due", "Owed", "Status"];
+  for (const [width, names, leads, tall] of [
+    [1280, own, ["invoices", "customers", "jobs"], 48],
+    [1200, own, ["invoices", "customers", "jobs"], 48],
+    [1199, ["Number", ...both], ["invoices", "jobs"], 64],
+    [1024, ["Number", ...both], ["invoices", "jobs"], 64],
+    [1023, ["Number, due", ...both.filter((n) => n !== "Due")], ["invoices", "jobs"], 64],
+    [768, ["Number, due", ...both.filter((n) => n !== "Due")], ["invoices", "jobs"], 64],
+  ] as const) {
+    await resized(page, width, 900);
+    const heads = page.locator("main thead th").filter({ visible: true });
+    expect(
+      await heads.evaluateAll((all) => all.map((th) => (th as HTMLElement).innerText)),
+      String(width),
+    ).toEqual(names);
+    expect(await links(), String(width)).toEqual(leads);
+    await expect(
+      row.getByText(name!, { exact: true }).filter({ visible: true }),
+      String(width),
+    ).toHaveCount(1);
+    // Every row as tall as the others: no name and no status takes a line more.
+    const heights = await page
+      .locator("main tbody tr")
+      .evaluateAll((all) => [
+        ...new Set(all.map((tr) => Math.round(tr.getBoundingClientRect().height))),
+      ]);
+    expect(heights, String(width)).toEqual([tall]);
+  }
+  await page.context().close();
+});
+
+test("a filter of Invoices or of Jobs changes the rows and moves no column, and from 1,024 px a job, its customer and its address take one line, in both languages", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  const invoices = ["all", "drafts", "outstanding", "overdue", "paid"].map(
+    (show) => `/invoices?show=${show}`,
+  );
+  const jobs = ["", "?status=complete", "?status=archived", "?status=all"].map(
+    (status) => `/jobs${status}`,
+  );
+  const moved: string[] = [];
+  const broken: string[] = [];
+  for (const [who, paths] of [
+    ["busy", invoices],
+    ["crowded", invoices],
+    ["busy", jobs],
+  ] as const)
+    for (const lang of ["en", "es"] as const) {
+      const page = await signedIn(browser, baseURL!, who, lang, {
+        viewport: { width: 1280, height: 900 },
+        reducedMotion: "reduce",
+      });
+      const names = page.getByRole("main").locator("thead th[data-key]");
+      // Where each column begins under the first filter, at each width.
+      const stood = new Map<string, number>();
+      for (const path of paths) {
+        await page.goto(path);
+        await expect(names.first()).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        for (const width of [1280, 1200, 1024, 768]) {
+          await resized(page, width, 900);
+          const begin = await names.filter({ visible: true }).evaluateAll((all) =>
+            all.map((name) => ({
+              key: name.getAttribute("data-key")!,
+              left: name.getBoundingClientRect().left,
+            })),
+          );
+          for (const { key, left } of begin) {
+            // All alone has a job's status, and one column gives it its room: the address
+            // from 1,024 px, the customer below.
+            if (paths === jobs && key === (width < 1024 ? "customer" : "address"))
+              continue;
+            const at = `${width} ${key}`;
+            if (!stood.has(at)) stood.set(at, left);
+            const by = left - stood.get(at)!;
+            if (Math.abs(by) > 1)
+              moved.push(`${who} ${lang} ${path} at ${at}: ${by.toFixed(1)} px`);
+          }
+          if (paths !== jobs || width < 1024) continue;
+          const tall = await page
+            .getByRole("main")
+            .locator("tbody tr")
+            .evaluateAll((all) =>
+              all
+                .filter((row) => row.getBoundingClientRect().height > 49)
+                .map((row) => (row as HTMLElement).innerText.replace(/\s+/g, " ")),
+            );
+          broken.push(...tall.map((row) => `${lang} ${path} at ${width}: ${row}`));
+        }
+      }
+      expect(stood.size).toBeGreaterThan(12);
+      await page.context().close();
+    }
+  expect({ moved, broken }).toEqual({ moved: [], broken: [] });
+});
+
+test("a job's page: whose it is, what comes next once, its details beside it from 1,200 px, and its panel over it", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -11072,23 +14674,31 @@ test("a job's page: whose it is, what comes next once, its details beside it fro
   for (const step of await steps.locator("li").all())
     await expect(step).toContainText(/Next: |Done: |Not yet: /);
 
-  // Two columns from 1,024 px, one under it with the details last.
+  // Two columns from 1,200 px, one under it with the details last.
   const topOf = async (name: string) =>
     (await main.getByRole("heading", { name, exact: true }).boundingBox())!;
   await expect
     .poll(async () => (await topOf("Details")).y - (await topOf("People")).y)
     .toBe(0);
-  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.setViewportSize({ width: 1200, height: 900 });
   await expect
     .poll(async () => (await topOf("Details")).y - (await topOf("People")).y)
     .toBe(0);
   // The crew's list ends with its column, short of the details.
   const crew = (await main.getByRole("table").first().boundingBox())!;
   expect(crew.x + crew.width).toBeLessThan((await topOf("Details")).x);
-  await page.setViewportSize({ width: 1023, height: 900 });
-  await expect
-    .poll(async () => (await topOf("Details")).y - (await topOf("Invoices")).y)
-    .toBeGreaterThan(0);
+  // In one column its lists have the page's width, and are tables down to 768 px.
+  const names = main.getByRole("table").first().getByRole("columnheader");
+  for (const width of [1199, 1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(async () => (await topOf("Details")).y - (await topOf("Invoices")).y)
+      .toBeGreaterThan(0);
+    const heads = await names.evaluateAll((all) =>
+      all.map((th) => th.getBoundingClientRect().height),
+    );
+    expect(Math.min(...heads), String(width)).toBeGreaterThan(20);
+  }
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // Edit opens the panel here; what it saves is on the page, and the focus goes back to it.
@@ -11637,7 +15247,7 @@ test("Schedule: a day the server refuses in Add shift is marked and said by its 
   const said = add.getByRole("alert");
   await expect(said).toHaveText(
     new RegExp(
-      `^${monday.weekDay.replaceAll(" ", "\\s")}: not added\\. This shift and .+10:00\\sAM–2:00\\sPM overlap during 10:00\\sAM–12:00\\sPM\\.$`,
+      `^${monday.weekDay.replaceAll(" ", "\\s")}: not added\\. This shift and .+10:00\\sAM–\u20602:00\\sPM overlap during 10:00\\sAM–\u206012:00\\sPM\\.$`,
     ),
   );
 
@@ -11690,15 +15300,14 @@ test("Schedule: at 1,024 and 1,280 px each day's shift opens whole beside the na
         return { says: th.textContent, x: Math.round(x), right, seen };
       }),
     );
-  const edge = (el: Locator) =>
-    el.evaluate((one) => getComputedStyle(one).borderTopWidth);
+  const red = "rgb(188, 12, 12)";
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForLoadState("networkidle");
     const were = await names();
     const stood = await standing(grid);
     const button = (await add.boundingBox())!;
-    expect(await edge(add), "Add shift is the red one").toBe("0px");
+    await expect(add, "Add shift is the red one").toHaveCSS("background-color", red);
     for (const day of days) {
       const card = cards.filter({ hasText: day.weekDay });
       await card.click();
@@ -11716,7 +15325,7 @@ test("Schedule: at 1,024 and 1,280 px each day's shift opens whole beside the na
       const rows = (all: string[]) => all.filter((_, n) => n < 2 || n > 8);
       expect(rows(await standing(grid))).toEqual(rows(stood));
       // Save has the red; the button that gave it up is no wider and no narrower.
-      expect(await edge(add)).toBe("1px");
+      await expect(add).not.toHaveCSS("background-color", red);
       expect(await add.boundingBox()).toEqual(button);
       await panel.getByRole("button", { name: "Close" }).click();
       await expect(panel).toBeHidden();
@@ -11800,8 +15409,8 @@ test("Schedule: Copy last week names each person's jobs and days, creates as man
   await expect(
     panel.getByRole("heading", { name: "2 shifts will be created" }),
   ).toBeVisible();
-  await expect(panel.getByText(/^Mon · 8:00\sAM–12:00\sPM$/)).toBeVisible();
-  await expect(panel.getByText(/^Mon · 1:00.*–5:00\sPM$/)).toBeVisible();
+  await expect(panel.getByText(/^Mon · 8:00\sAM–\u206012:00\sPM$/)).toBeVisible();
+  await expect(panel.getByText(/^Mon · 1:00.*–\u20605:00\sPM$/)).toBeVisible();
   await panel.getByRole("button", { name: "Create 2 shifts" }).click();
   await expect(page.getByText("Created 2 shifts.")).toBeVisible();
   await expect(cards).toHaveCount(2);
@@ -11969,6 +15578,8 @@ test("People: Sign out everywhere asks first, says when it was not done, and pre
   expect(asked).toBe(1);
 
   await page.unroute(writes);
+  // At once, at the same place, it would be the rest of a double press (press.ts).
+  await page.waitForTimeout(600);
   await act.click();
   await question.getByRole("button", { name: "Sign out everywhere" }).click();
   await expect(
@@ -12009,6 +15620,11 @@ test("two quick presses on Deactivate only ask: the second, a mouse's or a finge
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(question).toHaveCount(0);
 
+  // Nor does the second press on Cancel ask what comes back in its place.
+  await act.click();
+  await question.getByRole("button", { name: "Cancel" }).dblclick();
+  await expect(panel.getByRole("group")).toHaveCount(0);
+
   // Two quick taps in Safari on a phone, where each says it is the first.
   await act.evaluate(async (button) => {
     const tap = (on: Element) => {
@@ -12033,6 +15649,101 @@ test("two quick presses on Deactivate only ask: the second, a mouse's or a finge
   // A press of its own is the answer.
   await question.getByRole("button", { name: "Deactivate", exact: true }).click();
   await expect.poll(() => asked).toBe(1);
+});
+
+// The failure: the rest of a double press fell on what had come to stand under the panel as it
+// closed, and opened or removed that too.
+test("Schedule: two and three quick presses on Remove shift remove one shift and open nothing; what stands there answers the next press, and one elsewhere is never held back", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // The panel's foot over the last person's row.
+  await page.setViewportSize({ width: 1280, height: 540 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  let removed = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("shift.remove")) removed += 1;
+  });
+  for (const clickCount of [2, 3]) {
+    const id = await planOne(page, freeDay(25).iso, "08:00", "16:00");
+    await main.locator(`[data-shift="${id}"]`).click();
+    const at = await middle(panel.getByRole("button", { name: "Remove shift" }));
+    removed = 0;
+    await page.mouse.click(...at, { clickCount, delay: 40 });
+    await expect(main.locator(`[data-shift="${id}"]`)).toHaveCount(0);
+    // What another of them would have opened stands by then.
+    await page.waitForTimeout(700);
+    await expect(panel, `${clickCount} presses`).toHaveCount(0);
+    expect(removed, `${clickCount} presses`).toBe(1);
+    // Another day's cell came to stand there.
+    await page.mouse.click(...at);
+    await expect(panel).toHaveAccessibleName("Add shift");
+    // Cancel, and at once the next week.
+    const [cancel, next] = [
+      await middle(panel.getByRole("button", { name: "Cancel" })),
+      await middle(page.getByRole("button", { name: "Next week" })),
+    ];
+    await page.mouse.click(...cancel);
+    await page.mouse.click(...next);
+    await expect(page).toHaveURL(new RegExp(`week=${freeDay(26).iso}`));
+    await expect(panel).toHaveCount(0);
+  }
+});
+
+// Safari on a phone calls every tap the first, so the second is told by its time and its place.
+test("on a phone Cancel, the way back and Keep editing tapped twice are tapped once", async ({
+  browser,
+  baseURL,
+}) => {
+  await onPhones(
+    browser,
+    baseURL!,
+    async (page, engine) => {
+      const main = page.getByRole("main");
+      const panel = page.getByRole("dialog");
+      const twice = async (button: Locator) => {
+        const at = await middle(button);
+        await page.touchscreen.tap(...at);
+        await page.waitForTimeout(90);
+        await page.touchscreen.tap(...at);
+        // What the second would have opened, left or sent is there by then.
+        await page.waitForTimeout(700);
+      };
+      const sent: string[] = [];
+      page.on("request", (r) => {
+        if (r.method() === "POST" && r.url().includes("/api/trpc/")) sent.push(r.url());
+      });
+      // The page's main button comes to stand under Cancel.
+      await page.goto("/jobs");
+      await page.waitForLoadState("networkidle");
+      await noBadge(page);
+      await main.getByRole("button", { name: /^Edit/ }).first().click();
+      await twice(panel.getByRole("button", { name: "Cancel" }));
+      await expect(panel, engine).toHaveCount(0);
+      await expect(page, engine).toHaveURL(/\/jobs$/);
+
+      // The other list's title, under the way back.
+      await page.goto("/customers");
+      await page.waitForLoadState("networkidle");
+      await noBadge(page);
+      await main.locator("[data-open]").first().click();
+      await twice(panel.locator("[data-close]"));
+      await expect(panel, engine).toHaveCount(0);
+      await expect(page, engine).toHaveURL(/\/customers$/);
+
+      // Save, under Keep editing.
+      await main.locator("[data-open]").first().click();
+      const notes = panel.getByLabel("Notes");
+      await notes.fill("Typed and kept");
+      await panel.locator("[data-close]").click();
+      await twice(panel.getByRole("button", { name: "Keep editing" }));
+      await expect(notes, engine).toHaveValue("Typed and kept");
+      expect(sent, engine).toEqual([]);
+    },
+    { hasTouch: true },
+  );
 });
 
 test("People: an empty field where there is no number asks about nothing", async ({

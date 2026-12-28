@@ -136,8 +136,10 @@ describe("a schedule change shown at once", () => {
       const result = attempt(cache, change, () => server.promise);
       await settled();
       shown(now());
-      server.fail(new Error("network"));
-      expect(await result).toEqual({ outcome: "failed" });
+      const error = new Error("network");
+      server.fail(error);
+      // With what the call threw, for the screen to say why.
+      expect(await result).toEqual({ outcome: "failed", error });
       expect(now()).toEqual(before);
     });
 
@@ -180,7 +182,7 @@ describe("a schedule change shown at once", () => {
         Promise.resolve({ result: "updated" }),
       );
       server.fail(new Error("given up"));
-      expect(await waiting).toEqual({ outcome: "failed" });
+      expect(await waiting).toMatchObject({ outcome: "failed" });
       expect(byId(now())).toEqual([MONDAY, { ...TUESDAY, ...to }]);
     }
     // The Undo of a move to another week, given up: the shift is still not on this one.

@@ -11,6 +11,7 @@ import {
   editProblem,
   endEarlyOffered,
   endEarlyProblem,
+  filledIn,
   lacking,
   offeredJob,
   offeredShift,
@@ -21,6 +22,7 @@ import {
   sheetShift,
   shiftsOn,
   steppedEnd,
+  storedNow,
   stripColumns,
   stripGap,
   weekDays,
@@ -320,6 +322,27 @@ describe("a shift changed in its sheet", () => {
   });
 });
 
+// The failure: "changed to 9:00 AM – 11:44 AM" over a row that ended at 2:00 PM. The end was
+// somebody else's, stored while the sheet stood open.
+describe("a shift saved in its sheet", () => {
+  const x = shift(ana, J, "2026-12-26", "08:00", "11:44");
+  const stored = { ...x, expectedStart: "09:00", expectedEnd: "14:00" };
+
+  it("is said with the hours the office holds, once the week is read again", () => {
+    const again = { value: week("2026-12-21", [stored]), stale: false };
+    expect(storedNow(again, x.id)).toBe(stored);
+  });
+
+  it("is said without any until then, and where it is in this week no more", () => {
+    const before = week("2026-12-21", [x]);
+    expect(storedNow({ value: before, stale: true }, x.id)).toBeNull();
+    expect(storedNow({ value: null, stale: false }, x.id)).toBeNull();
+    expect(storedNow({ value: week("2026-12-21", []), stale: false }, x.id)).toBeNull();
+    expect(en.schedule.did.edited("Ana Ruiz")).toBe("Ana Ruiz's shift changed.");
+    expect(es.schedule.did.edited("Ana Ruiz")).toBe("El turno de Ana Ruiz cambió.");
+  });
+});
+
 describe("a schedule write's refusal", () => {
   it("is the server's own code, in the tab's words", () => {
     expect(writeRefusal({ result: "updated" })).toBeNull();
@@ -415,6 +438,20 @@ describe("what a new shift opens with", () => {
       end: "14:00",
       filled: true,
     });
+  });
+
+  // The failure: "Their last job and hours are filled in." over a list with no job chosen.
+  it("says what of it was filled in, and nothing of what was set by hand", () => {
+    const said = (jobId: string | null, job: boolean, hours: boolean) => {
+      const which = filledIn({ jobId }, { job, hours });
+      return which === null ? null : en.crew.form[which];
+    };
+    expect(said(K, false, false)).toBe("Their last job and hours are filled in.");
+    expect(said(null, false, false)).toBe("Their last hours are filled in.");
+    expect(said(K, true, false)).toBe("Their last hours are filled in.");
+    expect(said(K, false, true)).toBe("Their last job is filled in.");
+    expect(said(null, false, true)).toBeNull();
+    expect(said(K, true, true)).toBeNull();
   });
 
   it("is the usual day with no job for a person with no shift kept, or nobody chosen", () => {

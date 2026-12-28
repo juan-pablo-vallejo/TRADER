@@ -134,6 +134,9 @@ test("a sheet is dragged by the part that scrolls, between its head and its foot
     ]);
   const within = middle(open(node("sheet-head", 96, 200), node("foot", 680, 800)));
   assert.deepEqual(within, [25, 85]);
+  // An iPhone's tree goes on below the screen: the sheet's ground, and what is still to scroll.
+  const long = [node("", 200, 1600), node("foot", 680, 800), node("", 800, 2208)];
+  assert.deepEqual(middle(open(node("sheet-head", 96, 200), ...long)), [25, 85]);
   for (const [from, to] of [
     drag("add-sheet", false, within),
     drag("add-sheet", true, within),

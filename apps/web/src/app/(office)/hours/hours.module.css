@@ -1,5 +1,6 @@
-/* The Hours screen's own layout: the dates in the row of controls, the line of who is still
-   on the clock, and what a day's cell holds. The tables themselves are table.module.css. */
+/* The Hours screen's own layout: the dates in the row of controls, whose clock was left open
+   and who is at work, and what a day's cell holds. The tables themselves are
+   table.module.css. */
 
 /* The two dates and what shows them. Out of sight behind their button until the window has
    the room (below); never off the page. Narrow, the two stand side by side where each has the
@@ -59,6 +60,18 @@
   .lookup input {
     width: var(--date-field);
   }
+  /* With more room between the letters, a reader's own, the field is as much wider as its
+     date is. A browser that draws the sign itself asks for room beside the date that it does
+     not use: the sign takes that back, so a date as it is set keeps the field's width. */
+  @supports selector(::-webkit-calendar-picker-indicator) {
+    .lookup input {
+      width: auto;
+      min-width: var(--date-field);
+    }
+    .lookup input::-webkit-calendar-picker-indicator {
+      margin-inline-start: calc(-1 * var(--space-6));
+    }
+  }
   .lookup [role="alert"] {
     order: 1;
     flex: none;
@@ -114,12 +127,74 @@
   color: var(--ink-secondary);
   text-wrap: pretty;
 }
+/* Who is at work, in a sentence under that, or, narrow, a name to a line. Each name is a
+   target, and no two of them share a point. */
+.now {
+  margin-top: var(--space-3);
+  color: var(--ink-secondary);
+}
+.now :is(h2, ul, li, p) {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+.now :is(ul, li) {
+  display: inline;
+}
+.now li {
+  white-space: nowrap;
+}
+.now .opens {
+  max-width: 100%;
+  min-height: var(--target);
+  padding: 0;
+  white-space: normal;
+}
+/* In the sentence the lines stand as close as any: a target reaches over its own line and
+   under it, clear of a name on the line before. Its ring goes round its own line. */
+@media (min-width: 768px) {
+  .now {
+    --reach: calc((var(--target) - var(--text-small-line)) / 2);
+    margin-top: calc(var(--space-1) - var(--reach));
+  }
+  .now :is(h2, p) {
+    display: inline;
+  }
+  .now .opens {
+    min-height: 0;
+    padding: var(--reach) 0;
+    margin: var(--reach) 0 calc(-1 * var(--reach));
+  }
+  .now .opens:focus-visible {
+    padding-inline: calc(var(--reach) + var(--rule));
+    margin-inline: calc(-1 * var(--reach) - var(--rule));
+    outline-offset: calc(-1 * var(--reach));
+  }
+}
+/* A name that opens its person's day is underlined, as what goes somewhere is. */
+.opens {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+}
+/* Beside an open day, which covers the table's right part (day-panel.tsx), the lines under the
+   table keep to the room that is left. */
+@media (min-width: 1024px) and (width < 1200px) {
+  .shown[data-beside] > :is(.under, .now) {
+    margin-right: calc(var(--panel) - var(--gutter) + var(--space-4));
+  }
+}
 
-/* Sessions still open: over the table, in attention's tone (controls.module.css, .asks), for
-   their time is in no figure until somebody writes when it ended. A name opens that person's
-   day, so it is underlined as what goes somewhere is; each has a line of its own, beside the
-   heading or, narrow, under it in the small size of the words around it. Its target reaches
-   over those lines, and never over another name's. */
+/* A clock left open on an earlier day: over the table, in attention's tone
+   (controls.module.css, .asks), for its time is in no figure until somebody writes when it
+   ended. Each name has a line of its own, beside the heading or, narrow, under it in the small
+   size of the words around it. Its target reaches over those lines, and never over another
+   name's. */
 .strip {
   --over: calc((var(--target) - var(--text-line)) / 2);
 }
@@ -140,18 +215,10 @@
 .strip ul:has(> li + li) + p {
   margin-top: var(--over);
 }
-.strip li button {
+.strip .opens {
   display: block;
   padding: var(--over) 0;
   margin: calc(-1 * var(--over)) 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
-  cursor: pointer;
 }
 @media (min-width: 768px) {
   .strip > div {
@@ -193,11 +260,12 @@
   color: var(--active-ink);
 }
 /* One line of words, or none: the line is as high as a multiple of the room they leave beside
-   them, a line at most, and nothing where they leave none. The cell's padding is theirs too. */
+   them, a line at most, and nothing where they leave none. The cell's padding is theirs too.
+   The words themselves take no height, whatever a reader's own style sheet gives their line. */
 .onClock {
   color: var(--active-ink);
   font-size: var(--text-badge);
-  line-height: 0;
+  line-height: var(--text-badge-line);
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
@@ -208,6 +276,11 @@
 .onClock::before {
   content: "";
   padding-top: min(var(--text-badge-line), 9999%);
+}
+.onClock > span {
+  display: flex;
+  align-items: center;
+  height: 0;
 }
 @container (min-width: 700px) {
   .marks > [role="img"] {

@@ -23,6 +23,7 @@ import {
   stepWeek,
   stillOpen,
   visitHundredths,
+  wasLeft,
   weekOf,
   weekRows,
   weekTotals,
@@ -259,13 +260,32 @@ describe("a longer range", () => {
     expect(listRows({ ...answer, cells: [passed, taken] })).toEqual([taken]);
   });
 
-  it("sets sessions still open apart, whether or not the cell has hours", () => {
-    expect(stillOpen(answer).map((c) => [c.worker.name, c.workDate, c.job.name])).toEqual(
-      [
-        ["Ana", "2026-10-05", "Porch"],
-        ["Tom", "2026-10-06", "Kitchen"],
-      ],
-    );
+  it("sets sessions still open apart, whether or not the cell has hours: left open before the company's today, or somebody at work", () => {
+    const on = (today: string) => {
+      const { left, now } = stillOpen(answer, today);
+      return [left, now].map((cells) =>
+        cells.map((c) => [c.worker.name, c.workDate, c.job.name]),
+      );
+    };
+    const [ana, tom] = [
+      ["Ana", "2026-10-05", "Porch"],
+      ["Tom", "2026-10-06", "Kitchen"],
+    ];
+    expect(on("2026-10-06")).toEqual([[ana], [tom]]);
+    expect(on("2026-10-07")).toEqual([[ana, tom], []]);
+    expect(on("2026-10-05")).toEqual([[], [ana, tom]]);
+  });
+
+  it("calls a clock left open once its day is over, and not while it is the company's today", () => {
+    const clock = { workDate: "2026-10-05" };
+    expect(["2026-10-04", "2026-10-05"].map((today) => wasLeft(clock, today))).toEqual([
+      false,
+      false,
+    ]);
+    // The day after, and across the end of a month and of a year.
+    expect(wasLeft(clock, "2026-10-06")).toBe(true);
+    expect(wasLeft({ workDate: "2026-09-30" }, "2026-10-01")).toBe(true);
+    expect(wasLeft({ workDate: "2026-12-31" }, "2027-01-01")).toBe(true);
   });
 });
 

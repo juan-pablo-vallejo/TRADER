@@ -45,6 +45,7 @@ import {
   planFirstRead,
   requestFor,
   roleOf,
+  whoOf,
   type Asker,
   type Catalog,
   type Read,
@@ -112,6 +113,13 @@ const requestAt = cache((): number => Date.now());
 export async function signedInRole(): Promise<Role | undefined> {
   const reads = await requestReads();
   return reads === null ? undefined : roleOf(reads.asker, reads.catalog);
+}
+
+// The same, with why there is none. A move within the browser is made on the API's own refusal
+// (session-gate.tsx).
+export async function whoAsks(): Promise<Role | "nobody" | "unread"> {
+  const reads = await requestReads();
+  return reads === null ? "nobody" : whoOf(reads.asker, reads.catalog);
 }
 
 // The screen at `path`, with its first reads sent along. A person whose office has no such

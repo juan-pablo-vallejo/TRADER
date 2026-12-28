@@ -3,11 +3,19 @@
 // the button grows with it: it is never cut short. Every control carries a `testID`: a Maestro
 // flow selects by it, never by text, which is in two languages.
 import { ScrollView, StyleSheet, type TextStyle, View } from "react-native";
+import { useScrollToTop } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { ComponentProps, ReactNode } from "react";
+import {
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+  useRef,
+} from "react";
 
 import { useLayout } from "../layout";
+import { useReduceMotion } from "../motion";
 import { border, color, size, space, type } from "../theme";
 import { BandFrame, useBandFrame } from "./band-frame";
 import { Press } from "./press";
@@ -21,6 +29,9 @@ export function Button({
   kind = "primary",
   mark,
   spoken,
+  busy,
+  atWork = `${label}…`,
+  working,
   tall = false,
   close = false,
   whole = false,
@@ -36,6 +47,13 @@ export function Button({
   mark?: ReactNode;
   // What a screen reader says, where the words shown are not the whole of it.
   spoken?: string;
+  // Given, its words take three dots while it works, or are `atWork`, which have had their room
+  // from the start: nothing beside it moves. With a mark it has its line to itself and keeps
+  // none.
+  busy?: boolean;
+  atWork?: string;
+  // Given only while it works: other words, said in the room of its own, which stay laid out.
+  working?: string;
   // A secondary button as tall as the main one it stands beside or over, and closer about
   // its words.
   tall?: boolean;
@@ -49,12 +67,20 @@ export function Button({
   const layout = useLayout();
   // At a large text size a mark sits above the words, which then have the button's width.
   const markAbove = mark !== undefined && layout.text !== "default";
+  const ink = primary
+    ? color.onPrimary
+    : disabled
+      ? color.muted
+      : words
+        ? color.action
+        : color.ink;
+  const works = working !== undefined || busy;
   return (
     <Press
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={spoken ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityLabel={working ?? spoken ?? label}
+      accessibilityState={{ disabled, ...(works !== undefined && { busy: works }) }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -71,6 +97,16 @@ export function Button({
       ]}
     >
       {mark}
+      {/* At the largest text a button has its whole line. */}
+      {busy !== undefined && mark === undefined && layout.text !== "huge" && (
+        <Text
+          style={[styles.buttonLabel, styles.unseen]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {atWork}
+        </Text>
+      )}
       <Text
         // Beside a mark the words have less width: never cut short, they take a third line.
         // At a larger text no count is kept: the button grows with its words.
@@ -81,19 +117,17 @@ export function Button({
           styles.buttonLabel,
           mark !== undefined && !markAbove && styles.labelBesideMark,
           words && styles.underlined,
-          {
-            color: primary
-              ? color.onPrimary
-              : disabled
-                ? color.muted
-                : words
-                  ? color.action
-                  : color.ink,
-          },
+          { color: ink },
+          working !== undefined && styles.given,
         ]}
       >
-        {label}
+        {busy === true ? atWork : label}
       </Text>
+      {working !== undefined && (
+        <View style={styles.instead}>
+          <Text style={[styles.buttonLabel, { color: ink }]}>{working}</Text>
+        </View>
+      )}
     </Press>
   );
 }
@@ -141,11 +175,23 @@ export function Pair({
   );
 }
 
-// A label and what it names, closer to each other than to the next group.
-export function Labelled({ label, children }: { label: string; children: ReactNode }) {
+// A label and what it names, closer to each other than to the next group. `end`: what is said
+// of it, at the line's other end.
+export function Labelled({
+  label,
+  end,
+  children,
+}: {
+  label: string;
+  end?: string;
+  children: ReactNode;
+}) {
   return (
     <View style={styles.labelled}>
-      <Text style={text.label}>{label}</Text>
+      <View style={styles.apart}>
+        <Text style={text.label}>{label}</Text>
+        {end !== undefined && <Text style={text.secondary}>{end}</Text>}
+      </View>
       <View style={styles.stack}>{children}</View>
     </View>
   );
@@ -213,27 +259,52 @@ export function Screen({
   );
 }
 
+type Scroller = RefObject<ComponentRef<typeof ScrollView> | null>;
+
+// The open tab pressed again: its page goes to the top.
+function ToTop({ scroller }: { scroller: Scroller }) {
+  const still = useReduceMotion();
+  const top = useRef({ scrollToTop: () => {} });
+  top.current.scrollToTop = () => scroller.current?.scrollTo({ y: 0, animated: !still });
+  useScrollToTop(top);
+  return null;
+}
+
 // The page under a band, which begins behind it (ui/band-frame.tsx). It scrolls, and its
 // margins with it: outside them the sides of a card's lift and of a focus ring (ui/press.tsx)
-// would be cut.
+// would be cut. Scrolled, what comes or goes over what is read there moves nothing of it; at
+// its top a card that comes is seen.
 export function Page({
   children,
+  ref,
   ...props
 }: Omit<
   ComponentProps<typeof ScrollView>,
-  "contentContainerStyle" | "style" | "onScroll" | "onLayout" | "onContentSizeChange"
->) {
-  const { over, low, handlers } = useBandFrame();
+  | "contentContainerStyle"
+  | "style"
+  | "onScroll"
+  | "onLayout"
+  | "onContentSizeChange"
+  | "ref"
+> & { ref?: Scroller }) {
+  const { scrolled, over, low, tab, handlers } = useBandFrame();
+  const own = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scroller = ref ?? own;
   return (
-    <ScrollView
-      {...props}
-      {...handlers}
-      style={low && styles.low}
-      scrollIndicatorInsets={{ top: over }}
-      contentContainerStyle={[styles.page, { paddingTop: space[4] + over }]}
-    >
-      {children}
-    </ScrollView>
+    <>
+      {tab && <ToTop scroller={scroller} />}
+      <ScrollView
+        {...props}
+        {...handlers}
+        ref={scroller}
+        style={low && styles.low}
+        maintainVisibleContentPosition={scrolled ? { minIndexForVisible: 0 } : undefined}
+        scrollIndicatorInsets={{ top: over }}
+        contentContainerStyle={[styles.page, { paddingTop: space[4] + over }]}
+      >
+        {children}
+      </ScrollView>
+    </>
   );
 }
 
@@ -285,6 +356,17 @@ const styles = StyleSheet.create({
   // and muted words (4.8:1 on white), so it does not read as ready.
   secondaryDisabled: { borderColor: color.border },
   buttonLabel: { ...(type.bodyStrong as TextStyle), textAlign: "center" },
+  unseen: { height: 0, opacity: 0 },
+  given: { opacity: 0 },
+  instead: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   withMark: { flexDirection: "row", gap: space[3] },
   markAbove: { gap: space[2] },
   // Beside a mark the words give way, wrapping, so the mark keeps its place instead of
@@ -310,4 +392,11 @@ const styles = StyleSheet.create({
   onHalf: { color: color.ink },
   stack: { gap: space[2] },
   labelled: { gap: space[1] },
+  apart: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: space[2],
+  },
 });

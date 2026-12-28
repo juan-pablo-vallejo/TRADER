@@ -81,7 +81,7 @@ describe("why an entry was refused", () => {
       for (const code of CODES) {
         for (const type of TYPES) {
           for (const clock of CLOCKS) {
-            const said = whyRefused(entry("rejected", code, type), clock, t);
+            const said = whyRefused(entry("rejected", code, type), clock, true, t);
             if (said.includes(code) || said === "") {
               bare.push(`${language} ${code}`);
             }
@@ -103,13 +103,63 @@ describe("why an entry was refused", () => {
       for (const code of [...CODES, "a_code_of_a_newer_server"]) {
         for (const type of TYPES) {
           for (const clock of CLOCKS) {
-            const said = whyRefused(entry("rejected", code, type), clock, t);
+            const said = whyRefused(entry("rejected", code, type), clock, true, t);
             if (!said.includes("WhatsApp")) without.push(`${language} ${code}`);
           }
         }
       }
     }
     expect([...new Set(without)]).toEqual([]);
+  });
+
+  // The failure: "Message the office on WhatsApp", with no button to do it and no number.
+  it("asks for the same without WhatsApp where the office has set no number", () => {
+    for (const [t, add, check] of [
+      [
+        en.entry,
+        "Ask the office to add your hours.",
+        "Ask the office to check your hours.",
+      ],
+      [
+        es.entry,
+        "Pídele a la oficina que agregue tus horas.",
+        "Pídele a la oficina que revise tus horas.",
+      ],
+    ] as const) {
+      for (const code of [...CODES, "a_code_of_a_newer_server"]) {
+        for (const type of TYPES) {
+          for (const clock of CLOCKS) {
+            const record = entry("rejected", code, type);
+            // Why, and what to do on the phone, are the same words either way.
+            const other = whyRefused(record, clock, true, t)
+              .replace(t.askAdd, add)
+              .replace(t.askCheck, check);
+            const said = whyRefused(record, clock, false, t);
+            expect(said).toBe(other);
+            expect(said).not.toContain("WhatsApp");
+          }
+        }
+      }
+    }
+  });
+
+  it("asks the office to add the hours it does not have, and to check those it has", () => {
+    const said = (code: string, t: typeof en.entry) =>
+      [true, false].map((chat) => whyRefused(entry("rejected", code), OFF, chat, t));
+    expect(said("not_scheduled", en.entry)).toEqual([
+      "You had no shift on that job then. Message the office on WhatsApp to add your hours.",
+      "You had no shift on that job then. Ask the office to add your hours.",
+    ]);
+    expect(said("not_scheduled", es.entry)).toEqual([
+      "No tenías turno en esa obra a esa hora. Escribe a la oficina por WhatsApp para que agregue tus horas.",
+      "No tenías turno en esa obra a esa hora. Pídele a la oficina que agregue tus horas.",
+    ]);
+    expect(said("breaks_following_event", en.entry)).toEqual([
+      "The office already had a later entry. Message the office on WhatsApp to check your hours.",
+      "The office already had a later entry. Ask the office to check your hours.",
+    ]);
+    const adds = CODES.filter((code) => said(code, en.entry)[1]!.includes("add your"));
+    expect(adds.sort()).toEqual(["invalid_record", "not_permitted", "not_scheduled"]);
   });
 
   it("says what to do again on a wrong clock, by what was tapped", () => {
@@ -121,7 +171,7 @@ describe("why an entry was refused", () => {
       ended: clockOn("working"),
     };
     const said = (type: Type, t: typeof en.entry) =>
-      whyRefused(entry("rejected", "time_in_future", type), before[type], t);
+      whyRefused(entry("rejected", "time_in_future", type), before[type], true, t);
     expect(said("started", en.entry)).toContain(
       "Set the time automatically, then clock in again.",
     );
@@ -143,7 +193,7 @@ describe("why an entry was refused", () => {
   // again, with no such button on Today.
   it("asks for no tap the clock would not take now", () => {
     const again = (type: Type, clock: ClockState, t: typeof en.entry) =>
-      whyRefused(entry("rejected", "time_in_future", type), clock, t);
+      whyRefused(entry("rejected", "time_in_future", type), clock, true, t);
     for (const [type, clock] of [
       ["started", clockOn("working")],
       ["started", clockOn("paused")],
@@ -169,9 +219,10 @@ describe("why an entry was refused", () => {
   });
 
   it("gives a code this build has no words for as it is, for the office", () => {
-    const said = (code: string) => whyRefused(entry("rejected", code), OFF, en.entry);
-    expect(said("a_code_of_a_newer_server")).toContain(
-      "Tell them: a_code_of_a_newer_server.",
+    const said = (code: string) =>
+      whyRefused(entry("rejected", code), OFF, true, en.entry);
+    expect(said("a_code_of_a_newer_server")).toBe(
+      "Message the office on WhatsApp to add your hours. Tell them: a_code_of_a_newer_server.",
     );
     // The catalog's own key for that sentence is not a code.
     expect(said("other")).toContain("Tell them: other.");
@@ -179,13 +230,16 @@ describe("why an entry was refused", () => {
 });
 
 describe("what is said under an entry, beside where it stands", () => {
-  const note = (record: OutboxRecord, state: EntryState, held = false) =>
-    entryNote(record, state, held, OFF, en.entry);
+  const note = (record: OutboxRecord, state: EntryState, held = false, chat = true) =>
+    entryNote(record, state, held, OFF, chat, en.entry);
 
   it("is why it was refused, whatever holds the others", () => {
     const refused = entry("rejected", "not_scheduled");
     for (const held of [false, true])
-      expect(note(refused, "refused", held)).toBe(whyRefused(refused, OFF, en.entry));
+      for (const chat of [false, true])
+        expect(note(refused, "refused", held, chat)).toBe(
+          whyRefused(refused, OFF, chat, en.entry),
+        );
   });
 
   it("is when it will be sent, while only a connection is missing", () => {

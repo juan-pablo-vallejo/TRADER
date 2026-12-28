@@ -12,18 +12,21 @@ import controls from "../../controls.module.css";
 import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { looksLikeSignInPhone, signInPhone } from "../../format";
 import { Field, focusFirstRefused } from "../../field";
+import { useSayNo } from "../../late-words";
+import { answered, idFor } from "../../new-id";
 import { Note } from "../../note";
 import { DataTable, type Column } from "../../data-table";
 import { Email } from "../../email";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
+import { writeFailed } from "../../refusal";
 import { useStrings } from "../../i18n";
 import { SidePanel } from "../../side-panel";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
+import { useOnScreen } from "../../use-on-screen";
 import { useAsked, usePanel } from "../../use-url-filters";
 import { useWide } from "../../use-wide";
-import { uuidv7 } from "../../uuidv7";
 import { holderOf } from "./address-holder";
 import styles from "./people.module.css";
 import {
@@ -48,6 +51,8 @@ export function PeopleScreen() {
   const asked = useAsked("invite");
   const panel = usePanel(PERSON_PANEL);
   const opened = list.data?.find((row) => row.id === panel.values.person);
+  // Whom the form has just invited, until their panel has said so.
+  const [invited, setInvited] = useState<string | null>(null);
   const wide = useWide();
   const failed = useBlocking([list]);
   const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
@@ -56,14 +61,17 @@ export function PeopleScreen() {
       <PageHeader
         title={t.people}
         // The band's fact: how many people the office has now, those deactivated left out.
-        factPending={list.isPending}
         factOnTitle
         fact={
-          list.data === undefined
+          failed !== undefined
             ? undefined
             : {
                 label: t.peopleActive,
-                value: String(list.data.filter((p) => p.deactivatedAt === null).length),
+                value:
+                  list.data === undefined
+                    ? ""
+                    : String(list.data.filter((p) => p.deactivatedAt === null).length),
+                awaited: list.data === undefined,
               }
         }
         // On a page that is not theirs there is no button, and no room kept for one.
@@ -95,7 +103,10 @@ export function PeopleScreen() {
                 people={list.data}
                 // The next thing to do is tell them where to get the app: their own panel
                 // takes the form's place, with the message to send.
-                onDone={(userId) => asked.goOn(`/people?person=${userId}`)}
+                onDone={(userId) => {
+                  setInvited(userId);
+                  asked.goOn(`/people?person=${userId}`);
+                }}
               />
             </SidePanel>
           )}
@@ -111,6 +122,8 @@ export function PeopleScreen() {
             <PersonPanel
               read={opened}
               people={list.data}
+              invited={opened.id === invited}
+              onTold={() => setInvited(null)}
               keys={panel.keys}
               onClose={panel.close}
             />
@@ -144,10 +157,36 @@ function InviteForm({
   const [opening, setOpening] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
-  // The invitation's id: the same invitation sent again keeps it, so a send whose
-  // answer was lost is answered "invited" and not "taken"; anything changed is a new one.
-  const minted = useRef<{ key: string; id: string } | null>(null);
-  const invite = useMutation(trpc.people.invite.mutationOptions());
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
+  const invite = useMutation(
+    trpc.people.invite.mutationOptions({
+      onSuccess: (answer, asked) => {
+        answered("person", asked.id);
+        if (answer.result === "rejected") {
+          // An address someone has already is refused with their name, where the list has it.
+          const under = answer.code === "email_taken" ? "email" : "phone";
+          const holder = holderOf(people, under, asked[under] ?? "");
+          const why = {
+            id_conflict: t.requestFailed,
+            company_closed: t.companyClosed,
+            phone_taken:
+              holder === undefined ? t.phoneTaken : t.personPanel.phoneTakenBy(holder),
+            email_taken:
+              holder === undefined ? t.emailTaken : t.personPanel.emailTakenBy(holder),
+          }[answer.code];
+          return sayNo(t.addPerson, why, (text) => setNote({ under, text }));
+        }
+        const read = refresh();
+        if (!onScreen()) return;
+        // Their panel is their row's: it opens once the list has them.
+        setOpening(true);
+        void read.then(() => onDone(answer.user.id));
+      },
+      // While the form stands, its foot says so.
+      onError: (error) => sayNo(t.addPerson, writeFailed(t, error), () => undefined),
+    }),
+  );
   // A refusal is said under its field, and the first refused field takes the focus.
   useEffect(() => {
     if (note !== null) focusFirstRefused(formRef.current);
@@ -177,54 +216,9 @@ function InviteForm({
       name,
       role,
     };
-    // Who on the list already has each address, should the server refuse it as taken: the
-    // refusal then names them.
-    const holder = {
-      phone: holderOf(people, "phone", typedPhone),
-      email: holderOf(people, "email", typedEmail),
-    };
-    const key = JSON.stringify(invitation);
-    if (minted.current?.key !== key) minted.current = { key, id: uuidv7() };
-    invite.mutate(
-      { id: minted.current.id, ...invitation },
-      {
-        onSuccess: (answer) => {
-          if (answer.result === "rejected") {
-            // The id is held elsewhere: nothing was written, and the next send takes a new one.
-            if (answer.code === "id_conflict") {
-              minted.current = null;
-              setNote({ under: "phone", text: t.requestFailed });
-              return;
-            }
-            setNote(
-              answer.code === "company_closed"
-                ? { under: "phone", text: t.companyClosed }
-                : answer.code === "phone_taken"
-                  ? {
-                      under: "phone",
-                      text:
-                        holder.phone === undefined
-                          ? t.phoneTaken
-                          : t.phoneTakenBy(holder.phone),
-                    }
-                  : {
-                      under: "email",
-                      text:
-                        holder.email === undefined
-                          ? t.emailTaken
-                          : t.emailTakenBy(holder.email),
-                    },
-            );
-            return;
-          }
-          setNote(null);
-          minted.current = null;
-          // Their panel is their row's: it opens once the list has them.
-          setOpening(true);
-          void refresh().then(() => onDone(answer.user.id));
-        },
-      },
-    );
+    // The same invitation sent again keeps its id, so a send whose answer was lost is
+    // answered "invited" and not "taken".
+    invite.mutate({ id: idFor("person", invitation), ...invitation });
   };
   return (
     <form id={formId} aria-label={t.addPerson} ref={formRef} noValidate onSubmit={submit}>
@@ -292,7 +286,9 @@ function InviteForm({
           </select>
         </Field>
       </div>
-      <PanelFoot note={<Note text={invite.isError ? t.requestFailed : null} />}>
+      <PanelFoot
+        note={<Note text={invite.isError ? writeFailed(t, invite.error) : null} />}
+      >
         <WriteButton
           type="submit"
           form={formId}
@@ -382,6 +378,7 @@ function PeopleTable({
   ];
   return (
     <DataTable
+      className={styles.people}
       caption={t.people}
       columns={columns}
       loading={loading}

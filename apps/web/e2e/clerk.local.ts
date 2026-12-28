@@ -182,6 +182,34 @@ test("when Clerk's script never arrives, the form and the Google return say so",
   await expect(page.getByText("Signing you in…")).toHaveCount(0);
 });
 
+// Clerk's library can be there before the page's own script, and what the server drew says that
+// it is on its way: were the browser's first draw another, React would draw the form anew.
+for (const path of ["/sign-in", "/signed-out?redirect_url=%2Ftoday"])
+  test(`an address typed on ${path} stays when Clerk is there before the page's own script`, async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/_next\/static\/chunks\/app\/.*page\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    const field = page.locator("#sign-in-address");
+    await field.fill(NOBODY);
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { Clerk?: { loaded?: boolean } }).Clerk?.loaded === true,
+      undefined,
+      { timeout: 60_000 },
+    );
+    release();
+    await expect(page.getByRole("button", { name: "Send me a code" })).toBeEnabled({
+      timeout: 30_000,
+    });
+    await expect(field).toHaveValue(NOBODY);
+  });
+
 // Here and not beside its pair: Clerk takes five new sign-ins in ten seconds from one place
 // (Clerk's docs, read 2026-12-24), and the test above starts none.
 test("Continue with Google, pressed once the page has settled, leaves for accounts.google.com", async ({

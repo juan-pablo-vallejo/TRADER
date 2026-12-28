@@ -287,7 +287,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const s = strings.current;
       felt("error");
       announce(
-        news === "wrong_clock" ? s.sync.wrongClock : heldWords(news, where.unsent, s),
+        news === "wrong_clock"
+          ? s.sync.wrongClock
+          : heldWords(news, where.unsent, online, s),
       );
     }
     told.current = news;

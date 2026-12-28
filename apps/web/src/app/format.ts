@@ -18,6 +18,9 @@ export const signInPhone = shownSignInPhone;
 export const heldPhone = (shown: string): string =>
   shown.replaceAll(" ", "\u00a0").replaceAll("-", "-\u2060");
 
+// Hours in a sentence the same way, start and end: no line is broken after a word joiner.
+export const heldHours = (said: string): string => said.replaceAll("–", "–\u2060");
+
 // A number as typed (a customer's), written as a sign-in number is when it is a US one of
 // ten digits, or eleven starting with 1: "401-555-0120" reads "(401) 555-0120". Anything
 // else is shown as it was typed.

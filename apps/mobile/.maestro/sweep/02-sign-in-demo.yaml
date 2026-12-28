@@ -7,9 +7,8 @@ appId: app.jpteq.trader
     centerElement: true
 - tapOn:
     id: "sign-in-demo"
-# At the largest text the form opens with its field above the screen.
+# It opens at its top: at the largest text its field can be below the screen.
 - scrollUntilVisible:
     element:
       id: "sign-in-demo-phone"
-    direction: UP
     centerElement: true

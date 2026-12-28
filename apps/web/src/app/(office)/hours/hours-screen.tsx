@@ -3,12 +3,13 @@
 // Hours: a week of every person's hours, people by days, read through `labor.hours`. Every
 // active worker has a row, with or without hours, and a blank day up to the company's today
 // opens that person's day as a figure does: it is where hours nobody recorded are added.
-// Sessions still open stand in a line above, each name opening that person's day too: none
-// of their time is in any figure. Every figure is the server's (labor/day-hours.ts),
-// formatted here and never added or rounded in the browser. The dates (use-url-filters.ts)
-// and the open day panel (day-panel.tsx) live in the address, so a reload or a pasted link
-// shows the same thing. Two arrows beside the dates go a week back and a week on, no further
-// than this one; dates that are no week have none.
+// A clock left open on an earlier day stands in a box over the table, and who is at work
+// today in a line under it, each name opening that person's day too: none of their time is
+// in any figure. Every figure is the server's (labor/day-hours.ts), formatted here and never
+// added or rounded in the browser. The dates (use-url-filters.ts) and the open day panel
+// (day-panel.tsx) live in the address, so a reload or a pasted link shows the same thing. Two
+// arrows beside the dates go a week back and a week on, no further than this one; dates that
+// are no week have none.
 //
 // A day opens beside its week. In a wide window it has a column of its own, which holds the
 // days that ask for a look while none is open (day-pane.tsx). Narrower, its panel covers the
@@ -23,10 +24,10 @@
 // Until its own come the names keep their rows, empty, and nothing in them opens. The same
 // dates with a filter keep their rows until the filtered ones come.
 //
-// That line reads the same answer as the table, so with Flagged only on it lists only the
-// open sessions whose cell is flagged. A `location` flag reads "No location" or "Off-site"
-// in the day panel, where each entry says whether a stamp was recorded; in the week table a
-// day's mark names it "Location", since a day's flags are a sum over entries and
+// The box and the line of open clocks read the same answer as the table, so with Flagged only
+// on they list only those whose cell is flagged. A `location` flag reads "No location" or
+// "Off-site" in the day panel, where each entry says whether a stamp was recorded; in the week
+// table a day's mark names it "Location", since a day's flags are a sum over entries and
 // `labor.hours` does not say which kind. A day that was only sent later has no mark there:
 // the line under the table counts those days. Flagged only is every flag, that one too, and
 // with it on such a day has the mark in grey, without a number, and nothing is counted.
@@ -40,6 +41,7 @@ import {
 import { dayIn } from "@trader/api/contract";
 import Link from "next/link";
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -55,18 +57,21 @@ import { Field } from "../../field";
 import { FootBar } from "../../foot-bar";
 import { hours, zoneName } from "../../format";
 import { useStrings } from "../../i18n";
+import { useSayNo } from "../../late-words";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
 import { SidePanel } from "../../side-panel";
 import { FlagCount, FlagWords, ToneIcon } from "../../status-badge";
+import table from "../../table.module.css";
 import { toHeading } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
 import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
 import { useDaysInPlace } from "../../use-days-in-place";
+import { useTypedEarly } from "../../use-typed-early";
 import { WeekSteps } from "../week-steps";
 import { DayPane } from "./day-pane";
 import { DayPanel, type Told } from "./day-panel";
@@ -95,6 +100,8 @@ import {
   type WeekRow,
 } from "./hours-view";
 import styles from "./hours.module.css";
+
+const DATE_FIELDS = { from: "hours-from", to: "hours-to" };
 
 // What a set of figures is of: which dates, which rows, and whose.
 type Question = {
@@ -131,16 +138,22 @@ export function HoursScreen() {
   const shown = range ?? weekOf(today());
   const person = /^[0-9a-f-]{36}$/.test(filters.person) ? filters.person : null;
   const trpc = useTRPC();
+  const whose = person !== null && { workerId: person };
   const read = useQuery(
     trpc.labor.hours.queryOptions(
-      {
-        ...shown,
-        ...(flagged && { flagged: true }),
-        ...(person !== null && { workerId: person }),
-      },
+      { ...shown, ...(flagged && { flagged: true }), ...whose },
       { placeholderData: keepPreviousData, enabled: range !== null },
     ),
   );
+  // With the flagged alone, the same dates whole: what the band says was recorded on them,
+  // and what a person has in all, are never the sums of the days a filter leaves.
+  const whole = useQuery(
+    trpc.labor.hours.queryOptions(
+      { ...shown, ...whose },
+      { enabled: range !== null && flagged },
+    ),
+  );
+  const sums = flagged ? whole : read;
   // What the answer on hand is of is kept with it (query-client.ts). Under a filter it is
   // drawn as it was until the new one comes; for other dates only its names are.
   const asking: Question = { range: shown, flagged, person };
@@ -150,6 +163,11 @@ export function HoursScreen() {
   const held = read.isPlaceholderData ? answered : asking;
   const emptied = held.range.from !== shown.from || held.range.to !== shown.to;
   const on = emptied ? asking : held;
+  // The band's figure: none while the one on hand is of other dates.
+  const recorded =
+    sums.data === undefined || (sums.isPlaceholderData && emptied)
+      ? null
+      : sums.data.totals.hundredths;
   const blocked = useBlocking([read]);
   const failed = range === null ? undefined : blocked;
   const unread = failed && <Failure error={failed.error} onRetry={failed.again} />;
@@ -161,6 +179,7 @@ export function HoursScreen() {
   // Export's, and the closing one has given the focus back, two frames on (side-panel.tsx):
   // behind a panel a line is neither seen nor heard, and the focus going back scrolls the
   // page away from it.
+  const sayNo = useSayNo();
   const [told, setTold] = useState<Told[]>([]);
   const [drawn, setDrawn] = useState(told);
   const covered = panel !== null || exporting;
@@ -179,39 +198,10 @@ export function HoursScreen() {
     setBy(from);
     openDay(workerId, day);
   };
+  // The two fields follow the range shown whenever nothing typed is waiting.
   const [draft, setDraft] = useState<Range | null>(null);
   const typed = draft ?? shown;
-  // The two fields keep their own values, as sign-in's does: React empties a field it holds
-  // as it takes the page over, and dates typed before then were put back to the range
-  // shown. Typed before then: a field's value is not the one its markup came with
-  // (`defaultValue`), and those dates are the draft. After that, the fields follow the
-  // range shown whenever nothing typed is waiting.
-  const fromField = useRef<HTMLInputElement>(null);
-  const toField = useRef<HTMLInputElement>(null);
-  const tookOver = useRef(false);
-  // Dates typed before the take-over, held until they are the draft: a development double
-  // mount runs this again before the draft arrives, and would put them back.
-  const early = useRef<Range | null>(null);
-  useEffect(() => {
-    const from = fromField.current;
-    const to = toField.current;
-    if (from === null || to === null) return;
-    if (!tookOver.current) {
-      tookOver.current = true;
-      if (from.value !== from.defaultValue || to.value !== to.defaultValue) {
-        early.current = { from: from.value, to: to.value };
-        setDraft(early.current);
-        return;
-      }
-    }
-    if (draft !== null) {
-      early.current = null;
-      return;
-    }
-    if (early.current !== null) return;
-    from.value = shown.from;
-    to.value = shown.to;
-  }, [draft, shown.from, shown.to]);
+  useTypedEarly(DATE_FIELDS, (early) => setDraft({ ...shown, ...early }));
   // Whether the dates in the form, typed or shown, are a range the rule refuses: said under
   // the field as they are typed, and cleared as soon as they are a range again.
   const refused =
@@ -259,20 +249,20 @@ export function HoursScreen() {
             onBefore={before === null ? null : () => choose(before)}
             onAfter={after === null ? null : () => choose(after)}
             onThisWeek={() => choose({ range: "this", from: "", to: "" })}
+            isThisWeek={
+              range !== null && isWeek(range) && range.from === weekOf(today()).from
+            }
             thisWeek={thisWeek}
           />
         }
         fact={
-          range === null || (read.data === undefined && !read.isPending)
+          range === null || (sums.data === undefined && !sums.isPending)
             ? undefined
             : {
                 label: t.week.recorded,
-                value:
-                  read.data === undefined || emptied
-                    ? "\u00a0"
-                    : t.hoursValue(hours(read.data.totals.hundredths)),
+                value: recorded === null ? "" : t.hoursValue(hours(recorded)),
                 live: true,
-                awaited: read.isPending || emptied,
+                awaited: recorded === null,
               }
         }
         actions={
@@ -294,29 +284,27 @@ export function HoursScreen() {
               className={`${styles.lookup} ${datesOpen ? styles.unfolded : ""}`}
               onSubmit={submit}
             >
-              <Field id="hours-from" label={t.planFrom}>
+              <Field id={DATE_FIELDS.from} label={t.planFrom}>
                 <input
-                  ref={fromField}
-                  id="hours-from"
+                  id={DATE_FIELDS.from}
                   className={controls.input}
                   type="date"
                   required
-                  defaultValue={typed.from}
+                  value={typed.from}
                   onChange={(e) => setDraft({ ...typed, from: e.target.value })}
                 />
               </Field>
               <Field
-                id="hours-to"
+                id={DATE_FIELDS.to}
                 label={t.planThrough}
                 error={refused ? t.hoursRange : null}
               >
                 <input
-                  ref={toField}
-                  id="hours-to"
+                  id={DATE_FIELDS.to}
                   className={controls.input}
                   type="date"
                   required
-                  defaultValue={typed.to}
+                  value={typed.to}
                   onChange={(e) => setDraft({ ...typed, to: e.target.value })}
                 />
               </Field>
@@ -335,8 +323,7 @@ export function HoursScreen() {
             <FootBar>
               <button
                 type="button"
-                // One red button in view: an open form has it.
-                className={form === null ? controls.primary : controls.secondary}
+                className={controls.primary}
                 data-opens="export"
                 disabled={refused}
                 onClick={() => {
@@ -353,7 +340,11 @@ export function HoursScreen() {
       {/* One place more than there are lines: it is on the page before its words are, as a
           screen reader needs it to be (note.tsx). */}
       {[...drawn, null].map((line, place) => (
-        <Note key={place} text={line?.text ?? null} tone={line?.tone} />
+        <Note
+          key={place}
+          text={line === null ? null : `${line.whose}: ${line.text}`}
+          tone={line?.tone}
+        />
       ))}
       {exporting && range !== null && (
         <ExportDialog
@@ -391,6 +382,11 @@ export function HoursScreen() {
           workerId={panel.workerId}
           day={panel.day}
           answer={emptied ? undefined : read.data}
+          whole={
+            sums.isPlaceholderData || (person !== null && person !== panel.workerId)
+              ? undefined
+              : sums.data
+          }
           range={on.range}
           editor={form?.of === key ? form.editor : null}
           onEdit={(editor) => setForm(editor === null ? null : { of: key, editor })}
@@ -399,9 +395,13 @@ export function HoursScreen() {
           opensFrom={by === null ? undefined : `${by}-${key}`}
           keys={opened.keys}
           onClose={opened.close}
-          onTold={(line) =>
-            setTold((lines) => [...lines.filter((l) => l.key !== line.key), line])
-          }
+          onTold={(line) => {
+            const put = () =>
+              setTold((lines) => [...lines.filter((l) => l.key !== line.key), line]);
+            // A no is said on another page where Hours itself was left for it.
+            if (line.tone === "saved") put();
+            else sayNo(line.whose, line.text, put);
+          }}
           onOpen={openDay}
         />
       )}
@@ -454,6 +454,7 @@ function Shown({
   // The company's day, by its own zone: a blank day after it is still to come, and a clock
   // running since a day before it asks for a correction.
   const today = answer === undefined ? "" : dayIn(new Date(at), answer.timezone);
+  const open = answer === undefined ? undefined : stillOpen(answer, today);
 
   const week = read.data === undefined ? [] : weekRows(read.data, days, flagged);
   const weekColumns: Column<WeekRow>[] = [
@@ -517,7 +518,7 @@ function Shown({
         onOpen: () => onOpen(c.worker.id, c.workDate),
         key: dayKey(c.worker.id, c.workDate),
       }),
-      narrow: { at: "right" },
+      narrow: { at: "right", cell: (c) => t.hoursValue(hours(c.hundredths)) },
     },
     {
       key: "flags",
@@ -555,6 +556,7 @@ function Shown({
       className={styles.shown}
       data-columns
       data-unsettled={settled ? undefined : ""}
+      data-beside={opened === null ? undefined : ""}
       onFocus={(e) => {
         focused.current = e.target;
       }}
@@ -571,8 +573,8 @@ function Shown({
         </p>
       )}
       <RefreshFailed reads={[read]} />
-      {answer !== undefined && (
-        <OpenStrip cells={stillOpen(answer)} onOpen={onOpenRunning} />
+      {open !== undefined && open.left.length > 0 && (
+        <LeftOpen cells={open.left} onOpen={onOpenRunning} />
       )}
       {isWeek(range) ? (
         <DataTable
@@ -623,10 +625,20 @@ function Shown({
           groupOf={(c) => ({
             key: c.worker.id,
             heading: c.worker.name,
-            // The person's sum, in the hours' own column.
+            // The person's sum, in the hours' own column; with its unit where a narrow
+            // window shows no column's name.
             total: {
               column: "hours",
-              cell: answer === undefined ? "" : hours(sumOf(answer, c.worker.id)),
+              cell: answer !== undefined && (
+                <>
+                  <span className={table.forWide}>
+                    {hours(sumOf(answer, c.worker.id))}
+                  </span>
+                  <span className={table.forNarrow}>
+                    {t.hoursValue(hours(sumOf(answer, c.worker.id)))}
+                  </span>
+                </>
+              ),
             },
           })}
         />
@@ -642,23 +654,30 @@ function Shown({
           ].join(" ")}
         </p>
       )}
+      {open !== undefined && open.now.length > 0 && (
+        <AtWork cells={open.now} onOpen={onOpenRunning} />
+      )}
     </div>
   );
 }
 
 // A day's cell in the week: its figure, with its flags and a clock still running on a line
 // over it. A day whose only clock is running has no figure yet: words stand in its place,
-// and where the column has no room for them the clock says it alone, its words then in the
-// line over the table and for a screen reader (hours.module.css).
+// and where the column has no room for them the clock says it alone, its words then over the
+// table or under it and for a screen reader (hours.module.css).
 function DayFigure({ day, flagged }: { day: Day; flagged: boolean }) {
   const { t } = useStrings();
   const open = day.openSessions > 0;
   const unread = open && day.hundredths === 0;
   return (
     <>
-      <span className={unread ? styles.onClock : undefined}>
-        {unread ? t.week.stillOpenBadge : hours(day.hundredths)}
-      </span>
+      {unread ? (
+        <span className={styles.onClock}>
+          <span>{t.week.stillOpenBadge}</span>
+        </span>
+      ) : (
+        <span>{hours(day.hundredths)}</span>
+      )}
       <span className={styles.marks}>
         <FlagCount flags={day.flags} quiet={flagged} />
         {open && (
@@ -674,18 +693,16 @@ function DayFigure({ day, flagged }: { day: Day; flagged: boolean }) {
   );
 }
 
-// Sessions with no clock-out yet, each with the day it was left open: their time is in no
-// figure until it arrives. A name opens that day, which has no row of its own on dates that
-// are not a week.
-function OpenStrip({
-  cells,
-  onOpen,
-}: {
+type Running = {
   cells: Cell[];
   onOpen: (workerId: string, day: string) => void;
-}) {
+};
+const cellKey = (c: Cell) => `${c.workDate}-${c.worker.id}-${c.job.id}`;
+
+// Clocks left open, each with its earlier day: their time is in no figure until the clock-out
+// arrives. A name opens that day, which has no row of its own on dates that are not a week.
+function LeftOpen({ cells, onOpen }: Running) {
   const { t, f } = useStrings();
-  if (cells.length === 0) return null;
   return (
     <section className={`${controls.asks} ${styles.strip}`} aria-labelledby="hours-open">
       <ToneIcon tone="attention" size={16} />
@@ -695,21 +712,63 @@ function OpenStrip({
         </h2>
         <ul>
           {cells.map((c) => (
-            <li key={`${c.workDate}-${c.worker.id}-${c.job.id}`}>
-              <button
-                type="button"
-                data-open={dayKey(c.worker.id, c.workDate)}
-                data-opens={`running-${dayKey(c.worker.id, c.workDate)}`}
-                onClick={() => onOpen(c.worker.id, c.workDate)}
-              >
+            <li key={cellKey(c)}>
+              <OpensDay cell={c} onOpen={onOpen}>
                 {t.week.openSince(c.worker.name, c.job.name, f.weekDay(c.workDate))}
-              </button>
+              </OpensDay>
             </li>
           ))}
         </ul>
         <p className="secondary">{t.week.openExplain}</p>
       </div>
     </section>
+  );
+}
+
+// Who is at work today, in one line: nothing there asks for a look, so it has no flag and
+// stands under the figures, where its coming moves none of them.
+function AtWork({ cells, onOpen }: Running) {
+  const { t } = useStrings();
+  return (
+    <section className={`secondary ${styles.now}`} aria-labelledby="hours-now">
+      <h2 id="hours-now">{t.week.nowHeading}</h2>{" "}
+      <ul>
+        {cells.map((c, n) => (
+          <Fragment key={cellKey(c)}>
+            <li>
+              <OpensDay cell={c} onOpen={onOpen}>
+                {t.week.nowAt(c.worker.name, c.job.name)}
+              </OpensDay>
+              {n < cells.length - 1 ? "," : "."}
+            </li>{" "}
+          </Fragment>
+        ))}
+      </ul>
+      <p>{t.week.nowExplain}</p>
+    </section>
+  );
+}
+
+// A name on either: the way into that person's day.
+function OpensDay({
+  cell: { worker, workDate },
+  onOpen,
+  children,
+}: {
+  cell: Cell;
+  onOpen: Running["onOpen"];
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.opens}
+      data-open={dayKey(worker.id, workDate)}
+      data-opens={`running-${dayKey(worker.id, workDate)}`}
+      onClick={() => onOpen(worker.id, workDate)}
+    >
+      {children}
+    </button>
   );
 }
 

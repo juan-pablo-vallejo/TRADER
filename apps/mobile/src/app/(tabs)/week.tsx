@@ -8,26 +8,27 @@
 // phone since the pull counting the running clock (sync/week.ts). A flag the office may look
 // at stands under its day in amber; that an entry was sent later asks nothing, and is grey.
 import { type PullOutput, wallClock, whatsAppLink } from "@trader/api/contract";
-import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { dayName, daySpan, DOT, duration, wallTime } from "../../format";
+import { dayName, daySpan, DOT, duration, parted, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { useSync } from "../../sync/provider";
-import { noAnswerCame, staleWords } from "../../sync/today";
+import { noAnswerCame, nothingLoaded, staleWords } from "../../sync/today";
 import { hoursByWeek, nextShift, shiftsAhead } from "../../sync/week";
-import { color, grows, icon, size, space } from "../../theme";
+import { color, icon, size, space, type } from "../../theme";
 import { AgeLine } from "../../ui/age-line";
 import { AskOffice } from "../../ui/ask-office";
 import { Page, Part, Screen, text } from "../../ui/controls";
+import { Icon } from "../../ui/icon";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
 import { Notice } from "../../ui/notice";
 import { Card, Chevron, Row } from "../../ui/rows";
 import { useLayout } from "../../layout";
 import { Band, Fact } from "../../ui/band";
 import { ShiftCard } from "../../ui/shift-card";
+import { StillCard } from "../../ui/still";
 import { SyncChip } from "../../ui/sync-chip";
 import { Text } from "../../ui/text";
 
@@ -47,6 +48,8 @@ export default function Week() {
   if (snapshot?.data.me.role === "admin") return <Redirect href="/schedule" />;
 
   const data = snapshot?.data ?? null;
+  // No pull has reached this phone, and the first is still on its way.
+  const awaited = data === null && nothingLoaded(last, refused, online) === null;
   const stale =
     snapshot === null
       ? null
@@ -84,6 +87,18 @@ export default function Week() {
               next.job.name,
             );
   const weeks = data === null ? [] : hoursByWeek(data, records, now);
+  // The hours of every shift beside its day, or of every one under it; and so the days'.
+  const shiftsBeside = layout.beside(
+    later.map((shift) => [dayOf(shift), t.today.shiftHours(...hoursOf(shift))]),
+    { points: type.secondary.fontSize, taken: icon.line + space[2] },
+  );
+  const daysBeside = layout.beside(
+    weeks.flatMap(({ days }) =>
+      days.map(
+        ({ day, workedMs }) => [dayName(day, language), duration(workedMs)] as const,
+      ),
+    ),
+  );
   const officeChat = whatsAppLink(data?.company.phone ?? null);
   const jobName = new Map<string, string>([
     ...(data?.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
@@ -96,7 +111,7 @@ export default function Week() {
     <Screen
       testID="week"
       band={
-        <Band title={t.week.title} beside={<SyncChip />}>
+        <Band title={t.week.title} beside={<SyncChip title={t.week.title} />}>
           <Fact>{nextLine}</Fact>
         </Band>
       }
@@ -115,6 +130,7 @@ export default function Week() {
             reading={syncing}
             onRefresh={() => void sync()}
             never={t.week.never}
+            awaited={awaited}
           />
           {stale !== null && (
             <Notice flag testID="week-stale" accessibilityRole="alert">
@@ -123,11 +139,14 @@ export default function Week() {
           )}
         </View>
 
-        {/* Each list names its span once, at its head; Week is the tab's short name. */}
-        {data !== null && (
+        {/* Each list names its span once, at its head; Week is the tab's short name. The heads
+            are known before the lists, and stand over still cards until those are read. */}
+        {(data !== null || awaited) && (
           <Part title={layout.narrow ? t.week.shiftsShort : t.week.shifts} rank="heading">
-            {/* Nothing scheduled: the next step Today gives, who to ask and the way to ask. */}
-            {first === undefined && (
+            {data === null && <StillCard />}
+            {/* Nothing scheduled, which the band's line says: the next step Today gives, who to
+                ask and the way to ask. */}
+            {data !== null && first === undefined && (
               <Card>
                 <Row style={styles.lines}>
                   <Text testID="week-empty" style={text.body}>
@@ -161,8 +180,8 @@ export default function Week() {
                       style={styles.shift}
                     >
                       <View style={styles.fill}>
-                        <View style={styles.apart}>
-                          <Text style={text.bodyStrong}>{dayOf(shift)}</Text>
+                        <View style={shiftsBeside && styles.apart}>
+                          <Text style={text.bodyStrong} {...parted(dayOf(shift), huge)} />
                           <Text style={[text.said, styles.figures]}>{hours}</Text>
                         </View>
                         <Text style={text.secondary}>{shift.job.name}</Text>
@@ -176,9 +195,10 @@ export default function Week() {
           </Part>
         )}
 
-        {data !== null && (
+        {(data !== null || awaited) && (
           <Part title={layout.narrow ? t.week.hoursShort : t.week.hours} rank="heading">
-            {weeks.length === 0 && (
+            {data === null && <StillCard />}
+            {data !== null && weeks.length === 0 && (
               <Text testID="hours-empty" style={text.body}>
                 {t.week.noHours}
               </Text>
@@ -208,7 +228,7 @@ export default function Week() {
                     row += 1;
                     return (
                       <Row key={day} testID={`hours-row-${i}`} style={styles.day}>
-                        <View style={styles.apart}>
+                        <View style={daysBeside && styles.apart}>
                           <Text style={text.bodyStrong}>{dayName(day, language)}</Text>
                           <Text style={[text.bodyStrong, styles.figures]}>
                             {duration(workedMs)}
@@ -250,12 +270,10 @@ export default function Week() {
                             </Text>
                           ) : (
                             <View key={flag} style={styles.flag}>
-                              <Ionicons
+                              <Icon
                                 name="flag"
                                 size={icon.small}
                                 color={color.attentionInk}
-                                allowFontScaling
-                                maxFontSizeMultiplier={grows.mark}
                               />
                               <Text
                                 testID={

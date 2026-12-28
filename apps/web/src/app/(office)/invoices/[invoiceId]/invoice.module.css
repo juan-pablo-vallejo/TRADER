@@ -32,27 +32,6 @@
   padding: var(--inside);
 }
 
-/* Facts on one line, a dot in the middle of the room between two. A fact that begins a line
-   has its dot outside the line's own box, which is cut there, clear of a link's focus ring:
-   no line begins or ends with one (parts.tsx). */
-.parts {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-3);
-  clip-path: inset(-100vmax -100vmax -100vmax calc(-1 * var(--space-1)));
-}
-.parts > * {
-  position: relative;
-  min-width: 0;
-}
-.parts > * + *::before {
-  content: "·";
-  position: absolute;
-  right: 100%;
-  width: var(--space-3);
-  text-align: center;
-}
-
 /* What is owed, or what a draft comes to, and the day it is due. */
 .owed p {
   display: flex;
@@ -71,18 +50,9 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* Past its day: the mark, the word and the day, in the problem's ink. */
-.owed .late,
-.owed .late > :first-child {
-  color: var(--problem-ink);
-}
-.late svg {
-  margin-right: var(--space-1);
-  vertical-align: text-bottom;
-}
 /* The page itself says the day it is due: here only beside it. */
 @media (width < 1200px) {
-  .due {
+  .owed > .due {
     display: none;
   }
 }
@@ -154,18 +124,18 @@
   gap: var(--space-1);
 }
 /* A word at the end of the payment's first line, its target round it; its question under the
-   payment, as wide as the card. */
+   payment. */
 .payments li > button {
   margin: calc((var(--text-small-line) - var(--target)) / 2) calc(-1 * var(--space-2));
   font-size: var(--text-small);
 }
 .payments li > [role="group"] {
-  flex: 0 0 calc(100% + 2 * var(--space-4));
-  margin: var(--space-2) 0 0 calc(-2 * var(--space-4));
+  flex: 0 0 100%;
+  margin: var(--space-2) 0 0;
 }
 
 /* What can be done with it at any step: its PDF, and its end. A question and what an act
-   came to take a line of their own under both. */
+   came to take a line of their own under both; a refusal, over them. */
 .acts {
   display: flex;
   flex-wrap: wrap;
@@ -176,6 +146,9 @@
 .acts > :is([role="group"], [role="status"]) {
   order: 1;
   flex: 0 0 100%;
+}
+.acts > [role="status"]:has([role="alert"]) {
+  order: -1;
 }
 .acts > [role="group"] {
   margin-top: var(--space-3);
@@ -871,6 +844,12 @@
     justify-self: stretch;
   }
 }
+/* Under the draft's two buttons, what is said of it; over them, a refusal. */
+@media (min-width: 768px) {
+  .total ~ :not([role="status"]:has([role="alert"])) {
+    order: 1;
+  }
+}
 /* The card over the page: what is owed and what can be done at any step on its first row,
    and the steps side by side under them. */
 @media (min-width: 768px) and (width < 1200px) {
@@ -924,9 +903,43 @@
     align-self: center;
     margin: 0;
   }
+  /* A refusal has the card's first row, and ends over the buttons. */
+  .draft [data-foot-home] .total ~ [role="status"]:has([role="alert"]) {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .draft [data-foot-home] [role="alert"] {
+    justify-content: flex-end;
+  }
+  .draft [data-foot-home] .total ~ .draftActs:has(~ [role="status"] [role="alert"]) {
+    grid-row-start: 2;
+  }
   .draft > [data-foot-home] > :has(> .draftActs > [role="group"]) > * {
     grid-column: 1 / -1;
     grid-row: auto;
+  }
+}
+/* In a low window there is no bar: what it holds is laid out as in it, over the lines. */
+@media (width < 768px) and (max-height: 479px) {
+  .draft {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-6);
+  }
+  .total ~ .draftActs {
+    flex: 0 0 100%;
+  }
+}
+/* In one column the draft's card stands over the paper, though it comes after it: the lines are
+   met before what issues them. */
+@media (width < 1200px) {
+  .invoice:has(> .draft) {
+    display: flex;
+    flex-direction: column;
+  }
+  .draft {
+    order: -1;
   }
 }
 @media (min-width: 1200px) {

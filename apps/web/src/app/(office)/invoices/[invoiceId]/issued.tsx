@@ -12,6 +12,7 @@ import controls from "../../../controls.module.css";
 import { DataTable } from "../../../data-table";
 import { FootBar } from "../../../foot-bar";
 import { useStrings } from "../../../i18n";
+import type { SayNo } from "../../../late-words";
 import { Note } from "../../../note";
 import { DestructiveAction } from "../../../row-editor";
 import { ToneIcon } from "../../../status-badge";
@@ -21,8 +22,10 @@ import { useCompanyZone } from "../../../use-company-zone";
 import { useAsked } from "../../../use-url-filters";
 import { uuidv7 } from "../../../uuidv7";
 import { WriteButton } from "../../../write-button";
+import { Parts } from "../../parts";
 import {
   behind,
+  lostWords,
   type PanelWrite,
   type PaymentTyped,
   stepsOf,
@@ -39,7 +42,7 @@ import {
   useAct,
   useActPanel,
 } from "./panels";
-import { Parts } from "./parts";
+import { useLostAct, useReadAgain } from "./read-again";
 import { Said } from "./said";
 
 // The headings of the two steps that are acted on, where the focus goes once an act is over:
@@ -106,6 +109,7 @@ function Payments({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
+  const lost = useLostAct(invoice.id);
   const reverse = useMutation(
     trpc.invoice.reversePayment.mutationOptions({
       onSuccess: async (answer) => {
@@ -118,10 +122,7 @@ function Payments({
         // The payment's Reverse is gone: the focus to its step.
         requestAnimationFrame(() => document.getElementById(paidOf(invoice.id))?.focus());
       },
-      onError: () => {
-        onSaid({ text: s.unknownOutcome, tone: "error" });
-        void refresh();
-      },
+      onError: async (error) => onSaid({ text: await lost(error), tone: "error" }),
     }),
   );
   if (invoice.payments.length === 0) return null;
@@ -233,7 +234,7 @@ function PdfFile({ invoiceId }: { invoiceId: string }) {
   );
 }
 
-export function Issued({ invoice }: { invoice: Invoice }) {
+export function Issued({ invoice, sayNo }: { invoice: Invoice; sayNo: SayNo }) {
   const { t, f } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
@@ -253,51 +254,51 @@ export function Issued({ invoice }: { invoice: Invoice }) {
   const payOpen = useActPanel(paying, pay, paid, issued && invoice.owedCents > 0);
   const sendOpen = useActPanel(sending, send, mailed, issued);
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
-  const readAgain = async (): Promise<Invoice | undefined> => {
-    await refresh();
-    const key = trpc.invoice.read.queryKey({ invoiceId: invoice.id });
-    // A read that failed keeps what it last had, which says nothing about now.
-    return queryClient.getQueryState(key)?.status === "success"
-      ? queryClient.getQueryData(key)
-      : undefined;
-  };
+  const readAgain = useReadAgain(invoice.id);
+  const lost = useLostAct(invoice.id);
   // One whose answer was lost and that the invoice does not list is said under its step
   // too, for a panel closed since.
   const lostSaid = (write: PanelWrite<unknown>, listed: readonly string[]): Told =>
     write.lost && !listed.includes(write.id)
-      ? { text: s.unknownOutcome, tone: "error" }
+      ? { text: lostWords(t, write), tone: "error" }
       : null;
+  // A no that comes once this page has been left is said on the one opened since; under its
+  // step it stands when the invoice is opened again (useAct).
+  const late = (act: string, why: string) =>
+    sayNo(`${s.invoiceNo(invoice.number ?? 0)} · ${act}`, why, () => undefined);
+  const tell = (say: (told: Told) => void, act: string, told: Told) => {
+    say(told);
+    if (told?.tone === "error") late(act, told.text);
+  };
   // An act is over: its panel closes, on this page or the one opened since, and what it came
   // to is said under its own step, whose heading takes the focus. A payment in full takes
   // the button away, so the focus cannot go back there. The answer to an act that is over
   // already only has the invoice read again.
   const end =
-    <Form,>(act: ReturnType<typeof useAct<Form>>, heading: string) =>
+    <Form,>(act: ReturnType<typeof useAct<Form>>, name: string, heading: string) =>
     (told: Told, holds?: (sent: Form) => boolean) => {
       const read = refresh();
       if (!act.is()) return;
       const last = act.sent();
       const stands = last === null || holds === undefined || holds(last);
       act.on(taken);
-      act.say(stands ? told : { text: s.firstTryStands, tone: "error" });
+      tell(act.say, name, stands ? told : { text: s.firstTryStands, tone: "error" });
       void read.then(() =>
         requestAnimationFrame(() => document.getElementById(heading)?.focus()),
       );
     };
+  const refuse = (why: string) => sayNo(s.invoiceNo(invoice.number ?? 0), why, setNote);
   const voidIt = useMutation(
     trpc.invoice.void.mutationOptions({
       onSuccess: async (answer) => {
         if (answer.result === "rejected") {
-          setNote(answer.code === "has_payments" ? s.hasPayments : t.requestFailed);
+          refuse(answer.code === "has_payments" ? s.hasPayments : t.requestFailed);
           return;
         }
         say(s.voided);
         await refresh();
       },
-      onError: () => {
-        setNote(s.unknownOutcome);
-        void refresh();
-      },
+      onError: async (error) => refuse(await lost(error)),
     }),
   );
   const steps = stepsOf(invoice);
@@ -309,7 +310,6 @@ export function Issued({ invoice }: { invoice: Invoice }) {
   const money = (amount: number) => f.money(amount, invoice.currency);
   const payTold = pay.told ?? lostSaid(pay.write, paid);
   const sendTold = send.told ?? lostSaid(send.write, mailed);
-  const late = invoice.status === "overdue";
   // What prints is what was copied at issue; the names of the invoice are that copy too.
   const printed = invoice.printed;
   return (
@@ -326,11 +326,8 @@ export function Issued({ invoice }: { invoice: Invoice }) {
                 <span className={styles.figure}>{money(invoice.owedCents)}</span>
               </p>
               {invoice.dueOn !== null && (
-                <p className={late ? styles.late : styles.due}>
-                  <span className="body">
-                    {late && <ToneIcon tone="problem" size={16} />}
-                    {late ? s.status.overdue : s.due}
-                  </span>
+                <p className={styles.due}>
+                  <span className="body">{s.due}</span>
                   <span className="body-strong">{f.day(invoice.dueOn)}</span>
                 </p>
               )}
@@ -381,6 +378,8 @@ export function Issued({ invoice }: { invoice: Invoice }) {
                   <p className="secondary">{issued ? s.noSends : s.neverSent}</p>
                 )
               )}
+              {/* What the act came to, over the button that does it. */}
+              <Note text={sendTold?.text ?? null} tone={sendTold?.tone} />
               {/* Busy from an act that went until the invoice is read again: what is
                   on screen is as it was before. */}
               {issued && (
@@ -399,49 +398,50 @@ export function Issued({ invoice }: { invoice: Invoice }) {
                   </WriteButton>
                 </FootBar>
               )}
-              <Note text={sendTold?.text ?? null} tone={sendTold?.tone} />
             </Step>
-            {steps.paid !== null && (
-              <Step
-                step="paid"
-                is={steps.paid}
-                headingId={paidOf(invoice.id)}
-                title={
-                  steps.paid === "done"
-                    ? s.paidInFull
-                    : steps.paid === "next"
-                      ? s.next.record
-                      : steps.paid === "over"
-                        ? s.payments
-                        : s.status.paid
-                }
-              >
-                {steps.paid !== "done" && invoice.paidCents > 0 && (
-                  <p className="secondary">{`${s.paid}: ${money(invoice.paidCents)}`}</p>
-                )}
-                {invoice.payments.length === 0 && steps.paid !== "done" && (
-                  <p className="secondary">{s.noPayments}</p>
-                )}
-                <Payments invoice={invoice} onSaid={pay.say} />
-                {issued && invoice.owedCents > 0 && (
-                  <FootBar first={steps.next === "record"}>
-                    <WriteButton
-                      type="button"
-                      className={look("record")}
-                      data-opens="pay"
-                      pending={behind(pay.write, paid)}
-                      onClick={() => {
-                        pay.begin(paid);
-                        paying.show();
-                      }}
-                    >
-                      {s.recordPayment}
-                    </WriteButton>
-                  </FootBar>
-                )}
-                <Note text={payTold?.text ?? null} tone={payTold?.tone} />
-              </Step>
-            )}
+            <Step
+              step="paid"
+              is={steps.paid}
+              headingId={paidOf(invoice.id)}
+              title={
+                steps.paid === "done"
+                  ? s.paidInFull
+                  : steps.paid === "next"
+                    ? s.next.record
+                    : steps.paid === "over"
+                      ? s.payments
+                      : s.status.paid
+              }
+            >
+              {steps.paid !== "done" && invoice.paidCents > 0 && (
+                <p className="secondary">{`${s.paid}: ${money(invoice.paidCents)}`}</p>
+              )}
+              {invoice.payments.length === 0 && steps.paid !== "done" && (
+                <p className="secondary">{s.noPayments}</p>
+              )}
+              {/* Of a payment, or of one reversed: over the list and over the button. */}
+              <Note text={payTold?.text ?? null} tone={payTold?.tone} />
+              <Payments
+                invoice={invoice}
+                onSaid={(told) => tell(pay.say, s.reverse, told)}
+              />
+              {issued && invoice.owedCents > 0 && (
+                <FootBar first={steps.next === "record"}>
+                  <WriteButton
+                    type="button"
+                    className={look("record")}
+                    data-opens="pay"
+                    pending={behind(pay.write, paid)}
+                    onClick={() => {
+                      pay.begin(paid);
+                      paying.show();
+                    }}
+                  >
+                    {s.recordPayment}
+                  </WriteButton>
+                </FootBar>
+              )}
+            </Step>
           </ol>
         </div>
         <div className={styles.acts}>
@@ -478,8 +478,9 @@ export function Issued({ invoice }: { invoice: Invoice }) {
           onWrite={pay.on}
           readAgain={readAgain}
           onClose={paying.close}
-          onEnd={end(pay, paidOf(invoice.id))}
-          onSaid={(told) => pay.is() && pay.say(told)}
+          onEnd={end(pay, s.recordPayment, paidOf(invoice.id))}
+          onSaid={(told) => pay.is() && tell(pay.say, s.recordPayment, told)}
+          onLost={(why) => pay.is() && late(s.recordPayment, why)}
         />
       )}
       {sendOpen && (
@@ -491,8 +492,9 @@ export function Issued({ invoice }: { invoice: Invoice }) {
           onWrite={send.on}
           readAgain={readAgain}
           onClose={sending.close}
-          onEnd={end(send, sentOf(invoice.id))}
-          onSaid={(told) => send.is() && send.say(told)}
+          onEnd={end(send, s.send, sentOf(invoice.id))}
+          onSaid={(told) => send.is() && tell(send.say, s.send, told)}
+          onLost={(why) => send.is() && late(s.send, why)}
         />
       )}
       <section

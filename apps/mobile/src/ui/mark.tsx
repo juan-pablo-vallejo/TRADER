@@ -16,6 +16,9 @@ export function Mark({ side }: { side: number }) {
         height: side,
         borderRadius: side === size.mark ? size.radiusMark : size.radiusMarkSmall,
       }}
+      // There with the page: Android fades in an image read from a file, over 300 ms, unless
+      // told not to.
+      fadeDuration={0}
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no"

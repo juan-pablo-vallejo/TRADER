@@ -18,11 +18,11 @@ import * as Crypto from "expo-crypto";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 
-import type { Kept, Write } from "../admin/kept";
+import { greyedWhy, type Kept, type Write } from "../admin/kept";
 import { type FormTab, type LeftAdd, leftForm, type LeftMove } from "../admin/left-form";
 import { useAdminApi, useWrote } from "../admin/kept-provider";
 import { announce, felt } from "../feedback";
-import { DOT, duration, wallTime } from "../format";
+import { dayName, DOT, duration, parted, wallTime } from "../format";
 import { useStrings } from "../i18n";
 import { createMinter } from "../ids";
 import { useLayout } from "../layout";
@@ -76,11 +76,12 @@ export function usePeople(
   onOpen?: () => void,
 ) {
   const { t, language } = useStrings();
-  const { snapshot, heard } = useSync();
+  const { snapshot, refused, online, heard } = useSync();
   const layout = useLayout();
   // From a large text size a sentence goes under its badge: beside it, it is pressed to a
   // syllable a line (layout.ts).
   const stacked = layout.text !== "default";
+  const huge = layout.text === "huge";
   const api = useAdminApi();
   const wrote = useWrote();
   const [now, setNow] = useState(() => Date.now());
@@ -97,29 +98,32 @@ export function usePeople(
   const [jobId, setJobId] = useState<string | null>(null);
   const [end, setEnd] = useState("15:30");
   const [problem, setProblem] = useState<Problem | null>(null);
+  // The move's last try got no answer: it may have been made, whatever is changed since.
+  const [unsure, setUnsure] = useState(false);
   const [saving, setSaving] = useState(false);
   // The open sheet's write: its id, minted as the sheet opens, kept across tries with what
   // it sent (sync/crew.ts, nextSend).
   const held = useRef<HeldWrite | null>(null);
-
-  // What this tab's form held as its sign-in ended, once its admin is back.
-  const me = snapshot?.data.me.id;
-  useEffect(() => {
-    const left = me === undefined ? null : leftForm.take(me, tab);
-    if (left?.form === "add") setOpen({ kind: "add", person: left.person, back: left });
-    if (left?.form === "move") {
-      setJobId(left.jobId);
-      setEnd(left.end);
-      held.current = left.held;
-      setOpen({ kind: "move", personId: left.personId, end: left.from });
-    }
-  }, [me, tab]);
 
   const crew = kept.value;
   const zone = crew?.timezone ?? snapshot?.data.company.timezone ?? "UTC";
   const wall = wallClock(new Date(now), zone);
   const minute = wall.minute;
   const today = crew?.today ?? wall.day;
+
+  // What this tab's form held as its sign-in ended, once its admin is back.
+  const me = snapshot?.data.me.id;
+  useEffect(() => {
+    const left = me === undefined ? null : leftForm.take(me, tab);
+    if (left?.form === "add") setOpen({ kind: "add", person: left.person, back: left });
+    if (left?.form === "move" && left.day === today) {
+      setJobId(left.jobId);
+      setEnd(left.end);
+      held.current = left.held;
+      setOpen({ kind: "move", personId: left.personId, end: left.from });
+    }
+  }, [me, tab, today]);
+
   const jobName = new Map<string, string>([
     ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
     ...(crew?.jobs ?? []).map((j) => [j.id, j.name] as const),
@@ -142,6 +146,8 @@ export function usePeople(
         ? personOf(open.personId)
         : null;
   const covering = opened === null ? null : coveringShift(opened, minute);
+  // The day the add form is for: today, or the one it was opened on, kept past its midnight.
+  const addDay = (open?.kind === "add" ? open.back?.day : undefined) ?? today;
   const close = () => {
     setOpen(null);
     setProblem(null);
@@ -154,6 +160,7 @@ export function usePeople(
 
   const show = (next: Exclude<Open, null>) => {
     setProblem(null);
+    setUnsure(false);
     setToast(null);
     onOpen?.();
     setOpen(next);
@@ -167,15 +174,15 @@ export function usePeople(
     show({ kind: "move", personId: person.person.id, end: until });
   };
 
-  // A write's verdict, seen, felt and said; then what it changed is read again (the add
-  // form marks its own).
-  const written = async (said: string, write: Write | null) => {
+  // A write's verdict, seen, felt and said. What it changed is read again behind it (the add
+  // form marks its own): no other form waits for that.
+  const written = (said: string, write: Write | null) => {
     close();
     toasts.current += 1;
     setToast({ id: toasts.current, text: said });
     felt("success");
     announce(said);
-    if (write !== null) await wrote(write);
+    if (write !== null) void wrote(write);
   };
   const problemText = (p: Problem): string =>
     p === "pickJob"
@@ -183,9 +190,11 @@ export function usePeople(
       : p === "sign_in"
         ? `${t.crew.refusal.sign_in} ${t.sheet.kept}`
         : t.crew.refusal[p];
-  // A form's refusal: shown over its button, felt and said.
+  // A form's refusal: shown over its button until something in the form is changed or it is
+  // sent again, felt and said. One of the sign-in tells nothing of a try before it.
   const refuse = (p: Problem) => {
     setProblem(p);
+    if (p !== "sign_in") setUnsure(p === "unknown");
     felt("error");
     announce(problemText(p));
   };
@@ -203,6 +212,7 @@ export function usePeople(
     );
     held.current = send;
     const at = send.at;
+    setProblem(null);
     setSaving(true);
     try {
       const answer = await heard(
@@ -220,7 +230,7 @@ export function usePeople(
         held.current = answered(send, true, () => mint(Date.now()));
         return refuse(refusal);
       }
-      await written(t.crew.form.moved, "move");
+      written(t.crew.form.moved, "move");
     } catch (error) {
       // No answer came: it may have been made, so what it would change is read again. A
       // refused sign-in wrote nothing, and says so instead.
@@ -232,10 +242,11 @@ export function usePeople(
   };
 
   // A person's row, on a list of either screen: their status where the list does not say it.
+  // `at`: in the sheet of that job, which is named only for one who is at another.
   const row = (
     person: CrewPerson,
     testID: string,
-    { says = true, under }: { says?: boolean; under?: ReactNode } = {},
+    { says = true, under, at }: { says?: boolean; under?: ReactNode; at?: string } = {},
   ) => {
     const status = crewStatus(person, minute);
     const line = personLine(person, zone, language, t);
@@ -245,7 +256,14 @@ export function usePeople(
         testID={testID}
         name={person.person.name}
         hours={line?.hours}
-        job={line === null ? t.crew.noShift : nameOf(line.jobId)}
+        job={
+          line === null
+            ? t.crew.noShift
+            : line.jobId === at
+              ? undefined
+              : nameOf(line.jobId)
+        }
+        stacked={at !== undefined}
         badges={says ? [statusBadge(status, t.crew.status, `${testID}-${status}`)] : []}
         onPress={() => show({ kind: "person", id: person.person.id })}
       >
@@ -277,9 +295,13 @@ export function usePeople(
             </Text>
           </View>
           {person.clock.status !== "off" && (
-            <Text style={text.secondary}>
-              {`${t.crew.person.at(nameOf(person.clock.jobId))}${DOT}${clockSince(person.clock, zone, language, t)}`}
-            </Text>
+            <Text
+              style={text.secondary}
+              {...parted(
+                `${t.crew.person.at(nameOf(person.clock.jobId))}${DOT}${clockSince(person.clock, zone, language, t)}`,
+                huge,
+              )}
+            />
           )}
         </View>
         <Labelled label={t.crew.person.shifts}>
@@ -302,6 +324,12 @@ export function usePeople(
             </Text>
           ) : (
             <WhatsAppButton testID="person-whatsapp" {...write} />
+          )}
+          {/* Their day could not be read again, and nothing can be changed: said why. */}
+          {kept.failed && (
+            <Text testID="person-needs-connection" style={text.secondary}>
+              {greyedWhy({ refused, online }, t)}
+            </Text>
           )}
           <Button
             testID="person-add"
@@ -327,6 +355,7 @@ export function usePeople(
       ? null
       : {
           form: "move",
+          day: today,
           personId: open.personId,
           jobId,
           end,
@@ -343,6 +372,9 @@ export function usePeople(
         : person.clock.status === "off"
           ? null
           : clockSince(person.clock, zone, language, t);
+    const moved = (job: string) =>
+      `${person.person.name}${DOT}${job}\n${timeRange(minute, covering?.end ?? end)}`;
+    const names = to.map((j) => j.name).sort((a, b) => b.length - a.length);
     return (
       <SheetPage
         testID="move-sheet"
@@ -361,11 +393,15 @@ export function usePeople(
             disabled: saving,
             onPress: () => void saveMove(),
           },
-          // What it would write, once a job is chosen.
+          // What it would write, or that a job is still to choose; in the room of the longest
+          // from the start, so that a choice moves nothing under the finger.
           says:
-            jobId === null
-              ? null
-              : `${person.person.name}${DOT}${nameOf(jobId)}\n${timeRange(minute, covering?.end ?? end)}`,
+            jobId !== null
+              ? moved(nameOf(jobId))
+              : to.length === 0
+                ? null
+                : t.crew.form.pickJob,
+          room: names[0] === undefined ? undefined : moved(names[0]),
           problem: problem !== null && (
             <Notice
               flag={problem === "unknown"}
@@ -377,6 +413,7 @@ export function usePeople(
           ),
           busy: saving,
           changed: changed({ jobId: null, end: from }, { jobId, end }),
+          unknown: unsure,
           ...ended,
         }}
       >
@@ -396,7 +433,10 @@ export function usePeople(
                   testID={`form-job-${i}`}
                   label={j.name}
                   chosen={jobId === j.id}
-                  onPress={() => setJobId(j.id)}
+                  onPress={() => {
+                    setJobId(j.id);
+                    setProblem(null);
+                  }}
                 />
               ))}
             </Choices>
@@ -415,7 +455,11 @@ export function usePeople(
             language={language}
             earlier={t.crew.form.earlier(t.crew.form.end)}
             later={t.crew.form.later(t.crew.form.end)}
-            onChange={(next) => setEnd(next > minute ? next : end)}
+            kept={(next) => (next > minute ? next : end)}
+            onChange={(next) => {
+              setEnd(next);
+              setProblem(null);
+            }}
           />
         )}
         <Text style={text.secondary}>{t.crew.form.moveTell}</Text>
@@ -426,16 +470,18 @@ export function usePeople(
   // The sheet's page; none, and the sheet closes, when its person has left the answer.
   const page: ReactNode =
     open?.kind === "add" ? (
-      // Schedule's own form, for today (ui/add-shift.tsx).
+      // Schedule's own form, for today (ui/add-shift.tsx), or the day its title then names.
       <AddShiftForm
-        title={t.crew.addToday}
-        day={today}
+        title={
+          addDay === today ? t.crew.addToday : t.schedule.addOn(dayName(addDay, language))
+        }
+        day={addDay}
         now={{ day: today, minute }}
         person={open.person}
         jobs={openJobs}
         tab={tab}
         back={open.back}
-        onAdded={() => void written(t.crew.form.added, null)}
+        onAdded={() => written(t.crew.form.added, null)}
       />
     ) : opened === null ? null : open?.kind === "move" ? (
       movePage(opened, open.end)

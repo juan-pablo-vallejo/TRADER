@@ -4,9 +4,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signedOutOnPurpose, signOutOfOffice } from "../src/app/clerk-sign-out";
+import { guardLeaving } from "../src/app/leave-guard";
 import { makeQueryClient } from "../src/app/query-client";
 
 const kept = () => {
@@ -36,6 +37,48 @@ function clerkWith(signOut: () => Promise<void>, late = false) {
 }
 
 describe("signing out in the office", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", { location: { href: "https://office.test/settings" } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks about what is typed before the session ends, and a no ends nothing", async () => {
+    const client = kept();
+    const order: string[] = [];
+    const clerk = clerkWith(() => {
+      order.push("ended");
+      return Promise.resolve();
+    });
+    let agree = false;
+    const lift = guardLeaving(() => order.push("asked") > 0 && agree);
+    await signOutOfOffice(clerk, client, "/sign-in");
+    expect(order).toEqual(["asked"]);
+    expect(held(client)).toBe(2);
+    agree = true;
+    await signOutOfOffice(clerk, client, "/sign-in");
+    lift();
+    expect(order).toEqual(["asked", "asked", "ended"]);
+    expect(held(client)).toBe(0);
+  });
+
+  it("goes on from the answer where a panel asks in the page", async () => {
+    const client = kept();
+    const clerk = clerkWith(() => Promise.resolve());
+    let typed = true;
+    let discard: (() => void) | undefined;
+    const lift = guardLeaving((_href, go) => {
+      discard = go;
+      return !typed;
+    });
+    await signOutOfOffice(clerk, client, "/sign-in");
+    expect(clerk.signOut).not.toHaveBeenCalled();
+    typed = false;
+    discard?.();
+    lift();
+    expect(clerk.signOut).toHaveBeenCalledExactlyOnceWith({ redirectUrl: "/sign-in" });
+    await vi.waitFor(() => expect(held(client)).toBe(0));
+  });
+
   it("empties what the browser holds once the person is signed out, and not before", async () => {
     const client = kept();
     let out: () => void = () => undefined;

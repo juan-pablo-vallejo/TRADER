@@ -36,6 +36,8 @@ appId: app.jpteq.trader
 - scrollUntilVisible:
     element:
       id: "sign-in-trouble"
+# The step takes no press until it has stood for half a second.
+- waitForAnimationToEnd
 - tapOn:
     id: "sign-in-trouble"
 - scrollUntilVisible:

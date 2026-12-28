@@ -144,12 +144,13 @@ export function savedDay(
 // ones, in time order, walked as the fold walks them: working from a clock in or a break
 // end, stopped by a break start or the clock out. Null while a time is missing or
 // impossible, or the order is not one a session can have: nothing is guessed. `open` says
-// the last entry leaves the session on the clock, so the figure is of closed time only.
+// the last entry leaves the session on the clock: what is still being worked counts up to now,
+// and a break still on does not.
 export type Preview = { workedMs: number; open: boolean } | null;
 
 type Mark = { type: Positional; at: Date | null };
 
-export function previewOf(marks: readonly Mark[]): Preview {
+export function previewOf(marks: readonly Mark[], now: number): Preview {
   if (marks.length === 0 || marks.some((m) => m.at === null)) return null;
   // Stable by time: two entries at one minute keep the order they were listed in.
   const ordered = marks
@@ -170,32 +171,52 @@ export function previewOf(marks: readonly Mark[]): Preview {
     } else return null;
     since = m.at;
   }
+  if (state === "working") workedMs += Math.max(0, now - since);
   return { workedMs, open: state !== "ended" };
 }
+
+// What was worked of a visit: the server's figure, and of one still going on, whose figure is of
+// closed time alone, up to now.
+export const workedOf = (session: LedgerSession, now: number): number =>
+  (session.endedAt === null
+    ? previewOf(
+        inEffect(session).map((e) => ({ type: e.type, at: e.clientTimestamp })),
+        now,
+      )
+    : null
+  )?.workedMs ?? session.structuralWorkedMs;
 
 export const sessionPreview = (
   session: LedgerSession,
   draft: SessionDraft,
   timeZone: string,
+  now: number,
 ): Preview =>
-  previewOf([
-    ...inEffect(session).map((e) => ({
-      type: e.type,
-      at: typedAt(draft.times[e.id] ?? "", timeZone),
-    })),
-    ...draft.added.map((a) => ({ type: a.type, at: typedAt(a.at, timeZone) })),
-  ]);
+  previewOf(
+    [
+      ...inEffect(session).map((e) => ({
+        type: e.type,
+        at: typedAt(draft.times[e.id] ?? "", timeZone),
+      })),
+      ...draft.added.map((a) => ({ type: a.type, at: typedAt(a.at, timeZone) })),
+    ],
+    now,
+  );
 
 export const missingPreview = (
   draft: { start: string; end: string },
   timeZone: string,
+  now: number,
 ): Preview =>
-  previewOf([
-    { type: "started", at: typedAt(draft.start, timeZone) },
-    ...(draft.end === ""
-      ? []
-      : [{ type: "ended" as const, at: typedAt(draft.end, timeZone) }]),
-  ]);
+  previewOf(
+    [
+      { type: "started", at: typedAt(draft.start, timeZone) },
+      ...(draft.end === ""
+        ? []
+        : [{ type: "ended" as const, at: typedAt(draft.end, timeZone) }]),
+    ],
+    now,
+  );
 
 // The control a refusal is about, by the operation the server names (its `eventId`), so
 // the sentence stands under that control: an entry's time by the entry's id, `job` for a

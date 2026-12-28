@@ -63,16 +63,40 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && TYPED.has(target.type);
 }
 
-// The page's own heading, made focusable from a script only: where the focus goes when what
-// held it is gone and nothing on the page is its place (a closed panel too, side-panel.tsx).
-// By keyboard, when the browser shows its ring, it is brought into sight; under a pointer the
-// page stays where it is.
-export function toHeading(): void {
-  const h1 = document.querySelector<HTMLElement>("main h1");
-  if (h1 === null) return;
-  if (!h1.hasAttribute("tabindex")) h1.tabIndex = -1;
-  h1.focus({ preventScroll: true });
-  if (h1.matches(":focus-visible")) h1.scrollIntoView({ block: "center" });
+// The page's own heading, or a `panel`'s, made focusable from a script only: where the focus
+// goes when what held it is gone and nothing on the page is its place (a closed panel too,
+// side-panel.tsx). By keyboard, when the browser shows its ring, it is brought into sight;
+// under a pointer, or `still`, the page stays where it is.
+export function toHeading({
+  still = false,
+  panel = null,
+}: { still?: boolean; panel?: Element | null } = {}): void {
+  const title =
+    panel === null
+      ? document.querySelector<HTMLElement>("main h1")
+      : panel.querySelector<HTMLElement>("h2");
+  if (title === null) return;
+  if (!title.hasAttribute("tabindex")) title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+  if (!still && title.matches(":focus-visible"))
+    title.scrollIntoView({ block: "center" });
+}
+
+// The `ref` of what goes once its button is pressed and leaves nothing in its place (Try
+// again, Show all): the focus that was in it goes to the title of what stands there then, its
+// panel's or the page's, unless something has taken it. Not to another page's.
+export function leavesFocus(box: HTMLElement | null) {
+  if (box === null) return;
+  const page = window.location.pathname;
+  const panel = box.closest("dialog");
+  return () => {
+    if (!box.contains(document.activeElement)) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      if (window.location.pathname === page && panel?.isConnected !== false)
+        toHeading({ panel });
+    });
+  };
 }
 
 export function Toast({
@@ -82,6 +106,7 @@ export function Toast({
   busy = false,
   takes = false,
   stays = false,
+  late = false,
   onDone,
 }: {
   text: string;
@@ -95,6 +120,9 @@ export function Toast({
   takes?: boolean;
   // A refusal: it waits to be closed, by its own Close, rather than going by itself.
   stays?: boolean;
+  // Of something left since (late-words.tsx): said at once, a line for each, and out of sight
+  // while the page's own message has the place.
+  late?: boolean;
   onDone: () => void;
 }) {
   const { t } = useStrings();
@@ -197,9 +225,13 @@ export function Toast({
   return createPortal(
     <div
       ref={box}
-      className={
-        where === document.body ? styles.toast : `${styles.toast} ${styles.inPanel}`
-      }
+      className={[
+        styles.toast,
+        where !== document.body && styles.inPanel,
+        late && styles.late,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       role="status"
       data-toast
       onPointerEnter={() => setHeld(true)}
@@ -213,7 +245,9 @@ export function Toast({
         setHeld(false);
       }}
     >
-      <span className="body">{text}</span>
+      <span className="body" role={late ? "alert" : undefined}>
+        {text}
+      </span>
       {hasButton && (
         <span className={styles.buttons}>
           {buttons.map(({ name, press, waits }, i) => (

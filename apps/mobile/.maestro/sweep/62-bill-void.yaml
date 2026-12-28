@@ -9,3 +9,10 @@ appId: app.jpteq.trader
     visible:
       id: "invoice-void.*"
     timeout: 30000
+# Its sentence is there from the list's row; its card with the invoice, and at the largest text
+# it can be under the foot.
+- extendedWaitUntil:
+    visible:
+      id: "invoice-facts"
+    timeout: 5000
+    optional: true

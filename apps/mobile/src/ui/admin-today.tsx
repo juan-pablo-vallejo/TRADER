@@ -4,12 +4,12 @@
 // It reads `overview.today` through the answer Crew shares (admin/kept.ts), again each
 // cycle while it is in front; with no connection the last answer stays under a card that
 // says when it was read. A person's row opens their sheet, the one Crew opens
-// (ui/person-sheet.tsx); a late person has WhatsApp under theirs; a session left open is
-// corrected in the office.
+// (ui/person-sheet.tsx). A late person has WhatsApp under theirs, and so has one whose session
+// was left open, which is corrected in the office.
 import { attention, crewCounts, crewStatus } from "@trader/api/contract";
 import { useRouter } from "expo-router";
 import { type ReactNode, useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { bandCounts, READS } from "../admin/kept";
 import { useKept } from "../admin/kept-provider";
@@ -24,7 +24,7 @@ import { AdminBand, AdminHead, Figures } from "./admin-band";
 import { Page, Part, Screen, text } from "./controls";
 import { PeopleSheet, usePeople } from "./person-sheet";
 import { Card, Row } from "./rows";
-import { StillCard } from "./still";
+import { blank, StillCard } from "./still";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
 
@@ -36,12 +36,13 @@ export function AdminToday() {
   });
   const people = usePeople(kept, "/today");
   const { minute, nameOf } = people;
-  // Signed in again from a form of another tab: the app opens on Today, and goes on to it.
+  // Signed in again from a form of another tab: the app opens on Today, and goes on to it. An
+  // invoice's page has the list under it, as when it is opened from there.
   const router = useRouter();
   const me = useSync().snapshot?.data.me.id;
   useEffect(() => {
     const tab = me === undefined ? null : leftForm.tab(me);
-    if (tab !== null && tab !== "/today") router.navigate(tab);
+    if (tab !== null && tab !== "/today") router.navigate(tab, { withAnchor: true });
   }, [me, router]);
 
   const today = kept.value;
@@ -55,16 +56,23 @@ export function AdminToday() {
   const head = { name: "admin-today", kept, onRefresh: () => void kept.refresh() };
   const counts = today === null ? null : crewCounts(today.people, minute);
   const figures = (
-    <Figures name="admin-today" figures={bandCounts(counts, t.crew.status)} />
+    <Figures
+      name="admin-today"
+      figures={bandCounts(counts, t.crew.status)}
+      still={kept.failed ? 0 : 3}
+    />
   );
 
-  // The one act a late person's row is here for: writing to them.
-  const write = (person: CrewPerson["person"]) => {
+  // The one act these rows are here for: writing to the person. One may be in both.
+  const write = (person: CrewPerson["person"], kind: "late" | "open") => {
     const chat = people.chat(person);
     return chat === null ? (
       <Text style={text.secondary}>{a.noNumber}</Text>
     ) : (
-      <WhatsAppButton testID={`attention-whatsapp-${person.id}`} {...chat} />
+      <WhatsAppButton
+        testID={`attention${kind === "open" ? "-open" : ""}-whatsapp-${person.id}`}
+        {...chat}
+      />
     );
   };
   // A group with nobody and nothing in it: one plain line, with no box around it.
@@ -74,8 +82,8 @@ export function AdminToday() {
     </Text>
   );
   // Each heading stands from the start, over a still card until the first answer.
-  const part = (title: string, card: ReactNode) => (
-    <Part title={title}>{today === null ? <StillCard /> : card}</Part>
+  const part = (title: string, card: ReactNode, still = <StillCard />) => (
+    <Part title={title}>{today === null ? still : card}</Part>
   );
 
   return (
@@ -104,7 +112,9 @@ export function AdminToday() {
                       const person = late.get(row.person.id);
                       return (
                         person !== undefined &&
-                        people.row(person, `attention-${i}`, { under: write(row.person) })
+                        people.row(person, `attention-${i}`, {
+                          under: write(row.person, "late"),
+                        })
                       );
                     }
                     return (
@@ -117,6 +127,7 @@ export function AdminToday() {
                           )}
                         </Text>
                         <Text style={text.secondary}>{a.fixInOffice}</Text>
+                        <View style={styles.write}>{write(row.person, "open")}</View>
                       </Row>
                     );
                   })}
@@ -148,7 +159,11 @@ export function AdminToday() {
               ),
             )}
 
-            {part(a.money, today !== null && <Money of={today.money} />)}
+            {part(
+              a.money,
+              today !== null && <Money of={today.money} />,
+              <StillCard rows={3} parts={[[blank.body]]} />,
+            )}
           </>
         )}
       </Page>
@@ -199,4 +214,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: space[1],
   },
+  write: { paddingTop: space[2] },
 });

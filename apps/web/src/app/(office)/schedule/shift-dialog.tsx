@@ -5,13 +5,21 @@
 // employee at one jobsite on several days of the week. An open shift is a record beside its
 // week; a new one is a form over it. A shift that would overlap another of that person's day
 // cannot be saved: the hours both cover are shown, and the server refuses it again (api
-// shifts/write.ts). That person's week, the one on screen, stands under the form, so an
-// overlap is seen before saving; on a day outside it, the server's answer alone says so.
+// shifts/write.ts). That person's week, the one the form's day is in, stands under the form,
+// so an overlap is seen before saving; on a day outside the week on screen, the server's
+// answer alone stops it.
 //
 // A shift someone has clocked in on is started: its day and start are fixed, and it is
 // not read-only. It can end early, and the person can be moved to another jobsite from
 // the time now (api shifts/move.ts); each says what it will do before it does it.
-import { addDays, type ShiftPlan, WORK_DAYS } from "@trader/api/contract";
+import {
+  addDays,
+  isDay,
+  isWorkDay,
+  mondayOf,
+  type ShiftPlan,
+  WORK_DAYS,
+} from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -19,13 +27,16 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
 import { Field } from "../../field";
+import { useSayNo } from "../../late-words";
 import { Note } from "../../note";
 import { useInstant } from "../../now";
 import { PanelFoot } from "../../panel-foot";
+import { writeFailed } from "../../refusal";
 import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useOnScreen } from "../../use-on-screen";
 import { useNarrow } from "../../use-wide";
 import { SidePanel } from "../../side-panel";
 import styles from "./schedule.module.css";
@@ -44,7 +55,7 @@ import {
 } from "./schedule-view";
 import { askedOf, type Change, type Removal, type Reopened } from "./optimistic";
 import { WriteButton } from "../../write-button";
-import { jobOption, type Formatters } from "../../format";
+import { heldHours, jobOption, type Formatters } from "../../format";
 
 function useRefresh() {
   const trpc = useTRPC();
@@ -121,24 +132,37 @@ function JobFacts({ job }: { job: Pick<PlannedJob, "address" | "notes"> }) {
 
 // That person's week, under the form: every shift of theirs, day by day, with the one
 // being changed marked. Read-only: it is there to be looked at while the hours are typed.
+// It is the week `day` is in, whatever week the page shows: until it is here only its name
+// stands, and one that cannot be read is left out.
 function PersonWeek({
   week,
+  day,
   userId,
   name,
   current,
 }: {
   week: Week;
+  day: string;
   userId: string;
   name: string;
   current?: string;
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
-  const days = personWeek(week, userId);
+  const trpc = useTRPC();
+  // The page itself reads the week it shows; of another, this asks.
+  const read = useQuery(
+    trpc.shift.week.queryOptions(
+      { weekStart: mondayOf(day) },
+      { enabled: !week.days.includes(day) },
+    ),
+  );
+  if (read.data === undefined && read.isError) return null;
+  const days = read.data && personWeek(read.data, userId);
   return (
     <aside className={styles.personWeek} aria-label={s.personWeek(name)}>
       <h3 className="body-strong">{s.personWeek(name)}</h3>
-      {days.every((d) => d.shifts.length === 0) ? (
+      {days === undefined ? null : days.every((d) => d.shifts.length === 0) ? (
         <p className="secondary">{s.personWeekEmpty}</p>
       ) : (
         <dl>
@@ -179,6 +203,10 @@ function PersonWeek({
   );
 }
 
+// A panel is done: what the page says of it, if anything, and whether that came once the
+// panel had been left (`late`), which closes nothing that was opened since.
+export type Close = (note: string | null, late?: boolean) => void;
+
 // A started shift: what can still be done with it. Ending it early trims its end and
 // nothing else; moving the person ends it at the time now and starts a shift on the other
 // jobsite that runs to the end this one had. Neither writes a clock entry: the person
@@ -192,7 +220,7 @@ function Started({
   shift: WeekShift;
   week: Week;
   jobs: PlannedJob[];
-  onClose: (note: string | null) => void;
+  onClose: Close;
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
@@ -209,7 +237,18 @@ function Started({
     now.minute < shift.expectedEnd;
   const [endAt, setEndAt] = useState(underWay ? now.minute : shift.expectedEnd);
   const [jobId, setJobId] = useState("");
-  const [note, setNote] = useState<string | null>(null);
+  // Each act's refusal stands over its own button.
+  type Act = "end" | "move";
+  const [refused, setRefused] = useState<{ act: Act; text: string } | null>(null);
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
+  const refuse = (act: Act, why: string) =>
+    sayNo(t.dayOf(shift.worker.name, f.weekDay(shift.workDate)), why, (text) =>
+      setRefused({ act, text }),
+    );
+  const refusal = (act: Act) => (
+    <Note text={refused?.act === act ? refused.text : null} />
+  );
   // The new shift's id, kept while the panel is open: a move sent again is the same move.
   const [moveId] = useState(uuidv7);
   const label = (id: string) => {
@@ -232,21 +271,21 @@ function Started({
   const endEarly = useMutation(
     trpc.shift.endEarly.mutationOptions({
       onSuccess: async (answer) => {
-        if (answer.result === "rejected") return setNote(said(answer));
+        if (answer.result === "rejected") return refuse("end", said(answer));
         await refresh();
-        onClose(answer.result === "unchanged" ? t.unchanged : s.endedEarly);
+        onClose(answer.result === "unchanged" ? t.unchanged : s.endedEarly, !onScreen());
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => refuse("end", writeFailed(t, error)),
     }),
   );
   const move = useMutation(
     trpc.shift.moveToday.mutationOptions({
       onSuccess: async (answer) => {
-        if (answer.result === "rejected") return setNote(said(answer));
+        if (answer.result === "rejected") return refuse("move", said(answer));
         await refresh();
-        onClose(s.moved);
+        onClose(s.moved, !onScreen());
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => refuse("move", writeFailed(t, error)),
     }),
   );
   const busy = endEarly.isPending || move.isPending;
@@ -280,6 +319,7 @@ function Started({
       </dl>
       <section className={styles.started} aria-label={s.endEarly}>
         <h3 className="body-strong">{s.endEarly}</h3>
+        {refusal("end")}
         <div className={styles.act}>
           <Field
             id={`${formId}-end`}
@@ -295,7 +335,7 @@ function Started({
               value={endAt}
               max={shift.expectedEnd}
               onChange={(e) => {
-                setNote(null);
+                setRefused(null);
                 setEndAt(e.target.value);
               }}
             />
@@ -310,7 +350,7 @@ function Started({
             )}
             disabled={busy || endProblem !== null}
             onConfirm={() => {
-              setNote(null);
+              setRefused(null);
               endEarly.mutate({ shiftId: shift.id, expectedEnd: endAt });
             }}
           />
@@ -323,6 +363,7 @@ function Started({
         ) : (
           <>
             <p className="secondary">{s.moveNow(f.wall(now.minute))}</p>
+            {refusal("move")}
             <div className={styles.act}>
               <Field
                 id={`${formId}-job`}
@@ -334,11 +375,11 @@ function Started({
                   className={controls.select}
                   value={jobId}
                   onChange={(e) => {
-                    setNote(null);
+                    setRefused(null);
                     setJobId(e.target.value);
                   }}
                 >
-                  <option value="" />
+                  <option value="">{t.chooseJob}</option>
                   {others.map((j) => (
                     <option key={j.id} value={j.id}>
                       {jobOption(j.name, j.status, t)}
@@ -357,7 +398,7 @@ function Started({
                 )}
                 disabled={busy || target === undefined}
                 onConfirm={() => {
-                  setNote(null);
+                  setRefused(null);
                   // The minute is read at the press, and the end always goes with it: the
                   // shift under way gives its own, and with none covering that minute by
                   // then the server still has one to use (`end_required` otherwise).
@@ -375,7 +416,6 @@ function Started({
           </>
         )}
       </section>
-      <Note text={note} />
       <p className={styles.link}>
         <Link className={controls.linkTarget} href={correctHref(shift)}>
           {s.correctInLabor}
@@ -383,6 +423,7 @@ function Started({
       </p>
       <PersonWeek
         week={week}
+        day={shift.workDate}
         userId={shift.worker.id}
         name={shift.worker.name}
         current={shift.id}
@@ -406,7 +447,7 @@ function Overlaps({ overlaps, day }: { overlaps: Overlap[]; day?: string }) {
       {day !== undefined && <p className="label">{f.weekDay(day)}</p>}
       {overlaps.map(({ other, start, end }) => (
         <p key={other.id} className="body">
-          {s.overlap(labelOf(other, f), f.span(start, end))}
+          {heldHours(s.overlap(labelOf(other, f), f.span(start, end)))}
         </p>
       ))}
     </section>
@@ -445,7 +486,7 @@ type Edited = {
   // Every job, an archived one too: a shift can be put on those that are not, and a started
   // shift's person moved to them.
   jobs: PlannedJob[];
-  onClose: (note: string | null) => void;
+  onClose: Close;
   // A change to a shift nobody has started: the screen draws it at once, sends it and
   // offers Undo (optimistic.ts). This form only says what is wanted, and closes.
   onChange: (change: Change) => void;
@@ -706,8 +747,15 @@ function EditForm({ shift, again, week, people, jobs, onClose, onChange }: Edite
           {s.save}
         </button>
       </PanelFoot>
-      {/* The week of whoever the form now names: an overlap there is seen before saving. */}
-      <PersonWeek week={week} userId={person.id} name={person.name} current={shift.id} />
+      {/* The week of whoever the form now names, by the day it holds, or the shift's own while
+          it holds none: an overlap there is seen before saving. */}
+      <PersonWeek
+        week={week}
+        day={isDay(workDate) && isWorkDay(workDate) ? workDate : shift.workDate}
+        userId={person.id}
+        name={person.name}
+        current={shift.id}
+      />
     </>
   );
 }
@@ -728,10 +776,10 @@ export function AddShift({
   // The employee and the day the form opens on, when a cell's own button opened it.
   first: { userId?: string; day?: string };
   keys: readonly string[];
-  onClose: (note: string | null) => void;
-  // Every day asked for was added: what to say, and what takes the new shifts back as they
-  // were made, which the screen offers.
-  onAdded: (note: string, made: Removal[]) => void;
+  onClose: Close;
+  // Every day asked for was added: what to say, what takes the new shifts back as they were
+  // made, which the screen offers, and whether the form had been left by then.
+  onAdded: (note: string, made: Removal[], late: boolean) => void;
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
@@ -827,11 +875,13 @@ export function AddShift({
     return other === undefined ? s.anotherShift : labelOf(other, f);
   };
 
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
   const create = useMutation(
     trpc.shift.create.mutationOptions({
       onSuccess: async (answer, { userId, jobId, expectedStart, expectedEnd }) => {
         if (answer.result === "rejected") {
-          setNote(refusalText(s, answer, label, f));
+          sayNo(s.addShift, refusalText(s, answer, label, f), setNote);
           return;
         }
         await refresh();
@@ -856,6 +906,7 @@ export function AddShift({
                 shiftId: id,
                 seen: { userId, jobId, workDate, expectedStart, expectedEnd },
               })),
+            !onScreen(),
           );
           return;
         }
@@ -863,12 +914,17 @@ export function AddShift({
         const added = new Set(
           answer.days.filter((d) => d.result !== "rejected").map((d) => d.workDate),
         );
-        setDays((current) => current.filter((day) => !added.has(day)));
-        setRefusals(refused);
-        setNoteTone("saved");
-        setNote(count("created") + count("duplicate") === 0 ? null : done);
+        const each = [...refused].map(
+          ([day, why]) => `${s.notAdded(f.weekDay(day))} ${why}`,
+        );
+        sayNo(s.addShift, each.join(" "), () => {
+          setDays((current) => current.filter((day) => !added.has(day)));
+          setRefusals(refused);
+          setNoteTone("saved");
+          setNote(count("created") + count("duplicate") === 0 ? null : done);
+        });
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(s.addShift, writeFailed(t, error), setNote),
     }),
   );
   const submit = (e: FormEvent) => {
@@ -920,7 +976,7 @@ export function AddShift({
               choose(e.target.value);
             }}
           >
-            <option value="" />
+            <option value="">{s.choosePerson}</option>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -949,7 +1005,7 @@ export function AddShift({
               setJobId(e.target.value);
             }}
           >
-            <option value="" />
+            <option value="">{t.chooseJob}</option>
             {jobs.map((j) => (
               // A complete job still takes a shift (a touch-up), and says it is complete;
               // one with no location says that too.
@@ -1112,6 +1168,7 @@ export function AddShift({
       {userId !== "" && (
         <PersonWeek
           week={week}
+          day={week.weekStart}
           userId={userId}
           name={people.find((p) => p.id === userId)?.name ?? ""}
         />

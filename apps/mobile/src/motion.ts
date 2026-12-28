@@ -2,7 +2,7 @@
 // followed as it changes: a sheet then appears in place instead of sliding up (ui/sheet.tsx),
 // and nothing fades.
 import { useEffect, useReducer, useState } from "react";
-import { AccessibilityInfo, Animated } from "react-native";
+import { AccessibilityInfo, Animated, Platform } from "react-native";
 
 import { time } from "./theme";
 
@@ -21,6 +21,12 @@ export function useReduceMotion(): boolean {
   }, []);
   return reduce;
 }
+
+// How one page gives way to another: as the phone does it. An iPhone's own movement heeds the
+// setting by itself; Android's pages go on sliding with its animations removed, which its own
+// apps' do not.
+export const usePageMove = (): "none" | "default" =>
+  useReduceMotion() && Platform.OS === "android" ? "none" : "default";
 
 // Something that fades is drawn a moment longer than it is wanted: `closing`, until its fade
 // is over (`gone`). Opened again while it closes, it is simply open, and the end of the fade

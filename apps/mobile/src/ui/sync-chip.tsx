@@ -2,25 +2,38 @@
 // until the first check since the app opened is over, Sent, Saved on phone, Sending, Not
 // accepted, or Needs attention where nothing was refused and a person still has something to
 // do — each with its icon, never a color alone. With nothing waiting it is an outline on the
-// navy; filled, it has something to say. A tap opens what is waiting: why sending is held,
-// if it is; each entry still on this phone with its day, its reason in plain words, and
-// WhatsApp to the office under every refusal; and Send now, or Sign in again where the
-// server refuses the sign-in. Shown on every tab, so a failure is never silent.
-import { wallClock } from "@trader/api/contract";
-import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { StyleSheet } from "react-native";
+// navy; filled, it has something to say. Its word and icon change at once, its colors fade
+// from what they were. Before anything has reached this phone it never says Sent. In a shut
+// band its words are whole or give way to its icon (layout.ts, shutWords). A tap opens what is
+// waiting: why sending is held, if it is; each entry still on this phone with its day, its
+// reason in plain words, and under every refusal WhatsApp to the office, where it has a
+// number; and Send now, or Sign in again where the server refuses the sign-in, or neither
+// while only an update helps. Shown on every tab, so a failure is never silent.
+import { wallClock, whatsAppLink } from "@trader/api/contract";
+import { type ReactNode, useEffect, useState } from "react";
+import { Animated, StyleSheet, View } from "react-native";
 
 import { NBSP } from "../format";
 import { useStrings } from "../i18n";
+import { useLayout } from "../layout";
+import { useReduceMotion } from "../motion";
 import { entryState } from "../sync/day-entries";
 import { entryNote } from "../sync/entry";
 import { useSync } from "../sync/provider";
-import { chipWord, heldWords, sendingNow, sendNowHeld, sheetButton } from "../sync/today";
-import { border, color, grows, icon, size, space } from "../theme";
+import {
+  chipCount,
+  chipWord,
+  heldWords,
+  sendingNow,
+  sendNowHeld,
+  sheetButton,
+} from "../sync/today";
+import { border, color, icon, size, space, time } from "../theme";
 import { AskOffice } from "./ask-office";
+import { useBandFrame } from "./band-frame";
 import { Button, text } from "./controls";
-import { EntryRow } from "./day-entries";
+import { EntryRow, useEnds } from "./day-entries";
+import { Icon, type IconName } from "./icon";
 import { NoticeBox, noticeText } from "./notice";
 import { Press } from "./press";
 import { Card } from "./rows";
@@ -32,7 +45,7 @@ import { Text } from "./text";
 // `sync-checking`, `sync-synced`, `sync-pending`, `sync-attention`.
 type Look = {
   tone: "checking" | "synced" | "pending" | "attention";
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   ink: string;
   tint: string;
   pressed: string;
@@ -76,19 +89,72 @@ const LOOK: Record<ReturnType<typeof chipWord>, Look> = {
   },
 };
 
-export function SyncChip() {
+// The ground the word before had, over the new one until it has faded, with the new word and
+// icon on it in that ground's own ink: in the new one they could not be read on it.
+function Former({
+  look,
+  shut,
+  children,
+}: {
+  look: Look;
+  shut: boolean;
+  children: ReactNode;
+}) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const fade = Animated.timing(opacity, {
+      toValue: 0,
+      duration: time.tint,
+      useNativeDriver: true,
+    });
+    fade.start(({ finished }) => {
+      if (finished) setGone(true);
+    });
+    return () => fade.stop();
+  }, [opacity]);
+  if (gone) return null;
+  return (
+    <Animated.View
+      // Android too fades the ground and the word on it as one picture.
+      needsOffscreenAlphaCompositing
+      style={[
+        styles.chip,
+        shut && styles.chipShut,
+        styles.former,
+        { backgroundColor: look.tint, borderColor: look.edge ?? look.tint, opacity },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+// `title`, and `clock` in its place where one runs: what stands at the other end of a shut band.
+export function SyncChip({ title, clock: runs }: { title: string; clock?: string }) {
   const { t } = useStrings();
   const { snapshot, records, clock, where, syncing, online, sync } = useSync();
   const [open, setOpen] = useState(false);
   const said = chipWord(where);
   const look = LOOK[said];
   const word = said === "checking" ? t.sync.checking : t.sync.chip[said];
+  const count = chipCount(where);
+  const words = count === null ? word : `${word}${NBSP}·${NBSP}${String(count)}`;
   // Every opening goes from Checking… to Sent, which is no news: a change of the word is
   // spoken only once the chip has said anything else.
   const [news, setNews] = useState(false);
   if (!news && said !== "checking" && said !== "sent") setNews(true);
+  const still = useReduceMotion();
+  const { shut } = useBandFrame();
+  const [ground, setGround] = useState({ look, former: null as Look | null, times: 0 });
+  if (ground.look !== look) {
+    const former = ground.look.tint === look.tint ? null : ground.look;
+    setGround({ look, former, times: ground.times + 1 });
+  }
   const button = sheetButton(where);
   const zone = snapshot?.data.company.timezone ?? "UTC";
+  // Whether the office has a number to write to.
+  const chat = whatsAppLink(snapshot?.data.company.phone ?? null) !== null;
   const names = new Map<string, string>([
     ...(snapshot?.data.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
     ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
@@ -108,13 +174,31 @@ export function SyncChip() {
     })
     .reverse();
   const sending = sendingNow(syncing, where.held);
+  const layout = useLayout();
+  const shown = shut ? layout.shutWords({ title, clock: runs }, words) : words;
+  const drawn = (ink: string) => (
+    <>
+      <Icon name={look.icon} size={icon.status} color={ink} />
+      {(shown !== null || count !== null) && (
+        <Text style={[text.secondary, styles.word, { color: ink }]}>
+          {shown ?? String(count)}
+        </Text>
+      )}
+    </>
+  );
+  const ends = useEnds(zone);
+  const under = !layout.beside(
+    waits.map(({ record: { payload } }) =>
+      ends({ type: payload.type, at: payload.clientTimestamp }),
+    ),
+  );
 
   // Something waits: Send now, the sheet's action. Nothing waits (all sent, or only a refusal
   // the office answers): the same call, as Check now, a quiet button, so it never offers to
-  // send what is sent or what was refused. The sign-in refused: Sign in again, in their place
-  // (sync/today.ts, sheetButton).
+  // send what is sent or what was refused. The sign-in refused: Sign in again, in their place.
+  // An update asked for: nothing here sends (sync/today.ts, sheetButton).
   const act =
-    button === "sign_in" ? (
+    button === null ? null : button === "sign_in" ? (
       <SignInAgain testID="sync-sign-in-again" />
     ) : (
       <>
@@ -146,37 +230,41 @@ export function SyncChip() {
 
   return (
     <>
-      <Press
-        testID={`sync-${look.tone}`}
-        accessibilityRole="button"
-        // The word, and the count in words: "· 2" is not read as anything.
-        accessibilityLabel={
-          where.unsent > 0 ? `${word}, ${t.sync.unsent(where.unsent)}` : word
-        }
-        accessibilityLiveRegion={news ? "polite" : "none"}
-        onPress={() => setOpen(true)}
-        hitSlop={space[2]}
-        ring="white"
-        style={({ pressed }) => {
-          const ground = pressed ? look.pressed : look.tint;
-          return [
-            styles.chip,
-            { backgroundColor: ground, borderColor: look.edge ?? ground },
-          ];
-        }}
-      >
-        <Ionicons
-          name={look.icon}
-          size={icon.status}
-          color={look.ink}
-          allowFontScaling
-          maxFontSizeMultiplier={grows.mark}
-        />
-        <Text style={[text.secondary, styles.word, { color: look.ink }]}>
-          {word}
-          {where.unsent > 0 ? `${NBSP}·${NBSP}${String(where.unsent)}` : ""}
-        </Text>
-      </Press>
+      {(snapshot !== null || said !== "sent") && (
+        <Press
+          testID={`sync-${look.tone}`}
+          accessibilityRole="button"
+          // The word, and what is not sent yet in words: "· 2" is not read as anything.
+          accessibilityLabel={
+            where.unsent > 0 ? `${word}, ${t.sync.unsent(where.unsent)}` : word
+          }
+          accessibilityLiveRegion={news ? "polite" : "none"}
+          onPress={() => setOpen(true)}
+          hitSlop={space[2]}
+          ring={shut ? "insideWhite" : "white"}
+          style={() => [styles.target, shut && styles.targetShut]}
+        >
+          {({ pressed }) => {
+            const tint = pressed ? look.pressed : look.tint;
+            return (
+              <View
+                style={[
+                  styles.chip,
+                  shut && styles.chipShut,
+                  { backgroundColor: tint, borderColor: look.edge ?? tint },
+                ]}
+              >
+                {drawn(look.ink)}
+                {ground.former !== null && !still && (
+                  <Former key={ground.times} look={ground.former} shut={shut}>
+                    {drawn(ground.former.ink)}
+                  </Former>
+                )}
+              </View>
+            );
+          }}
+        </Press>
+      )}
       <Sheet visible={open} onClose={() => setOpen(false)}>
         <SheetPage
           testID="sync-sheet"
@@ -186,7 +274,7 @@ export function SyncChip() {
         >
           {where.held !== null && (
             <Text testID="sync-held" style={text.body}>
-              {heldWords(where.held, where.unsent, t)}
+              {heldWords(where.held, where.unsent, online, t)}
             </Text>
           )}
           {where.wrongClock && (
@@ -214,6 +302,7 @@ export function SyncChip() {
                   state,
                   where.held !== null && where.held !== "offline",
                   clock,
+                  chat,
                   t.entry,
                 );
                 return (
@@ -222,11 +311,14 @@ export function SyncChip() {
                     testID={testID}
                     entry={{ type, at, day: wallClock(at, zone).day, state }}
                     zone={zone}
+                    under={under}
                     day="job"
                     job={names.get(jobId) ?? "—"}
                     note={note}
                   >
-                    {state === "refused" && <AskOffice testID={`${testID}-whatsapp`} />}
+                    {state === "refused" && chat && (
+                      <AskOffice testID={`${testID}-whatsapp`} />
+                    )}
                   </EntryRow>
                 );
               })}
@@ -239,7 +331,30 @@ export function SyncChip() {
 }
 
 const styles = StyleSheet.create({
+  // Under the title it is no wider than the band's line, and its words wrap in it.
+  target: { flexShrink: 1, borderRadius: size.radiusChip },
+  // The shut band is no higher than a finger's target: the chip is a little less, and stands
+  // clear of the band's two edges and of its own ring. Two lines of its words fill it.
+  targetShut: {
+    paddingVertical: space[1] - border.hairline,
+    paddingHorizontal: space[1],
+    marginHorizontal: -space[1],
+  },
+  chipShut: {
+    minHeight: size.target - 2 * (space[1] - border.hairline),
+    paddingVertical: 0,
+  },
+  former: {
+    position: "absolute",
+    top: -border.hairline,
+    right: -border.hairline,
+    bottom: -border.hairline,
+    left: -border.hairline,
+    borderRadius: size.radiusChip,
+    borderWidth: border.hairline,
+  },
   chip: {
+    minHeight: size.target,
     flexDirection: "row",
     alignItems: "center",
     gap: space[2],
@@ -248,7 +363,6 @@ const styles = StyleSheet.create({
     borderRadius: size.radiusChip,
     borderWidth: border.hairline,
   },
-  // Under a title it leaves no room beside (ui/band.tsx), a long word wraps in the chip.
   word: { flexShrink: 1, fontWeight: "600" },
   why: { textAlign: "center" },
 });

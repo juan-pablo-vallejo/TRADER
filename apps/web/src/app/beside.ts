@@ -51,6 +51,33 @@ export function controlAt(index: number): HTMLElement | null {
   return index === -1 ? null : controlOf(rows[Math.min(index, rows.length - 1)]);
 }
 
+// Where the focus goes in a panel: the field a form marks `data-autofocus`, else its first
+// field, else the top, its Close. A record read before it is changed marks its Close, so its
+// title and what it says come first.
+export const startOf = (panel: HTMLElement): HTMLElement | null =>
+  panel.querySelector<HTMLElement>("[data-autofocus]") ??
+  panel.querySelector<HTMLElement>(FIELD) ??
+  panel.querySelector<HTMLElement>("[data-close]");
+
+// A record chosen in the search (command-menu.tsx), by its key: its panel takes the focus,
+// where one opened from its row leaves it on the row. One that stands already takes it once
+// the search is gone; else the next record to come is told, once.
+let chosen: string | null = null;
+export function choose(key: string): void {
+  chosen = key;
+  requestAnimationFrame(() => {
+    const open = document.querySelector<HTMLElement>(
+      `dialog[data-record="${CSS.escape(key)}"]`,
+    );
+    if (open !== null && wasChosen(key)) startOf(open)?.focus({ preventScroll: true });
+  });
+}
+export function wasChosen(key: string): boolean {
+  const is = chosen === key;
+  chosen = null;
+  return is;
+}
+
 // The top of the list as it stands in the window: under the header and the strip of
 // filters, which stay in view, and never over what stands between them and the list.
 // Where a page has a second column (`data-columns`), that one starts as the first does, and

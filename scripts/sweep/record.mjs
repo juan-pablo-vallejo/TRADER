@@ -82,24 +82,25 @@ export function whole(record, flowNames, steps, files) {
 // The part of an open sheet that scrolls, as [top, foot] in percent of the screen's height,
 // from its tree: between its head and its foot, which stand still (the app's `sheet-head` and
 // `foot`), or to the screen's end where it has none. Null where no sheet is in the tree. A
-// page under the sheet can have a foot too: the sheet's comes after it.
+// page under the sheet can have a foot too: the sheet's comes after it. The screen ends where
+// what holds the sheet ends: an iPhone's tree goes on below it.
 export function middle(raw) {
   let screen = 0;
   let top = null;
   let foot = null;
-  const walk = (n) => {
+  const walk = (n, held) => {
     const id = n.attributes?.["resource-id"] ?? "";
     const box = /\[-?\d+,(-?\d+)\]\[-?\d+,(-?\d+)\]/.exec(n.attributes?.bounds ?? "");
     const [from, to] = box ? [Number(box[1]), Number(box[2])] : [0, 0];
-    screen = Math.max(screen, to);
     if (id === "sheet-head") {
+      screen = held;
       top = to;
       foot = null;
     }
     if (id === "foot") foot = from;
-    for (const c of n.children ?? []) walk(c);
+    for (const c of n.children ?? []) walk(c, Math.max(held, to));
   };
-  walk(raw);
+  walk(raw, 0);
   if (top === null) return null;
   const part = (y) => (100 * y) / screen;
   return [part(top), part(foot ?? screen)];

@@ -7,7 +7,7 @@
 import { JOBSITE_RADIUS_M } from "@trader/api/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
@@ -16,14 +16,19 @@ import { focusFirstRefused } from "../../field";
 import { hours, streetOf } from "../../format";
 import { useStrings } from "../../i18n";
 import { JobsTitles } from "../../jobs-titles";
+import { useSayNo } from "../../late-words";
+import { answered, idFor } from "../../new-id";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
 import { Presets } from "../../presets";
+import { writeFailed } from "../../refusal";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { JOB_LOOK } from "../../status-look";
+import { leavesFocus } from "../../toast";
 import { useTRPC } from "../../trpc";
+import { useOnScreen } from "../../use-on-screen";
 import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
 import { useWide } from "../../use-wide";
 import { writeFilters } from "../../url-filters";
@@ -47,7 +52,6 @@ import styles from "./jobs.module.css";
 import { locationOf, type LocationProblem } from "./location";
 import { WriteButton } from "../../write-button";
 import table from "../../table.module.css";
-import { uuidv7 } from "../../uuidv7";
 import { keepList, takeSeen } from "../way-back";
 
 const PRESETS = [...STATUSES, "all"] as const;
@@ -147,8 +151,8 @@ export function JobsScreen() {
         >
           <CreateForm
             customers={customers.data}
-            onDone={(name, lookup) => {
-              asked.close();
+            onDone={(name, lookup, stands) => {
+              if (stands) asked.close();
               // A new job is open: under a filter that hides open jobs the list changes to
               // the one that shows it, so what was just added is on screen.
               if (shown !== "open" && shown !== "all") setFilters({ status: "open" });
@@ -171,15 +175,11 @@ export function JobsScreen() {
             shown={shown}
             current={wide ? opened?.id : undefined}
             onOpen={(id) => panel.show({ job: id })}
-            // Nothing at all yet: the way on is the first job. A filter that leaves
+            // Nothing at all yet: the way on is Add job, over the list. A filter that leaves
             // nothing: the way out is every job.
             empty={(list.data ?? []).length === 0 ? t.noJobsYet : t.emptyJobs}
             emptyAction={
-              (list.data ?? []).length === 0 ? (
-                <button type="button" className={controls.secondary} onClick={add}>
-                  {t.firstJob}
-                </button>
-              ) : (
+              (list.data ?? []).length > 0 && (
                 <button
                   type="button"
                   className={controls.secondary}
@@ -199,7 +199,10 @@ export function JobsScreen() {
               onClose={panel.close}
               said={
                 left && (
-                  <p className={`body ${controls.moved} ${styles.left}`}>
+                  <p
+                    ref={leavesFocus}
+                    className={`body ${controls.moved} ${styles.left}`}
+                  >
                     <ToneIcon tone="done" />
                     <span>
                       <strong className="body-strong">
@@ -348,7 +351,8 @@ function CreateForm({
   onDone,
 }: {
   customers: Customers;
-  onDone: (name: string, lookup: Lookup) => void;
+  // `stands`: whether the form was still open when the answer came. One opened since stays.
+  onDone: (name: string, lookup: Lookup, stands: boolean) => void;
 }) {
   const { t } = useStrings();
   const trpc = useTRPC();
@@ -360,20 +364,8 @@ function CreateForm({
   // A customer made by a first press and kept: if the job is then refused, a second press
   // does not make the customer twice.
   const [made, setMade] = useState<{ name: string; id: string } | null>(null);
-  // Each new record's id: made for what the form holds and kept while it holds the same, so a
-  // retry after a lost answer is the same record; a conflict takes a new one.
-  const minted = useRef<Record<"customer" | "job", { key: string; id: string } | null>>({
-    customer: null,
-    job: null,
-  });
-  const idFor = (which: "customer" | "job", contents: unknown) => {
-    const key = JSON.stringify(contents);
-    const held = minted.current[which];
-    if (held?.key === key) return held.id;
-    const id = uuidv7();
-    minted.current[which] = { key, id };
-    return id;
-  };
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
   const addCustomer = useMutation(trpc.customer.create.mutationOptions());
   const create = useMutation(trpc.job.create.mutationOptions());
   const busy = addCustomer.isPending || create.isPending;
@@ -392,13 +384,11 @@ function CreateForm({
         if (made !== null && made.name === name) customerId = made.id;
         else {
           const contact = { name, address: null, phone: null, email: null, notes: null };
-          const answer = await addCustomer.mutateAsync({
-            id: idFor("customer", contact),
-            ...contact,
-          });
+          const id = idFor("customer", contact);
+          const answer = await addCustomer.mutateAsync({ id, ...contact });
           if (answer.result === "rejected") {
-            minted.current.customer = null;
-            return setNote(t.requestFailed);
+            answered("customer", id);
+            return sayNo(t.addJob, t.requestFailed, setNote);
           }
           customerId = answer.customer.id;
           setMade({ name, id: customerId });
@@ -413,17 +403,26 @@ function CreateForm({
         location: located.location,
         radiusM: located.radiusM,
       };
-      const answer = await create.mutateAsync({ id: idFor("job", sent), ...sent });
+      const id = idFor("job", sent);
+      const answer = await create.mutateAsync({ id, ...sent });
+      answered("job", id);
       if (answer.result === "rejected") {
-        if (answer.code === "id_conflict") minted.current.job = null;
-        return setNote(reason(t, answer.code, "facts"));
+        // Deactivated since it was made, it is done with: the next press makes another.
+        if (answer.code === "customer_inactive") {
+          answered("customer", customerId);
+          setMade(null);
+        }
+        return sayNo(t.addJob, reason(t, answer.code, "facts"), setNote);
       }
-      minted.current.job = null;
+      // Only now: until the job is there, the same words in a form opened anew are the same
+      // customer, and so the same job.
+      answered("customer", customerId);
       void queryClient.invalidateQueries(trpc.job.pathFilter());
       setFacts(EMPTY);
-      onDone(answer.job.name, answer.result === "created" ? answer.lookup : null);
-    } catch {
-      setNote(t.requestFailed);
+      const lookup = answer.result === "created" ? answer.lookup : null;
+      onDone(answer.job.name, lookup, onScreen());
+    } catch (error) {
+      sayNo(t.addJob, writeFailed(t, error), setNote);
     }
   };
   return (

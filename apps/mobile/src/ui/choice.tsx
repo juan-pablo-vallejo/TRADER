@@ -1,7 +1,6 @@
 // The forms' pieces, shared by Crew, Schedule and an invoice's payment: one of a few as a
 // radio button reads, several of them in one or two columns, a choice made that opens its list
 // again, a value stepped between two arrows, a time of day by quarter hours, and a tone's pill.
-import { Ionicons } from "@expo/vector-icons";
 import {
   Children,
   type ComponentProps,
@@ -12,12 +11,13 @@ import {
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { announce } from "../feedback";
-import { wallTime } from "../format";
+import { parted, wallTime } from "../format";
 import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
 import { stepTime } from "../sync/crew";
 import { border, color, grows, icon, size, space } from "../theme";
 import { text } from "./controls";
+import { Icon, type IconName } from "./icon";
 import { Press } from "./press";
 import { Row } from "./rows";
 import { Text } from "./text";
@@ -26,12 +26,11 @@ import { Text } from "./text";
 // do, so it is never higher than their first line.
 export function ChoiceMark({ chosen }: { chosen: boolean }) {
   return (
-    <Ionicons
+    <Icon
       name={chosen ? "radio-button-on" : "radio-button-off"}
       size={icon.row}
       color={chosen ? color.action : color.controlBorder}
-      allowFontScaling
-      maxFontSizeMultiplier={grows.body}
+      most={grows.body}
     />
   );
 }
@@ -139,7 +138,7 @@ export function PickRow({
 }
 
 // A value moved between its two arrows, in one edge; at the largest text the value stands over
-// them. `last`: there is none after it, and the later arrow is greyed.
+// them. `first`, `last`: there is none before it, or after it, and that arrow is greyed.
 export function Stepper({
   testID,
   label,
@@ -147,6 +146,7 @@ export function Stepper({
   style,
   earlier,
   later,
+  first = false,
   last = false,
   onStep,
 }: {
@@ -156,6 +156,7 @@ export function Stepper({
   style: ComponentProps<typeof Text>["style"];
   earlier: string;
   later: string;
+  first?: boolean;
   last?: boolean;
   onStep: (by: -1 | 1) => void;
 }) {
@@ -164,10 +165,9 @@ export function Stepper({
     <Text
       testID={testID}
       style={[style, styles.shown, !huge && styles.fill]}
+      {...parted(shown, huge)}
       accessibilityLabel={`${label}: ${shown}`}
-    >
-      {shown}
-    </Text>
+    />
   );
   const arrow = (which: "earlier" | "later", spoken: string, off: boolean) => (
     <Press
@@ -180,7 +180,7 @@ export function Stepper({
       onPress={() => onStep(which === "later" ? 1 : -1)}
       style={[styles.step, huge && styles.fill]}
     >
-      <Ionicons
+      <Icon
         name={which === "later" ? "add" : "remove"}
         size={icon.control}
         color={off ? color.muted : color.ink}
@@ -191,7 +191,7 @@ export function Stepper({
     <>
       {huge && value}
       <View style={styles.box}>
-        {arrow("earlier", earlier, false)}
+        {arrow("earlier", earlier, first)}
         {!huge && value}
         {arrow("later", later, last)}
       </View>
@@ -200,8 +200,9 @@ export function Stepper({
 }
 
 // A time of day moved a quarter hour at a tap: no keyboard, and nothing to mistype with
-// paint on a thumb. The time a step lands on is spoken, so a screen reader hears it move. Its
-// word stands before it, and over it on a phone of 360 points or less or at a large text. At
+// paint on a thumb. `kept`: what the form takes of a step, no more than its other time allows;
+// a side with no step left is greyed. The time the form took is spoken, so a screen reader hears
+// it move, and after it what moved with it (`onChange`'s answer). Its word stands before it, and over it on a phone of 360 points or less or at a large text. At
 // the largest text the time has the whole width, its two buttons under it: between them
 // "10:00 a. m." lost its last mark to a second line.
 export function TimeStepper({
@@ -211,6 +212,7 @@ export function TimeStepper({
   testID,
   earlier,
   later,
+  kept = (next) => next,
   onChange,
 }: {
   label: string;
@@ -219,9 +221,11 @@ export function TimeStepper({
   testID: string;
   earlier: string;
   later: string;
-  onChange: (next: string) => void;
+  kept?: (next: string) => string;
+  onChange: (next: string) => string | undefined | void;
 }) {
   const beside = useLayout().paired;
+  const step = (by: -1 | 1) => kept(stepTime(value, by));
   const grown = Math.max(1, useWindowDimensions().fontScale);
   return (
     <View style={beside ? styles.beside : styles.stepper}>
@@ -236,10 +240,14 @@ export function TimeStepper({
           style={styles.time}
           earlier={earlier}
           later={later}
+          first={step(-1) === value}
+          last={step(1) === value}
           onStep={(by) => {
-            const next = stepTime(value, by);
-            onChange(next);
-            announce(`${label}: ${wallTime(next, language)}`);
+            const next = step(by);
+            const also = onChange(next);
+            announce(
+              [`${label}: ${wallTime(next, language)}`, also].filter(Boolean).join(". "),
+            );
           }}
         />
       </View>
@@ -257,19 +265,13 @@ export function Pill({
 }: {
   ink: string;
   tint: string;
-  name: keyof typeof Ionicons.glyphMap;
+  name: IconName;
   label: string;
   testID: string;
 }) {
   return (
     <View testID={testID} style={[styles.pill, { backgroundColor: tint }]}>
-      <Ionicons
-        name={name}
-        size={icon.status}
-        color={ink}
-        allowFontScaling
-        maxFontSizeMultiplier={grows.mark}
-      />
+      <Icon name={name} size={icon.status} color={ink} />
       <Text style={[text.secondary, styles.pillText, { color: ink }]}>{label}</Text>
     </View>
   );
@@ -277,12 +279,16 @@ export function Pill({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // As high as the one beside it, its words in the middle; and less room after them than
+  // before its mark, so that a name of eleven letters is whole in a small phone's half.
   choice: {
+    flexGrow: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: space[2],
     minHeight: size.target,
-    paddingHorizontal: space[3],
+    paddingLeft: space[3],
+    paddingRight: space[2],
     paddingVertical: space[2],
     borderRadius: size.radiusCard,
     backgroundColor: color.surface,

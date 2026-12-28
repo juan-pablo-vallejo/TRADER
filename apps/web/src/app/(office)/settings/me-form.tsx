@@ -13,14 +13,17 @@ import controls from "../../controls.module.css";
 import { Email } from "../../email";
 import { useStored } from "../../fact";
 import { blocking, Failure, RefreshFailed } from "../../failure";
+import { useSayNo } from "../../late-words";
 import { LoadingRows } from "../../loading-rows";
 import { Field } from "../../field";
 import { signInPhone } from "../../format";
 import { Note } from "../../note";
 import { useStrings } from "../../i18n";
 import { useClerkOn } from "../../providers";
+import { writeFailed } from "../../refusal";
 import { useTRPC } from "../../trpc";
 import { LanguageField } from "./language-field";
+import { useTypedEarly } from "../../use-typed-early";
 import { useUnsaved } from "../../use-unsaved";
 import { Group } from "./group";
 import styles from "./settings.module.css";
@@ -37,10 +40,15 @@ export function MeForm() {
   const [draft, setDraft] = useState<{ name: string; phone: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [stored, setStored] = useStored(me.data);
+  const type = (name: string) => setDraft({ name, phone: stored?.phone ?? "" });
+  useTypedEarly({ name: "profile-name" }, (early) => {
+    if (early.name !== undefined) type(early.name);
+  });
   useUnsaved(
     draft !== null && stored !== undefined && draft.name.trim() !== stored.name,
     `${t.unsaved.said} ${t.unsaved.ask}`,
   );
+  const sayNo = useSayNo();
   const save = useMutation(
     trpc.me.update.mutationOptions({
       onSuccess: (answer, sent) => {
@@ -50,7 +58,8 @@ export function MeForm() {
         setNote(t.saved);
         void queryClient.invalidateQueries(trpc.me.get.queryFilter());
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) =>
+        sayNo(stored?.name ?? t.settings.me, writeFailed(t, error), setNote),
     }),
   );
   const submit = (record: { name: string; phone: string | null }) => (e: FormEvent) => {
@@ -80,7 +89,7 @@ export function MeForm() {
                 value={draft?.name ?? stored.name}
                 onChange={(e) => {
                   setNote(null);
-                  setDraft({ name: e.target.value, phone: stored.phone ?? "" });
+                  type(e.target.value);
                 }}
               />
             </Field>

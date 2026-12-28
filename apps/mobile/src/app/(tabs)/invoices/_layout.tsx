@@ -4,6 +4,11 @@
 // (ui/back-band.tsx). The swipe on iOS and Android's Back stay the platform's own.
 import { Stack } from "expo-router";
 
+import { usePageMove } from "../../../motion";
+
+// An invoice opened from another tab has the list under it, for its Back to go to.
+export const unstable_settings = { anchor: "index" };
+
 export default function InvoicesStack() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <Stack screenOptions={{ headerShown: false, animation: usePageMove() }} />;
 }

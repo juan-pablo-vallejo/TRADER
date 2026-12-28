@@ -34,19 +34,25 @@ import { type EdgeHandlers, useEdges } from "./scrolled";
 
 type Frame = {
   shut: boolean;
+  // The page's first row has left the view.
+  scrolled: boolean;
   // How much of the page's view the open band covers.
   over: number;
   // How high the page's view is, what the open band covers included; 0 before it is laid out.
   view: number;
   // Under a tall band: the page is as high as its words, the band taking the rest.
   low: boolean;
+  // Over the tabs, one of which it is.
+  tab: boolean;
   handlers?: EdgeHandlers;
 };
 const FrameContext = createContext<Frame>({
   shut: false,
+  scrolled: false,
   over: 0,
   view: 0,
   low: false,
+  tab: false,
 });
 export const useBandFrame = (): Frame => useContext(FrameContext);
 
@@ -91,7 +97,17 @@ export function BandFrame({
   const stands = foot !== undefined && foot !== null && foot !== false;
   if (tall !== undefined) {
     return (
-      <FrameContext.Provider value={{ shut: false, over: 0, view, low: true, handlers }}>
+      <FrameContext.Provider
+        value={{
+          shut: false,
+          scrolled: false,
+          over: 0,
+          view,
+          low: true,
+          tab: false,
+          handlers,
+        }}
+      >
         <View testID={testID} style={styles.screen}>
           <View style={[styles.tall, { maxHeight: tall }]}>{band}</View>
           {children}
@@ -110,9 +126,11 @@ export function BandFrame({
     <FrameContext.Provider
       value={{
         shut,
+        scrolled,
         over,
         view,
         low: false,
+        tab: alone !== true,
         handlers: { ...handlers, onScroll, onLayout },
       }}
     >

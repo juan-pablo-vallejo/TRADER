@@ -5,11 +5,11 @@
 // times (iOS's accessibility sizes, Android's largest two). A screen asks the class, and the
 // shared pieces answer it: at `large` rows wrap, a mark sits above its words and a button's
 // words take the lines they need; at `huge` everything stacks, the navy band keeps only its
-// title, a foot keeps at most its one main button and the rest scrolls, and no line count is
-// capped.
+// title, a foot keeps at most its one main button, with what a press on it could not do over
+// it, while the rest scrolls, and no line count is capped.
 import { useWindowDimensions } from "react-native";
 
-import { border, grows, size, space } from "./theme";
+import { border, grows, icon, size, space, type } from "./theme";
 
 export type WidthClass = "compact" | "regular";
 export type TextClass = "default" | "large" | "huge";
@@ -80,6 +80,52 @@ export const level = (
   return textClass(fontScale) !== "huge" && (word + amount.length) * 10.4 <= room;
 };
 
+// About how wide words are drawn, in points: their letters by kind, in parts of the font's
+// size, thin ones, capitals and "m", figures of one width, and the rest; and a fiftieth more,
+// so that what is judged to fit does.
+const drawn = (words: string, points: number, fontScale: number): number =>
+  [...words].reduce(
+    (sum, c) =>
+      sum +
+      (/[ijlftrI\s.,:·]/.test(c)
+        ? 0.3
+        : /[mwA-Z]/.test(c)
+          ? 0.77
+          : /\d/.test(c)
+            ? 0.65
+            : 0.6),
+    0,
+  ) *
+  1.02 *
+  points *
+  Math.min(fontScale, grows.body);
+
+// Whether the two ends of a row's line stand beside each other in a list of rows: in all of
+// them, or in none, and then the second under the first in each, so that a list's times are
+// read down one edge. `points`: the second one's size. `taken`: what else stands in the row.
+export const beside = (
+  width: number,
+  fontScale: number,
+  pairs: readonly (readonly [string, string])[],
+  { points = type.body.fontSize, taken = 0 }: { points?: number; taken?: number } = {},
+): boolean => {
+  const room = width - 2 * (2 * space[4] + border.hairline) - space[2] - taken;
+  return pairs.every(
+    ([first, second]) =>
+      drawn(first, type.body.fontSize, fontScale) + drawn(second, points, fontScale) <=
+      room,
+  );
+};
+
+// Whether what is typed in a form's field, as wide as the page, is whole in it.
+export const wholeInField = (
+  width: number,
+  fontScale: number,
+  typed: string,
+  points: number = type.body.fontSize,
+): boolean =>
+  drawn(typed, points, fontScale) <= width - 2 * (space[4] + space[3] + border.focus);
+
 // How wide the words after a break's stopped clock are beside it, on two lines; null where
 // they have no room there, and then they stand under it on one. The clock is a figure 37
 // points wide, twice a colon of 18, and as many figures as it shows.
@@ -92,6 +138,68 @@ export const besideTimer = (
   const words = size.besideTimer * fontScale;
   const room = width - 2 * space[4] - timer * Math.min(fontScale, grows.timer) - space[3];
   return words <= room ? words : null;
+};
+
+// The chip's words while the band is shut to its one line (ui/sync-chip.tsx), beside what
+// stands at the line's other end: the page's title, or the running clock with its sign. As they
+// are where that leaves them the room; in two halves, one under the other, where each is whole
+// and both are no higher than the line; else null, and the chip's sign says it alone, with its
+// number.
+export const shutWords = (
+  width: number,
+  fontScale: number,
+  { title, clock }: { title: string; clock?: string },
+  words: string,
+): string | null => {
+  const grown = (side: number, most: number) => side * Math.min(fontScale, most);
+  const other =
+    clock === undefined
+      ? drawn(title, type.title.fontSize, Math.min(fontScale, grows.display))
+      : grown(icon.line, grows.mark) +
+        space[2] +
+        drawn(clock, type.body.fontSize, fontScale);
+  // The band's margins, the gap on either side of what may stand between the two, and what the
+  // chip has beside its words.
+  const chip =
+    2 * (space[3] + border.hairline) + grown(icon.status, grows.mark) + space[2];
+  const room = width - 2 * space[4] - 2 * space[2] - other - chip;
+  const wide = (line: string) => drawn(line, type.secondary.fontSize, fontScale);
+  if (wide(words) <= room) return words;
+  if (2 * type.secondary.lineHeight * fontScale > size.target - 2 * space[1]) return null;
+  const parts = words.split(" ");
+  const longer = (halves: string[]) => Math.max(...halves.map(wide));
+  const [best] = parts
+    .slice(1)
+    .map((_, i) => [parts.slice(0, i + 1).join(" "), parts.slice(i + 1).join(" ")])
+    .sort((a, b) => longer(a) - longer(b));
+  return best !== undefined && longer(best) <= room ? best.join("\n") : null;
+};
+
+// What stands at the end of an admin's shut band, in the room beside its title
+// (ui/admin-band.tsx): of what the phone has laid out there, each `widths` wide, those that
+// are whole in it, by their places. The day chosen, in one of its wordings, the longest first:
+// the first that is whole, and the last where none is.
+export const shutDay = (widths: readonly number[], room: number): number[] => {
+  const first = widths.findIndex((wide) => wide <= room);
+  return [first === -1 ? widths.length - 1 : first];
+};
+
+// The counts, the first ones first: all of them, or as many as leave its room to the sign that
+// one is left out, which is the last of `widths` and stands a space after the last count. The
+// first count stands without the sign where the two have no room. Several together may be a
+// point over: the phones round each to a part of one.
+export const shutCounts = (widths: readonly number[], room: number): number[] => {
+  const sign = widths.length - 1;
+  const counts = widths.slice(0, sign).map((_, place) => place);
+  const wide = (first: readonly number[]) =>
+    first.reduce((sum, place) => sum + widths[place]! + space[3], -space[3]);
+  const most = room + border.hairline;
+  if (wide(counts) <= most) return counts;
+  for (let many = sign - 1; many > 0; many -= 1) {
+    const first = counts.slice(0, many);
+    if (wide(first) + space[1] + widths[sign]! <= most) return [...first, sign];
+  }
+  return counts.slice(0, 1).filter((place) => widths[place]! <= room);
 };
 
 // Whether the band over a page that scrolls is shut to its one line (ui/band-frame.tsx), from
@@ -143,6 +251,10 @@ export const clearOffset = (
   return at.offset > highest ? highest : Math.min(lowest, highest);
 };
 
+// Whether something of that height stands whole in the view, with that room at both ends.
+export const hasRoom = (height: number, view: number): boolean =>
+  height + 2 * space[3] <= view;
+
 // A low screen, an iPhone SE's: sign-in stands closer there, so that every button is in view.
 export const low = (height: number): boolean => height < 700;
 
@@ -170,7 +282,13 @@ export function useLayout(): {
   paired: boolean;
   abreast: boolean;
   level: (name: string, amount: string) => boolean;
+  beside: (
+    pairs: readonly (readonly [string, string])[],
+    row?: { points?: number; taken?: number },
+  ) => boolean;
+  wholeInField: (typed: string, points?: number) => boolean;
   besideTimer: (shown: string) => number | null;
+  shutWords: (beside: { title: string; clock?: string }, words: string) => string | null;
   low: boolean;
   text: TextClass;
   ageLines: 0 | 1 | 2;
@@ -185,7 +303,10 @@ export function useLayout(): {
     paired: paired(width, fontScale),
     abreast: abreast(width, fontScale),
     level: (name, amount) => level(width, fontScale, name, amount),
+    beside: (pairs, row) => beside(width, fontScale, pairs, row),
+    wholeInField: (typed, points) => wholeInField(width, fontScale, typed, points),
     besideTimer: (shown) => besideTimer(width, fontScale, shown),
+    shutWords: (beside, words) => shutWords(width, fontScale, beside, words),
     low: low(height),
     text: textClass(fontScale),
     ageLines: ageLines(width, fontScale),

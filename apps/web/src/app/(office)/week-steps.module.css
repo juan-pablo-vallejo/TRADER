@@ -1,6 +1,6 @@
 /* The dates a screen shows, in its band: a step back, the dates, a step on, and this week. On
-   the navy a button is its edge and its words, in white; this week, while it is the one shown
-   and its button says so, has a chosen filter's ground. The dates keep one width from week to
+   the navy a button is its edge and its words, in white; this week, while it is the one shown,
+   has a chosen filter's ground. The dates keep one width from week to
    week, so an arrow stays under the pointer that presses it. */
 .steps > .step:not([aria-pressed="true"]) {
   color: var(--on-action);
@@ -34,13 +34,19 @@
   text-align: center;
   white-space: nowrap;
 }
+/* Dates that are no week have no arrow before them: they start where the row does. */
+.dates:first-child {
+  text-align: start;
+}
 /* Narrow, they are the band's second line, as wide as it, each in its own place whichever of
    them the dates have: This week beside the others where there is room, else under them.
-   Dates too long for one line take two, in the same height. */
+   Dates too long for one line take two, in the same height; with a reader's own spacing they
+   take as many as their words need, and the arrows stay where they are. */
 @media (width < 768px) {
   .steps[role="group"] {
     display: grid;
     grid-template-columns: var(--target) minmax(0, 1fr) var(--target);
+    align-items: start;
     gap: var(--space-2);
   }
   .steps > .step[aria-label] {
@@ -57,13 +63,17 @@
     grid-column: 2;
     align-content: center;
     min-width: 0;
-    height: var(--target);
+    min-height: var(--target);
+    /* As wide as from one arrow to the other: the row's gaps are the words' room too. */
+    margin: 0 calc(-1 * var(--space-2));
     line-height: var(--text-small-line);
     white-space: normal;
+    text-wrap: balance;
   }
-  /* Dates that are no week have no arrow beside them, and its room. */
+  /* Dates that are no week have the arrows' room too. */
   .steps > .dates:first-child {
     grid-column: 1 / 4;
+    margin: 0;
   }
   /* With a year in them they are smaller, or they would lie over the arrows. */
   .steps > .dated {

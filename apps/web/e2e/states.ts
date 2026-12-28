@@ -124,7 +124,7 @@ const SHELL: Entry[] = [
     cut: "customer.list",
     open: async (page, t) => {
       await searched(page, "whit");
-      await commandMenu(page).getByText(t.loadFailedHelp).waitFor();
+      await commandMenu(page).getByText(t.command.unread).waitFor();
     },
   }),
   // The person's own record did not load: no name in the header, and no role known.
@@ -228,7 +228,7 @@ const TODAY: Entry[] = [
         const now = Date.now;
         Date.now = () => now() + ahead;
       }, wednesday(new Date(), zone).ahead);
-      await page.locator('nav a[href="/week"]').dispatchEvent("click");
+      await page.locator('nav a[href="/week"]').dispatchEvent("click", { detail: 1 });
       await main(page).getByText(t.worker.partOfWeek).waitFor();
     },
   }),
@@ -951,7 +951,7 @@ const JOBS: Entry[] = [
   state("job-waiting", `/jobs/${JOB.school}`, "busy"),
   state("job-paid", `/jobs/${JOB.mill}`, "busy"),
   // Several invoices, one of them overdue: what it owes, and the way to each.
-  state("job-owes", `/jobs/${JOB.row}`, "busy", { widths: [1024] }),
+  state("job-owes", `/jobs/${JOB.row}`, "busy", { widths: [1200] }),
   state("job-closed", `/jobs/${JOB.quarry}`, "busy"),
   state("job-gone", `/jobs/${NOBODYS}`, "busy", { status: 403 }),
   state("job-loading", `/jobs/${JOB.elm}`, "busy", {
@@ -1087,7 +1087,7 @@ const firstStands = (name: string): Entry => {
 };
 
 const INVOICES: Entry[] = [
-  state("invoices-listed", "/invoices", "busy"),
+  state("invoices-listed", "/invoices", "busy", { widths: [1024] }),
   state("invoices-none-here", "/invoices?show=paid", "crowded"),
   state("invoices-deleted", "/invoices?done=removed", "busy"),
   state("invoices-truncated", "/invoices", "busy", {
@@ -1304,7 +1304,7 @@ const PEOPLE: Entry[] = [
     gives: { "people.invite": () => ({ result: "rejected", code: "phone_taken" }) },
     open: async (page, t) => {
       await invited(page, "R. Medina", "(401) 555-0110");
-      await panel(page).getByText(t.phoneTakenBy("Rosa Medina")).waitFor();
+      await panel(page).getByText(t.personPanel.phoneTakenBy("Rosa Medina")).waitFor();
     },
   }),
   state("people-invite-lost", "/people?do=invite", "busy", {

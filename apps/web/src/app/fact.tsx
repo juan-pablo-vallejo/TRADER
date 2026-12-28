@@ -53,7 +53,7 @@ export function Fact({
     } else if (document.activeElement === document.body) button.current?.focus();
   }, [open]);
   return (
-    <div ref={box} className={styles.fact}>
+    <div ref={box} className={styles.fact} data-fact>
       {open ? (
         <div className={styles.choice}>{children}</div>
       ) : (

@@ -20,6 +20,7 @@ import styles from "./nav.module.css";
 import { useStrings } from "./i18n";
 import { useTRPC } from "./trpc";
 import { MAIN_ID } from "./main-id";
+import { closesOnly } from "./press";
 import { useRole } from "./use-role";
 
 export function Nav() {
@@ -48,14 +49,16 @@ export function Nav() {
     if (href === "/schedule") [fetch.people, fetch.job].forEach((f) => f());
   };
   // Narrow, the list lies over the page, and closes as the person's menu does (account.tsx):
-  // by a press outside it, by the focus arriving outside it, and by Escape wherever the focus
-  // is, which hands the focus back to the button that opened it. The focus lost to nothing
-  // closes nothing.
+  // by a press outside it, which does nothing else to the page (press.ts), by the focus
+  // arriving outside it, and by Escape wherever the focus is, which hands the focus back to
+  // the button that opened it. The focus lost to nothing closes nothing.
   const own = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
-      if (!own.current?.contains(e.target as Node)) setOpen(false);
+      if (own.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      closesOnly(e);
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -79,11 +82,7 @@ export function Nav() {
         className={`${styles.toggle} ${header.opens}`}
         aria-expanded={open}
         aria-controls="office-nav"
-        onClick={(e) => {
-          // Safari gives a pressed button no focus: Tab goes on from here all the same.
-          e.currentTarget.focus();
-          setOpen((o) => !o);
-        }}
+        onClick={() => setOpen((o) => !o)}
       >
         {t.menu}
       </button>

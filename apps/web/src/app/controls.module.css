@@ -30,10 +30,11 @@
 .primary {
   min-height: var(--primary-size);
   width: 100%;
-  padding: var(--space-1) var(--space-4);
+  padding: calc(var(--space-1) - var(--hairline)) calc(var(--space-4) - var(--hairline));
   background: var(--primary);
   color: var(--on-primary);
-  border: 0;
+  /* Seen where the system's own colours take the red away. */
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-primary);
   font-weight: 600;
 }
@@ -41,6 +42,15 @@
 .primary[aria-disabled="true"] {
   background: var(--muted);
   opacity: 1;
+}
+
+/* One red button in view: while a panel that shades nothing holds one, a record's or a question's
+   beside its list, the page's own is outlined, as large as it was. */
+:where(html:has(dialog[open]:not(:modal, [data-whole]) .primary))
+  .primary:not(:where(dialog *, :disabled, [aria-disabled="true"])) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--control-border);
 }
 
 /* A link drawn as a button (the job page's Schedule, Get the app's stores): the button's box,
@@ -83,12 +93,20 @@ a.secondary {
   .primary:hover:not(:disabled, [aria-disabled="true"]) {
     background: color-mix(in srgb, var(--primary) 50%, var(--primary-pressed));
   }
+  :where(html:has(dialog[open]:not(:modal, [data-whole]) .primary))
+    .primary:hover:not(:where(dialog *), :disabled, [aria-disabled="true"]) {
+    background: var(--canvas);
+  }
   .textAction:hover:not(:disabled, [aria-disabled="true"]) {
     text-decoration: underline;
   }
 }
 .primary:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--primary-pressed);
+}
+:where(html:has(dialog[open]:not(:modal, [data-whole]) .primary))
+  .primary:active:not(:where(dialog *), :disabled, [aria-disabled="true"]) {
+  background: var(--border);
 }
 .secondary:active:not(:disabled, [aria-disabled="true"]),
 .destructive:active:not(:disabled, [aria-disabled="true"]),
@@ -169,9 +187,10 @@ textarea.input {
 }
 /* A select is drawn by the office, its mark included (theme.css, --select-mark), so it is
    the field's height and edge in every browser. The mark is a list's alone: a field that is
-   typed in has none. */
+   typed in has none. A choice too long for its room ends in an ellipsis, clear of the mark. */
 .select {
   padding-right: calc(2 * var(--space-3) + var(--select-mark-width));
+  text-overflow: ellipsis;
   background: var(--surface) var(--select-mark) no-repeat right var(--space-3) center /
     var(--select-mark-width) auto;
 }
@@ -191,15 +210,20 @@ textarea.input {
 .select[aria-invalid="true"] {
   border-color: var(--problem-ink);
 }
-/* A refusal reads as text does, after the problem's mark. It may quote what is stored: a
-   note or an address, on its own lines. */
-.error {
+/* A refusal reads as text does, after the problem's mark, and so does what nobody can tell,
+   after the attention's. It may quote what is stored: a note or an address, on its own
+   lines. */
+.error,
+.unknown {
   color: var(--ink);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 .error svg {
   color: var(--problem-ink);
+}
+.unknown svg {
+  color: var(--attention-ink);
 }
 /* A checkbox with its sentence: the whole line is the 48 pt target, the box sits on the
    sentence's first line. */
@@ -401,7 +425,20 @@ dialog .failed {
 @media (width < 768px) {
   .facts {
     flex: 1 0 100%;
+    column-gap: calc(var(--space-6) - var(--space-1));
     margin-left: 0;
+  }
+  /* The fourth is an amount (Today's Owed), and seldom fits beside three: it has a line of
+     its own, from before it is known. */
+  .facts > :nth-child(4) {
+    flex-basis: 100%;
+  }
+  /* The three before it are counts, no wider than their names; nor is what waits for them. */
+  .facts:has(> :nth-child(4)) .factAwaited {
+    min-width: 0;
+  }
+  .facts:has(> :nth-child(4)) .factAwaited > [data-bar] {
+    max-width: 100%;
   }
   /* But a short one beside a short title, which keeps the title's line (People's). */
   .facts.onTitle {
@@ -412,6 +449,19 @@ dialog .failed {
   .facts.smallFacts {
     --text-fact: var(--text-name);
     --text-fact-line: var(--text-name-line);
+  }
+  /* Each of three has an amount's room before the amount comes, the second (what is overdue
+     of what is owed) a hair less: what goes under goes there from the first frame, and two
+     figures never read as one. The longest reach a little into the gutter. */
+  .facts.smallFacts:has(> :nth-child(3)) {
+    column-gap: var(--space-3);
+    margin-right: calc(-1 * var(--space-3));
+  }
+  .facts.smallFacts:has(> :nth-child(3)) > .fact {
+    min-width: var(--figure-min);
+  }
+  .facts.smallFacts:has(> :nth-child(3)) > :nth-child(2) {
+    min-width: calc(var(--figure-min) - var(--space-1) - var(--rule));
   }
 }
 /* Steps through weeks (Hours) take the line under the title there, and the screen's figure
@@ -473,6 +523,17 @@ dialog .failed {
 .titles > a:active {
   background: var(--on-navy-press);
 }
+/* In forced colours the words' own ground lies over the rule, and a see-through one is drawn:
+   the open title is underlined, alone. */
+@media (forced-colors: active) {
+  .titles > h1 {
+    text-decoration: underline var(--rule);
+    text-underline-offset: var(--space-2);
+  }
+  .titles > a {
+    border-color: Canvas;
+  }
+}
 /* The title and the record's status after it, on one line while they fit. In a narrow window
    the status follows the title's last word, wherever that stands. */
 .titleRow {
@@ -501,13 +562,33 @@ dialog .failed {
   flex: 0 1 auto;
 }
 /* Whose record it is, close under its title; the link is reached a target's height round its
-   words. */
+   words, and never over the title, which is text and nothing more. */
 .under {
   margin: 0;
 }
 .under a {
   --reach: calc((var(--target) - var(--letters)) / 2);
   padding-block: var(--reach);
+}
+@media (width < 768px) {
+  /* Its target begins where the title's line ends, and ends where the next of the band, or
+     its foot, begins. */
+  .band .under:has(a) {
+    --clear: calc((var(--target) - var(--text-small-line)) / 2);
+    margin-block: var(--clear) calc(var(--clear) - var(--space-3));
+  }
+}
+@media (min-width: 768px) {
+  /* The title stands close over it there: what the target has no room for over its words it
+     has under them. */
+  .under a:not(:focus-visible) {
+    --over: calc(var(--space-1) + (var(--text-small-line) - var(--letters)) / 2);
+    padding-block: var(--over) calc(2 * var(--reach) - var(--over));
+  }
+  .band .under:has(a) {
+    margin-block: calc(var(--space-1) + var(--hairline))
+      calc(var(--target) - var(--text-small-line) - var(--space-1));
+  }
 }
 /* A target that reaches over the lines beside its own has its ring round its own line, clear
    of the title over it: the room at the sides of the words is there as it is drawn, and
@@ -538,15 +619,14 @@ dialog .failed {
 .band .backLink:not(:hover) {
   text-decoration: none;
 }
-/* The way back is a target whose foot reaches into the title's line, over it, so the title
-   stands close under it at every width. */
-.way {
-  margin-bottom: calc(-1 * var(--space-3));
-}
+/* The way back is a target too, and none of the title's letters are under it. */
 @media (width < 768px) {
   .band:has(> .way) {
     gap: 0;
     padding-top: 0;
+  }
+  .way ~ .line .titleRow:not(:has(> .recordTitle)) {
+    padding-block: var(--text-band-over);
   }
   .band .backLink:focus-visible {
     outline-offset: calc(-1 * var(--space-2));
@@ -585,10 +665,16 @@ dialog .failed {
   .beside {
     flex: 0 999 auto;
   }
-  /* The way back's words stand clear of the header. */
+  /* The band is as tall as the way back's target, the title's letters and the target of the
+     link under them: the way back's foot takes the room its line has over the letters. */
   .band:has(> .way) {
     min-height: calc(var(--title-row) + var(--way-row));
-    padding-top: var(--space-2);
+  }
+  .way {
+    margin-bottom: calc(-1 * (var(--space-1) + var(--hairline)));
+  }
+  .way ~ .line > .titled:has(> .under) {
+    align-self: flex-end;
   }
   /* Its figures stand in the middle of the band, not of the title's line. */
   .band > .way ~ .line > .facts {
@@ -627,6 +713,7 @@ h1.bandTitle:focus {
 .recordTitle {
   font-family: inherit;
   font-size: var(--text-title);
+  line-height: var(--text-title-line);
 }
 /* Right under the title row, on the page: the sentence, which scrolls away with the page. */
 .lead {
@@ -653,6 +740,16 @@ h1.bandTitle:focus {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* One on its way: a bar in the middle of its line, one width whatever its name is. */
+.factAwaited {
+  position: relative;
+  min-width: var(--figure-bar);
+}
+.factAwaited > [data-bar] {
+  position: absolute;
+  inset: calc(50% - var(--placeholder-bar) / 2) auto auto 0;
+  width: var(--figure-bar);
 }
 /* A figure that leads somewhere (Today's Owed) is a full target in the row's own height; of
    several amounts each stays whole. */
@@ -701,14 +798,15 @@ h1.bandTitle:focus {
   margin: 0 auto 0 0;
 }
 /* Narrow, a view's filters and its other buttons share one row and fill it, each as wide as
-   its words ask; one that does not fit goes under the other, whole. The main button is not
-   among them: it stands at the window's foot (foot-bar.module.css), and a row that held it
-   alone takes no room. From 768 up each keeps its own width. */
-.strip > * {
+   its words ask; one that does not fit goes under the other, whole. The main button is among
+   them in a low window alone: else it stands at the window's foot (foot-bar.module.css), and a
+   row that held it alone takes no room. From 768 up each keeps its own width. */
+.strip > *,
+.strip > [data-foot-home] > * > * {
   flex: 1 1 auto;
   width: auto;
 }
-@media (width < 768px) {
+@media (width < 768px) and (height > 479px) {
   .strip:has(> [data-foot-home]:only-child) {
     margin-bottom: 0;
   }
@@ -744,8 +842,8 @@ h1.bandTitle:focus {
     flex: none;
   }
   /* Always in view: taking the focus, a control here scrolls nothing. */
-  .strip :focus-visible {
-    scroll-margin: 0;
+  .strip :focus {
+    scroll-margin: calc(-1 * var(--half-field));
   }
 }
 @media (max-height: 479px) {
@@ -754,9 +852,13 @@ h1.bandTitle:focus {
   }
 }
 
-/* Result note: beneath the control that caused it. */
+/* Result note: at the control that caused it, a refusal over it. */
 .note {
   margin: var(--space-2) 0;
+}
+/* A refusal comes into view (note.tsx) with the button under it. */
+:where([role="status"]:has(> .note[role="alert"])) {
+  scroll-margin-bottom: calc(var(--target) + var(--space-2));
 }
 /* A note's or a refusal's mark sits on its first line, before the words, and every line
    starts under the first word. */
@@ -773,8 +875,8 @@ h1.bandTitle:focus {
   color: var(--done-ink);
 }
 /* A button that saves what is over it, and what came of the press beside it: the words come
-   without moving anything under them. A refusal takes the line under the button, and under a
-   button as wide as the page that line's room is kept. */
+   without moving anything, and under a button as wide as the page their line's room is kept. A
+   refusal, a whole sentence, takes the line over the button. */
 .act {
   display: flex;
   flex-wrap: wrap;
@@ -794,21 +896,21 @@ h1.bandTitle:focus {
 .act > [role="group"] {
   flex-basis: 100%;
 }
+.act > [role="status"]:has([role="alert"]) {
+  order: -1;
+}
 .act .note {
   margin: 0;
 }
 .act .note[role="alert"] {
-  margin-top: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 @media (width < 768px) {
-  .act > .primary ~ [role="status"] {
+  .act > .primary ~ [role="status"]:not(:has([role="alert"])) {
     flex-basis: 100%;
     min-height: calc(var(--text-small-line) + var(--space-2));
     padding-top: var(--space-2);
     box-sizing: border-box;
-  }
-  .act > .primary ~ [role="status"] .note {
-    margin-top: 0;
   }
 }
 .neutral {

@@ -117,10 +117,21 @@ export const size = {
 export const sheetShare = "88%";
 
 // Times, in milliseconds. `settle`: how long a sheet has stood before its act takes a press.
+// `settleLate`: the same for the links of sign-in's code page, which comes once the code has
+// gone out: by then an impatient second press comes later than a quick one.
 // `in` and `out`: how long something fades, coming and going (motion.ts). `toast`: how long a
 // message with Undo stands (ui/toast.tsx). `wait`: how long an answer is awaited before
-// something is drawn in its place (ui/still.tsx).
-export const time = { settle: 500, in: 180, out: 100, toast: 8000, wait: 300 } as const;
+// something is drawn in its place (ui/still.tsx). `tint`: how long the chip's ground takes to
+// become another (ui/sync-chip.tsx).
+export const time = {
+  settle: 500,
+  settleLate: 1000,
+  in: 180,
+  out: 100,
+  toast: 8000,
+  wait: 300,
+  tint: 140,
+} as const;
 
 // The fade over what stands still at a foot (ui/foot.tsx), from nothing to the ground the
 // foot stands on: a page's, `color.brandNavyTint`, or a sheet's, `color.surface`.
@@ -146,6 +157,9 @@ export const border = { hairline: 1, focus: 2 } as const;
 
 // The ink behind an open sheet: the page shows through, dimmed.
 export const scrim = "rgba(17, 24, 39, 0.4)";
+
+// A still bar on the navy (ui/still.tsx): white at 20%, as the office's.
+export const stillOnNavy = "#FFFFFF33";
 
 export const type = {
   title: { fontSize: 24, lineHeight: 30, fontWeight: "600" },

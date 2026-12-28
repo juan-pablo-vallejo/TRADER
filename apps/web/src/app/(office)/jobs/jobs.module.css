@@ -66,17 +66,57 @@
   width: var(--space-3);
   text-align: center;
 }
-/* The street and its mark keep one line, whichever column they stand in: where the table is
-   short of room the names take their second line first. */
-.jobs th[data-key="address"] {
-  width: 28.5%;
-}
-@media (width < 1024px) {
-  .jobs th[data-key="job"] {
-    width: 38.5%;
+/* In the table the status, the two figures and the act are as wide as their words, which is
+   what a share smaller than those comes to; hours to date have room for four digits, and the
+   act keeps its own over a list with no row. The names have their shares, and the address
+   what is left: the status takes its room from that alone, so a filter moves no other
+   column. */
+@container (min-width: 700px) {
+  .jobs thead tr > th[data-key] {
+    width: 1%;
   }
-  .jobs th[data-key="customer"] {
-    min-width: var(--customer-min);
+  .jobs thead tr > th[data-key="toDate"] {
+    min-width: calc(2 * var(--space-8) + var(--space-3) + var(--hairline));
+  }
+  .jobs thead tr > th[data-key="edit"] {
+    min-width: calc(3 * var(--space-8) + var(--hairline));
+  }
+  .jobs thead tr > th[data-key="job"] {
+    width: 22%;
+  }
+  .jobs thead tr > th[data-key="customer"] {
+    width: 20%;
+  }
+  .jobs thead tr > th[data-key="address"] {
+    width: auto;
+  }
+}
+/* Shorter of room, a street's mark goes under it before a name takes a second line. */
+@media (width < 1200px) {
+  @container (min-width: 700px) {
+    .jobs thead tr > th[data-key="job"] {
+      width: 22.3%;
+    }
+    .jobs thead tr > th[data-key="customer"] {
+      width: 20.65%;
+    }
+  }
+}
+/* With the address under the job's name, the customer has what is left. */
+@media (width < 1024px) {
+  @container (min-width: 700px) {
+    .jobs thead tr > th[data-key="job"] {
+      width: 38.5%;
+    }
+    .jobs thead tr > th[data-key="customer"] {
+      width: auto;
+      min-width: calc(var(--customer-min) + var(--space-1));
+    }
+    /* In a reader's own spacing this column's name breaks, and the mark under the address. */
+    .jobs thead tr > th[data-key="job"],
+    .jobs .address span {
+      white-space: normal;
+    }
   }
 }
 

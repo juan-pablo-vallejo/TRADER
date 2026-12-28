@@ -5,12 +5,14 @@ import { createPortal } from "react-dom";
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
 import { inFront, PanelContext, useSecondPress } from "./panel-foot";
+import { heardIn } from "./press";
 import table from "./table.module.css";
 
 // A destructive action: ceremony matches consequence. The first press
 // only shows what will happen, in a sentence, with the action and a way out; the second does
 // it. Never a bare "Are you sure?". The second press of a double click, or of two quick taps,
-// is no answer (panel-foot.tsx, useSecondPress). In a side panel the question stands in the
+// is no answer (panel-foot.tsx, useSecondPress), and an answer's does nothing to what comes
+// back in its place (press.ts). In a side panel the question stands in the
 // foot, in place of its buttons, with the act as the red one; the button that asked keeps its
 // room, unseen, until it is answered. Escape answers it with Cancel, wherever the focus is.
 // `quiet` is the text form, for removing one item of a list.
@@ -100,6 +102,11 @@ export function DestructiveAction({
   // lose it to the page while the act is on its way, so it refuses the press itself
   // and says so to a screen reader, as a button that writes does (write-button.tsx).
   const held = disabled && confirmed;
+  // Over, whatever it came to: what keeps the button off from then on is another act.
+  useEffect(() => {
+    if (!held) return;
+    return () => setConfirmed(false);
+  }, [held]);
   const button = (
     <button
       ref={trigger}
@@ -138,7 +145,7 @@ export function DestructiveAction({
           <span className="secondary">{acknowledge}</span>
         </label>
       )}
-      <div className={controls.actions}>
+      <div ref={heardIn} className={controls.actions}>
         <button
           type="button"
           className={panel === null ? look : controls.primary}

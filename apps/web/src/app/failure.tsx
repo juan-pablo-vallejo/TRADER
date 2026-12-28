@@ -3,17 +3,21 @@
 // FORBIDDEN is a state, said with the way to the person's own screen; anything else is said
 // as what it is, a page that did not load and changed nothing, with Try again. A list says it
 // where its rows would be (data-table.tsx), every other screen on a card.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { ToneIcon } from "./status-badge";
 import controls from "./controls.module.css";
 import { EmptyState } from "./empty-state";
 import { codeOf } from "./error-code";
 import { useStrings } from "./i18n";
+import { FRESH_ID } from "./main-id";
+import { PanelContext } from "./panel-foot";
 import { WORKER_HOME } from "./role";
 import says from "./says-no.module.css";
-import { toHeading } from "./toast";
+import { leavesFocus } from "./toast";
 import { useCompanyZone } from "./use-company-zone";
+import { WAIT_MS } from "./use-wait";
 import { WriteButton } from "./write-button";
 
 export { codeOf, EmptyState };
@@ -36,19 +40,6 @@ export function Failure({
   said?: string;
 }) {
   const { t } = useStrings();
-  // Once the read has answered this goes, and its button with it: what had the focus there
-  // leaves it to the page's heading. A panel sees to its own.
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const at = box.current;
-    return () => {
-      if (at === null || at.closest("dialog") !== null) return;
-      if (!at.contains(document.activeElement)) return;
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) toHeading();
-      });
-    };
-  }, []);
   const code = codeOf(error);
   if (code === "UNAUTHORIZED") return null;
   // What it is, and where the person's own screen is: a worker's office opens on their
@@ -68,7 +59,7 @@ export function Failure({
   const again = error === null;
   return (
     <div
-      ref={box}
+      ref={leavesFocus}
       className={controls.failed}
       role="alert"
       aria-busy={again || undefined}
@@ -101,6 +92,8 @@ export function Failure({
 type Read = {
   isPending: boolean;
   isError: boolean;
+  isFetching: boolean;
+  isPlaceholderData: boolean;
   data: unknown;
   error: unknown;
   errorUpdateCount: number;
@@ -121,8 +114,9 @@ export function blocking<R extends Read>(reads: R[]): R | undefined {
   return reads.find((read) => read.isError && (read.data === undefined || refused(read)));
 }
 
-// The same for a list, which keeps its card and its names round what says so. A read that is
-// asked for again after it failed here is still the one that failed, until it answers.
+// The same for a list, which keeps its card and its names round what says so, and for a
+// record's own page. A read that is asked for again after it failed here is still the one that
+// failed, until it answers.
 // `refused`: it is no list of theirs, and nothing of one is drawn. `beside`: reads the list
 // can be drawn without, asked for again with it.
 export function useBlocking(
@@ -143,8 +137,9 @@ export function useBlocking(
     : undefined;
 }
 
-// A refresh that failed while the screen still holds rows: the rows stay, under one line
-// that says they could not be refreshed and as of when they are, with Try again.
+// A screen that holds rows and asks for them again. A refresh that failed: the rows stay, under
+// one line that says they could not be refreshed and as of when they are, with Try again. One
+// that takes its time: the same time, in a line under them, until it has answered.
 export function RefreshFailed({ reads }: { reads: Read[] }) {
   const { t, f } = useStrings();
   const failed = reads.find(
@@ -154,22 +149,63 @@ export function RefreshFailed({ reads }: { reads: Read[] }) {
   // The status region is on the page from the start and takes its words when a refresh
   // fails: a region inserted already holding them may not be announced.
   return (
-    <div role="status">
-      {failed !== undefined && (
-        <p className={`secondary ${controls.note} ${controls.error}`} data-refresh-failed>
-          <ToneIcon tone="problem" />
-          <span>
-            {t.refreshFailed(f.clock(new Date(failed.dataUpdatedAt), zone))}{" "}
-            <button
-              type="button"
-              className={`${controls.textAction} ${controls.ending}`}
-              onClick={() => askAgain(reads)}
-            >
-              {t.tryAgain}
-            </button>
-          </span>
-        </p>
-      )}
-    </div>
+    <>
+      <div role="status">
+        {failed !== undefined && (
+          <p
+            ref={leavesFocus}
+            className={`secondary ${controls.note} ${controls.error}`}
+            data-refresh-failed
+          >
+            <ToneIcon tone="problem" />
+            <span>
+              {t.refreshFailed(f.clock(new Date(failed.dataUpdatedAt), zone))}{" "}
+              <button
+                type="button"
+                className={`${controls.textAction} ${controls.ending}`}
+                onClick={() => askAgain(reads)}
+              >
+                {t.tryAgain}
+              </button>
+            </span>
+          </p>
+        )}
+      </div>
+      <Checking reads={reads} />
+    </>
+  );
+}
+
+// Said at the page's end alone, and to the eye alone: nobody has to do anything about it. A
+// panel's reads are asked for again with the page's.
+function Checking({ reads }: { reads: Read[] }) {
+  const { t, f } = useStrings();
+  const zone = useCompanyZone();
+  const inPanel = useContext(PanelContext) !== null;
+  const asked = reads.filter(
+    (read) =>
+      read.isFetching &&
+      read.data !== undefined &&
+      !read.isError &&
+      !read.isPlaceholderData,
+  );
+  const waits = !inPanel && asked.length > 0;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waits) return;
+    const late = setTimeout(() => setSlow(true), WAIT_MS);
+    return () => {
+      clearTimeout(late);
+      setSlow(false);
+    };
+  }, [waits]);
+  const place = waits && slow ? document.getElementById(FRESH_ID) : null;
+  if (place === null) return null;
+  const since = new Date(Math.min(...asked.map((read) => read.dataUpdatedAt)));
+  return createPortal(
+    <p className="secondary" data-checking>
+      {t.refreshing(f.clock(since, zone))}
+    </p>,
+    place,
   );
 }

@@ -4,8 +4,9 @@
 import type { PullOutput } from "@trader/api/contract";
 import { StyleSheet, View } from "react-native";
 
-import { wallTime } from "../format";
+import { parted, wallTime } from "../format";
 import { useStrings } from "../i18n";
+import { useLayout } from "../layout";
 import { space } from "../theme";
 import { text } from "./controls";
 import { Card, Chevron, Row } from "./rows";
@@ -24,6 +25,7 @@ export function ShiftCard({
   onPress: () => void;
 }) {
   const { t, language } = useStrings();
+  const huge = useLayout().text === "huge";
   const { name, address } = shift.job;
   const hours = t.today.shiftHours(
     wallTime(shift.start, language),
@@ -40,7 +42,7 @@ export function ShiftCard({
         onPress={onPress}
       >
         <View style={styles.words}>
-          <Text style={text.label}>{day}</Text>
+          <Text style={text.label} {...parted(day, huge)} />
           <View>
             <Text style={text.bodyStrong}>{name}</Text>
             <Text style={[text.body, styles.figures]}>{hours}</Text>

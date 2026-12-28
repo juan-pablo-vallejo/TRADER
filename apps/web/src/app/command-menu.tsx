@@ -21,13 +21,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { choose, startOf } from "./beside";
 import { itemsOf, search, stepped, type Item } from "./command-items";
 import styles from "./command-menu.module.css";
 import controls from "./controls.module.css";
+import { askAgain } from "./failure";
 import { useStrings } from "./i18n";
 import { mayLeave } from "./leave-guard";
 import { LoadingRows } from "./loading-rows";
+import { MAIN_ID } from "./main-id";
 import { useChord } from "./mod-key";
+import { heardIn } from "./press";
 import { useTRPC } from "./trpc";
 import { useRole } from "./use-role";
 
@@ -38,6 +42,8 @@ function Menu({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element>(null);
+  // A line was chosen, and the page is left for it.
+  const went = useRef(false);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -79,9 +85,11 @@ function Menu({ onClose }: { onClose: () => void }) {
       // The focus goes to its first control, the field.
       dialog.showModal();
     }
+    const heard = heardIn(dialog);
     return () => {
+      heard?.();
       const from = opener.current;
-      if (!(from instanceof HTMLElement && from.isConnected)) return;
+      if (went.current || !(from instanceof HTMLElement && from.isConnected)) return;
       // Opened from a line of the person's menu, which has closed over it since: back to
       // the name that opens that menu.
       const closed = from.closest("details:not([open])");
@@ -91,11 +99,21 @@ function Menu({ onClose }: { onClose: () => void }) {
 
   const run = (item: Item | undefined) => {
     if (item === undefined) return;
+    // The focus goes with the choice: into the record, into the form an act opens
+    // (side-panel.tsx), else to the page, which stays at its top.
+    const go = () => {
+      router.push(item.href);
+      if (item.record !== undefined) choose(item.record);
+      else if (item.kind !== "action")
+        requestAnimationFrame(() =>
+          document.getElementById(MAIN_ID)?.focus({ preventScroll: true }),
+        );
+    };
     // A page with something not saved asks first (leave-guard.ts). Kept there, the menu
     // closes all the same and the focus goes back where it was before the menu opened.
-    const leave = mayLeave(item.href, window.location.href);
+    went.current = mayLeave(item.href, window.location.href, go);
     onClose();
-    if (leave) router.push(item.href);
+    if (went.current) go();
   };
   const optionId = (item: Item) => `${listId}-${item.id}`;
   const current = found[Math.min(active, found.length - 1)];
@@ -210,12 +228,27 @@ function Menu({ onClose }: { onClose: () => void }) {
             found.map(option)
           )}
         </div>
-        <div role="status">
-          {found.length === 0 && !loading && (
-            <div className={styles.none}>
-              <p>{unread ? t.loadFailedHelp : s.none}</p>
-              {!unread && <p className="secondary">{hint}</p>}
-            </div>
+        <div className={found.length === 0 && !loading ? styles.none : undefined}>
+          <div role="status">
+            {found.length === 0 && !loading && (
+              <>
+                <p>{unread ? s.unread : s.none}</p>
+                {!unread && <p className="secondary">{hint}</p>}
+              </>
+            )}
+          </div>
+          {found.length === 0 && !loading && unread && (
+            <button
+              type="button"
+              className={controls.secondary}
+              onClick={() => {
+                askAgain(lists);
+                // The button goes with what it said; what is found is chosen from the field.
+                if (ref.current !== null) startOf(ref.current)?.focus();
+              }}
+            >
+              {t.tryAgain}
+            </button>
           )}
         </div>
         {/* The keys, from 768 up; narrower, where there is no keyboard, what a finger does,

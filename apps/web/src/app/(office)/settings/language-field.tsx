@@ -6,9 +6,14 @@ import controls from "../../controls.module.css";
 import { Field } from "../../field";
 import { useStrings } from "../../i18n";
 import { LANGUAGES, type Language } from "../../i18n/language";
+import { useTypedEarly } from "../../use-typed-early";
 
 export function LanguageField({ className }: { className?: string }) {
   const { t, language, setLanguage } = useStrings();
+  const choose = (chosen: string) => setLanguage(chosen as Language);
+  useTypedEarly({ language: "profile-language" }, (early) => {
+    if (early.language !== undefined) choose(early.language);
+  });
   return (
     <Field
       id="profile-language"
@@ -20,7 +25,7 @@ export function LanguageField({ className }: { className?: string }) {
         id="profile-language"
         className={controls.select}
         value={language}
-        onChange={(e) => setLanguage(e.target.value as Language)}
+        onChange={(e) => choose(e.target.value)}
       >
         {LANGUAGES.map((l) => (
           <option key={l} value={l} lang={l}>

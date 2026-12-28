@@ -5,7 +5,8 @@
 // is written once, where the page has it from 768 px up, and is one and the same on the page
 // whatever the width: as the window narrows it is carried to the bar's place, the last thing
 // of the page's main part, so the keyboard and a screen reader come to it after the content
-// it acts on, and carried back as it widens. What is focused keeps the focus.
+// it acts on, and carried back as it widens. What is focused keeps the focus. A low window (under
+// 480 px) has no room for a bar: there it stands where the page has it, over what it acts on.
 //
 // Its buttons stand side by side while they fit, or one under the other; anything that is no
 // button (a total, a note, a refusal, a question with its own buttons) takes a line over or
@@ -18,9 +19,14 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import styles from "./foot-bar.module.css";
-import { narrowNow, onNarrow } from "./use-wide";
+import { footNow, onFoot } from "./use-wide";
 
 const PLACE_ID = "office-foot";
+
+// Whether a press on the bar has still to end. Let go of, a button is `:active` no longer and
+// its click is still to come: the release itself may be what wakes the page.
+const pressed = (bar: HTMLElement): boolean =>
+  bar.matches(":active") || /^(pointer|mouse)(down|up)$/.test(window.event?.type ?? "");
 
 // Where the bar stands, once, at the end of the office's main part ((office)/layout.tsx).
 export const FootPlace = () => <div id={PLACE_ID} className={styles.place} data-foot />;
@@ -57,15 +63,15 @@ export function FootBar({
     // wakes the page, and a button carried from under it is not pressed.
     let later = 0;
     const stand = () => {
-      if (bar.matches(":active")) {
+      if (pressed(bar)) {
         later = requestAnimationFrame(stand);
         return;
       }
-      carry(narrowNow() ? place : own);
+      carry(footNow() ? place : own);
       measure();
     };
     stand();
-    const lift = onNarrow(stand);
+    const lift = onFoot(stand);
     const sized = new ResizeObserver(measure);
     sized.observe(place);
     return () => {

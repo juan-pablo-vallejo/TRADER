@@ -17,6 +17,8 @@ appId: app.jpteq.trader
       id: "biometric-offer"
     timeout: 30000
 - takeScreenshot: biometric-offer
+# The answer takes no press until the page has stood for half a second.
+- waitForAnimationToEnd
 - tapOn:
     id: "biometric-on"
 - runFlow:
@@ -73,6 +75,8 @@ appId: app.jpteq.trader
     visible:
       id: "biometric-offer"
     timeout: 30000
+# The answer takes no press until the page has stood for half a second.
+- waitForAnimationToEnd
 - tapOn:
     id: "biometric-not-now"
 - runFlow:
@@ -102,6 +106,8 @@ appId: app.jpteq.trader
     visible:
       id: "biometric-offer"
     timeout: 30000
+# The answer takes no press until the page has stood for half a second.
+- waitForAnimationToEnd
 - tapOn:
     id: "biometric-on"
 - extendedWaitUntil:

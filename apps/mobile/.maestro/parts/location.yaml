@@ -19,6 +19,8 @@ appId: app.jpteq.trader
       visible:
         id: "location-page"
     commands:
+      # The answer takes no press until the page has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "location-page-continue"
       - extendedWaitUntil:

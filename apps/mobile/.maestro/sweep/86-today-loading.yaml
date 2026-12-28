@@ -17,9 +17,13 @@ appId: app.jpteq.trader
       - scrollUntilVisible:
           element:
             id: "biometric-not-now"
+      # The answer takes no press until the page has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "biometric-not-now"
 - extendedWaitUntil:
     visible:
-      id: "today-loading"
+      id: "sync-checking"
     timeout: 20000
+# The still card comes once the wait is long enough to be noticed (src/ui/still.tsx).
+- waitForAnimationToEnd

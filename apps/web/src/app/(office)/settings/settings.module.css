@@ -137,6 +137,15 @@
     margin-top: calc(var(--text-small-line) + var(--space-1));
   }
 }
+/* On a phone Save stands under its field, and a refusal over Save. */
+@media (width < 768px) {
+  .name > [role="status"]:has([role="alert"]) {
+    flex-basis: 100%;
+  }
+  .name:has([role="alert"]) > button {
+    order: 1;
+  }
+}
 
 /* While the company loads: its parts hold their room unseen, under the placeholder rows. */
 .waits {
@@ -148,4 +157,10 @@
 }
 .waits > [inert] {
   visibility: hidden;
+}
+/* The card is their ground. */
+.waits > [role="status"] {
+  margin: 0;
+  background: none;
+  box-shadow: none;
 }

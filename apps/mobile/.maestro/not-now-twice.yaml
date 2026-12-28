@@ -1,0 +1,32 @@
+# Two quick presses on "Not now", on the offer of Face ID or fingerprint: the page has gone by
+# the second one, and Today's Clock in stands where the button was. Nobody is clocked in: for a
+# second after a page gives way to Today its clock buttons take no press (src/sync/today.ts,
+# tapHold). The worker has a shift now, so the button is one that could be pressed. `suite.sh`
+# then reads the server: no event.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/launch.yaml
+- runFlow:
+    file: parts/code.yaml
+    env:
+      ADDRESS: ${EMAIL}
+      CODE: "123456"
+- extendedWaitUntil:
+    visible:
+      id: "biometric-offer"
+    timeout: 30000
+- tapOn:
+    id: "biometric-not-now"
+    repeat: 2
+    delay: 250
+- extendedWaitUntil:
+    visible:
+      id: "clock-in"
+      enabled: true
+    timeout: 30000
+- assertVisible:
+    id: "clock-off"
+- assertNotVisible:
+    id: "clock-working"
+- takeScreenshot: not-now-twice

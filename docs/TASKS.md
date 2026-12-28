@@ -223,25 +223,17 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
-**The visual plan, in sixteen batches** (interface-change)
+**The visual plan: what is left** (interface-change)
 
-- Approved whole by the owner, and built before the first release. Each batch lands on `main`
-  by itself and leaves it fit for a release. Where a line below differs from "The MVP" or
-  from a rule, that sentence changes in the commit that changes the screen. A finished
-  batch's line goes.
-- Stays as it is: the logo, the core colours, both typefaces, both icon sets, every tab, and
-  the rules of scheduling, permissions, the clock, sending, rounding, payroll, invoices and
-  the PDF.
-- Judged, for this plan alone, by three reviewers a batch who did not build it, on the
-  running app: hierarchy, space, type, colour, consistency, rows in view, narrow and
-  enlarged, states and true figures, going back, motion, accessibility, rules and words,
-  craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
-  to the owner.
-
-16. Everything together: the states no picture shows, every suite, the whole sweep, the
-    recordings, VoiceOver and TalkBack, the walk's words, the Figma file.
-
-- Done when: the last batch is closed with each quality at 9 or more for the whole app.
+- All sixteen batches are built, reviewed and mended. What the second look found was mended
+  last, proved by tests and pictures, and has not been scored since.
+- Do: the owner's own look at the office, the iPhone and Android, mended in one pass. One more
+  scoring, by readers who did not build it, of what stood under 9 at the second look: on the
+  office space, type, colour, consistency, narrow and enlarged, states and true figures,
+  going back, motion, accessibility, rules and words, craft; on the phones consistency,
+  narrow and enlarged, states and true figures, going back, motion, accessibility, craft.
+  Then one build, after which Apple's review text and Google's video are the owner's to redo.
+- Done when: each is at 9 or more, or the owner takes it as it stands.
 
 **Sync on open and on reconnect** (backend-change)
 

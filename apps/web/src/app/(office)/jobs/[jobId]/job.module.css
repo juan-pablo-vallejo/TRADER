@@ -56,16 +56,23 @@
 .waiting {
   color: var(--ink-secondary);
 }
+/* Its words under their step, or its act in the bar at the window's foot, the card has no end
+   to part from the steps. */
 @media (width < 768px) {
-  /* Its act in the bar at the window's foot, or its words under their step, the card has no
-     end to part from the steps. */
-  .end:has(> :is([data-foot-home], .waited)) {
+  .end:has(> .waited) {
     margin: 0;
     padding: 0;
     border: 0;
   }
   .waited {
     display: none;
+  }
+}
+@media (width < 768px) and (height > 479px) {
+  .end:has(> [data-foot-home]) {
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 }
 @media (min-width: 768px) {
@@ -133,7 +140,6 @@
 }
 .partHead h2 {
   margin: 0;
-  scroll-margin-top: calc(var(--pinned-head) + var(--space-4));
 }
 .partHead > :not(h2) {
   flex: none;
@@ -148,7 +154,7 @@
 .partHead > .edit {
   margin-right: calc(-1 * var(--space-2));
 }
-@media (min-width: 1024px) {
+@media (min-width: 1200px) {
   .columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--details-column);
@@ -161,6 +167,22 @@
 .column {
   min-width: 0;
   container-type: inline-size;
+}
+
+/* The narrowest table keeps the room of the link to their week, which takes a second line only in
+   a reader's own spacing. */
+@media (width < 1024px) {
+  @container (min-width: 700px) {
+    .people thead tr > th[data-key="week-link"] {
+      min-width: calc(5.5 * var(--space-8) + var(--hairline));
+    }
+    .people:lang(es) thead tr > th[data-key="week-link"] {
+      min-width: calc(5.5 * var(--space-8) + 5.3 * var(--hairline));
+    }
+    .people td[data-key="week-link"] a {
+      white-space: normal;
+    }
+  }
 }
 
 /* A person: the name with its badge, and under it what holds for them this week. */
@@ -203,7 +225,7 @@
 .notes {
   white-space: pre-wrap;
 }
-@media (min-width: 768px) and (width < 1024px) {
+@media (min-width: 768px) and (width < 1200px) {
   .details {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

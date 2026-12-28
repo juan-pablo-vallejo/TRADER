@@ -14,6 +14,7 @@ import {
   correctHref,
   daysText,
   dayText,
+  hoursOf,
   inDay,
   issueText,
   nowIn,
@@ -28,6 +29,7 @@ import {
   undoOfAdd,
   unlocatedIn,
   weekFilter,
+  type Refusal,
   type WeekShift,
 } from "../src/app/(office)/schedule/schedule-view";
 
@@ -205,7 +207,7 @@ describe("a refusal in words", () => {
         label,
         F,
       ),
-    ).toBe("shift 101 and shift 102 overlap during 12:00–3:30\u00a0PM.");
+    ).toBe("shift 101 and shift 102 overlap during 12:00–\u20603:30\u00a0PM.");
     expect(
       issueText(S, { code: "duplicate_shift", shiftIds: [id(101), id(102)] }, label, F),
     ).toBe("That shift already exists.");
@@ -220,7 +222,7 @@ describe("a refusal in words", () => {
       start: "12:00",
       end: "15:30",
     } as const;
-    const said = "This shift and another shift overlap during 12:00–3:30\u00a0PM.";
+    const said = "This shift and another shift overlap during 12:00–\u20603:30\u00a0PM.";
     expect(
       issueText(S, { ...overlap, shiftIds: [id(101), id(102)] }, named(101), F),
     ).toBe(said);
@@ -237,7 +239,7 @@ describe("a refusal in words", () => {
     } as const;
     const lost = { status: "rejected", reason: new Error("dropped") } as const;
     const came = (answers: Parameters<typeof undoOfAdd>[0]) =>
-      undoOfAdd(answers, S, label, F);
+      undoOfAdd(answers, en, label, F);
     const done = { outcome: "done", text: "Undone: nothing was added." };
     expect(came([gone, gone])).toEqual(done);
     // The shift already gone is what was asked.
@@ -298,7 +300,43 @@ describe("a refusal in words", () => {
         F,
       ),
     ).toBe(
-      "That shift already exists. shift 101 and shift 102 overlap during 12:00–3:30\u00a0PM.",
+      "That shift already exists. shift 101 and shift 102 overlap during 12:00–\u20603:30\u00a0PM.",
+    );
+  });
+
+  // The failure: the note over the form kept hours whole, and the message after a refused
+  // Undo broke them after the dash.
+  it("keeps all the hours it says whole, a shift's own and those two of them share", () => {
+    const early = shift(1, ana, kitchen, MON, "07:00", "11:30");
+    const late = shift(2, ana, porch, MON, "10:00", "15:30");
+    const named = (shiftId: string) => {
+      const of = shiftId === early.id ? early : late;
+      return `${of.job.name} ${hoursOf(of, F)}`;
+    };
+    const refused = {
+      code: "schedule",
+      issues: [
+        {
+          code: "overlap",
+          shiftIds: [early.id, late.id],
+          start: "10:00",
+          end: "11:30",
+        },
+      ],
+    } satisfies Refusal;
+    const said =
+      "Kitchen 7:00–\u206011:30\u00a0AM and Porch 10:00\u00a0AM–\u20603:30\u00a0PM overlap during 10:00–\u206011:30\u00a0AM.";
+    expect(refusalText(S, refused, named, F)).toBe(said);
+    expect(
+      undoOfAdd(
+        [{ status: "fulfilled", value: { result: "rejected", ...refused } }],
+        en,
+        named,
+        F,
+      ).text,
+    ).toBe(S.notUndone(said));
+    expect(refusalText(S, { code: "started", shiftId: late.id }, named, F)).toContain(
+      "Porch 10:00\u00a0AM–\u20603:30\u00a0PM",
     );
   });
 });

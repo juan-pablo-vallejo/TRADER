@@ -155,10 +155,8 @@
    whole at the window's foot, one of three or four lines too: what the focus is on may stand
    in its middle or at its top. Under a pointer the list stays where it is. */
 .table tbody :is(a, button):focus-visible {
-  scroll-margin: calc(
-      var(--pinned-head) + var(--pinned-strip) + var(--pinned-names) + var(--space-8)
-    )
-    0 calc(var(--row-two) + var(--space-4));
+  scroll-margin: calc(var(--pinned-strip) + var(--pinned-names) + var(--space-8)) 0
+    calc(var(--row-two) + var(--space-4));
 }
 /* A figure, a date, a telephone number and an invoice's number are read whole: they never
    break. */
@@ -420,7 +418,9 @@
   background: none;
 }
 /* The row whose record is open beside the list (data-table.tsx, `current`): the tint of what
-   is chosen and a bar at its left edge. */
+   is chosen and a bar at its left edge. The row has the tint too, for the one the keyboard is
+   on. */
+.table tbody tr[aria-current],
 .table tbody tr[aria-current] > td {
   background: var(--action-tint);
 }
@@ -454,6 +454,9 @@
 .table thead th[data-covered]::before {
   background: var(--surface);
 }
+.table tbody tr[aria-current] > td[data-covered]::before {
+  background: var(--action-tint);
+}
 .table :is(tbody, tfoot) tr:last-child > td[data-covered]::before {
   bottom: 0;
   border-bottom: 0;
@@ -463,7 +466,7 @@
   tbody
   tr:has(> td:first-child :is(.cellOpen, .rowLink):focus-visible)
   > td[data-covered]::before {
-  bottom: var(--rule);
+  inset-block: var(--rule);
   border-bottom: 0;
 }
 /* The line over the totals goes on too: it is the cell's own edge, outside its box. */
@@ -475,9 +478,16 @@
    window is under 1024 px and the rows are a table's. The column of its own is left out
    then, and so is one whose fact the list can go without; the first's column is named for
    both. Every row of such a table is a row of two lines, also one with a single fact. */
+.two {
+  /* A name, and under it a line with a status in it, is as tall as two lines of text. */
+  --pad-of-two: calc(
+    (var(--row-two) - var(--hairline) - var(--text-line) - var(--badge)) / 2
+  );
+}
 .second,
 .forBoth,
-.forNarrow {
+.forNarrow,
+.beside {
   display: none;
 }
 .second {
@@ -492,6 +502,19 @@
   font-size: inherit;
   line-height: inherit;
 }
+/* A link on the second line (an invoice's job) is a full target, as far over its words
+   as under them, whether they take one line or two; its ring goes round that line alone. */
+.table tr td .second a {
+  --reach: calc((var(--target) - var(--text-small-line)) / 2);
+  padding: var(--reach) 0;
+  margin: calc(-1 * var(--reach)) 0;
+}
+.table.two tbody td:not(:first-child, [data-chosen]) .second a:focus-visible {
+  --clear: calc(var(--reach) + var(--rule));
+  padding-block: calc(var(--reach) - var(--rule)) calc(var(--reach) + var(--rule));
+  margin-block: calc(var(--rule) - var(--reach)) calc(-1 * var(--reach) - var(--rule));
+  outline-offset: calc(-1 * var(--reach));
+}
 @media (width < 1024px) {
   @container (min-width: 700px) {
     .second {
@@ -504,15 +527,12 @@
     .table :is(th, td).leaves {
       display: none;
     }
-    /* A name, and under it a line with a status in it, is as tall as two lines of text. */
     .two tbody td {
-      --cell-pad: calc(
-        (var(--row-two) - var(--hairline) - var(--text-line) - var(--badge)) / 2
-      );
+      --cell-pad: var(--pad-of-two);
       height: var(--row-two);
     }
     /* The name's target stops short of the fact under it, a target's height from the row's
-       upper edge; so does a link on another cell's first line (an invoice's customer). */
+       upper edge; so does a link on another cell's first line (a job's customer). */
     .two tr td:first-child :is(.rowLink, .cellOpen),
     .two tr td:not(:first-child) > a,
     .two tr td:not(:first-child) > .forWide > a {
@@ -521,22 +541,30 @@
       padding: var(--cell-pad) 0 var(--foot);
       margin: calc(-1 * var(--cell-pad)) 0 calc(-1 * var(--foot));
     }
-    /* A link on the second line (an invoice's job) is a full target, as far over its words
-       as under them, whether they take one line or two. */
-    .table tr td .second a {
-      --reach: calc((var(--target) - var(--text-small-line)) / 2);
-      padding: var(--reach) 0;
-      margin: calc(-1 * var(--reach)) 0;
-    }
     /* Of two links in one cell each has its ring round its own line, between the two. */
     .table.two tbody td:not(:first-child, [data-chosen]) a:focus-visible {
       --clear: calc(var(--foot) + var(--rule));
       outline-offset: calc(-1 * var(--foot));
     }
-    .table.two tbody td:not(:first-child, [data-chosen]) .second a:focus-visible {
-      --foot: var(--reach);
-      padding-block: calc(var(--reach) - var(--rule)) calc(var(--reach) + var(--rule));
-      margin-block: calc(var(--rule) - var(--reach)) calc(-1 * var(--reach) - var(--rule));
+  }
+}
+/* A fact with a column of its own from 1,200 px alone (data-table.tsx, `later`): up to
+   there it stands under the first, or is left out, where the others have theirs already. */
+@media (width < 1200px) {
+  @container (min-width: 700px) {
+    .later .second {
+      display: block;
+    }
+    .later .forBoth {
+      display: inline;
+    }
+    .later .forOne,
+    .table :is(th, td).later.leaves {
+      display: none;
+    }
+    .two:has(.later) tbody td {
+      --cell-pad: var(--pad-of-two);
+      height: var(--row-two);
     }
   }
 }
@@ -658,7 +686,12 @@
   }
 }
 
-/* A destructive action asked for and not yet confirmed: its effect, then the two buttons. */
+/* A destructive action asked for and not yet confirmed: its effect, then the two buttons, of
+   a control's size whatever the words around them have (a payment's). */
+.confirm {
+  font-size: var(--text);
+  line-height: var(--text-line);
+}
 .confirm p {
   margin: 0 0 var(--space-3);
   color: var(--ink);
@@ -844,7 +877,7 @@
      columns'. */
   .table:not(.lines) tbody tr:not(.group) {
     display: grid;
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     column-gap: var(--space-2);
   }
@@ -855,13 +888,20 @@
   .table:not(.lines) tbody td:first-child {
     order: 0;
   }
-  .table:not(.lines) tbody td.beside {
-    order: 1;
-    grid-column: 2;
+  /* A name and its status take a line each where they do not fit on one: neither breaks. */
+  .table tr td:first-child:has(> .beside) {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
+  }
+  .beside {
+    display: block;
+    font-size: var(--text-row);
+    line-height: var(--text-row-line);
   }
   .table:not(.lines) tbody td.right {
     order: 2;
-    grid-column: 3;
+    grid-column: 2;
     text-align: right;
   }
   .table tbody td.right.number {
@@ -886,23 +926,15 @@
     tbody
     tr:has(> .right.number:not([data-empty]))
     > :nth-child(1 of .inLine:not([data-empty])) {
-    grid-column: 1 / 3;
-  }
-  .table:not(.lines) tbody tr:has(> .beside:not([data-empty])) > td:first-child {
     grid-column: 1;
   }
   .table tbody :is(td.last, td.action) {
     font-size: var(--text-row-name);
     line-height: var(--text-row-name-line);
   }
-  /* A status of more than one word takes a second line in its badge before it meets what
-     stands at the row's end. */
-  .table:not(.lines) tbody td.beside * {
-    white-space: normal;
-  }
   .table:not(.lines) tbody td.last {
     order: 4;
-    grid-column: 1 / 3;
+    grid-column: 1;
   }
   .table tr td.last > a {
     display: inline-flex;
@@ -912,7 +944,7 @@
   }
   .table:not(.lines) tbody td.action {
     order: 5;
-    grid-column: 3;
+    grid-column: 2;
     justify-self: end;
   }
   .table tr td.action .cellOpen {
@@ -1034,16 +1066,11 @@
     );
   }
 }
-/* No room for a name, its status and an amount on one line: the status goes under the name. */
+/* No room for a name, its status and an amount on one line: the status goes under the name,
+   a short one too, so the rows stay alike. */
 @container not (min-width: 336px) {
-  .table:not(.lines)
-    tbody
-    tr:has(> .right.number:not([data-empty])):has(> .beside:not([data-empty]))
-    > :is(td:first-child, td.beside) {
-    grid-column: 1 / 3;
-  }
-  .table:not(.lines) tbody tr:has(> .beside) > td.right.number {
-    order: 0;
+  .table tr:has(> .right.number:not([data-empty])) .beside {
+    flex-basis: 100%;
   }
 }
 /* Room for seven targets side by side: a week's days share one row, and their names, once,

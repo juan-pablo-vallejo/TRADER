@@ -14,14 +14,15 @@ appId: app.jpteq.trader
     id: "clock-in"
 - assertVisible:
     id: "clock-working"
-# For a second after a saved tap the clock's buttons do nothing (src/sync/today.ts, tapHeld):
-# its mark, which outlasts that, gone first.
-- extendedWaitUntil:
-    notVisible:
-      id: "capture-saved"
-    timeout: 10000
-- tapOn:
-    id: "clock-out"
+# For a second after a saved tap the clock's buttons do nothing (src/sync/today.ts, tapHold):
+# pressed until it asks.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "clock-out"
+      - assertVisible:
+          id: "clock-out-body"
 # The answer takes no press until the sheet has stood for half a second.
 - waitForAnimationToEnd
 - tapOn:

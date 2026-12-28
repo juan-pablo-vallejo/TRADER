@@ -7,6 +7,12 @@
   background: var(--canvas);
   min-height: calc(100dvh - var(--head));
 }
+/* What comes into view stops clear of what stays in view over the page, the header and a bar
+   at a narrow window's foot (theme.css). Each thing's own margins count from there. */
+:root:has(.shell) {
+  scroll-padding: calc(var(--pinned-head) + var(--half-field)) 0
+    calc(var(--at-foot) + var(--half-field));
+}
 /* The skip link: out of sight until it has the focus, then above the header's left edge,
    wherever the page was scrolled to. */
 .skip {
@@ -35,6 +41,11 @@ html:has(dialog[data-whole]) .skip {
 .main:focus {
   outline: none;
 }
+/* Under everything, so nothing moves as it comes and goes. */
+.fresh > p {
+  margin: var(--space-4) 0 0;
+  color: var(--ink-secondary);
+}
 .main {
   padding: var(--space-4) var(--gutter);
   max-width: var(--wide);
@@ -44,14 +55,12 @@ html:has(dialog[data-whole]) .skip {
   /* The data table and Today's board read this column's width, not the viewport's
      (table.module.css, today.module.css). */
   container-type: inline-size;
-  scroll-margin-top: var(--pinned-head);
 }
 /* What the keyboard brings into view stops clear of what stays in view over it, its ring
    too. Under a pointer the page stays where it is. At no weight of its own: a table's row
    and a panel's field say where they stop themselves. */
 :where(.main) :focus-visible {
-  scroll-margin: calc(var(--pinned-head) + var(--pinned-strip) + var(--space-2)) 0
-    var(--space-2);
+  scroll-margin: calc(var(--pinned-strip) + var(--space-2)) 0 var(--space-2);
 }
 /* A page with a strip of filters and a main button counts it, as tall as it stands
    (page-header.tsx). */

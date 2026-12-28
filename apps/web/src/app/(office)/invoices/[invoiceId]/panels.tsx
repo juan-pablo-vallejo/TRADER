@@ -20,6 +20,7 @@ import { cents } from "../../../format";
 import { useStrings } from "../../../i18n";
 import { Note } from "../../../note";
 import { PanelFoot } from "../../../panel-foot";
+import { writeFailed } from "../../../refusal";
 import { SidePanel } from "../../../side-panel";
 import { useTRPC } from "../../../trpc";
 import { useCompanyZone } from "../../../use-company-zone";
@@ -27,8 +28,10 @@ import type { useAsked } from "../../../use-url-filters";
 import { useNarrow } from "../../../use-wide";
 import { uuidv7 } from "../../../uuidv7";
 import { WriteButton } from "../../../write-button";
+import { Parts } from "../../parts";
 import {
   behind,
+  lostWords,
   memoOf,
   newWrite,
   nothingTaken,
@@ -37,6 +40,7 @@ import {
   type PaymentHeld,
   paymentOpened,
   type PaymentTyped,
+  readSince,
   reopened,
   sameAddress,
   samePayment,
@@ -45,7 +49,6 @@ import {
   unanswered,
 } from "../invoices-view";
 import styles from "./invoice.module.css";
-import { Parts } from "./parts";
 
 export type Invoice = inferRouterOutputs<AppRouter>["invoice"]["read"];
 
@@ -75,6 +78,9 @@ type WritePanel<Form> = {
   // Said on the page: a refusal that came after the panel was closed. The next press takes
   // it back.
   onSaid: (told: Told) => void;
+  // No answer came. The panel says so while it is open, and the invoice's step after it; this
+  // is for a page opened since.
+  onLost: (why: string) => void;
 };
 
 // A payment or an email, and what it came to, as the page holds them: among the answers the
@@ -149,6 +155,7 @@ export function PaymentForm({
   onClose,
   onEnd,
   onSaid,
+  onLost,
 }: WritePanel<PaymentTyped>) {
   const { t, f, language } = useStrings();
   const s = t.invoices;
@@ -166,7 +173,7 @@ export function PaymentForm({
   );
   const [byLast, setByLast] = useState(write.sent === null && offered.byLast);
   const [memo, setMemo] = useState(write.sent?.memo ?? "");
-  const [note, setNote] = useState(write.lost ? s.unknownOutcome : null);
+  const [note, setNote] = useState(write.lost ? lostWords(t, write) : null);
   // A refused day and a refused amount, each said under its field. The server's refusal of
   // the amount puts the focus there.
   const [dayRefused, setDayRefused] = useState<string | null>(null);
@@ -197,13 +204,16 @@ export function PaymentForm({
       onError: async (error) => {
         if (nothingTaken(codeOf(error)) && !write.lost) {
           onWrite(settled);
-          return refuse(t.requestFailed);
+          return refuse(writeFailed(t, error));
         }
         onWrite(unanswered);
-        setNote(s.unknownOutcome);
         const now = await readAgain();
         const held = now?.payments.find((p) => p.id === write.id);
-        if (held !== undefined) recorded(held);
+        if (held !== undefined) return recorded(held);
+        if (now !== undefined) onWrite(readSince);
+        const why = now === undefined ? t.requestFailed : s.unknownOutcome;
+        setNote(why);
+        onLost(why);
       },
     }),
   );
@@ -368,13 +378,14 @@ export function SendForm({
   onClose,
   onEnd,
   onSaid,
+  onLost,
 }: WritePanel<string>) {
   const { t, f } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
   const formId = useId();
   const [to, setTo] = useState(write.sent ?? invoice.customerEmail ?? "");
-  const [note, setNote] = useState(write.lost ? s.unknownOutcome : null);
+  const [note, setNote] = useState(write.lost ? lostWords(t, write) : null);
   const refuse = useRefusal(setNote, onSaid);
   const sent = (went: string) =>
     onEnd({ text: s.sendSent, tone: "saved" }, (last) => sameAddress(last, went));
@@ -406,16 +417,20 @@ export function SendForm({
       onError: async (error) => {
         if (nothingTaken(codeOf(error)) && !write.lost) {
           onWrite(settled);
-          return refuse(t.requestFailed);
+          return refuse(writeFailed(t, error));
         }
         onWrite(unanswered);
-        setNote(s.unknownOutcome);
-        const kept = (await readAgain())?.sends.find((x) => x.id === write.id);
+        const now = await readAgain();
+        const kept = now?.sends.find((x) => x.id === write.id);
         if (kept?.outcome === "sent") return sent(kept.recipient);
         if (kept !== undefined) {
           refuse(s.sendFailed);
-          onWrite(() => newWrite(uuidv7()));
+          return onWrite(() => newWrite(uuidv7()));
         }
+        if (now !== undefined) onWrite(readSince);
+        const why = now === undefined ? t.requestFailed : s.unknownOutcome;
+        setNote(why);
+        onLost(why);
       },
     }),
   );

@@ -138,6 +138,68 @@ test("words that scroll under a band, a foot, a sheet's head or a toast are no f
   assert.deepEqual(found(""), ['overlapping: "Marcus Bell" and "Add a shift today"']);
 });
 
+// An iPhone's tree begins with an empty box at the very top, where the status bar stands, and
+// has the keyboard's keys beside the page they cover.
+test("an iPhone's texts are compared, the status bar and the keyboard apart", () => {
+  const text = (id, box, words) => ({
+    attributes: { "resource-id": id, bounds: box, accessibilityText: words },
+    children: [],
+  });
+  const tree = (...children) => ({
+    attributes: { "resource-id": "", bounds: "[0,0][0,0]" },
+    children: [{ attributes: { "resource-id": "", bounds: "[0,0][402,874]" }, children }],
+  });
+  const found = (...children) =>
+    check(fromMaestro(tree(...children), "ios", 1)).map((f) => f.what);
+  const help = text("", "[16,640][240,664]", "Trouble signing in?");
+  assert.deepEqual(found(help, text("", "[200,644][380,668]", "Send another code")), [
+    'overlapping: "Trouble signing in?" and "Send another code"',
+  ]);
+  const keys = {
+    attributes: {
+      "resource-id": "UIKeyboardLayoutStar Preview",
+      bounds: "[0,583][402,816]",
+    },
+    children: [text("", "[136,644][268,698]", "5")],
+  };
+  assert.deepEqual(
+    found(help, keys, text("dictation", "[200,640][268,700]", "Dictate")),
+    [],
+  );
+  assert.deepEqual(
+    found(text("", "[0,4][60,24]", "Carrier"), text("", "[30,6][120,26]", "7:55 AM")),
+    [],
+  );
+});
+
+// A line that reaches past the page's margins to be easier to press, as an iPhone's tree has
+// it once it has scrolled under the band: still there, without its words.
+test("a control whole under the band is not judged, and below it is", () => {
+  const line = (y) => ({
+    attributes: { "resource-id": "", bounds: `[16,${y}][359,${y + 147}]` },
+    children: [
+      {
+        attributes: {
+          "resource-id": "week-refresh",
+          bounds: `[8,${y}][367,${y + 147}]`,
+          accessibilityText: "Updated just now. Check now",
+        },
+        children: [],
+      },
+    ],
+  });
+  const page = (y) => ({
+    attributes: { "resource-id": "", bounds: "[0,0][375,667]" },
+    children: [
+      line(y),
+      { attributes: { "resource-id": "band", bounds: "[0,0][375,167]" }, children: [] },
+    ],
+  });
+  const found = (y) => check(fromMaestro(page(y), "ios", 1)).map((f) => f.what);
+  assert.deepEqual(found(-120), []);
+  assert.deepEqual(found(309), ['past its box: "Updated just now. Check now"']);
+});
+
 // The page that asks for a newer build stands over the tabs, whose words Android still lists.
 test("what a page over the tabs covers is not judged, and is where nothing covers it", () => {
   const text = (id, y, words, read) => ({
@@ -186,6 +248,37 @@ test("a band's words stay put where the tree has them beside it, and only what i
   ]);
 });
 
+test("a control at one side of an Android window is cut by it, but for a tab", () => {
+  const said = (id, bounds) =>
+    check(
+      fromMaestro(
+        {
+          attributes: { "resource-id": "", bounds: "[0,0][640,1386]" },
+          children: [
+            {
+              attributes: {
+                "resource-id": id,
+                bounds,
+                clickable: "true",
+                accessibilityText: "Saved on phone",
+              },
+              children: [],
+            },
+          ],
+        },
+        "android",
+        2,
+      ),
+    ).map((f) => f.what);
+  assert.deepEqual(said("sync-pending", "[32,182][640,338]"), [
+    'cut by the window\'s side: "Saved on phone"',
+  ]);
+  assert.deepEqual(said("sync-pending", "[32,182][608,338]"), []);
+  assert.deepEqual(said("tab-me", "[420,1290][640,1386]"), []);
+  // What lies over the whole window reaches both.
+  assert.deepEqual(said("shade", "[0,0][640,1386]"), []);
+});
+
 test("what the phone says while it waits may end in an ellipsis, other words may not", () => {
   const cut = (text) => {
     const tree = drawn(text);
@@ -195,4 +288,54 @@ test("what the phone says while it waits may end in an ellipsis, other words may
   assert.equal(cut("Sending…"), 0);
   assert.equal(cut("Actualizado a las 9:50 a. m. Revisando…"), 0);
   assert.equal(cut("Whitmore exterior rep…"), 1);
+  // Alone it is a shut band's sign that a count is left out.
+  assert.equal(cut("…"), 0);
+});
+
+test("a text of no height, which keeps a button's room for its dots, is not judged", () => {
+  const cut = (bounds) => {
+    const tree = drawn("Save…");
+    tree.children[0].attributes = { "resource-id": "", bounds, text: "Save…" };
+    return check(fromMaestro(tree, "ios", 1)).length;
+  };
+  assert.equal(cut("[260,281][342,281]"), 0);
+  assert.equal(cut("[260,281][342,301]"), 1);
+});
+
+test("a row that is pressed may reach past its words on both sides alike, its words may not", () => {
+  const said = (row, words) =>
+    check(
+      fromMaestro(
+        {
+          attributes: { "resource-id": "", bounds: "[0,0][402,874]" },
+          children: [
+            {
+              attributes: { "resource-id": "", bounds: "[16,200][386,300]" },
+              children: [
+                {
+                  attributes: {
+                    "resource-id": "week-refresh",
+                    bounds: row,
+                    accessibilityText: "Updated just now. Check now",
+                  },
+                  children: words.map((bounds) => ({
+                    attributes: { "resource-id": "", bounds, text: "Updated just now." },
+                    children: [],
+                  })),
+                },
+              ],
+            },
+          ],
+        },
+        "ios",
+        1,
+      ),
+    ).map((f) => f.what);
+  const past = ['past its box: "Updated just now. Check now"'];
+  assert.deepEqual(said("[8,200][394,300]", ["[16,210][309,256]"]), []);
+  // To one side only, further than the margin allows, or with its words.
+  assert.deepEqual(said("[16,200][394,300]", ["[16,210][309,256]"]), past);
+  assert.deepEqual(said("[4,200][398,300]", ["[16,210][309,256]"]), past);
+  assert.deepEqual(said("[8,200][394,300]", ["[8,210][394,256]"]), past);
+  assert.deepEqual(said("[8,200][394,300]", []), past);
 });

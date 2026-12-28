@@ -88,6 +88,17 @@ export const bearer = (): Promise<Record<string, string>> =>
 // with no signal would otherwise never answer (sign-in-provider.ts).
 export const providerStarted = (): Promise<void> => startedFrom(provider, startAgain);
 
+// The addresses the provider has for whoever is signed in there; null where it cannot say.
+export const providerAddresses = () => {
+  const user = clerkKey === null ? null : getClerkInstance().user;
+  return user == null
+    ? null
+    : {
+        email: user.primaryEmailAddress?.emailAddress ?? null,
+        signInPhone: user.primaryPhoneNumber?.phoneNumber ?? null,
+      };
+};
+
 // A kept session means something only to a build that has its kind of identity.
 const usable = (kept: Session | null): Session | null =>
   kept === null

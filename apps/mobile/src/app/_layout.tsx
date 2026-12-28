@@ -3,11 +3,11 @@
 // where its API is says so and goes no further — never a guess at an address.
 import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
-import { type ErrorBoundaryProps, Stack, usePathname } from "expo-router";
+import { type ErrorBoundaryProps, Stack, usePathname, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { maybeCompleteAuthSession } from "expo-web-browser";
 import { useFonts } from "expo-font";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { AppState } from "react-native";
 
 // The clock by notification's geofencing task, defined at that module's top level: there
@@ -24,7 +24,9 @@ import {
 } from "../report";
 import { StringsProvider } from "../i18n";
 import { startsInFront } from "../launch";
+import { usePageMove } from "../motion";
 import { SessionProvider } from "../session";
+import { clockHold, frontOf } from "../sync/today";
 import { Screen, text } from "../ui/controls";
 import { Fallback } from "../ui/fallback";
 import { Shade } from "../ui/shade";
@@ -39,9 +41,17 @@ maybeCompleteAuthSession();
 function RootLayout() {
   const pathname = usePathname();
   useEffect(() => reportScreen(pathname), [pathname]);
+  // A page in front, told as it is drawn: Today's clock buttons take no press for a second after
+  // it gives way to them (sync/today.ts, tapHold). The tabs tell their own (app/(tabs)/_layout),
+  // which can stand under one.
+  const front = frontOf(useSegments());
+  useLayoutEffect(() => {
+    if (front === "page") clockHold.front(front);
+  }, [front]);
   // The app's font, from inside the app: nothing is drawn before it, so no screen is laid
   // out in one font and shown in another. A font that will not load leaves the phone's.
   const [fontsLoaded, fontsFailed] = useFonts(FONTS);
+  const animation = usePageMove();
   // Started by the phone in the background (launch.ts): no provider and no screen until a
   // person brings the app forward. Once in front it stays mounted.
   const [inFront, setInFront] = useState(() => startsInFront(AppState.currentState));
@@ -65,7 +75,7 @@ function RootLayout() {
     <StringsProvider>
       <SessionProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }} />
+        <Stack screenOptions={{ headerShown: false, animation }} />
         <Shade />
       </SessionProvider>
     </StringsProvider>
@@ -91,8 +101,10 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
     <Fallback
       testID="app-failed"
       code="TRADER"
-      title="Something went wrong. · Algo salió mal."
-      body="Nothing on this phone was lost. Try again. · No se perdió nada en este teléfono. Inténtalo de nuevo."
+      title={"Something went wrong.\nAlgo salió mal."}
+      body={
+        "Nothing on this phone was lost. Try again.\nNo se perdió nada en este teléfono. Inténtalo de nuevo."
+      }
       action={{ label: "Try again · Intentar de nuevo", onPress: () => void retry() }}
       reference={`Reference · Referencia: ${failureReference(reported, error)}`}
     />

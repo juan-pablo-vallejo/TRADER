@@ -1,9 +1,10 @@
 // What Me works out apart from the screen: the contact phone's loading, the language's two
-// sides, and the addresses a person signs in with.
+// sides, and the addresses a person signs in with, before the server has said them too.
 // Pure but for the fetch it is handed, so it is tested with nothing of a device beneath it.
 import { shownSignInPhone } from "@trader/api/contract";
 
 import type { Language } from "./i18n/catalog";
+import type { Session } from "./session";
 
 // What the server answers for Me: the person's own name and contact phone, and the sign-in
 // addresses and role, which only the office changes.
@@ -57,7 +58,8 @@ export type SignInRow = {
   value: string;
   changedBy: "office" | "support";
 };
-export function signInRows(contact: Contact): SignInRow[] {
+type Addresses = Pick<Contact, "email" | "signInPhone">;
+export function signInRows(contact: Addresses & Pick<Contact, "role">): SignInRow[] {
   const changedBy = contact.role === "admin" ? "support" : "office";
   const rows: SignInRow[] = [];
   if (contact.signInPhone !== null)
@@ -65,4 +67,26 @@ export function signInRows(contact: Contact): SignInRow[] {
   if (contact.email !== null)
     rows.push({ kind: "email", value: contact.email, changedBy });
   return rows;
+}
+
+// The rows that will stand there, for their room until the server has said them: nothing under
+// them moves as it does. The identity provider knows both addresses of whoever is signed in
+// (session.tsx, providerAddresses). The development identity knows the one that was typed:
+// beside an email the demo's workers have a number and its admin has none (packages/api,
+// demo/content.ts), and nobody comes in by a number who has an email. Known by neither, a
+// person has a number alone, as most are invited. Any number is as wide as another.
+const ANY_NUMBER = "+14015550100";
+export function awaitedRows(
+  role: Contact["role"],
+  session: Session | null | undefined,
+  provider: Addresses | null,
+): SignInRow[] {
+  const typed = session?.kind === "dev" && "email" in session ? session.email : null;
+  return signInRows({
+    role,
+    ...(provider ?? {
+      email: typed,
+      signInPhone: typed !== null && role === "admin" ? null : ANY_NUMBER,
+    }),
+  });
 }

@@ -15,7 +15,13 @@ import { en } from "../../../i18n/en";
 import { LoadingRows } from "../../../loading-rows";
 import { ToneIcon } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
-import { billedOn, daysShown, recordedOn, type DraftLine } from "../invoices-view";
+import {
+  billedOn,
+  daysInAll,
+  daysShown,
+  recordedOn,
+  type DraftLine,
+} from "../invoices-view";
 import styles from "./invoice.module.css";
 
 // An invoice's own words, English whatever the office's language, as the customer reads
@@ -145,7 +151,7 @@ export function JobHours({
           </ul>
           {shown.length < labor.length && (
             <button type="button" className={controls.textAction} onClick={showAll}>
-              {s.showDays(labor.length)}
+              {s.showDays(daysInAll(labor))}
             </button>
           )}
         </div>

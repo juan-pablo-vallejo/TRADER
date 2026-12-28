@@ -10,12 +10,14 @@ import {
   type PointerEvent,
   type ReactNode,
   useContext,
+  useEffect,
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
 
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
+import { DOUBLE_TAP_MS } from "./press";
 import styles from "./side-panel.module.css";
 
 export type Panel = {
@@ -26,6 +28,9 @@ export type Panel = {
   close: () => void;
   // Does what would lose what is typed, once the person agrees where something is.
   leave: (go: () => void) => void;
+  // A form stands open in the panel, a correction or a fact's choice: Escape closes it first,
+  // with its own `cancel`. What it returns is called once the form is gone.
+  opens: (cancel: () => void) => () => void;
   // An act was confirmed, by the button given: what its own part held typed is sent.
   acted: (from: Element | null) => void;
   // An act asks: the question standing before it is withdrawn, and Escape answers this one
@@ -34,6 +39,21 @@ export type Panel = {
   ask: (cancel: (back: boolean) => void) => () => void;
 };
 export const PanelContext = createContext<Panel | null>(null);
+
+// For a form inside a panel, which closes without the panel: Escape is its Cancel. Null for
+// one that has none of its own.
+export function useCancels(cancel: (() => void) | null) {
+  const opens = useContext(PanelContext)?.opens;
+  const now = useRef(cancel);
+  useEffect(() => {
+    now.current = cancel;
+  });
+  const own = cancel !== null;
+  useEffect(() => {
+    if (!own || opens === undefined) return;
+    return opens(() => now.current?.());
+  }, [own, opens]);
+}
 
 // The buttons of a panel's one open form, in one row: the main button, named by `form` when
 // it is a form's; Cancel; what the last press came to; and at the row's end the act that
@@ -59,6 +79,7 @@ export function PanelFoot({
 }) {
   const { t } = useStrings();
   const panel = useContext(PanelContext);
+  useCancels(onCancel ?? null);
   if (panel === null || panel.row === null) return null;
   return createPortal(
     <div className={styles.row}>
@@ -80,9 +101,6 @@ export function PanelFoot({
     panel.row,
   );
 }
-
-// Two quick taps of a finger, at the most this far apart in ms.
-const DOUBLE_TAP_MS = 500;
 
 // Tells the second press of a double click, or of two quick taps, from an answer: a
 // question's own button may just have come to stand under it. A browser counts a mouse's

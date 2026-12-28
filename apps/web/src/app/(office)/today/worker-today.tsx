@@ -34,6 +34,7 @@ export function WorkerToday() {
   const now = useNow(read.data?.serverNow.getTime());
   const today =
     read.data === undefined || now === undefined ? undefined : todayOf(read.data, now);
+  const failed = blocking([read]) !== undefined;
   return (
     <>
       <PageHeader
@@ -45,19 +46,22 @@ export function WorkerToday() {
             <StatusBadge tone="neutral" label={t.worker.onBreak} />
           ) : undefined
         }
-        factPending
+        factPending={failed}
+        factFailed={failed}
         fact={
-          today === undefined
+          failed
             ? undefined
-            : { label: t.worker.workedToday, value: f.duration(today.workedMs) }
+            : {
+                label: t.worker.workedToday,
+                value: today === undefined ? "" : f.duration(today.workedMs),
+                awaited: today === undefined,
+              }
         }
       />
       <div className={styles.column}>
         {read.isPending ? (
           <LoadingRows rows={4} />
-        ) : blocking([read]) !== undefined ||
-          read.data === undefined ||
-          today === undefined ? (
+        ) : failed || read.data === undefined || today === undefined ? (
           <Failure error={read.error} onRetry={() => void read.refetch()} />
         ) : (
           <>

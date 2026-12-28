@@ -4,23 +4,26 @@
 // and the title at its foot; then the page's words; and at the foot of the screen its two
 // answers, Not now first and the one that leads to the prompt, in red, last. At the phone's
 // largest text the words need the room: the band is its title alone and the answers follow
-// the words, so neither is reached before what it answers has been read.
+// the words, so neither is reached before what it answers has been read. Nor by the second of two
+// quick presses: the page comes up under the finger, and its answers wait as a sheet's do
+// (ui/sheet.tsx, SheetAct).
 //
 // `Disclosure` is the two whose words are fixed (i18n/catalog.ts): with what the phone will
 // ask for where the page leads to more than one prompt; and after a refusal, what the phone
 // did not allow, first, and the way to its settings.
-import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
-import { color, grows, icon, size, space } from "../theme";
+import { color, icon, size, space } from "../theme";
 import { Band, type Sign } from "./band";
-import { Button, Labelled, Page, Screen, text } from "./controls";
+import { Labelled, Page, Screen, text } from "./controls";
 import { useFootRoom } from "./foot";
+import { Icon } from "./icon";
 import { NoticeBox, noticeText } from "./notice";
 import { Card, Row } from "./rows";
+import { SheetAct } from "./sheet";
 import { Text } from "./text";
 
 export type Answer = {
@@ -54,9 +57,9 @@ export function AskPage({
   const room = useFootRoom();
   const answers = (
     <>
-      <Button kind="secondary" {...no} />
-      {between != null && <Button kind="secondary" {...between} />}
-      <Button {...yes} />
+      <SheetAct kind="secondary" {...no} />
+      {between != null && <SheetAct kind="secondary" {...between} />}
+      <SheetAct {...yes} />
     </>
   );
   return (
@@ -191,13 +194,7 @@ function Asks({
       >
         <Text style={[text.body, styles.asked]}>{label}</Text>
         <View style={styles.mark}>
-          <Ionicons
-            name={allowed ? "checkmark" : "flag"}
-            size={icon.small}
-            color={ink}
-            allowFontScaling
-            maxFontSizeMultiplier={grows.mark}
-          />
+          <Icon name={allowed ? "checkmark" : "flag"} size={icon.small} color={ink} />
           <Text style={[text.secondary, { color: ink }]}>{word}</Text>
         </View>
       </Row>

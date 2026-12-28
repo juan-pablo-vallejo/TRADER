@@ -29,12 +29,13 @@ export function ClerkSignOut({ className }: { className: string | undefined }) {
   );
 }
 
-// A read was refused for want of a user (session-gate.tsx). Nobody signed in at Clerk: the
+// A call was refused for want of a user (session-gate.tsx). Nobody signed in at Clerk: the
 // office leaves. Somebody is: the browser may have sent a session token a moment too old, as
 // a laptop that slept does, so a fresh one is asked for and `me.get` with it. Answered, the
-// refused reads are asked again and the person's screen stays; refused again, no company has
-// added them, or the office took their access away, and the page they go to says so.
-export function ClerkRefusal({ leave }: { leave: () => void }) {
+// refused reads are asked again and the person's screen stays, a refused write's with what was
+// typed; refused again, no company has added them, or the office took their access away, and
+// the page they go to says so.
+export function ClerkRefusal({ leave, stay }: { leave: () => void; stay: () => void }) {
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const queryClient = useQueryClient();
   const trpc = useTRPC();
@@ -60,9 +61,10 @@ export function ClerkRefusal({ leave }: { leave: () => void }) {
         void queryClient.refetchQueries({
           predicate: (query) => codeOf(query.state.error) === "UNAUTHORIZED",
         });
+        stay();
       }
     })();
-  }, [isLoaded, isSignedIn, getToken, leave, queryClient, trpc]);
+  }, [isLoaded, isSignedIn, getToken, leave, stay, queryClient, trpc]);
   return null;
 }
 

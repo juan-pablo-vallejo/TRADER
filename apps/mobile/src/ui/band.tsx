@@ -3,9 +3,9 @@
 // one thing at its right end (the sync chip, or how old an admin's answer is), and under it
 // the screen's main fact, as Today's clock or Week's next shift. While the page is scrolled it
 // is shut to one (ui/band-frame.tsx): the title, smaller, and the chip, or where there is none
-// the fact. A page that asks for a permission has a tall one, a sign of what it asks for in
-// its free part and the title at its foot.
-import { Ionicons } from "@expo/vector-icons";
+// the fact; a worker's Today keeps the running clock there, in the title's place. A page that
+// asks for a permission has a tall one, a sign of what it asks for in its free part and the
+// title at its foot.
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useState } from "react";
 import { Platform, type StyleProp, StyleSheet, type TextStyle, View } from "react-native";
@@ -15,6 +15,7 @@ import { NBSP } from "../format";
 import { signSize, useLayout } from "../layout";
 import { color, grows, size, space, type } from "../theme";
 import { useBandFrame } from "./band-frame";
+import { Icon, type IconName } from "./icon";
 import { Text } from "./text";
 
 export type Sign = keyof typeof SIGNS;
@@ -23,7 +24,7 @@ const SIGNS = {
   finger: "finger-print-outline",
   location: "location-outline",
   bell: "notifications-outline",
-} as const satisfies Record<string, keyof typeof Ionicons.glyphMap>;
+} as const satisfies Record<string, IconName>;
 // The face inside its frame, as a part of the frame's width.
 const FACE = 0.48;
 
@@ -40,14 +41,15 @@ function SignMark({ sign }: { sign: Sign }) {
       importantForAccessibility="no-hide-descendants"
     >
       {side !== null && (
-        <Ionicons name={SIGNS[sign]} size={side} color={color.onBrandNavySoft} />
+        <Icon name={SIGNS[sign]} size={side} color={color.onBrandNavySoft} most={null} />
       )}
       {side !== null && sign === "face" && (
         <View style={styles.face}>
-          <Ionicons
+          <Icon
             name="happy-outline"
             size={side * FACE}
             color={color.onBrandNavySoft}
+            most={null}
           />
         </View>
       )}
@@ -58,11 +60,15 @@ function SignMark({ sign }: { sign: Sign }) {
 export function Band({
   title,
   beside,
+  shutTo,
   sign,
   children,
 }: {
   title: string;
   beside?: ReactNode;
+  // What a shut band keeps of Today: how the clock stands, in words after its title that are
+  // there whole or not at all; and a clock that runs, in the title's place, naming the page too.
+  shutTo?: { words: string; clock?: ReactNode };
   // On a tall band (ui/controls.tsx, Screen's `tall`).
   sign?: Sign;
   children?: ReactNode;
@@ -88,14 +94,23 @@ export function Band({
     >
       <StatusBar style="light" />
       {sign !== undefined && <SignMark sign={sign} />}
-      <View style={styles.row}>
-        <Text
-          style={[styles.title, shut && styles.titleShut]}
-          accessibilityRole="header"
-          maxFontSizeMultiplier={grows.display}
-        >
-          {title}
-        </Text>
+      <View style={[styles.row, shut && beside ? styles.one : null]}>
+        {(shut && shutTo?.clock) || (
+          <Text
+            style={[styles.title, shut && styles.titleShut]}
+            accessibilityRole="header"
+            maxFontSizeMultiplier={grows.display}
+          >
+            {title}
+          </Text>
+        )}
+        {shut && shutTo !== undefined && (
+          <View aria-hidden={shutTo.clock !== undefined} style={styles.whole}>
+            {/* As high as the line: words with no room beside it wrap out of sight below. */}
+            <View style={styles.high} />
+            <Text style={styles.words}>{shutTo.words}</Text>
+          </View>
+        )}
         {beside || (shut && children)}
       </View>
       {!huge && !shut && children}
@@ -162,6 +177,19 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "android" && type.displayAndroid),
   },
   titleShut: { fontSize: type.title.fontSize, lineHeight: type.title.lineHeight },
+  // With the chip at its end the line is one: the chip's words give way (ui/sync-chip.tsx).
+  one: { flexWrap: "nowrap" },
+  // Clipped, and its words measured at their full width: none is broken to fit.
+  whole: {
+    flex: 1,
+    height: size.target,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    overflow: "scroll",
+  },
+  high: { height: size.target },
+  words: { ...(type.secondary as TextStyle), color: color.onBrandNavySoft },
   fact: { ...(type.body as TextStyle), color: color.onAction },
   factShut: {
     ...(type.body as TextStyle),

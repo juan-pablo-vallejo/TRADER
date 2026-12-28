@@ -93,8 +93,9 @@ export const underSignIn = <T>(view: Kept<T>, refused: boolean): Kept<T> =>
 // of when the answer kept under it is. Why stands first, apart: that the phone has no
 // connection, only where the phone itself says so; else that the office's system did not
 // answer, which is all that is known before the phone has said either. A sign-in the server
-// refused is neither. With no answer kept: the screen's own sentence that it needs a
-// connection, or the one Today says of a refused sign-in with nothing loaded.
+// refused is neither. With no answer kept: the same, and that nothing is shown until there is
+// one, on a phone without a connection in the screen's own sentence; or the one Today says of a
+// refused sign-in with nothing loaded.
 export function cardWords(
   card: {
     // The server would not take this sign-in, and whether the phone has a connection, null
@@ -111,7 +112,10 @@ export function cardWords(
 ): { first: string | null; rest: string } {
   const { refused, at } = card;
   if (at === null) {
-    return { first: null, rest: refused ? t.today.nothingLoaded.signIn : card.nothing };
+    if (refused) return { first: null, rest: t.today.nothingLoaded.signIn };
+    return card.online === false
+      ? { first: null, rest: card.nothing }
+      : { first: t.kept.noAnswer, rest: t.kept.nothing };
   }
   const stood = asItStood(at, card.now, card.timeZone, card.language, t.kept);
   if (refused) return { first: null, rest: `${t.sheet.signInEnded} ${stood}` };
@@ -120,7 +124,8 @@ export function cardWords(
     : { first: t.kept.noAnswer, rest: stood };
 }
 
-// Why a button that changes something is greyed under such a card: the card's own reason.
+// Why a button that changes something is greyed under such a card: what follows from the
+// card's own reason.
 export const greyedWhy = (
   { refused, online }: { refused: boolean; online: boolean | null },
   t: Pick<Catalog, "kept" | "today">,
@@ -129,7 +134,7 @@ export const greyedWhy = (
     ? t.today.nothingLoaded.signIn
     : online === false
       ? t.kept.needsConnection
-      : t.kept.noAnswer;
+      : t.kept.needsAnswer;
 
 type Entry = {
   value: unknown;

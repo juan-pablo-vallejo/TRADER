@@ -49,6 +49,15 @@
     translate: var(--off);
   }
 }
+/* Of something left since, a line for each. It stands where the page's own message does, and
+   waits for that one to go. */
+.late {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+:is(body, dialog):has(> .toast:not(.late, [data-leaving])) > .late {
+  visibility: hidden;
+}
 /* Its buttons keep together, whether beside the words or under them. */
 .buttons {
   display: flex;

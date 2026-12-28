@@ -13,6 +13,7 @@ import {
   daysShown,
   draftMain,
   draftOf,
+  lostWords,
   maybeStored,
   newWrite,
   nothingTaken,
@@ -20,6 +21,8 @@ import {
   paidAhead,
   paymentOpened,
   payingFrom,
+  daysInAll,
+  readSince,
   recordedOn,
   reopened,
   sameAddress,
@@ -32,6 +35,7 @@ import {
   takesStored,
   unanswered,
 } from "../src/app/(office)/invoices/invoices-view";
+import { NO_CONNECTION } from "../src/app/error-code";
 import { en } from "../src/app/i18n/en";
 import { es } from "../src/app/i18n/es";
 
@@ -55,24 +59,22 @@ describe("the list's Not sent", () => {
 describe("where an invoice stands", () => {
   const sent = { outcome: "sent" } as const;
   const failed = { outcome: "failed" } as const;
-  const paid = [{}];
 
   it("has one step that comes next at the most: sending it, then recording what is paid", () => {
     for (const status of ["issued", "partly_paid", "overdue"] as const) {
-      const payments = status === "partly_paid" ? paid : [];
-      expect(stepsOf({ status, sends: [], payments })).toEqual({
+      expect(stepsOf({ status, sends: [] })).toEqual({
         next: "send",
         sent: "next",
         paid: "later",
       });
-      expect(stepsOf({ status, sends: [failed], payments })).toEqual({
+      expect(stepsOf({ status, sends: [failed] })).toEqual({
         next: "send",
         sent: "refused",
         paid: "later",
       });
       // One that went counts, whatever became of the others.
       for (const sends of [[sent], [failed, sent], [sent, failed]])
-        expect(stepsOf({ status, sends, payments })).toEqual({
+        expect(stepsOf({ status, sends })).toEqual({
           next: "record",
           sent: "done",
           paid: "next",
@@ -81,13 +83,13 @@ describe("where an invoice stands", () => {
   });
 
   it("asks nothing more of a paid one, sent or never sent", () => {
-    const invoice = { status: "paid", payments: paid } as const;
-    expect(stepsOf({ ...invoice, sends: [sent] })).toEqual({
+    const status = "paid" as const;
+    expect(stepsOf({ status, sends: [sent] })).toEqual({
       next: null,
       sent: "done",
       paid: "done",
     });
-    expect(stepsOf({ ...invoice, sends: [] })).toEqual({
+    expect(stepsOf({ status, sends: [] })).toEqual({
       next: null,
       sent: "later",
       paid: "done",
@@ -95,13 +97,13 @@ describe("where an invoice stands", () => {
   });
 
   it("promises nothing of a void one", () => {
-    const invoice = { status: "void", payments: [] } as const;
-    expect(stepsOf({ ...invoice, sends: [] })).toEqual({
+    const status = "void" as const;
+    expect(stepsOf({ status, sends: [] })).toEqual({
       next: null,
       sent: "over",
-      paid: null,
+      paid: "over",
     });
-    expect(stepsOf({ ...invoice, sends: [sent], payments: paid })).toEqual({
+    expect(stepsOf({ status, sends: [sent] })).toEqual({
       next: null,
       sent: "done",
       paid: "over",
@@ -139,6 +141,15 @@ describe("the days of a job's hours on its draft", () => {
     });
     expect(recordedOn([day("2026-12-12", 0, 1)])).toBeNull();
     expect(recordedOn([])).toBeNull();
+  });
+
+  it("are named by their number only where that is the number the hours are of", () => {
+    expect(daysInAll(labor)).toBe(5);
+    expect(daysInAll([...labor, day("2026-12-12", 0, 1)])).toBeNull();
+    expect([en, es].map((t) => t.invoices.showDays(null))).toEqual([
+      "Show all days",
+      "Ver todos los días",
+    ]);
   });
 });
 
@@ -225,6 +236,15 @@ describe("a payment or an email whose answer was lost", () => {
     expect(again).toEqual({ ...newWrite("a"), sent: { paid: "90.00" }, lost: true });
   });
 
+  it("says that the invoice was read again only where that read came", () => {
+    const lost = unanswered(sending(newWrite("a"), typed));
+    expect(lostWords(en, lost)).toBe(en.requestFailed);
+    expect(lostWords(en, readSince(lost))).toBe(en.invoices.unknownOutcome);
+    // Pressed again, and lost again.
+    const twice = unanswered(sending(readSince(lost), typed));
+    expect(lostWords(es, twice)).toBe(es.requestFailed);
+  });
+
   it("starts another once the invoice lists it", () => {
     const lost = unanswered(sending(newWrite("a"), typed));
     expect(reopened(lost, ["a"], () => "b")).toEqual(newWrite("b"));
@@ -248,8 +268,8 @@ describe("a payment or an email whose answer was lost", () => {
     expect(behind(unanswered(sending(newWrite("a"), typed)), [])).toBe(false);
   });
 
-  it("is refused outright only by an answer that names the refusal", () => {
-    for (const code of ["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN"]) {
+  it("is refused outright only by an answer that names the refusal, or if it was never sent", () => {
+    for (const code of ["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", NO_CONNECTION]) {
       expect(nothingTaken(code)).toBe(true);
     }
     // No answer, or the server's own failure.

@@ -11,23 +11,32 @@
 // invoices, with its details beside them, or under them where the window is narrow. Edit opens
 // the job's panel (job-editor.tsx) over this page.
 import { pinUrl, whatsAppLink } from "@trader/api/contract";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
 
 import controls from "../../../controls.module.css";
 import { DataTable, type Column } from "../../../data-table";
-import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../../failure";
+import {
+  codeOf,
+  EmptyState,
+  Failure,
+  RefreshFailed,
+  useBlocking,
+} from "../../../failure";
 import { FootBar } from "../../../foot-bar";
 import { hours, signInPhone } from "../../../format";
 import { useStrings } from "../../../i18n";
+import { useSayNo } from "../../../late-words";
 import { LoadingRows } from "../../../loading-rows";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
+import { writeFailed } from "../../../refusal";
 import { StatusBadge } from "../../../status-badge";
 import { INVOICE_LOOK, JOB_LOOK } from "../../../status-look";
 import { useTRPC } from "../../../trpc";
+import { useOnScreen } from "../../../use-on-screen";
 import { usePanel } from "../../../use-url-filters";
 import { uuidv7 } from "../../../uuidv7";
 import { HoursLine } from "../hours-line";
@@ -49,35 +58,59 @@ export function JobScreen({ jobId }: { jobId: string }) {
   const trpc = useTRPC();
   const router = useRouter();
   const read = useQuery(trpc.job.read.queryOptions({ jobId }));
+  // A list that was read before knows its name, its state and whose it is.
+  const lists = useQuery(trpc.job.list.queryOptions(undefined, { enabled: false }));
+  const failed = useBlocking([read]);
   const customers = useCustomers();
   const panel = usePanel(EDITING);
   const [note, setNote] = useState<string | null>(null);
   const invoicesHeading = useRef<HTMLHeadingElement>(null);
   // The draft's id, kept while the page is open: a press sent again is the same draft.
   const [draftId] = useState(uuidv7);
+  const queryClient = useQueryClient();
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
   const draft = useMutation(
     trpc.invoice.create.mutationOptions({
       onSuccess: (answer) => {
-        if (answer.result === "rejected") {
-          setNote(t.requestFailed);
-          return;
-        }
-        router.push(`/invoices/${draftId}`);
+        if (answer.result === "rejected")
+          return sayNo(s.createInvoice, t.requestFailed, setNote);
+        // The page left by then, it takes nobody to the draft: the list has it.
+        if (onScreen()) router.push(`/invoices/${draftId}`);
+        else void queryClient.invalidateQueries(trpc.invoice.pathFilter());
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(s.createInvoice, writeFailed(t, error), setNote),
     }),
   );
   const back = <BackTo list="/jobs" name={t.nav.jobs} record={jobId} />;
-  if (read.isPending) {
+  type Known = NonNullable<typeof lists.data>[number];
+  const headOf = (job: Pick<Known, "name" | "status" | "customer">) => ({
+    title: job.name,
+    badge: <StatusBadge {...JOB_LOOK[job.status]} label={t.jobStatus[job.status]} />,
+    under: (
+      <Link href={`/customers?customer=${job.customer.id}`}>{job.customer.name}</Link>
+    ),
+  });
+  if (failed === undefined && read.isPending) {
+    const known = lists.data?.find((job) => job.id === jobId);
     return (
       <>
-        <PageHeader above={back} factPending={2} />
+        <PageHeader
+          above={back}
+          {...(known === undefined
+            ? { titles: <h1 className="visually-hidden">{t.job}</h1> }
+            : headOf(known))}
+          facts={[
+            { label: s.thisWeek, value: "", awaited: true },
+            { label: s.toDate, value: "", awaited: true },
+          ]}
+        />
         <LoadingRows />
       </>
     );
   }
-  if (blocking([read]) !== undefined || read.data === undefined) {
-    const gone = codeOf(read.error) === "FORBIDDEN";
+  if (failed !== undefined || read.data === undefined) {
+    const gone = codeOf(failed?.error) === "FORBIDDEN";
     return (
       <>
         {gone && <title>{`${s.gone} · TRADER`}</title>}
@@ -85,7 +118,7 @@ export function JobScreen({ jobId }: { jobId: string }) {
         {gone ? (
           <EmptyState text={t.fallback.notFoundBody} />
         ) : (
-          <Failure error={read.error} onRetry={() => void read.refetch()} />
+          <Failure error={failed?.error} onRetry={() => failed?.again()} />
         )}
       </>
     );
@@ -281,17 +314,15 @@ export function JobScreen({ jobId }: { jobId: string }) {
       <title>{`${job.name} · ${t.nav.jobs} · TRADER`}</title>
       <PageHeader
         above={back}
-        title={job.name}
-        badge={<StatusBadge {...JOB_LOOK[job.status]} label={t.jobStatus[job.status]} />}
-        under={
-          <Link href={`/customers?customer=${job.customer.id}`}>{job.customer.name}</Link>
-        }
+        {...headOf(job)}
         facts={[
           { label: s.thisWeek, value: t.hoursValue(hours(page.hours.week)) },
           { label: s.toDate, value: t.hoursValue(hours(page.hours.toDate)) },
         ]}
       />
       <RefreshFailed reads={[read]} />
+      {/* Why no invoice was made: over the steps and the invoices, whichever has the button. */}
+      <Note text={note} />
 
       <section aria-labelledby="job-steps" className={styles.steps}>
         <h2 id="job-steps" className="visually-hidden">
@@ -326,7 +357,6 @@ export function JobScreen({ jobId }: { jobId: string }) {
           <div className={styles.end}>{main ? <FootBar>{end}</FootBar> : end}</div>
         )}
       </section>
-      <Note text={note} />
 
       <div className={styles.columns}>
         <div className={styles.column}>
@@ -337,6 +367,7 @@ export function JobScreen({ jobId }: { jobId: string }) {
               </h2>
             </div>
             <DataTable
+              className={styles.people}
               caption={s.people}
               columns={people}
               rows={page.people}

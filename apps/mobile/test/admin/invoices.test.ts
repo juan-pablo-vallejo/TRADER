@@ -457,8 +457,6 @@ describe("a request the server would not read", () => {
   it("is not what any other failure is: whether it was taken is not known", async () => {
     for (const [lost, said] of [
       [error("INTERNAL_SERVER_ERROR"), "failed"],
-      // Nothing of this try was taken; an earlier one under the id may have been.
-      [error("UNAUTHORIZED"), "sign_in"],
       [new TypeError("Network request failed"), "failed"],
       [undefined, "failed"],
     ] as const) {
@@ -470,7 +468,54 @@ describe("a request the server would not read", () => {
       expect(sendVerdict(undefined, came.error)).toBe(said);
       expect(paymentProblem(undefined, came.error)).toBe(said);
       expect(writes.open("invoice", [])).toEqual({ id: "id", form: "a@b.co" });
+      expect(writes.unanswered("invoice", "id")).toBe(true);
     }
+  });
+});
+
+// The server's word that it wrote nothing: "No answer came back" was said of it.
+describe("a try whose sign-in the server refuses", () => {
+  const ended = Object.assign(new Error("ended"), { data: { code: "UNAUTHORIZED" } });
+  const invoice = "dana invoice-17";
+  const acts = () => {
+    let n = 0;
+    return createWrites<string>(() => `id-${++n}`);
+  };
+
+  it("is answered: the same id is there for the next, and nothing may be on record", async () => {
+    const writes = acts();
+    const { id } = writes.open(invoice, []);
+    const came = await writes.send(invoice, { id, form: "75" }, () =>
+      Promise.reject(ended),
+    );
+    expect(came).toMatchObject({ answer: undefined, next: id, late: false });
+    expect(sendVerdict(undefined, came.error)).toBe("sign_in");
+    expect(paymentProblem(undefined, came.error)).toBe("sign_in");
+    expect(writes.unanswered(invoice, id)).toBe(false);
+    expect(writes.open(invoice, [])).toEqual({ id, form: null });
+  });
+
+  it("tells nothing of a try before it that got no answer: that one may be on record", async () => {
+    const writes = acts();
+    const { id } = writes.open(invoice, []);
+    await writes.send(invoice, { id, form: "75" }, () =>
+      Promise.reject(new Error("lost")),
+    );
+    await writes.send(invoice, { id, form: "80" }, () => Promise.reject(ended));
+    expect(writes.unanswered(invoice, id)).toBe(true);
+    expect(writes.open(invoice, [])).toEqual({ id, form: "75" });
+  });
+
+  it("is its admin's, and gives whoever else signs in nothing", async () => {
+    const writes = acts();
+    const { id } = writes.open(invoice, []);
+    await writes.send(invoice, { id, form: "75" }, () =>
+      Promise.reject(new Error("lost")),
+    );
+    const other = writes.open("marcus invoice-17", []);
+    expect(other.form).toBeNull();
+    expect(other.id).not.toBe(id);
+    expect(writes.unanswered("marcus invoice-17", id)).toBe(false);
   });
 });
 

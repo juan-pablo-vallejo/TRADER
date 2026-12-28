@@ -5,12 +5,7 @@
 // tab all ask it, and two forms of one page that ask the same ask it once (leave-guard.ts).
 import { useEffect } from "react";
 
-import {
-  askOnLinks,
-  browserNavigation,
-  guardLeaving,
-  guardTraversal,
-} from "./leave-guard";
+import { askOnLinks, guardLeaving } from "./leave-guard";
 
 export function useUnsaved(dirty: boolean, question: string): void {
   useEffect(() => {
@@ -18,20 +13,7 @@ export function useUnsaved(dirty: boolean, question: string): void {
     const lifts = [
       guardLeaving(() => window.confirm(question), { question }),
       askOnLinks(),
-      backs(),
     ];
     return () => lifts.forEach((lift) => lift());
   }, [dirty, question]);
-}
-
-// One listener for Back and Forward, for as long as any form of the page is changed.
-let forms = 0;
-let lift: () => void = () => undefined;
-function backs(): () => void {
-  forms += 1;
-  if (forms === 1) lift = guardTraversal(browserNavigation(), () => window.location.href);
-  return () => {
-    forms -= 1;
-    if (forms === 0) lift();
-  };
 }

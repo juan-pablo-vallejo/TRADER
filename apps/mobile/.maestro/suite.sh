@@ -574,7 +574,8 @@ done
 section_done $? "admin-invoices"
 set -e
 fi
-if want biometric biometric-largest-text social biometric-key-set biometric-key-refused; then
+if want biometric biometric-largest-text not-now-twice social biometric-key-set \
+  biometric-key-refused; then
 set +e
 (
 set -e
@@ -584,6 +585,14 @@ flow biometric fresh allow $LUIS
 text_size largest
 flow biometric-largest-text fresh allow $TOM
 text_size default
+# A worker for this flow alone, with a shift now, so Today has a Clock in to press.
+TWICE=not.now@demo.invalid
+sql "insert into users (company_id, name, role, email)
+     select company_id, 'Not Now', 'worker', '$TWICE' from users
+     where email = '$OFFICE';"
+shift_now $TWICE
+flow not-now-twice fresh allow $TWICE
+expect "two presses on Not now clock nobody in" "$(events_of $TWICE)" 0
 flow social fresh allow $LUIS
 flow biometric-key-set fresh allow $OMAR
 sql "update users set deactivated_at = now() where email = '$OMAR';"
@@ -599,7 +608,7 @@ flow biometric-key-refused resume
 # By number: every demo person is bound to their email by now, so one is invited by number
 # alone, as the office would, and the number binds them.
 )
-section_done $? "biometric biometric-largest-text social biometric-key-set biometric-key-refused"
+section_done $? "biometric biometric-largest-text not-now-twice social biometric-key-set biometric-key-refused"
 set -e
 fi
 if want sign-in-number add-email; then

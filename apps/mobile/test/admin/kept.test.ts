@@ -367,20 +367,28 @@ describe("the card over an admin's screen that could not be read", () => {
     }
   });
 
-  it("is the screen's own sentence with nothing kept, whatever the phone says", () => {
-    for (const reading of [OFF, ON, UNSAID]) {
-      expect(words("en", null, reading)).toBe(en.adminToday.offline);
-      expect(words("es", null, reading)).toBe(es.adminToday.offline);
+  // The failure: with the office's system down, an invoice never read said "An invoice needs a
+  // connection" over a button that said the system did not answer.
+  it("with nothing kept asks for a connection only of a phone that has none", () => {
+    expect(words("en", null, OFF)).toBe(en.adminToday.offline);
+    expect(words("es", null, OFF)).toBe(es.adminToday.offline);
+    for (const reading of [ON, UNSAID]) {
+      expect(words("en", null, reading)).toBe(
+        "The office's system did not answer. Nothing is shown until it does.",
+      );
+      expect(words("es", null, reading)).toBe(
+        "El sistema de la oficina no respondió. No se muestra nada hasta que responda.",
+      );
     }
   });
 
-  it("gives its reason to the button it greys", () => {
+  it("gives what follows from its reason to the button it greys", () => {
     const why = (refused: boolean, online: boolean | null, t = en) =>
       greyedWhy({ refused, online }, t);
     expect(why(false, false)).toBe("A change needs a connection.");
     expect(why(false, false, es)).toBe("Un cambio necesita conexión.");
-    expect(why(false, true)).toBe("The office's system did not answer.");
-    expect(why(false, null, es)).toBe("El sistema de la oficina no respondió.");
+    expect(why(false, true)).toBe("A change needs the system's answer.");
+    expect(why(false, null, es)).toBe("Un cambio necesita respuesta del sistema.");
     for (const online of [true, false, null]) {
       expect(why(true, online)).toBe(en.today.nothingLoaded.signIn);
       expect(why(true, online, es)).toBe(es.today.nothingLoaded.signIn);

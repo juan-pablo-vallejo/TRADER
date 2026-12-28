@@ -29,10 +29,10 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { announce } from "../feedback";
+import { parted } from "../format";
 import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
 import { useReduceMotion } from "../motion";
@@ -40,6 +40,7 @@ import { settled, wayOut } from "../sheet-rules";
 import { border, color, icon, sheetShare, size, space, type } from "../theme";
 import { Button, text } from "./controls";
 import { Foot, useFootRoom } from "./foot";
+import { Icon } from "./icon";
 import { Press } from "./press";
 import { Row } from "./rows";
 import { useClearField, useEdges, useKeyboardUp } from "./scrolled";
@@ -113,18 +114,33 @@ export function Sheet({
 
 // What stands in a sheet's foot takes no press until it has stood for half a second
 // (sheet-rules.ts, settled): since the sheet opened, since the question it answers, or since it
-// took another's place, as Sign in again does Save's when the sign-in ends. `which` is its id.
-function useSettled(act: () => void, which: string | undefined): () => void {
+// took another's place, as Sign in again does Save's when the sign-in ends; and since a reason
+// came to stand over it (`stopped`), which the second of two quick presses would answer unread.
+// `which` is its id, and a button by another id is another button: one that takes the place of
+// the one just let go does not come in wearing its press.
+function useSettled(
+  act: () => void,
+  which: string | undefined,
+  stopped = false,
+): () => void {
   const since = useRef<number | null>(null);
   useEffect(() => {
     since.current = Date.now();
   }, [which]);
+  useEffect(() => {
+    if (stopped) since.current = Date.now();
+  }, [stopped]);
   return () => {
     if (settled(since.current, Date.now())) act();
   };
 }
-export function SheetAct({ onPress, ...props }: ComponentProps<typeof Button>) {
-  return <Button {...props} onPress={useSettled(onPress, props.testID)} />;
+export function SheetAct({
+  onPress,
+  stopped,
+  ...props
+}: ComponentProps<typeof Button> & { stopped?: boolean }) {
+  const press = useSettled(onPress, props.testID, stopped);
+  return <Button key={props.testID} {...props} onPress={press} />;
 }
 // The same as a row of a list, where the press on one is the answer.
 export function SheetRow({
@@ -138,14 +154,18 @@ export type SheetForm = {
   // Cancel, or its own word where there is nothing to cancel.
   cancel: { testID: string; label?: string };
   act: Pick<ComponentProps<typeof Button>, "testID" | "label" | "disabled" | "onPress">;
-  // What will be saved, where the form has more than one choice and each is made.
+  // What will be saved, where the form has more than one choice, or which is still to make.
   says?: string | null;
+  // The most it may say, whose room it has from the start: a choice then moves nothing.
+  room?: string;
   // Why it was not saved (ui/notice.tsx), in the place of what will be.
   problem?: ReactNode;
   // The save is on its way: the sheet stays until its answer.
   busy: boolean;
   // Something in it was changed by hand (sheet-rules.ts, changed): leaving asks first.
   changed: boolean;
+  // A try got no answer: it may have been saved, and that is what leaving asks about.
+  unknown?: boolean;
 };
 
 export function SheetPage({
@@ -183,6 +203,8 @@ export function SheetPage({
   const typing = useKeyboardUp();
 
   const busy = form?.busy === true;
+  const unknown = form?.unknown === true;
+  const ask = unknown ? t.sheet.askUnknown : t.sheet.ask;
   const [asked, setAsked] = useState<number | null>(null);
   const goOut = () => {
     const now = Date.now();
@@ -193,7 +215,7 @@ export function SheetPage({
       // The question needs the room, and an answer is no typing.
       Keyboard.dismiss();
       setAsked(now);
-      announce(t.sheet.ask);
+      announce(ask);
     }
   };
   useEffect(() => {
@@ -211,25 +233,39 @@ export function SheetPage({
     toEnd.current = huge && stopped;
     if (toEnd.current) scroller.current?.scrollToEnd({ animated: !still });
   }, [huge, stopped, still, scroller]);
-  const over =
+  const said =
     form === undefined ? null : stopped ? (
       form.problem
     ) : form.says ? (
-      <Text testID="sheet-says" style={styles.says}>
-        {form.says}
-      </Text>
+      <Text testID="sheet-says" style={styles.says} {...parted(form.says, huge)} />
     ) : null;
+  const over =
+    form?.room === undefined ? (
+      said
+    ) : (
+      <View style={styles.room}>
+        <Text
+          style={[styles.says, styles.whole, styles.unseen]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          {...parted(form.room, huge)}
+        />
+        <View style={[styles.whole, styles.onIt]}>{said}</View>
+      </View>
+    );
 
   // Under the title, or at the largest text the first thing that scrolls: with the title it would
   // leave a small phone room for one choice at a time.
-  const lead = about !== undefined && <Text style={text.secondary}>{about}</Text>;
+  const lead = about !== undefined && (
+    <Text style={text.secondary} {...parted(about, huge)} />
+  );
 
   // Side by side, or on the smallest phone and at the largest text one over the other.
   const stacked = huge || layout.width === "compact";
   const question = (
     <>
       <Text testID="sheet-ask" style={[text.body, styles.ask]}>
-        {t.sheet.ask}
+        {ask}
       </Text>
       <View style={!stacked && styles.row}>
         <View style={stacked ? styles.above : styles.wide}>
@@ -241,12 +277,12 @@ export function SheetPage({
             onPress={() => setAsked(null)}
           />
         </View>
-        <View style={!stacked && styles.wide}>
+        <View style={!stacked && styles.cancel}>
           <SheetAct
             testID="sheet-discard"
             kind="secondary"
             tall
-            label={t.sheet.discard}
+            label={unknown ? t.sheet.leave : t.sheet.discard}
             onPress={close}
           />
         </View>
@@ -276,7 +312,7 @@ export function SheetPage({
             </View>
           )}
           <View style={styles.wide}>
-            <SheetAct {...form.act} />
+            <SheetAct {...form.act} stopped={stopped && !busy} />
           </View>
         </View>
       </>
@@ -290,7 +326,7 @@ export function SheetPage({
       style={[
         styles.panel,
         { marginTop: top },
-        !typing && (tall ? styles.whole : styles.most),
+        !typing && (tall ? styles.tall : styles.most),
       ]}
     >
       {/* `sheet-head`: the sweep knows it stays put while the rest scrolls under it. */}
@@ -311,7 +347,7 @@ export function SheetPage({
             onPress={goOut}
             style={styles.close}
           >
-            <Ionicons
+            <Icon
               name="close"
               size={icon.control}
               color={busy ? color.muted : color.action}
@@ -335,10 +371,7 @@ export function SheetPage({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={!stands && { paddingBottom: room }}
       >
-        <View
-          onFocus={clear}
-          style={[styles.content, form !== undefined && styles.fields]}
-        >
+        <View onFocus={clear} style={styles.content}>
           {huge && lead}
           {children}
           {huge && over}
@@ -374,7 +407,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   most: { maxHeight: sheetShare },
-  whole: { height: sheetShare },
+  tall: { height: sheetShare },
   head: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -401,10 +434,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     paddingBottom: space[2],
   },
-  fields: { gap: space[3] },
   row: { flexDirection: "row", gap: space[2] },
   cancel: { minWidth: size.cancel },
   ask: { paddingBottom: space[1] },
   above: { paddingBottom: space[2] },
   says: { ...text.secondary, fontWeight: "600", color: color.ink },
+  // Two on one line, each as wide as it, the second laid over the first: as high as the higher.
+  room: { flexDirection: "row", alignItems: "flex-end" },
+  whole: { width: "100%" },
+  unseen: { opacity: 0 },
+  onIt: { marginLeft: "-100%" },
 });

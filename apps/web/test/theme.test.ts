@@ -287,7 +287,7 @@ describe("the theme", () => {
   // What removes is in the action's navy, and a refusal's sentence in ink: the problem's
   // dark red is left for the mark of what is overdue or refused, a refused field's edge, and
   // what did not load.
-  it("leaves the problem's ink to its badge, a refusal's mark and edge, a failed load, and an invoice late or not sent", () => {
+  it("leaves the problem's ink to its badge, a refusal's mark and edge, a failed load, and an invoice not sent", () => {
     const app = fileURLToPath(new URL("../src/app/", import.meta.url));
     const uses = readdirSync(app, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".module.css") && !/\((auth|public)\)/.test(file))
@@ -299,10 +299,6 @@ describe("the theme", () => {
         ].map((m) => [file, m[1]!.trim().replace(/\s+/g, " ")]),
       );
     expect(uses.sort()).toEqual([
-      [
-        "(office)/invoices/[invoiceId]/invoice.module.css",
-        ".owed .late, .owed .late > :first-child",
-      ],
       [
         "(office)/invoices/[invoiceId]/invoice.module.css",
         '.steps > li[data-is="refused"] > svg',

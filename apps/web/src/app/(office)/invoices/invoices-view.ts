@@ -11,6 +11,7 @@ import {
 } from "@trader/api/contract";
 import type { inferRouterInputs } from "@trpc/server";
 
+import { NO_CONNECTION } from "../../error-code";
 import { amount, cents } from "../../format";
 import type { Catalog } from "../../i18n/en";
 import type { StepIs } from "../../steps";
@@ -54,6 +55,8 @@ export type PanelWrite<Form> = {
   sent: Form | null;
   // Its answer never came: whether it went is not known.
   lost: boolean;
+  // The invoice was read since, and does not list it.
+  reread: boolean;
   // Recorded, or sent: the act is over, and its panel closes.
   taken: boolean;
 };
@@ -62,6 +65,7 @@ export const newWrite = (id: string): PanelWrite<never> => ({
   id,
   sent: null,
   lost: false,
+  reread: false,
   taken: false,
 });
 
@@ -73,7 +77,15 @@ export const sending = <Form>(write: PanelWrite<Form>, form: Form): PanelWrite<F
 export const unanswered = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => ({
   ...write,
   lost: true,
+  reread: false,
 });
+export const readSince = <Form>(write: PanelWrite<Form>): PanelWrite<Form> => ({
+  ...write,
+  reread: true,
+});
+// What is said of one meanwhile: that the invoice was read again, only where it was.
+export const lostWords = (t: Catalog, write: PanelWrite<unknown>): string =>
+  write.reread ? t.invoices.unknownOutcome : t.requestFailed;
 
 // Refused: nothing is held under the id, which the next press uses.
 export const settled = <Form>(write: PanelWrite<Form>): PanelWrite<Form> =>
@@ -128,9 +140,13 @@ export const sameAddress = (a: string, b: string): boolean =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Whether an error says for certain that the server took nothing: it refused the request
-// itself. Any other error, or none at all, leaves the outcome unknown.
+// itself, or was never sent it (wire.ts). Any other error, or none at all, leaves the outcome
+// unknown.
 export const nothingTaken = (code: string | undefined): boolean =>
-  code === "BAD_REQUEST" || code === "UNAUTHORIZED" || code === "FORBIDDEN";
+  code === "BAD_REQUEST" ||
+  code === "UNAUTHORIZED" ||
+  code === "FORBIDDEN" ||
+  code === NO_CONNECTION;
 
 // A line as it is typed: the price is text until it is a price. `workDate` is the day its
 // hours were copied from, which no field shows and no edit changes; null on a line typed by
@@ -218,20 +234,14 @@ export const billedOn = (
 // Where an invoice that has its number stands after it was issued: whether it was sent and
 // whether it is paid. One is next at the most, and only it has the main button
 // (contract/invoice-status.ts, mainAction). A paid invoice that was never sent leaves that
-// step open, and nothing asks for it. A void one has no step to come: what was never sent, and
-// the payments it had, are over.
+// step open, and nothing asks for it. A void one has no step to come: both are over.
 export const stepsOf = (invoice: {
   status: InvoiceStatus;
   sends: readonly { outcome: "sent" | "failed" }[];
-  payments: readonly unknown[];
-}): { next: "send" | "record" | null; sent: StepIs; paid: StepIs | null } => {
+}): { next: "send" | "record" | null; sent: StepIs; paid: StepIs } => {
   const went = invoice.sends.some((x) => x.outcome === "sent");
   if (invoice.status === "void")
-    return {
-      next: null,
-      sent: went ? "done" : "over",
-      paid: invoice.payments.length > 0 ? "over" : null,
-    };
+    return { next: null, sent: went ? "done" : "over", paid: "over" };
   const act = mainAction({ status: invoice.status, sent: went });
   const next = act === "issue" ? null : act;
   return {
@@ -258,6 +268,11 @@ export const daysShown = <Day extends { workDate: string; onTheClock: number }>(
   [...labor]
     .sort((a, b) => b.workDate.localeCompare(a.workDate))
     .filter((day, i) => all || i < DAYS_SHOWN || day.onTheClock > 0);
+
+// How many days there are to show, for the button that shows them all: of days with hours, as the
+// count over the list is; null where one of them has only a clock still running.
+export const daysInAll = (labor: readonly { hundredths: number }[]): number | null =>
+  labor.every((day) => day.hundredths > 0) ? labor.length : null;
 
 // What was recorded on a job in all, from the days that have hours; null where none has yet.
 export const recordedOn = (

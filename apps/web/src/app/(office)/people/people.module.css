@@ -9,6 +9,20 @@
   }
 }
 
+/* The longest status, sent and not verified, has the room its words take on one line, and takes a
+   second only in a reader's own spacing: a name and a number are read whole. */
+@media (width < 1024px) {
+  @container (min-width: 700px) {
+    .people [data-standing="sent"] > span {
+      min-width: calc(4 * var(--space-8) + var(--rule));
+      white-space: normal;
+    }
+    .people:lang(es) [data-standing="sent"] > span {
+      min-width: calc(4 * var(--space-8) + var(--space-6) + var(--rule));
+    }
+  }
+}
+
 /* A narrow row's line of what they are here, over their email. */
 .roleLine {
   color: var(--ink);
@@ -162,5 +176,8 @@
   }
   .last > [role="status"] {
     flex: 0 0 100%;
+  }
+  .last > [role="status"]:has([role="alert"]) {
+    order: -1;
   }
 }

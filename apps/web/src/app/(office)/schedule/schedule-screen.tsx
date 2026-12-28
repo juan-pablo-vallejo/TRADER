@@ -22,20 +22,16 @@
 import { addDays, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { useCovered } from "../../data-table";
 import { EmptyState, Failure, RefreshFailed, useBlocking } from "../../failure";
 import { FootBar } from "../../foot-bar";
+import { heldHours } from "../../format";
+import { useSayNo } from "../../late-words";
 import { PageHeader } from "../../page-header";
+import { writeFailed } from "../../refusal";
 import { useStrings } from "../../i18n";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { Toast } from "../../toast";
@@ -44,6 +40,7 @@ import { useInstant } from "../../now";
 import { useCompanyZone } from "../../use-company-zone";
 import { useDaysInPlace } from "../../use-days-in-place";
 import { useFreshRows } from "../../use-fresh-rows";
+import { useServed } from "../../use-served";
 import { useHeldRows, useWait, WAIT_MS } from "../../use-wait";
 import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
 import { useNarrow, useWide } from "../../use-wide";
@@ -83,7 +80,7 @@ import {
   type Removal,
   type WeekCache,
 } from "./optimistic";
-import { AddShift, EditShift, type Again } from "./shift-dialog";
+import { AddShift, EditShift, type Again, type Close } from "./shift-dialog";
 
 // The shift as its panel was opened on it: what its form asks is worked out from this copy,
 // whatever the week behind it reads meanwhile. `again` is a change that was not made.
@@ -166,7 +163,11 @@ function ShiftCard({
       <span className="visually-hidden">
         {`, ${view === "employee" ? shift.worker.name : shift.job.name}, ${f.weekDay(shift.workDate)}`}
       </span>
-      {shift.locked && <StatusBadge tone="active" label={s.locked} />}
+      {shift.locked && (
+        <span className={styles.begun}>
+          <StatusBadge tone="active" label={s.locked} />
+        </span>
+      )}
       {view === "employee" && !shift.job.located && <Nowhere />}
       {/* By person, the row's head says it. With no tint, whose room a card of the narrowest
           week does not have. */}
@@ -188,15 +189,6 @@ const Plus = () => (
 
 // How many placeholder rows stand for a first load.
 const PLACES = 6;
-
-// Whether the page is still as the server drew it, for a window of a width it did not know.
-const never = () => () => undefined;
-const useServed = () =>
-  useSyncExternalStore(
-    never,
-    () => false,
-    () => true,
-  );
 
 function Grid({
   days: week,
@@ -519,6 +511,7 @@ export function ScheduleScreen() {
   } | null>(null);
   const toasts = useRef(0);
   const dismiss = useCallback(() => setToast(null), []);
+  const sayNo = useSayNo();
   // Nothing opens, and it is said; the address lets it go.
   const letGo = chosen.close;
   useEffect(() => {
@@ -576,11 +569,16 @@ export function ScheduleScreen() {
     const noteOf = (result: Outcome<Sent>, no: (why: string) => string) =>
       result.outcome === "refused"
         ? no(refusalText(s, result.answer as Refusal, label, f))
-        : s.unknownOutcome;
+        : writeFailed(
+            t,
+            result.outcome === "failed" ? result.error : null,
+            s.unknownOutcome,
+          );
     // The shift once the change is made, as the week now draws it.
     const now = shown.shifts.find((x) => x.id === asked.shift.id) ?? asked.shift;
     const after = asked.kind === "update" ? { ...now, ...asked.to } : now;
     const name = after.worker.name;
+    const whose = t.dayOf(asked.shift.worker.name, f.weekDay(asked.shift.workDate));
     const what = said(asked);
     const id = (toasts.current += 1);
     chosen.close();
@@ -608,9 +606,10 @@ export function ScheduleScreen() {
               ?.focus(),
           );
         } else {
-          const text = noteOf(undone, s.notUndone);
           const again = undone.outcome === "failed" ? undo : undefined;
-          setToast({ id, text, refused: true, undo: again });
+          sayNo(whose, noteOf(undone, s.notUndone), (text) =>
+            setToast({ id, text, refused: true, undo: again }),
+          );
         }
       });
     };
@@ -618,7 +617,7 @@ export function ScheduleScreen() {
       asked.kind === "update"
         ? what === "moved"
           ? s.did.moved(name, dayText(after.workDate, shown, f))
-          : s.did.changed(name, hoursOf(after, f))
+          : s.did.changed(name, heldHours(hoursOf(after, f)))
         : s.did.removed(name, f.weekDay(after.workDate));
     void sending(cache, asked).then((first) => {
       clearTimeout(late);
@@ -649,7 +648,9 @@ export function ScheduleScreen() {
         setHeld({ shift, again: { id, note, ...rest } });
         chosen.show({ shift: shift.id });
       };
-      setToast({ id, text: note, refused: true, again: gone ? undefined : again, takes });
+      sayNo(whose, note, (text) =>
+        setToast({ id, text, refused: true, again: gone ? undefined : again, takes }),
+      );
     });
   };
 
@@ -674,15 +675,17 @@ export function ScheduleScreen() {
   const thisWeek = mondayOf(today());
   // A panel closed: what it did is said in the toast, as every other edit of the week
   // is, so nothing opens a line above the grid and pushes it down.
-  const closed = (panel: { close: () => void }) => (result: string | null) => {
-    panel.close();
-    if (result !== null) setToast({ id: (toasts.current += 1), text: result });
-  };
+  const closed =
+    (panel: { close: () => void }): Close =>
+    (result, late = false) => {
+      if (!late) panel.close();
+      if (result !== null) setToast({ id: (toasts.current += 1), text: result });
+    };
   // Shifts added: said in the toast with Undo, as a change or a removal is. Undo removes
   // exactly the shifts this add made, as it made them; when one stays, why is said where the
   // toast was (someone has clocked in on it since, or changed it), until closed.
-  const added = (text: string, made: Removal[]) => {
-    adding.close();
+  const added = (text: string, made: Removal[], late: boolean) => {
+    if (!late) adding.close();
     const id = (toasts.current += 1);
     const refresh = () => queryClient.invalidateQueries(trpc.shift.pathFilter());
     const undo = () => {
@@ -690,13 +693,17 @@ export function ScheduleScreen() {
       void Promise.allSettled(made.map((shift) => remove.mutateAsync(shift))).then(
         async (answers) => {
           await refresh();
-          const { outcome, text } = undoOfAdd(answers, s, () => s.thisShift, f);
-          setToast({
-            id,
-            text,
-            refused: outcome !== "done",
-            undo: outcome === "failed" ? undo : undefined,
-          });
+          const { outcome, text } = undoOfAdd(answers, t, () => s.thisShift, f);
+          if (outcome === "done") setToast({ id, text });
+          else
+            sayNo(s.addShift, text, () =>
+              setToast({
+                id,
+                text,
+                refused: true,
+                undo: outcome === "failed" ? undo : undefined,
+              }),
+            );
         },
       );
     };
@@ -745,10 +752,6 @@ export function ScheduleScreen() {
   const onDay = (day: string) =>
     known ? rows.reduce((n, row) => n + (row.days.get(day)?.length ?? 0), 0) : null;
   const inWeek = known ? days.reduce((n, day) => n + (onDay(day) ?? 0), 0) : null;
-  // One red button in view: a shift's Save, beside its week, has it.
-  const wide = useWide();
-  const saves =
-    wide && editing !== undefined && !editing.shift.locked && started === undefined;
 
   const copy = (
     <button
@@ -808,7 +811,9 @@ export function ScheduleScreen() {
               {nowhere.slice(0, NAMED).map((job, i) => (
                 <Fragment key={job.id}>
                   {i > 0 && ", "}
-                  <Link href={`/jobs/${job.id}`}>{job.name}</Link>
+                  <Link className={styles.named} href={`/jobs/${job.id}`}>
+                    {job.name}
+                  </Link>
                 </Fragment>
               ))}
               {nowhere.length > NAMED && (
@@ -857,7 +862,7 @@ export function ScheduleScreen() {
           <FootBar>
             <button
               type="button"
-              className={`${saves ? `${controls.secondary} ${styles.outlined}` : controls.primary} ${styles.add}`}
+              className={`${controls.primary} ${styles.add}`}
               data-opens="shift"
               inert={unread}
               disabled={stale}

@@ -23,6 +23,7 @@ import {
   askStands,
   attentionNews,
   checkedStands,
+  chipCount,
   chipWord,
   clockWords,
   dayHours,
@@ -187,6 +188,20 @@ describe("the running timer", () => {
         });
         expect(sessionWorkedMs(data, [], paused, T0 + 60 * MIN)).toBe(second * MIN);
       }
+  });
+
+  // The failure: End break pressed 16 seconds after the page had last read the clock. The time
+  // fell 16 seconds under what was worked before the break, and jumped back a second later.
+  it("never goes back, whatever moment it is read with", () => {
+    const data = snapshot({
+      events: [pulled(1, "started", T0), pulled(2, "paused", T0 + 68_000)],
+    });
+    const back = [record(3, "resumed", T0 + 98_000)];
+    for (const now of [T0 + 70_000, T0 + 82_000, T0 + 97_999, T0 + 98_000])
+      expect(sessionWorkedMs(data, back, working, now)).toBe(68_000);
+    expect(sessionWorkedMs(data, back, working, T0 + 99_000)).toBe(69_000);
+    // So a clock-in, from its first moment.
+    expect(sessionWorkedMs(snapshot(), [], working, T0 - 16_000)).toBe(0);
   });
 
   it("ignores what happened before this session began", () => {
@@ -809,6 +824,36 @@ describe("the chip before its first check is over", () => {
   });
 });
 
+describe("the number behind the chip's word", () => {
+  const count = (over: Partial<Parameters<typeof waiting>[0]>) =>
+    chipCount(
+      waiting({
+        data: snapshot(),
+        records: [],
+        last: null,
+        skewMs: null,
+        syncing: false,
+        refused: false,
+        asks: true,
+        checked: true,
+        ...over,
+      }),
+    );
+
+  // The failure: one entry refused and two waiting behind it read "Not accepted · 2".
+  it("counts what the word names: the refused, or what is not sent yet", () => {
+    const waitingHere = record(1, "started", T0);
+    const no = (n: number) => record(n, "started", T0, "rejected");
+    expect(
+      count({ records: [no(1), record(2, "paused", T0), record(3, "resumed", T0)] }),
+    ).toBe(null);
+    expect(count({ records: [no(1), no(2), record(3, "paused", T0)] })).toBe(2);
+    expect(count({ records: [waitingHere] })).toBe(1);
+    expect(count({ records: [waitingHere, record(2, "paused", T0)] })).toBe(2);
+    expect(count({})).toBe(null);
+  });
+});
+
 describe("why sending is held", () => {
   const all = ["sign_in", "paused", "update", "offline"] as const;
 
@@ -816,22 +861,35 @@ describe("why sending is held", () => {
   // none waited.
   it("claims no entry kept on this phone where none waits", () => {
     for (const held of all) {
-      expect(heldWords(held, 0, en)).not.toMatch(/saved|entr/i);
-      expect(heldWords(held, 0, es)).not.toMatch(/guardad|registro/i);
+      expect(heldWords(held, 0, false, en)).not.toMatch(/saved|entr/i);
+      expect(heldWords(held, 0, false, es)).not.toMatch(/guardad|registro/i);
     }
-    expect(heldWords("offline", 0, en)).toBe("No connection.");
-    expect(heldWords("offline", 0, es)).toBe("Sin conexión.");
+    expect(heldWords("offline", 0, false, en)).toBe("No connection.");
+    expect(heldWords("offline", 0, false, es)).toBe("Sin conexión.");
+  });
+
+  // The failure: with the office's system down the page said it did not answer, and the
+  // chip's sheet over it said "No connection.".
+  it("blames the connection only where the phone itself says it has none", () => {
+    for (const online of [true, null]) {
+      expect(heldWords("offline", 0, online, en)).toBe(
+        "The office's system did not answer.",
+      );
+      expect(heldWords("offline", 2, online, es)).toBe(
+        "El sistema de la oficina no respondió. Tus registros están guardados en este teléfono.",
+      );
+    }
   });
 
   it("says that what waits is saved on this phone", () => {
     for (const held of [...all, "read_only"] as const) {
-      expect(heldWords(held, 1, en)).toMatch(/saved on this phone/);
-      expect(heldWords(held, 1, es)).toMatch(/guardad.* en este teléfono/);
+      expect(heldWords(held, 1, false, en)).toMatch(/saved on this phone/);
+      expect(heldWords(held, 1, false, es)).toMatch(/guardad.* en este teléfono/);
     }
-    expect(heldWords("offline", 2, en)).toBe(
+    expect(heldWords("offline", 2, false, en)).toBe(
       "No connection. Your entries are saved on this phone.",
     );
-    expect(heldWords("offline", 2, es)).toBe(
+    expect(heldWords("offline", 2, false, es)).toBe(
       "Sin conexión. Tus registros están guardados en este teléfono.",
     );
   });
@@ -1067,21 +1125,26 @@ describe("Today with nothing loaded", () => {
     clockSkewMs: null,
   });
 
-  it("says the real reason, and asks for a connection only when the server was not reached", () => {
-    expect(nothingLoaded({ outcome: "unreachable" }, false)).toBe("offline");
-    expect(nothingLoaded({ outcome: "held", state: "update_required" }, false)).toBe(
-      "update",
+  it("says the real reason, and asks for a connection only of a phone that has none", () => {
+    expect(nothingLoaded({ outcome: "unreachable" }, false, false)).toBe("offline");
+    expect(
+      nothingLoaded({ outcome: "held", state: "update_required" }, false, true),
+    ).toBe("update");
+    expect(nothingLoaded({ outcome: "held", state: "paused" }, false, true)).toBe(
+      "paused",
     );
-    expect(nothingLoaded({ outcome: "held", state: "paused" }, false)).toBe("paused");
     // The session refused wins over whatever the cycle said: signing in again is the way.
-    expect(nothingLoaded(synced(false), true)).toBe("sign_in");
-    expect(nothingLoaded({ outcome: "unreachable" }, true)).toBe("sign_in");
-    // Reached, and the pull still failed: not a connection to look for.
-    expect(nothingLoaded(synced(false), false)).toBe("failed");
+    expect(nothingLoaded(synced(false), true, true)).toBe("sign_in");
+    expect(nothingLoaded({ outcome: "unreachable" }, true, false)).toBe("sign_in");
+    // Reached, and the pull still failed; or not reached by a phone that has a connection, or
+    // has not said: not a connection to look for.
+    expect(nothingLoaded(synced(false), false, true)).toBe("failed");
+    expect(nothingLoaded({ outcome: "unreachable" }, false, true)).toBe("failed");
+    expect(nothingLoaded({ outcome: "unreachable" }, false, null)).toBe("failed");
   });
 
   it("waits for the first cycle before it says anything", () => {
-    expect(nothingLoaded(null, false)).toBeNull();
+    expect(nothingLoaded(null, false, null)).toBeNull();
   });
 });
 
@@ -1222,12 +1285,18 @@ describe("the main button of the chip's sheet", () => {
     expect(button({ refused: true, last: { outcome: "unreachable" } })).toBe("sign_in");
   });
 
-  it("is never Sign in again for no answer, a pause or an update", () => {
-    const update: CycleResult = { outcome: "held", state: "update_required" };
+  it("is never Sign in again for no answer or a pause", () => {
     const paused: CycleResult = { outcome: "held", state: "paused" };
-    for (const held of [{ outcome: "unreachable" } as CycleResult, paused, update]) {
+    for (const held of [{ outcome: "unreachable" } as CycleResult, paused]) {
       expect(button({ last: held, records: kept })).toBe("send");
     }
+  });
+
+  // Nothing here sends until the app is a newer one, and the sheet's words say so.
+  it("is no button while only an update of the app helps", () => {
+    const update: CycleResult = { outcome: "held", state: "update_required" };
+    expect(button({ last: update, records: kept })).toBeNull();
+    expect(button({ last: update })).toBeNull();
   });
 
   // Signed out with no signal there is no way in, and no clock behind the sign-in screen.

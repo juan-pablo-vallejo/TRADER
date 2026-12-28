@@ -6,7 +6,8 @@ import type { Issue } from "@trader/api/eligibility";
 import type { inferRouterOutputs } from "@trpc/server";
 
 import type { Catalog } from "../../i18n/en";
-import type { Formatters } from "../../format";
+import { heldHours, type Formatters } from "../../format";
+import { writeFailed } from "../../refusal";
 import { dayInHours } from "../today/today-view";
 import {
   addDays,
@@ -291,7 +292,7 @@ export function issueText(
       // The shift being saved first, whichever the server names first.
       const [a, b] = issue.shiftIds.map(label) as [string, string];
       const [one, other] = b === s.thisShift ? [b, a] : [a, b];
-      return s.issue.overlap(one, other, f.span(issue.start, issue.end));
+      return heldHours(s.issue.overlap(one, other, f.span(issue.start, issue.end)));
     }
     case "duplicate_shift_id":
     case "invalid_interval":
@@ -318,7 +319,7 @@ export function refusalText(
     case "schedule":
       return refusal.issues.map((issue) => issueText(s, issue, label, f)).join(" ");
     case "started":
-      return s.refused.started(label(refusal.shiftId));
+      return heldHours(s.refused.started(label(refusal.shiftId)));
     case "locked":
       return s.refused.locked;
     case "stale":
@@ -338,18 +339,20 @@ export function refusalText(
 // first that is not could not be, the server's own reason before an answer lost.
 export function undoOfAdd(
   answers: readonly PromiseSettledResult<{ result: string } & Partial<Refusal>>[],
-  s: Words,
+  t: Catalog,
   label: (shiftId: string) => string,
   f: Pick<Formatters, "span">,
 ): { outcome: "done" | "refused" | "failed"; text: string } {
+  const s = t.schedule;
   for (const answer of answers) {
     if (answer.status === "fulfilled" && answer.value.result === "rejected") {
       const why = refusalText(s, answer.value as Refusal, label, f);
       return { outcome: "refused", text: s.notUndone(why) };
     }
   }
-  return answers.some((answer) => answer.status === "rejected")
-    ? { outcome: "failed", text: s.unknownOutcome }
+  const lost = answers.find((answer) => answer.status === "rejected");
+  return lost !== undefined
+    ? { outcome: "failed", text: writeFailed(t, lost.reason, s.unknownOutcome) }
     : { outcome: "done", text: s.undoneAdd };
 }
 

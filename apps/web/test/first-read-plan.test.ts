@@ -9,6 +9,7 @@ import {
   planFirstRead,
   requestFor,
   roleOf,
+  whoOf,
   type Catalog,
   type Read,
 } from "../src/server/first-read-plan";
@@ -23,9 +24,10 @@ function fake(key: string, answer: () => unknown) {
 function setup({
   role = "admin" as "admin" | "worker" | null,
   zone = "America/New_York" as string | null,
+  refusal = new Error("failed"),
 } = {}) {
   const me = fake("me.get", () => {
-    if (role === null) throw new Error("refused");
+    if (role === null) throw refusal;
     return { role };
   });
   const company = fake("company.get", () => {
@@ -44,6 +46,8 @@ function setup({
   );
   return { me, company, pull, catalog, asker, report };
 }
+
+const asks = ({ asker, catalog }: ReturnType<typeof setup>) => [asker, catalog] as const;
 
 const keysOf = (plan: Awaited<ReturnType<typeof planFirstRead>>) =>
   plan.kind === "sent" ? plan.state.queries.map((q) => q.queryKey) : [];
@@ -154,6 +158,13 @@ describe("the first read", () => {
     const plan = await planFirstRead({ asker, catalog }, { at: SUNDAY_EVENING, reads });
     expect(reads).toHaveBeenCalledWith("admin", null);
     expect(plan).toMatchObject({ kind: "sent", day: null });
+  });
+
+  it("tells nobody from somebody whose read failed, for the page that says which", async () => {
+    expect(await whoOf(...asks(setup({ role: "worker" })))).toBe("worker");
+    expect(await whoOf(...asks(setup({ role: null })))).toBe("unread");
+    const refusal = Object.assign(new Error("refused"), { code: "UNAUTHORIZED" });
+    expect(await whoOf(...asks(setup({ role: null, refusal })))).toBe("nobody");
   });
 
   it("asks me.get once in a request, a refusal included", async () => {

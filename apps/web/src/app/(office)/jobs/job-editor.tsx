@@ -20,17 +20,21 @@ import { Failure } from "../../failure";
 import { Field, focusFirstRefused } from "../../field";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
+import { useSayNo } from "../../late-words";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
-import { PanelFoot } from "../../panel-foot";
+import { PanelFoot, useCancels } from "../../panel-foot";
 import { changedIn, pick } from "../../record-form";
+import { writeFailed } from "../../refusal";
 import { DestructiveAction } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { JOB_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
+import { useOnScreen } from "../../use-on-screen";
 import { useRecordForm } from "../../use-record-form";
 import { WriteButton } from "../../write-button";
+import { Parts } from "../parts";
 import { type Facts, factsOf, factsSaid, factsSeen } from "./facts";
 import styles from "./jobs.module.css";
 import { locationOf, type LocationProblem } from "./location";
@@ -76,15 +80,18 @@ export function JobPanel({
       returnTo={returnTo}
       opensFrom={opensFrom}
       sub={
-        <>
-          <Link href={`/customers?customer=${job.customer.id}`}>{job.customer.name}</Link>
-          {returnTo !== undefined && (
-            <>
-              {" · "}
-              <Link href={`/jobs/${job.id}`}>{t.jobForm.openPage}</Link>
-            </>
-          )}
-        </>
+        <Parts
+          of={[
+            <Link key="customer" href={`/customers?customer=${job.customer.id}`}>
+              {job.customer.name}
+            </Link>,
+            returnTo === undefined ? null : (
+              <Link key="page" href={`/jobs/${job.id}`}>
+                {t.jobForm.openPage}
+              </Link>
+            ),
+          ]}
+        />
       }
       keys={keys}
       onClose={onClose}
@@ -363,6 +370,7 @@ function FactsEditor({
   const [refused, setRefused] = useState<LocationProblem | null>(null);
   const [found, setFound] = useState<Lookup>(null);
   const formId = useId();
+  const sayNo = useSayNo();
   const save = useMutation(
     trpc.job.update.mutationOptions({
       onSuccess: (answer) => {
@@ -372,11 +380,14 @@ function FactsEditor({
           form.answer(answer.job);
           setNote(saved ? t.saved : t.unchanged);
           setFound(answer.lookup);
-        } else if (answer.code === "stale") form.answer(answer.job, answer.fields);
-        else return setNote(reason(t, answer.code, "facts"));
+        } else if (answer.code === "stale")
+          sayNo(row.name, t.changedElsewhere.late, () =>
+            form.answer(answer.job, answer.fields),
+          );
+        else return sayNo(row.name, reason(t, answer.code, "facts"), setNote);
         void refresh();
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(row.name, writeFailed(t, error), setNote),
     }),
   );
   const submit = (e: FormEvent) => {
@@ -447,6 +458,7 @@ function StatusFact({ job }: { job: Job }) {
   const [stored, setStored] = useStored<Pick<Job, "id" | "status">>(job);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const sayNo = useSayNo();
   const show = (next: boolean) => {
     setNote(null);
     setOpen(next);
@@ -468,10 +480,13 @@ function StatusFact({ job }: { job: Job }) {
           job={stored}
           onStored={setStored}
           onCancel={() => show(false)}
-          onSaved={(status) => {
-            setOpen(false);
-            setNote(status === "archived" ? t.archivedNote : t.saved);
+          // A choice left before its answer is said here all the same, and one opened since
+          // stays open.
+          onDone={(text, stands) => {
+            if (stands) setOpen(false);
+            setNote(text);
           }}
+          onRefused={(why) => sayNo(job.name, why, setNote)}
         />
       </Fact>
     </div>
@@ -481,12 +496,16 @@ function StatusFact({ job }: { job: Job }) {
 function StatusChoice({
   job,
   onStored,
-  onSaved,
+  onDone,
+  onRefused,
   onCancel,
 }: {
   job: Pick<Job, "id" | "status">;
   onStored: (job: Pick<Job, "id" | "status">) => void;
-  onSaved: (status: Status) => void;
+  // What the change came to, and whether the choice still stood when the answer came.
+  onDone: (text: string, stands: boolean) => void;
+  // Why there was none, where the choice was left before the answer came.
+  onRefused: (why: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useStrings();
@@ -500,19 +519,23 @@ function StatusChoice({
   );
   const { opened, typed } = form;
   const [note, setNote] = useState<string | null>(null);
+  const stands = useOnScreen();
+  useCancels(onCancel);
+  const failed = (text: string) => (stands() ? setNote(text) : onRefused(text));
   const save = useMutation(
     trpc.job.setStatus.mutationOptions({
       onSuccess: (answer) => {
         if (answer.result !== "rejected") {
           onStored(answer.job);
-          onSaved(answer.job.status);
+          onDone(answer.job.status === "archived" ? t.archivedNote : t.saved, stands());
         } else if (answer.code === "stale") {
-          form.answer(answer.job, ["status"]);
+          if (stands()) form.answer(answer.job, ["status"]);
+          else onRefused(t.changedElsewhere.late);
           onStored(answer.job);
-        } else return setNote(reason(t, answer.code, "status"));
+        } else return failed(reason(t, answer.code, "status"));
         void refresh();
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => failed(writeFailed(t, error)),
     }),
   );
   const send = () => {

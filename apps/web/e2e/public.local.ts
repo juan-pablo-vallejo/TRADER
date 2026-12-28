@@ -642,6 +642,38 @@ test.describe("the pages that say no", () => {
   });
 });
 
+// The failure: somebody signed in whose record could not be read was told that no company has
+// added them.
+test("signed in, and who they are could not be read: the page says that it failed, and leads back to the address", async ({
+  browser,
+}) => {
+  for (const lang of LANGS) {
+    const t = CATALOGS[lang];
+    const page = await signedIn(browser, originOf(), "admin", lang);
+    // An address no database takes: the read fails, and refuses nobody.
+    await page
+      .context()
+      .addCookies([{ name: "trader-dev-email", value: "%00", url: originOf() }]);
+    await go(page, "/signed-out?redirect_url=%2Fjobs");
+    await titled(page, t.pageError);
+    await expect(
+      page.getByRole("heading", { level: 1, name: t.pageError }),
+    ).toBeVisible();
+    await expect(page.getByText(t.notAdded.title)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: t.tryAgain })).toHaveAttribute(
+      "href",
+      "/jobs",
+    );
+    await expect(page.getByRole("button", { name: t.signOut })).toBeVisible();
+    for (const width of AXE_WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      expect([lang, width, await sideways(page)]).toEqual([lang, width, 0]);
+      expect([lang, width, await axe(page)]).toEqual([lang, width, []]);
+    }
+    await page.context().close();
+  }
+});
+
 test("the public pages have no serious fault for axe, in both languages at 390 and 1,280", async ({
   browser,
 }) => {
@@ -692,7 +724,8 @@ test.describe("the person's menu and search", () => {
         await expect(lines).toHaveText([
           t.settings.title,
           t.languages[lang === "en" ? "es" : "en"],
-          ...(width === 1280 ? [`${t.keys.open}?`] : []),
+          // A computer's narrow window has keys too.
+          t.keys.open,
           t.signOut,
         ]);
         const drawn = await lines.evaluateAll((all) =>
@@ -881,7 +914,7 @@ test.describe("the person's menu and search", () => {
       await page.route("**/api/trpc/**customer.list**", (route) => route.abort());
       await page.keyboard.press("Control+k");
       await searchOf(page).getByRole("combobox").fill("harbor");
-      await expect(searchOf(page).getByRole("status")).toHaveText(t.loadFailedHelp);
+      await expect(searchOf(page).getByRole("status")).toHaveText(t.command.unread);
       // Opened again once they can be read, it finds.
       await page.unroute("**/api/trpc/**customer.list**");
       await page.keyboard.press("Escape");

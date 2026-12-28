@@ -10,8 +10,9 @@ type Guard = {
   ask: (href: string, go?: () => void) => boolean;
   // Whether there is anything to lose now; left out by one that stands only while there is.
   holds?: () => boolean;
-  // Whether its question stands on the page now: a Back is then the answer, and goes.
-  asking?: () => boolean;
+  // Says its question again where it stands on the page now, and tells whether it does: a Back
+  // or Forward is no answer to it.
+  again?: () => boolean;
   // The question in words, for two parts of a page that ask the same: it is asked once.
   question?: string;
 };
@@ -67,21 +68,22 @@ export function mayLeave(href: string, here: string, go?: () => void): boolean {
   return true;
 }
 
-// Whether going from `here` to `to` leaves something that is held, a page's or a panel's.
+// Everything is let go of: the person has agreed, and the browser does not ask a second time
+// as the page unloads.
+export const letAllGo = (): void => void guards.splice(0);
+
+// Whether going from `here` to `to` leaves something that is held, a page's or a panel's. A
+// Back or Forward the browser has already made is then put back, to be asked about
+// (panel-step.ts).
 export const asks = (to: string, here: string): boolean =>
   guards.some((guard) => (guard.holds?.() ?? true) && guard.leaves(to, here));
 
-// Whether a Back the browser has already made is put back to be asked about: only a panel's,
-// which says what it `holds` (panel-step.ts). A page's is stopped before it (guardTraversal).
-export const holding = (to: string, here: string): boolean =>
-  guards.some(
-    (guard) =>
-      guard.holds?.() === true && guard.asking?.() !== true && guard.leaves(to, here),
-  );
+// Whether a question that stands on the page now was said again.
+export const askedAgain = (): boolean => guards.some((guard) => guard.again?.() === true);
 
 // A link a plain press follows inside the office. One that opens elsewhere (a new tab, a
 // download) leaves what is held where it is.
-function linkOf(e: MouseEvent): HTMLAnchorElement | null {
+export function linkOf(e: MouseEvent): HTMLAnchorElement | null {
   if (e.defaultPrevented || e.button !== 0) return null;
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
   const link = (e.target as Element | null)?.closest?.("a[href]");
@@ -118,60 +120,13 @@ export function askOnLinks(): () => void {
   };
 }
 
-// The part of the browser's Navigation API the guard uses, which TypeScript's own DOM
-// types do not have.
-export type Traversal = {
-  navigationType: string;
-  cancelable: boolean;
-  destination: { url: string; key: string };
-  preventDefault: () => void;
-};
+// The part of the browser's Navigation API the office reads, which TypeScript's own DOM
+// types do not have. It stops no Back with it: Safari's engine then loses its place in the
+// list, and the next move loads the page again or goes one page too far.
 type Navigation = {
   currentEntry?: { index: number } | null;
   entries?: () => { url: string | null }[];
-  addEventListener: (type: "navigate", listener: (e: Traversal) => void) => void;
-  removeEventListener: (type: "navigate", listener: (e: Traversal) => void) => void;
-  traverseTo: (key: string) => {
-    committed: Promise<unknown>;
-    finished: Promise<unknown>;
-  };
 };
 
 export const browserNavigation = (): Navigation | undefined =>
   (window as { navigation?: Navigation }).navigation;
-
-// Back and Forward inside the office unload nothing and follow no link. The traversal is
-// stopped, the page's question is asked, and a yes makes the same traversal again: no
-// history entry is added or lost. The browser lets a page stop Back once, then not again
-// until the person uses the page, so nobody is kept on it. A browser without the API goes
-// back unasked.
-export function guardTraversal(
-  navigation: Navigation | undefined,
-  here: () => string,
-): () => void {
-  if (navigation === undefined) return () => undefined;
-  let asking = false;
-  let agreed = false;
-  const hold = (e: Traversal) => {
-    if (e.navigationType !== "traverse" || !e.cancelable || agreed) return;
-    const { url, key } = e.destination;
-    if (!otherPage(url, here())) return;
-    e.preventDefault();
-    if (asking) return;
-    asking = true;
-    // Asked after the event, which is over before a dialog may open.
-    setTimeout(() => {
-      asking = false;
-      if (!mayLeave(url, here())) return;
-      agreed = true;
-      const going = navigation.traverseTo(key);
-      const stayed = () => {
-        agreed = false;
-      };
-      going.committed.catch(stayed);
-      going.finished.catch(stayed);
-    });
-  };
-  navigation.addEventListener("navigate", hold);
-  return () => navigation.removeEventListener("navigate", hold);
-}

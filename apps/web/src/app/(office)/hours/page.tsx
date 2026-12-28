@@ -14,7 +14,8 @@ export const generateMetadata = () => titled((t) => t.nav.hours);
 
 export default async function HoursPage(props: PageProps<"/hours">) {
   const filters = readFilters(HOURS_FILTERS, paramsOf(await props.searchParams));
-  // As the screen asks (hours-screen.tsx): flagged entries alone, one person alone.
+  // As the screen asks (hours-screen.tsx): flagged entries alone, and then the same dates
+  // whole for their sums; one person alone.
   const person = /^[0-9a-f-]{36}$/.test(filters.person) ? filters.person : null;
   return (
     <FirstRead
@@ -25,13 +26,13 @@ export default async function HoursPage(props: PageProps<"/hours">) {
         const range = day === null ? null : rangeOf(filters, day);
         return range === null
           ? []
-          : [
+          : [...(filters.flagged === "1" ? [{ flagged: true }] : []), {}].map((alone) =>
               trpc.labor.hours.queryOptions({
                 ...range,
-                ...(filters.flagged === "1" && { flagged: true }),
+                ...alone,
                 ...(person !== null && { workerId: person }),
               }),
-            ];
+            );
       }}
     >
       <HoursScreen />

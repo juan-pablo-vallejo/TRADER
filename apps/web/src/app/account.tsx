@@ -21,6 +21,8 @@ import { useStrings } from "./i18n";
 import { KEYS_HELP_EVENT } from "./keyboard-rows";
 import { LANGUAGES } from "./i18n/language";
 import { firstName } from "./format";
+import { letAllGo, mayLeave } from "./leave-guard";
+import { closesOnly } from "./press";
 import { useTRPC } from "./trpc";
 
 export function Account({ signInHref }: { signInHref: string }) {
@@ -33,7 +35,9 @@ export function Account({ signInHref }: { signInHref: string }) {
   useEffect(() => {
     const outside = (e: Event) => {
       const open = menu.current;
-      if (open?.open && !open.contains(e.target as Node)) open.open = false;
+      if (!open?.open || open.contains(e.target as Node)) return;
+      open.open = false;
+      closesOnly(e);
     };
     // Heard by the page and not by the menu: a press on the menu's own edge leaves the
     // focus on nothing, and Escape still closes it, with the focus back on the name.
@@ -89,8 +93,9 @@ export function Account({ signInHref }: { signInHref: string }) {
   // person it does not know. A read refused for want of one takes the office off the page
   // (session-gate.tsx).
   if (me.data === undefined) return null;
-  // A choice made, or a press anywhere outside, closes the menu; a native disclosure
-  // otherwise stays open over the screen it led to.
+  // A choice made, or a press anywhere outside, which does nothing else to the page
+  // (press.ts), closes the menu; a native disclosure otherwise stays open over the screen it
+  // led to.
   const close = () => {
     if (menu.current === null) return;
     menu.current.open = false;
@@ -104,8 +109,13 @@ export function Account({ signInHref }: { signInHref: string }) {
       <summary
         className={`${styles.name} ${header.opens}`}
         title={t.account}
-        // Safari gives a pressed name no focus: Tab goes on from here all the same.
-        onClick={(e) => e.currentTarget.focus()}
+        // After a press Safari's Tab begins at the words inside the name, and stays on it
+        // until the name has the focus anew.
+        onClick={(e) => {
+          if (e.detail === 0) return;
+          e.currentTarget.blur();
+          e.currentTarget.focus();
+        }}
       >
         <span className={styles.nameText}>{me.data.name}</span>
         {/* At phone width the first name alone, kept whole beside the company's. */}
@@ -139,26 +149,36 @@ export function Account({ signInHref }: { signInHref: string }) {
             {t.languages[l]}
           </button>
         ))}
-        {/* From 768 up, where there are keys to name; `?` opens the list at any width. */}
+        {/* Everywhere but on a phone, which has no keys to name. It names none of its own:
+            `?` opens the list in a table alone (keyboard-rows.tsx). */}
         <button
           type="button"
           className={`${styles.item} ${styles.keys}`}
-          aria-keyshortcuts="?"
           onClick={() => {
             close();
             document.dispatchEvent(new Event(KEYS_HELP_EVENT));
           }}
         >
           {t.keys.open}
-          <kbd className={styles.key} aria-hidden="true">
-            ?
-          </kbd>
         </button>
         {(clerk || devSignIn) && (
           <div className={styles.apart}>
             {clerk && <ClerkSignOut className={styles.item} />}
             {devSignIn && (
-              <form method="post" action={DEV_SIGN_IN_PATH}>
+              <form
+                method="post"
+                action={DEV_SIGN_IN_PATH}
+                // Asked about first, as Clerk's is (clerk-sign-out.ts).
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget;
+                  const go = () => {
+                    letAllGo();
+                    form.submit();
+                  };
+                  if (mayLeave(DEV_SIGN_IN_PATH, window.location.href, go)) go();
+                }}
+              >
                 <input type="hidden" name="intent" value="signout" />
                 <button type="submit" className={styles.item}>
                   {t.signOut}

@@ -9,14 +9,16 @@ const counted = (seconds: number) => String(seconds).padStart(2, FIGURE);
 const nb = (time: string) => String(time).replace(/ /g, NBSP);
 
 export const en: Catalog = {
-  loading: "Loading…",
   saving: "Saving…",
   retry: "Try again",
   sheet: {
     close: "Close",
-    ask: "What you changed here is not saved. Discard it?",
+    ask: `What you changed here is not saved. Discard${NBSP}it?`,
     keep: "Keep editing",
     discard: "Discard",
+    askUnknown:
+      "We could not tell whether this was saved. Leave without trying it again?",
+    leave: "Leave",
     kept: "What you chose stays here.",
     signInEnded: "The office's system did not accept this sign-in.",
     cancel: "Cancel",
@@ -73,12 +75,17 @@ export const en: Catalog = {
       "Development sign-in: no code is sent, and 123456 is the code. It is not in a release build.",
   },
   biometric: {
-    names: { faceId: "Face ID", touchId: "Touch ID", fingerprint: "fingerprint" },
+    names: {
+      faceId: `Face${NBSP}ID`,
+      touchId: `Touch${NBSP}ID`,
+      fingerprint: "fingerprint",
+    },
     offerTitle: "Sign in faster",
     offerBody: (name) =>
       `Next time, sign in with ${name} instead of a code. Your phone's passcode works too.`,
     prompt: "Sign in to TRADER",
     turnOn: (name) => `Turn on ${name}`,
+    turningOn: "Turning on…",
     notNow: "Not now",
     failed: "That did not go through. You can turn it on later in Me.",
     meLabel: (name) => `Sign in with ${name}`,
@@ -99,7 +106,9 @@ export const en: Catalog = {
     stood: (time) => `This is how it stood at ${nb(time)}.`,
     stoodOn: (day, time) => `This is how it stood on ${day} at ${nb(time)}.`,
     readsAgain: "It reads again when this phone reaches the office.",
+    nothing: "Nothing is shown until it does.",
     needsConnection: "A change needs a connection.",
+    needsAnswer: "A change needs the system's answer.",
   },
   schedule: {
     title: "Schedule",
@@ -127,6 +136,7 @@ export const en: Catalog = {
     did: {
       added: (name, day) => `Shift added for ${name} on ${day}.`,
       moved: (name, day) => `${name}'s shift moved to ${day}.`,
+      edited: (name) => `${name}'s shift changed.`,
       changed: (name, hours) => `${name}'s shift changed to ${hours}.`,
       removed: (name, day) => `${name}'s shift on ${day} removed.`,
     },
@@ -316,41 +326,33 @@ export const en: Catalog = {
     },
     unsent: "It will be sent when TRADER is open and there is a connection.",
     refusals: {
-      not_scheduled:
-        "You had no shift on that job then. Message the office on WhatsApp to add your hours.",
+      not_scheduled: "You had no shift on that job then.",
       time_in_future: {
         started:
-          "This phone's clock was ahead. Set the time automatically, then clock in again. Message the office on WhatsApp to check your hours.",
+          "This phone's clock was ahead. Set the time automatically, then clock in again.",
         paused:
-          "This phone's clock was ahead. Set the time automatically, then start the break again. Message the office on WhatsApp to check your hours.",
+          "This phone's clock was ahead. Set the time automatically, then start the break again.",
         resumed:
-          "This phone's clock was ahead. Set the time automatically, then end the break again. Message the office on WhatsApp to check your hours.",
+          "This phone's clock was ahead. Set the time automatically, then end the break again.",
         ended:
-          "This phone's clock was ahead. Set the time automatically, then clock out again. Message the office on WhatsApp to check your hours.",
-        since:
-          "This phone's clock was ahead. Set the time automatically. Message the office on WhatsApp to check your hours.",
+          "This phone's clock was ahead. Set the time automatically, then clock out again.",
+        since: "This phone's clock was ahead. Set the time automatically.",
       },
-      session_already_open:
-        "You were already on the clock. Message the office on WhatsApp to check your hours.",
-      no_open_session:
-        "You were not on the clock then. Message the office on WhatsApp to check your hours.",
-      already_paused:
-        "You were already on a break. Message the office on WhatsApp to check your hours.",
-      not_paused:
-        "You were not on a break then. Message the office on WhatsApp to check your hours.",
-      breaks_following_event:
-        "The office already had a later entry. Message the office on WhatsApp to check your hours.",
-      job_id_mismatch:
-        "You were on the clock at another job then. Message the office on WhatsApp to check your hours.",
-      id_conflict:
-        "The office already had another entry in its place. Message the office on WhatsApp to check your hours.",
-      not_permitted:
-        "That job is closed. Message the office on WhatsApp to add your hours.",
-      invalid_record:
-        "It could not be read. Message the office on WhatsApp to add your hours.",
-      other: (code) =>
-        `Message the office on WhatsApp to add your hours. Tell them: ${code}.`,
+      session_already_open: "You were already on the clock.",
+      no_open_session: "You were not on the clock then.",
+      already_paused: "You were already on a break.",
+      not_paused: "You were not on a break then.",
+      breaks_following_event: "The office already had a later entry.",
+      job_id_mismatch: "You were on the clock at another job then.",
+      id_conflict: "The office already had another entry in its place.",
+      not_permitted: "That job is closed.",
+      invalid_record: "It could not be read.",
+      other: (code) => `Tell them: ${code}.`,
     },
+    askAdd: "Message the office on WhatsApp to add your hours.",
+    askAddNoChat: "Ask the office to add your hours.",
+    askCheck: "Message the office on WhatsApp to check your hours.",
+    askCheckNoChat: "Ask the office to check your hours.",
   },
   sync: {
     upToDate: "Everything is sent.",
@@ -408,8 +410,8 @@ export const en: Catalog = {
     staleSignIn: "This may be out of date. Sign in again to check it.",
     shifts: "Your shifts, the next two weeks",
     shiftsShort: "Your shifts, next 2 weeks",
-    empty: "You have no shifts. Message the office on WhatsApp.",
-    emptyNoChat: "You have no shifts. Ask the office.",
+    empty: "Message the office on WhatsApp.",
+    emptyNoChat: "Ask the office.",
     today: "Today",
     hours: "Your hours, the last two weeks",
     hoursShort: "Your hours, last 2 weeks",
@@ -545,6 +547,8 @@ export const en: Catalog = {
       pickPerson: "Choose a person.",
       pickJob: "Choose a job.",
       lastFilled: "Their last job and hours are filled in.",
+      lastJob: "Their last job is filled in.",
+      lastHours: "Their last hours are filled in.",
       noPeople: "The crew could not be read. Check your connection and try again.",
     },
     refusal: {
@@ -597,7 +601,7 @@ export const en: Catalog = {
     invalid: "Type a full email address.",
     send: "Send me a code",
     sending: "Sending…",
-    codeTitle: (email) => `Enter the code we emailed to ${email}`,
+    codeTitle: (email) => `Enter the code we emailed to\n${email}`,
     codeHelp: "It works for 10 minutes.",
     code: "Code",
     add: "Add the email",

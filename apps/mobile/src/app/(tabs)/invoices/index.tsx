@@ -21,7 +21,7 @@ import {
 } from "../../../admin/invoices";
 import { READS } from "../../../admin/kept";
 import { useKept } from "../../../admin/kept-provider";
-import { money } from "../../../format";
+import { money, parted } from "../../../format";
 import { useStrings } from "../../../i18n";
 import { useLayout } from "../../../layout";
 import { CYCLE_MS } from "../../../sync/clock";
@@ -32,6 +32,7 @@ import { Page, Screen, text } from "../../../ui/controls";
 import { InvoiceMarks } from "../../../ui/invoice-status";
 import { Card, Chevron, Row } from "../../../ui/rows";
 import { useBring } from "../../../ui/scrolled";
+import { blank, StillCard } from "../../../ui/still";
 import { Text } from "../../../ui/text";
 
 export default function Invoices() {
@@ -54,6 +55,7 @@ export default function Invoices() {
   );
 
   const { scroller, row: firstLate, bring } = useBring();
+  const layout = useLayout();
 
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
@@ -77,6 +79,7 @@ export default function Invoices() {
             ? []
             : [{ id: "owed", value: sum(outstanding), word: s.outstanding }]
       }
+      still={totals.failed ? 0 : 1}
       none={
         !unread
           ? s.nothingOwed
@@ -116,6 +119,21 @@ export default function Invoices() {
             {s.truncated(items.length)}
           </Text>
         )}
+        {/* The room of a row: its customer, the figure where it is sure to stand under it, its
+            number with the day, and its mark. */}
+        {list.value === null && !list.failed && (
+          <StillCard
+            parts={[
+              [
+                blank.body,
+                ...(sumUnder(layout) ? [blank.body] : []),
+                blank.secondary,
+                ...(layout.text === "huge" ? [blank.secondary] : []),
+              ],
+              [blank.badge],
+            ]}
+          />
+        )}
         {list.value !== null && items.length === 0 && (
           <Card testID="invoices-empty">
             <Row>
@@ -141,6 +159,10 @@ export default function Invoices() {
   );
 }
 
+// Where no figure stands at the end of its customer's line, however short the two are.
+const sumUnder = (layout: Pick<ReturnType<typeof useLayout>, "narrow" | "text">) =>
+  layout.text === "huge" || (layout.narrow && layout.text !== "default");
+
 // A customer's name longer than this would take a third line beside its figure.
 const LONG = 40;
 
@@ -165,9 +187,7 @@ function InvoiceRow({
   const amount = figure && money(figure.cents, invoice.currency, language);
   // The figure on a line of its own, under the customer.
   const under =
-    name.length > LONG ||
-    (layout.narrow && layout.text !== "default") ||
-    !layout.level(name, amount ?? "");
+    name.length > LONG || sumUnder(layout) || !layout.level(name, amount ?? "");
   const draft = figure?.unit === "total";
   const unit = draft ? s.draftTotal : s.outstanding;
   const sum = (
@@ -177,7 +197,10 @@ function InvoiceRow({
     <InvoiceMarks testID={testID} status={invoice.status} notSent={unsent} listed />
   );
   const words = line !== null && (
-    <Text style={[text.secondary, styles.figures]}>{line}</Text>
+    <Text
+      style={[text.secondary, styles.figures]}
+      {...parted(line, layout.text === "huge")}
+    />
   );
   return (
     <Row

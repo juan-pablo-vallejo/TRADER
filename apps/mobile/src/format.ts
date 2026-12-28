@@ -8,6 +8,12 @@ import type { Catalog } from "./i18n/catalog";
 export const NBSP = String.fromCharCode(0xa0);
 // Between two facts on one line. Where the line wraps, the dot stays with the first.
 export const DOT = `${NBSP}· `;
+// Such a line as a Text's own props. At the largest text the dot would only end the first
+// fact's line: each stands on one of its own, and a screen reader says the one sentence.
+export const parted = (line: string, huge: boolean) =>
+  huge && line.includes(DOT)
+    ? { children: line.replaceAll(DOT, "\n"), accessibilityLabel: line }
+    : { children: line };
 
 // A time of day on a 12-hour clock in both languages, as the office writes it: "2:30 PM",
 // "2:30 p. m.".
@@ -28,8 +34,8 @@ export function wallTime(wall: string, language: string): string {
   return timeOfDay(at, "UTC", language);
 }
 
-// A date's day and its month, which end it, never part at a line's end.
-const held = (date: string) => date.replace(/ (?=\S+$)/, NBSP);
+// A date never parts at a line's end, its weekday from its day no more than that from its month.
+const held = (date: string) => date.replaceAll(" ", NBSP);
 
 // A calendar day worked or planned, `YYYY-MM-DD`, as the office writes one: "Mon, Nov 16".
 export function dayName(day: string, language: string): string {
@@ -47,6 +53,14 @@ export function dayName(day: string, language: string): string {
 // spoken): "luis.herrera@" and "demo.invalid", never "luis.herrera@de" and "mo.invalid".
 const ZWSP = String.fromCharCode(0x200b);
 export const breakable = (address: string): string => address.replace("@", `@${ZWSP}`);
+
+// A number as people read it, "(401) 555-0108", never parted at its space or its hyphen.
+export const wholePhone = (shown: string): string =>
+  shown.replace(" ", NBSP).replace("-", "\u2011");
+
+// A quantity on an invoice's line as it is said, "8" or "2.5": the server writes three decimals.
+export const plainQuantity = (quantity: string): string =>
+  quantity.includes(".") ? quantity.replace(/\.?0+$/, "") : quantity;
 
 // The days from one to another, as short as each language writes them, the month once where
 // they share it: "Dec 14 – 20", "14–20 dic", "Nov 30 – Dec 6". One day alone is that day.

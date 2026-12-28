@@ -2,7 +2,8 @@
 // and no arithmetic on hours: every figure shown is a field of the server's answer
 // (labor/day-hours.ts: a cell, a person's day, a person's sum, a day's sum, the total).
 // This module only places them: a person's days into the columns of a week, a cell with
-// hours under its person in a list, a cell with a session still open in the strip above.
+// hours under its person in a list, a cell with a session still open over the table or in the
+// line under it.
 import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
 
@@ -307,10 +308,19 @@ export function listRows(answer: Hours): Cell[] {
     .map(({ cell }) => cell);
 }
 
+// A clock begun before the company's `today` was left open, which asks for a correction, as
+// Today says; one begun today is somebody at work.
+export const wasLeft = (clock: { workDate: string }, today: string): boolean =>
+  clock.workDate < today;
+
 // The cells with a session still on the clock, in the server's order: none of an open
 // session's time is in any figure yet.
-export function stillOpen(answer: Hours): Cell[] {
-  return answer.cells.filter((c) => c.openSessions > 0);
+export function stillOpen(answer: Hours, today: string): { left: Cell[]; now: Cell[] } {
+  const open = answer.cells.filter((c) => c.openSessions > 0);
+  return {
+    left: open.filter((c) => wasLeft(c, today)),
+    now: open.filter((c) => !wasLeft(c, today)),
+  };
 }
 
 // The hours as a file. The mark at its start says UTF-8: without it Excel reads an accented

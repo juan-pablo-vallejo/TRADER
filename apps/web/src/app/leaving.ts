@@ -6,8 +6,9 @@
 //
 // A movement turned round half-way goes on from where the eye is: `--from`, `--off` and
 // `--shade` carry how strongly the text stood, how far from its place, and how dark the shade
-// was. A panel that is the whole window (side-panel.tsx, `data-whole`) fades, in and out, and
-// does not travel. Under reduced motion there is no picture, and what comes is simply there.
+// was. A panel that is the whole window (side-panel.tsx, `data-whole`) fades in and does not
+// travel, and leaves no picture: going back is at once. Under reduced motion there is none
+// either, and what comes is simply there.
 import { toWindow } from "./beside";
 
 type Kind = "panel" | "message";
@@ -96,7 +97,7 @@ function strip(el: Element): void {
 // It is about to be taken off the page: called in a layout effect's cleanup, where it still
 // stands there.
 export function goes(kind: Kind, { box, text }: Drawn): void {
-  if (still() || box.getClientRects().length === 0) return;
+  if (still() || box.matches("[data-whole]") || box.getClientRects().length === 0) return;
   const modal = kind === "panel" && box.matches(":modal");
   const picture = document.createElement("div");
   picture.className = box.className;
@@ -118,7 +119,7 @@ export function goes(kind: Kind, { box, text }: Drawn): void {
   });
   picture.inert = true;
   picture.ariaHidden = "true";
-  picture.dataset.leaving = modal ? "modal" : box.matches("[data-whole]") ? "whole" : "";
+  picture.dataset.leaving = modal ? "modal" : "";
   carry(
     picture,
     { box, text },

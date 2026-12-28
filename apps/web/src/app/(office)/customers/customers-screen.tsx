@@ -17,7 +17,10 @@ import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { Field } from "../../field";
 import { hours, shownPhone, streetOf } from "../../format";
 import { useStored } from "../../fact";
+import { focusNext } from "../../in-use";
+import { useSayNo } from "../../late-words";
 import { LoadingRows } from "../../loading-rows";
+import { answered, idFor } from "../../new-id";
 import { Note } from "../../note";
 import { DestructiveAction } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
@@ -28,14 +31,15 @@ import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
 import { useStrings } from "../../i18n";
 import { pick } from "../../record-form";
+import { writeFailed } from "../../refusal";
 import table from "../../table.module.css";
 import { useTRPC } from "../../trpc";
 import { useRecordForm } from "../../use-record-form";
 import { useAsked, usePanel } from "../../use-url-filters";
+import { useOnScreen } from "../../use-on-screen";
 import { useWide } from "../../use-wide";
 import styles from "./customers.module.css";
 import { WriteButton } from "../../write-button";
-import { uuidv7 } from "../../uuidv7";
 
 type Rows = NonNullable<ReturnType<typeof useCustomers>["data"]>;
 type Row = Rows[number];
@@ -77,6 +81,12 @@ const CUSTOMER_PANEL = { customer: "", at: "" };
 // Another place of one customer's panel is no other panel: what is typed in it stands.
 const CUSTOMER = ["customer"] as const;
 const AT_JOBS = "customer-jobs";
+// The focus on their heading, and the heading at the top of what the panel scrolls: the jobs are
+// what was asked for, not the fields over them.
+const toJobs = (heading: HTMLElement | null) => {
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
+};
 
 export function CustomersScreen() {
   const { t } = useStrings();
@@ -141,14 +151,8 @@ export function CustomersScreen() {
             onJobs={(id) => {
               panel.show({ customer: id, at: "jobs" });
               // Open at them already, only the focus goes there.
-              if (id === opened?.id) document.getElementById(AT_JOBS)?.focus();
+              if (id === opened?.id) toJobs(document.getElementById(AT_JOBS));
             }}
-            // None yet: the way on is the first one.
-            emptyAction={
-              <button type="button" className={controls.secondary} onClick={add}>
-                {t.firstCustomer}
-              </button>
-            }
           />
           {opened !== undefined && (
             <CustomerPanel
@@ -230,28 +234,27 @@ function CreateForm({ onDone }: { onDone: (name: string) => void }) {
   const formId = useId();
   const [value, setValue] = useState<Fields>(EMPTY);
   const [note, setNote] = useState<string | null>(null);
-  // The new customer's id: made for what the form holds and kept while it holds the same, so
-  // a retry after a lost answer is the same customer; a conflict takes a new one.
-  const minted = useRef<{ key: string; id: string } | null>(null);
-  const create = useMutation(trpc.customer.create.mutationOptions());
+  const onScreen = useOnScreen();
+  const sayNo = useSayNo();
+  const create = useMutation(
+    trpc.customer.create.mutationOptions({
+      onSuccess: (answer, asked) => {
+        answered("customer", asked.id);
+        if (answer.result === "rejected")
+          return sayNo(t.addCustomer, t.requestFailed, setNote);
+        void refresh();
+        // Made by a first try whose answer was lost, and deactivated since: nothing was added.
+        if (answer.customer.deactivatedAt !== null)
+          return sayNo(t.addCustomer, t.customerInactive, setNote);
+        if (onScreen()) onDone(asked.name);
+      },
+      onError: (error) => sayNo(t.addCustomer, writeFailed(t, error), setNote),
+    }),
+  );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setNote(null);
-    const key = JSON.stringify(value);
-    if (minted.current?.key !== key) minted.current = { key, id: uuidv7() };
-    create.mutate(
-      { id: minted.current.id, ...value },
-      {
-        onSuccess: (answer, asked) => {
-          // Answered: the next customer takes a new id, and so does a retry after a conflict.
-          minted.current = null;
-          if (answer.result === "rejected") return setNote(t.requestFailed);
-          void refresh();
-          onDone(asked.name);
-        },
-        onError: () => setNote(t.requestFailed),
-      },
-    );
+    create.mutate({ id: idFor("customer", value), ...value });
   };
   return (
     <form id={formId} aria-label={t.addCustomer} onSubmit={submit}>
@@ -287,7 +290,6 @@ function CustomersTable({
   current,
   onOpen,
   onJobs,
-  emptyAction,
 }: {
   loading: boolean;
   // What says that they could not be read.
@@ -297,7 +299,6 @@ function CustomersTable({
   current: string | undefined;
   onOpen: (customerId: string) => void;
   onJobs: (customerId: string) => void;
-  emptyAction: React.ReactNode;
 }) {
   const { t } = useStrings();
   const columns: Column<Row>[] = [
@@ -382,7 +383,6 @@ function CustomersTable({
       rowKey={(row) => row.id}
       current={current}
       empty={t.emptyCustomers}
-      emptyAction={emptyAction}
     />
   );
 }
@@ -428,46 +428,44 @@ function Editor({ row, onStored }: { row: Stored; onStored: (stored: Stored) => 
   const form = useRecordForm(row, fieldsOf);
   const [note, setNote] = useState<string | null>(null);
   const formId = useId();
+  const sayNo = useSayNo();
   // What the server answers is shown at once, and the list is read again behind it.
   const save = useMutation(
     trpc.customer.update.mutationOptions({
       onSuccess: (answer) => {
-        if (answer.result === "rejected") form.answer(answer.customer, answer.fields);
+        if (answer.result === "rejected")
+          sayNo(row.name, t.changedElsewhere.late, () =>
+            form.answer(answer.customer, answer.fields),
+          );
         else {
           form.answer(answer.customer);
           setNote(t.saved);
         }
         void refresh();
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(row.name, writeFailed(t, error), setNote),
     }),
   );
-  const answered = (answer: {
+  const turned = (answer: {
     result: string;
     customer?: Stored;
     unarchivedJobs?: number;
   }) => {
-    setNote(
-      answer.result === "rejected"
-        ? t.jobsUnarchived(answer.unarchivedJobs ?? 0)
-        : answer.result === "unchanged"
-          ? t.unchanged
-          : t.saved,
-    );
+    if (answer.result === "rejected")
+      sayNo(row.name, t.jobsUnarchived(answer.unarchivedJobs ?? 0), setNote);
+    else setNote(answer.result === "unchanged" ? t.unchanged : t.saved);
     if (answer.customer !== undefined) onStored(answer.customer);
     void refresh();
     // Deactivate and Reactivate take each other's place: the focus follows to the one now
     // standing there.
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>("[data-access] button")?.focus(),
-    );
+    focusNext("[data-access] button");
   };
-  const failed = () => setNote(t.requestFailed);
+  const failed = (error: unknown) => sayNo(row.name, writeFailed(t, error), setNote);
   const deactivate = useMutation(
-    trpc.customer.deactivate.mutationOptions({ onSuccess: answered, onError: failed }),
+    trpc.customer.deactivate.mutationOptions({ onSuccess: turned, onError: failed }),
   );
   const reactivate = useMutation(
-    trpc.customer.reactivate.mutationOptions({ onSuccess: answered, onError: failed }),
+    trpc.customer.reactivate.mutationOptions({ onSuccess: turned, onError: failed }),
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -547,7 +545,7 @@ function CustomerJobs({ customerId, focused }: { customerId: string; focused: bo
   useEffect(() => {
     if (!focused) return;
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => heading.current?.focus());
+      frame = requestAnimationFrame(() => toJobs(heading.current));
     });
     return () => cancelAnimationFrame(frame);
   }, [focused]);
@@ -555,7 +553,11 @@ function CustomerJobs({ customerId, focused }: { customerId: string; focused: bo
     (jobs.data ?? []).filter((j) => j.customer.id === customerId && j.status === status),
   );
   return (
-    <section className={styles.jobs} aria-labelledby={AT_JOBS}>
+    <section
+      className={styles.jobs}
+      data-asked={focused || undefined}
+      aria-labelledby={AT_JOBS}
+    >
       <h3 id={AT_JOBS} ref={heading} tabIndex={-1} className="body-strong">
         {t.jobs}
       </h3>

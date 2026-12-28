@@ -22,6 +22,7 @@ import { AppState, Linking, Platform } from "react-native";
 
 import { arrivalChanged } from "../arrival";
 import { backgroundAllowed } from "../arrival-task";
+import { NBSP } from "../format";
 import { useStrings } from "../i18n";
 import { askLocation } from "../location";
 import { pageAsks, settingsStep, type Allowed } from "../sync/arrival";
@@ -211,7 +212,8 @@ export default function ArrivalPage() {
       testID="arrival-page"
       title={t.arrival.title}
       sign="bell"
-      body={t.arrival.body}
+      // The owner's words as they are, with the name of an iPhone's lock kept on one line.
+      body={t.arrival.body.replace("Face ID", `Face${NBSP}ID`)}
       asks={asks}
       busy={busy}
       action={{

@@ -78,6 +78,11 @@ describe("the key's button and switch", () => {
     expect(canHoldKey("feature_disabled")).toBe(false);
   });
 
+  it("is untold while nobody can say, whoever's key the phone holds", () => {
+    for (const keyFor of ["luis", "ana", null])
+      expect(keySwitch("environment_unavailable", keyFor, "luis")).toBe("untold");
+  });
+
   it("revokes the key when the server refuses a sign-in that came by it", () => {
     expect(revokesKey("biometric")).toBe(true);
     for (const by of ["code", "google", "apple", "demo"] as const) {

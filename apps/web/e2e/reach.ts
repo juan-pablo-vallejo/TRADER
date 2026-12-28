@@ -127,7 +127,9 @@ export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void>
   if (!moves) await go(page, entry.path);
   else {
     // A click the link takes as a person's, whether or not the narrow menu shows it.
-    await page.locator(`nav a[href="${entry.path}"]`).dispatchEvent("click");
+    await page
+      .locator(`nav a[href="${entry.path}"]`)
+      .dispatchEvent("click", { detail: 1 });
     await page.waitForURL((url) => url.pathname === entry.path);
   }
   if (entry.state === "first-load") {
@@ -192,5 +194,11 @@ export async function release(page: Page, entry?: Entry, lang?: Lang): Promise<v
   broken.delete(page);
   if (entry?.after !== undefined && lang !== undefined) {
     await entry.after(page, CATALOGS[lang]).catch(() => undefined);
+    // The way back may have failed, and every page after this one would be in the other
+    // language.
+    if (page.url().startsWith("http")) {
+      const url = new URL(page.url()).origin;
+      await page.context().addCookies([{ name: "trader_lang", value: lang, url }]);
+    }
   }
 }

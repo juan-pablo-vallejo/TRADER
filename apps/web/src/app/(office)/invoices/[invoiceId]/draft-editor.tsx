@@ -18,11 +18,14 @@ import { Field, focusFirstRefused } from "../../../field";
 import { FootBar } from "../../../foot-bar";
 import { cents } from "../../../format";
 import { useStrings } from "../../../i18n";
+import type { SayNo } from "../../../late-words";
 import { Note } from "../../../note";
 import { DestructiveAction } from "../../../row-editor";
 import { ToneIcon } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
 import { useFreshRows } from "../../../use-fresh-rows";
+import { useOnScreen } from "../../../use-on-screen";
+import { useTypedEarly } from "../../../use-typed-early";
 import { useUnsaved } from "../../../use-unsaved";
 import { useNarrow } from "../../../use-wide";
 import { uuidv7 } from "../../../uuidv7";
@@ -40,6 +43,7 @@ import styles from "./invoice.module.css";
 import { JobHours } from "./job-hours";
 import { PageHead, PageParts, Totals } from "./page-parts";
 import type { Invoice } from "./panels";
+import { useLostAct } from "./read-again";
 import { Said } from "./said";
 
 const QUANTITY = /^\d{1,9}(\.\d{1,3})?$/;
@@ -92,12 +96,14 @@ export function DraftEditor({
   invoice,
   deleting,
   stopReads,
+  sayNo,
 }: {
   invoice: Invoice;
   // Whether its deletion is sent: the invoice's reads stop then, so the page never asks
   // again for an invoice the server is deleting or has deleted. A refusal starts them again.
   deleting: boolean;
   stopReads: (stop: boolean) => void;
+  sayNo: SayNo;
 }) {
   const { t, f } = useStrings();
   const s = t.invoices;
@@ -106,6 +112,8 @@ export function DraftEditor({
   const router = useRouter();
   const formId = useId();
   const refresh = () => queryClient.invalidateQueries(trpc.invoice.pathFilter());
+  const lost = useLostAct(invoice.id);
+  const onScreen = useOnScreen();
   const stored = draftOf(invoice);
   const [lines, setLines] = useState(stored.lines);
   const [tax, setTax] = useState(stored.tax);
@@ -169,6 +177,24 @@ export function DraftEditor({
     }
     change(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   };
+  const fields = [
+    "invoice-due",
+    "invoice-tax",
+    ...lines.flatMap((l) => ["d", "q", "u", "p"].map((part) => `line-${l.id}-${part}`)),
+  ];
+  useTypedEarly(Object.fromEntries(fields.map((id) => [id, id])), (typed) => {
+    setDueOn(typed["invoice-due"] ?? dueOn);
+    setTax(typed["invoice-tax"] ?? tax);
+    change(
+      lines.map((l) => ({
+        ...l,
+        description: typed[`line-${l.id}-d`] ?? l.description,
+        quantity: typed[`line-${l.id}-q`] ?? l.quantity,
+        unit: typed[`line-${l.id}-u`] ?? l.unit,
+        price: typed[`line-${l.id}-p`] ?? l.price,
+      })),
+    );
+  });
   const reasonOf = (lineId: string, field: LineField): string | null =>
     !refused[lineId]?.includes(field)
       ? null
@@ -237,10 +263,13 @@ export function DraftEditor({
     const p = parsed(l);
     return p === null ? n : n + amountOf(p.quantity, p.unitPriceCents);
   }, 0);
-  const fail = (text: string) => {
-    setTone("error");
-    setNote(text);
-  };
+  const refuse = (why: string, here: (text: string) => void) =>
+    sayNo(s.draftOf(invoice.job.name), why, here);
+  const fail = (why: string) =>
+    refuse(why, (text) => {
+      setTone("error");
+      setNote(text);
+    });
 
   // A refusal or a failure reads the invoice again: what was refused, and whether it went,
   // is the server's to say.
@@ -273,12 +302,11 @@ export function DraftEditor({
         }
         await refresh();
       },
-      onError: (error, asked) => {
+      onError: async (error, asked) => {
         if (!nothingTaken(codeOf(error))) {
           setKnown((drafts) => maybeStored(drafts, seenOf(asked)));
         }
-        fail(s.unknownOutcome);
-        void refresh();
+        fail(await lost(error));
       },
     }),
   );
@@ -299,10 +327,7 @@ export function DraftEditor({
         say(s.issued(answer.number));
         await refresh();
       },
-      onError: () => {
-        fail(s.unknownOutcome);
-        void refresh();
-      },
+      onError: async (error) => fail(await lost(error)),
     }),
   );
   const remove = useMutation(
@@ -311,23 +336,23 @@ export function DraftEditor({
       onSuccess: async (answer) => {
         if (answer.result === "rejected") {
           stopReads(false);
-          setRemoveNote(s.isIssued);
+          refuse(s.isIssued, setRemoveNote);
           return;
         }
         // The list is read again when it is shown; this invoice's reads stay stopped.
         await refresh();
-        // Said on the list, where the page goes.
-        router.push("/invoices?done=removed");
+        // Said on the list, where the page goes, unless it has been left by then.
+        if (onScreen()) router.push("/invoices?done=removed");
       },
-      onError: () => {
+      onError: async (error) => {
         stopReads(false);
-        setRemoveNote(s.unknownOutcome);
-        void refresh();
+        refuse(await lost(error), setRemoveNote);
       },
     }),
   );
   const busy = save.isPending || issue.isPending || remove.isPending;
-  const main = draftMain({ dirty, storedLines: invoice.lines.length });
+  // With nothing unsaved the lines on screen are the stored ones, before the next read too.
+  const main = draftMain({ dirty, storedLines: lines.length });
   const submit = (form: HTMLFormElement) => {
     if (busy) return;
     setNote(null);
@@ -395,72 +420,6 @@ export function DraftEditor({
   );
   return (
     <>
-      <section className={styles.draft} aria-labelledby="invoice-stands">
-        <h2 id="invoice-stands" className="visually-hidden">
-          {s.statusHeader}
-        </h2>
-        <FootBar>
-          <div className={`${styles.owed} ${styles.total}`}>
-            <p>
-              <span className="body">{s.total}</span>
-              <span className={styles.figure}>{total}</span>
-            </p>
-          </div>
-          <div className={`${controls.actions} ${styles.draftActs}`}>
-            {main === "issue" ? (
-              <DestructiveAction
-                main
-                label={s.issue}
-                effect={s.issueEffect(money(invoice.totalCents))}
-                disabled={busy}
-                onConfirm={() =>
-                  issue.mutate({
-                    invoiceId: invoice.id,
-                    totalCents: invoice.totalCents,
-                    seen: known,
-                  })
-                }
-              />
-            ) : (
-              <button type="button" className={controls.primary} disabled>
-                {s.issue}
-              </button>
-            )}
-            <WriteButton
-              type="submit"
-              form={formId}
-              className={main === "save" ? controls.primary : controls.secondary}
-              pending={busy}
-            >
-              {s.save}
-            </WriteButton>
-          </div>
-          {/* While what is on screen is not what is stored. The region is on the page before
-            its words, so they are announced when they come. */}
-          <div className={`secondary ${styles.unsaved}`} role="status">
-            {dirty && (
-              <p>
-                <span className={styles.strong}>{s.notSaved}</span> {s.unsaved}
-              </p>
-            )}
-          </div>
-          {!dirty && main === "save" && (
-            <p className={`secondary ${styles.noLines}`}>{s.noLinesToIssue}</p>
-          )}
-          <Note text={note ?? (stale ? s.changedNotSaved : null)} tone={tone} />
-          {stale && (
-            <div className={styles.stale}>
-              <DestructiveAction
-                label={s.loadSaved}
-                effect={s.loadSavedEffect}
-                disabled={busy}
-                onConfirm={loadStored}
-              />
-            </div>
-          )}
-        </FootBar>
-      </section>
-
       <form
         id={formId}
         className={`${styles.sheet} ${styles.page}`}
@@ -674,9 +633,76 @@ export function DraftEditor({
         />
       </form>
 
+      <section className={styles.draft} aria-labelledby="invoice-stands">
+        <h2 id="invoice-stands" className="visually-hidden">
+          {s.statusHeader}
+        </h2>
+        <FootBar>
+          <div className={`${styles.owed} ${styles.total}`}>
+            <p>
+              <span className="body">{s.total}</span>
+              <span className={styles.figure}>{total}</span>
+            </p>
+          </div>
+          <div className={`${controls.actions} ${styles.draftActs}`}>
+            {main === "issue" ? (
+              <DestructiveAction
+                main
+                label={s.issue}
+                effect={s.issueEffect(money(invoice.totalCents))}
+                disabled={busy}
+                onConfirm={() =>
+                  issue.mutate({
+                    invoiceId: invoice.id,
+                    totalCents: invoice.totalCents,
+                    seen: known,
+                  })
+                }
+              />
+            ) : (
+              <button type="button" className={controls.primary} disabled>
+                {s.issue}
+              </button>
+            )}
+            <WriteButton
+              type="submit"
+              form={formId}
+              className={main === "save" ? controls.primary : controls.secondary}
+              pending={save.isPending}
+              disabled={issue.isPending || remove.isPending}
+            >
+              {s.save}
+            </WriteButton>
+          </div>
+          {/* While what is on screen is not what is stored. The region is on the page before
+            its words, so they are announced when they come. */}
+          <div className={`secondary ${styles.unsaved}`} role="status">
+            {dirty && (
+              <p>
+                <span className={styles.strong}>{s.notSaved}</span> {s.unsaved}
+              </p>
+            )}
+          </div>
+          {!dirty && main === "save" && (
+            <p className={`secondary ${styles.noLines}`}>{s.noLinesToIssue}</p>
+          )}
+          <Note text={note ?? (stale ? s.changedNotSaved : null)} tone={tone} />
+          {stale && (
+            <div className={styles.stale}>
+              <DestructiveAction
+                label={s.loadSaved}
+                effect={s.loadSavedEffect}
+                disabled={busy}
+                onConfirm={loadStored}
+              />
+            </div>
+          )}
+        </FootBar>
+      </section>
+
       <div id="invoice-hours" className={styles.more}>
         {!narrow && jobHours}
-        <div className={styles.end}>
+        <div className={`${controls.act} ${styles.end}`}>
           <DestructiveAction
             quiet
             label={s.removeDraft}

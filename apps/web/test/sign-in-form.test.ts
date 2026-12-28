@@ -52,6 +52,15 @@ describe("the form on the signed-out page", () => {
   });
 });
 
+describe("the form as the server draws it", () => {
+  // Here Clerk has loaded: the browser's first draw is this one too (use-served.ts).
+  it("says that Clerk is on its way, whatever the browser may know already", () => {
+    const html = form({});
+    expect(html).toContain(en.signInForm.gettingReady);
+    expect(html.match(/ disabled=""/g)).toHaveLength(2);
+  });
+});
+
 describe("a refusal on sign-in", () => {
   it("is its sentence alone, with the problem's mark hidden from it", () => {
     const html = form({ googleBack: "google_refused" });

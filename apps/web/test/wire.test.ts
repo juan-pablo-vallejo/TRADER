@@ -1,12 +1,16 @@
 // The office's calls on the wire (wire.ts): each is given up at the contract's deadline,
-// whether nothing came back or an answer stopped half way, and a file never is.
+// whether nothing came back or an answer stopped half way, and a file never is. A write is not
+// sent at all where the browser says it has no connection.
 import { CALL_DEADLINE_MS } from "@trader/api/contract";
 import type { AppRouter } from "@trader/api";
 import { createTRPCClient } from "@trpc/client";
 import superjson from "superjson";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { wireLink } from "../src/app/wire";
+import { en } from "../src/app/i18n/en";
+import { es } from "../src/app/i18n/es";
+import { writeFailed } from "../src/app/refusal";
+import { connectionLink, wireLink } from "../src/app/wire";
 
 const WEEK = { weekStart: "2026-11-16" };
 const RANGE = { from: "2026-11-16", to: "2026-11-22" };
@@ -105,6 +109,79 @@ describe("a call the office makes", () => {
     await pass(0);
     expect(asked[0]!.signal.aborted).toBe(true);
     expect(call.now()).toBe("ended");
+  });
+});
+
+describe("a write pressed with no connection", () => {
+  const offline = (onLine: boolean) => vi.stubGlobal("navigator", { onLine });
+  const online = () =>
+    createTRPCClient<AppRouter>({ links: [connectionLink(), wireLink()] });
+  const save = () => online().company.update.mutate({ name: "Demo Painting Co." });
+
+  it("is not sent, and says so of itself alone in both languages", async () => {
+    offline(false);
+    const error = await save().catch((thrown: unknown) => thrown);
+    await pass(0);
+    expect(asked).toHaveLength(0);
+    expect(writeFailed(en, error, en.schedule.copyFailed)).toBe(
+      "No connection, so this was not sent. Try again once you are back online.",
+    );
+    expect(writeFailed(es, error)).toBe(
+      "Sin conexión: esto no se envió. Vuelve a intentarlo cuando haya conexión.",
+    );
+    // What was sent before it may have been saved: a new job's customer, by the same press,
+    // or a first try with other words in it.
+    for (const t of [en, es]) expect(t.noConnection).not.toMatch(/saved|guard/i);
+  });
+
+  it("is sent otherwise, and one whose answer is lost may have been saved", async () => {
+    offline(true);
+    const lost = save().catch((thrown: unknown) => thrown);
+    await pass(0);
+    expect(asked.map((x) => x.path)).toEqual(["company.update"]);
+    offline(false);
+    await pass(CALL_DEADLINE_MS);
+    const error = await lost;
+    expect(writeFailed(en, error)).toBe(en.requestFailed);
+    expect(writeFailed(en, error, en.schedule.copyFailed)).toBe(en.schedule.copyFailed);
+  });
+
+  it("may have gone through where one about the same record went out and had no answer", async () => {
+    const client = online();
+    const deactivate = (customerId: string) =>
+      client.customer.deactivate
+        .mutate({ customerId })
+        .catch((thrown: unknown) => thrown);
+    const [one, other] = [
+      "0199aaaa-0000-7000-8000-0000000000c1",
+      "0199aaaa-0000-7000-8000-0000000000c2",
+    ] as const;
+    offline(true);
+    const lost = deactivate(one);
+    await pass(CALL_DEADLINE_MS);
+    expect(writeFailed(en, await lost)).toBe(en.requestFailed);
+
+    offline(false);
+    expect(writeFailed(en, await deactivate(other))).toBe(en.noConnection);
+    const again = deactivate(one);
+    await pass(CALL_DEADLINE_MS);
+    expect(writeFailed(en, await again)).toBe(en.requestFailed);
+
+    // Answered at last, what follows it is certain again.
+    offline(true);
+    const kept = deactivate(one);
+    await pass(0);
+    asked.at(-1)!.answer({ result: "deactivated" });
+    await kept;
+    offline(false);
+    expect(writeFailed(en, await deactivate(one))).toBe(en.noConnection);
+  });
+
+  it("holds back no read", async () => {
+    offline(false);
+    watched(online().shift.week.query(WEEK));
+    await pass(0);
+    expect(asked.map((x) => x.path)).toEqual(["shift.week"]);
   });
 });
 

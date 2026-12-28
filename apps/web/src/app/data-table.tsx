@@ -9,8 +9,9 @@
 // with a hairline between them. A column says where it stands in such a row (`narrow`), and a
 // cell's `data-label` is what names it there. A stacked row is no table row to every browser:
 // the roles are written out, so it is still read as one. Between the two, in a window under 1,024 px, a second
-// fact may stand under a first (`under`): it is drawn in both places, and the styles show
-// one, so nothing here waits to learn how wide the window is.
+// fact may stand under a first (`under`), and up to 1,199 px where it says so (`later`): it is
+// drawn in both places, and the styles show one, so nothing here waits to learn how wide the
+// window is.
 // A row the person's own write just added fades in (use-fresh-rows.ts).
 import {
   isValidElement,
@@ -111,14 +112,18 @@ export type Column<Row> = {
   // A fact the table does without in such a window (the day an invoice was issued, the
   // status of jobs that all have the one asked for).
   wideOnly?: boolean;
+  // Its column takes room that the others need up to 1,199 px: `under` and `wideOnly` hold
+  // until there (an invoice's job).
+  later?: boolean;
   // Where the cell stands in a narrow row, whose name is always first; and, where it says
   // more there than under its column's name ("Worker · (401) 555-0104"), what is drawn, with
   // no link or button in it: both are in the page, one of them shown.
   // `line`, a line of its own under the name, is every column's that says nothing, but
   // `status`'s, which stands at the `right`: at the row's end, on the name's line, where a
   // figure takes a second line for what it is ("$500.00", "owed"); and but a link's, which
-  // stands at the `last` line, a full target tall. `beside` is right after the name; `none`
-  // leaves the cell out.
+  // stands at the `last` line, a full target tall. `beside` is right after the name, in the
+  // name's own cell, or whole on a line under it where the two do not fit; `none` leaves the
+  // cell out.
   narrow?: {
     at?: "line" | "beside" | "right" | "last" | "none";
     cell?: (row: Row) => ReactNode;
@@ -148,7 +153,7 @@ const placeIn = <Row,>(c: Column<Row>, index: number, cell: ReactNode): string =
     c.narrow?.at ?? (c.key === "status" ? "right" : isLink(cell) ? "last" : "line");
   return {
     line: table.inLine!,
-    beside: table.beside!,
+    beside: table.leftOut!,
     right: table.right!,
     last: table.last!,
     none: table.leftOut!,
@@ -242,10 +247,14 @@ export function DataTable<Row>({
     (columns.some((c) => c.total !== undefined) ||
       ((first || emptied) && totalLabel !== undefined));
   const twoFacts = columns.some((c) => c.under !== undefined);
+  const beside = columns.find((c) => c.narrow?.at === "beside");
   // The column whose fact stands under this one's.
   const secondOf = (key: string) => columns.find((c) => c.under?.column === key);
   const leaves = (c: Column<Row>) =>
-    c.under !== undefined || c.wideOnly === true ? table.leaves : "";
+    [
+      c.under !== undefined || c.wideOnly === true ? table.leaves : "",
+      (c.later ?? secondOf(c.key)?.later) === true ? table.later : "",
+    ].join(" ");
 
   const drawn = (
     // `data-keys`: the arrow keys and J and K move through these rows (keyboard-rows.tsx).
@@ -416,6 +425,16 @@ export function DataTable<Row>({
                       </button>
                     )}
                     {/* Beside what opens the row, never in it: its name stays the row's. */}
+                    {index === 0 &&
+                      beside !== undefined &&
+                      beside.empty?.(row) !== true && (
+                        <>
+                          {" "}
+                          <span className={table.beside}>
+                            {(beside.narrow?.cell ?? beside.cell)(row)}
+                          </span>
+                        </>
+                      )}
                     {second !== undefined && second.empty?.(row) !== true && (
                       <div
                         className={`${table.second} ${c.empty?.(row) ? table.alone : ""}`}

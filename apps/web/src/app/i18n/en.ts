@@ -72,7 +72,7 @@ export const en = {
     open: "Search",
     placeholder: "A person, a job, a customer, an invoice, or what to do",
     // Below 768, where the field has no room for the whole of it.
-    placeholderShort: "A person, a job, a customer…",
+    placeholderShort: "Person, job, customer…",
     placeholderWorker: "A page: Today, Week, Me",
     whatYouCanDo: "What you can do",
     results: "What was found",
@@ -81,6 +81,8 @@ export const en = {
     hintTouch: "Choose one to go there.",
     hintNone: "Esc to close.",
     none: "Nothing by that name.",
+    // Where a list it looks through did not load.
+    unread: "The search did not load. Check the connection and try again.",
     inactive: "Deactivated",
     // Said at the end of a record's line; an act and a screen are their own name.
     kinds: {
@@ -216,6 +218,7 @@ export const en = {
     byPerson: "By person",
     byJobsite: "By job",
     person: "Person",
+    choosePerson: "Choose a person",
     jobsite: "Job",
     everyone: "Everyone",
     showPerson: "Show",
@@ -376,14 +379,13 @@ export const en = {
       "No crew and no jobs yet. Add the people who work for you, then a job for them.",
     addPeople: "Add people",
     addJob: "Add a job",
-    nobodyNow: "Nobody right now.",
     // The next step from an empty band: who is planned.
     seeSchedule: "See the schedule",
     // The column of times, read by a screen reader only, and the time of who is on the
-    // clock: of today, or with its day.
+    // clock: of today, or with its day, which on a phone has a line of its own.
     time: "Time",
     since: (time: string) => `since ${time}`,
-    sinceDay: (stamp: string) => `since ${stamp}`,
+    sinceDay: (day: string, time: string) => `since ${day},\n${time}`,
     expected: "Expected",
     done: "Done for today",
     worked: (hours: string) => `${hours} worked`,
@@ -562,7 +564,9 @@ export const en = {
       "Copying a day adds a line with those hours as its quantity. The price is yours to type.",
     recordedOn: (hours: string, days: number, when: string) =>
       `${hours}\u00a0h recorded on ${days === 1 ? "1 day" : `${days} days`}, ${when}`,
-    showDays: (n: number) => `Show all ${n} days`,
+    // Without the number where a day in the list has no hours yet: over it, days with hours are
+    // counted.
+    showDays: (n: number | null) => (n === null ? "Show all days" : `Show all ${n} days`),
     hoursOf: (quantity: string) => `${quantity}\u00a0h`,
     // Under a day: each place its hours are billed already, an invoice with how many of them
     // it holds, and the time they leave out.
@@ -750,6 +754,8 @@ export const en = {
   adminsOnly: "This screen is for the office's admins.",
   // A write refused with no better word, or one that got no answer and may have been made.
   requestFailed: "That may not have gone through. Trying again is safe.",
+  noConnection:
+    "No connection, so this was not sent. Try again once you are back online.",
   // Under a field the browser finds wrong as a form is sent, in place of its own bubble.
   fieldRefusal: {
     missing: "Fill this in.",
@@ -761,11 +767,14 @@ export const en = {
   changedElsewhere: {
     nothingSaved:
       "Nothing was saved. What is marked above was changed on another screen. Look at it, then save again to keep your change.",
+    // The same once the form is gone, beside what stands there now.
+    late: "Nothing was saved: this was changed on another screen.",
     now: (value: string) => `Changed on another screen to: ${value}`,
     cleared: "Cleared on another screen.",
   },
   loadFailed: "This page did not load.",
   refreshFailed: (time: string) => `Could not refresh: this is as of ${time}.`,
+  refreshing: (time: string) => `As of ${time} · checking`,
   loadFailedHelp: "Nothing was changed. Check the connection and try again.",
   tryAgain: "Try again",
   pageError: "Something went wrong on this page",
@@ -808,9 +817,6 @@ export const en = {
   emailTaken: "Another person already has that email.",
   phoneTaken: "Another person already has that mobile number.",
   // Who has it, when the list on screen shows them: the next step is their row.
-  emailTakenBy: (name: string) => `${name} already has that email. Their row is below.`,
-  phoneTakenBy: (name: string) =>
-    `${name} already has that mobile number. Their row is below.`,
   // The Demo company in production (packages/api, core/demo-door.ts).
   companyClosed: "This demo company cannot invite anyone.",
   mobileNumber: "Mobile number",
@@ -916,14 +922,18 @@ export const en = {
     sentIt: "I sent it",
     // What pressing it did, and what comes next.
     markedSent: "Marked as sent. It reads verified once they sign in.",
+    // Said once, where the invite form was, over the ways to send the message.
+    invitedNote: (name: string) =>
+      `${name} is invited. Now tell them where to get the app.`,
     sendByEmail: "Send by email",
     emailGoesTo: (email: string) =>
       `By email, TRADER sends the same message to ${email}.`,
     emailed: (email: string) => `Sent to ${email}.`,
     byWhatsApp: (by: string, at: string) => `By WhatsApp from ${by}, ${at}`,
-    copiedBy: (by: string, at: string) => `Copied by ${by}, ${at}, not yet sent`,
+    copiedBy: (by: string, at: string) =>
+      `Copied by ${by}, ${at}, not\u00a0yet\u00a0sent`,
     openedBy: (by: string, at: string) =>
-      `Opened in WhatsApp by ${by}, ${at}, not yet sent`,
+      `Opened in WhatsApp by ${by}, ${at}, not\u00a0yet\u00a0sent`,
     byEmail: (by: string, at: string) => `By email, sent by ${by}, ${at}`,
     emailNotSent: (by: string, at: string) => `Email not sent (tried by ${by}, ${at})`,
     refused: {
@@ -960,8 +970,7 @@ export const en = {
     addressMatched:
       "Their sign-in now matches this. They are signed out, and sign in again with it.",
     emailInvalid: "Enter an email address, or leave it empty to take it away.",
-    // The invite form's emailTakenBy, without its "Their row is below": here the list is
-    // behind the panel.
+    // The invite form's refusal too, which names who has the address.
     emailTakenBy: (name: string) =>
       `${name} already has that email. Nothing was changed.`,
     phoneTakenBy: (name: string) =>
@@ -1140,8 +1149,6 @@ export const en = {
   emptyJobs: "No jobs to show.",
   noJobsYet: "No jobs yet.",
   // An empty list's way on: named apart from the header's button beside it.
-  firstJob: "Add the first job",
-  firstCustomer: "Add the first customer",
   // The way out of a filter that leaves nothing.
   showAll: "Show all",
   addJob: "Add job",
@@ -1154,7 +1161,7 @@ export const en = {
   jobStatus: { open: "Open", complete: "Complete", archived: "Archived" },
 
   // The name of a table's column that holds two facts, the second under the first: a list in
-  // a window under 1024 px.
+  // a window without the room for both (data-table.tsx).
   both: {
     jobAddress: "Job, address",
     nameAddress: "Name, address",
@@ -1318,7 +1325,7 @@ export const en = {
     dates: "Dates",
     // What opens the two dates in a window with no room for them.
     otherDates: "Other dates",
-    // The band's fact: the server's sum of what is shown.
+    // The band's fact: the server's sum for the dates shown, with Flagged only on too.
     recorded: "Recorded",
     flaggedOnly: "Flagged only",
     show: "Show these dates",
@@ -1329,12 +1336,19 @@ export const en = {
     openDay: (name: string, day: string) => `${name}, ${day}: open the entries`,
     // A day with nothing recorded, drawn as a plus.
     openBlank: (name: string, day: string) => `${name}, ${day}: no hours, open the day`,
+    // Over the table: a clock left open on an earlier day.
     openHeading: "Still on the clock",
     openSince: (name: string, job: string, day: string) =>
       `${name} at ${job}, since ${day}`,
     openExplain: "No clock-out yet, so this time is in no figure below.",
+    // Under it, in one line: who is at work today, each name and its job a button.
+    nowHeading: "On the clock now:",
+    nowAt: (name: string, job: string) => `${name} at ${job}`,
+    nowExplain: "This time is in no figure yet.",
     stillOpenBadge: "on the clock",
     emptyFlagged: "Nothing is flagged on these days.",
+    // The same beside the box that says whose clock was left open.
+    nothingElseFlagged: "Nothing else is flagged on these days.",
     // A person's day: where it stands among the days that ask for a look, the way to the
     // next of them, what they have in all on the dates shown, and what was planned.
     flaggedDay: (n: number, of: number) => `flagged day ${n} of ${of}`,

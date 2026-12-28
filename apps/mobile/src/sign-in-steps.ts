@@ -17,6 +17,8 @@ import {
 } from "@trader/api/contract";
 
 import type { Session } from "./session";
+import { settled } from "./sheet-rules";
+import { time } from "./theme";
 
 // One answer from the provider: done, or refused with its own error code (none when the
 // request never arrived).
@@ -57,6 +59,16 @@ export type Form =
   { at: "field" } | { at: "code"; to: SignInIdentifier; sentAt: number } | { at: "demo" };
 
 export const FIELD: Form = { at: "field" };
+
+// Whether the step on the screen takes a press on a button or a link: `since` is when it came.
+// It came under the finger that asked for it, and what was pressed twice was meant for the step
+// before (sheet-rules.ts, settled): Use a different number stands where Send me a code did, and
+// would throw the code page away unread. That page comes once the code has gone out, so its
+// links wait out an impatient second press as well as a quick one. The step the screen opens on
+// came under nobody's finger: long ago, it takes a press at once.
+export const LONG_AGO = 0;
+export const takesPress = (at: Form["at"], since: number, now: number): boolean =>
+  settled(since, now, at === "code" ? time.settleLate : time.settle);
 
 // Whether the keyboard stays up after a refusal: where typing again can help, a wrong code
 // above all, it does; where it cannot, it goes, so what can (Send another code, the trouble

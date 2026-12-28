@@ -9,12 +9,14 @@ import {
   keepsKeyboard,
   keptFrom,
   keptOf,
+  LONG_AGO,
   mainWay,
   redButton,
   resend,
   secondsLeft,
   sendCode,
   socialSignIn,
+  takesPress,
   verifyCode,
   type SocialAnswer,
   type Answer,
@@ -22,6 +24,7 @@ import {
   type Note,
   type Provider,
 } from "../src/sign-in-steps";
+import { time } from "../src/theme";
 
 const OK: Answer = { ok: true };
 const no = (code: string | undefined): Answer => ({ ok: false, code });
@@ -213,6 +216,27 @@ describe("Google and Apple", () => {
       form: FIELD,
       note: "failed",
     });
+  });
+});
+
+describe("a press on a step", () => {
+  it("waits a full second on the code page, past an impatient second press", () => {
+    expect(time.settleLate).toBe(1000);
+    for (const after of [0, 120, 390, 720, 999])
+      expect([after, takesPress("code", T0, T0 + after)]).toEqual([after, false]);
+    expect(takesPress("code", T0, T0 + 1000)).toBe(true);
+  });
+
+  it("waits half a second on the others, and never on the one the app opened on", () => {
+    for (const at of ["field", "demo"] as const) {
+      expect(takesPress(at, T0, T0 + 499)).toBe(false);
+      expect(takesPress(at, T0, T0 + 500)).toBe(true);
+    }
+    expect(takesPress("field", LONG_AGO, T0)).toBe(true);
+  });
+
+  it("is not held by a clock set back", () => {
+    expect(takesPress("code", T0, T0 - 60_000)).toBe(true);
   });
 });
 

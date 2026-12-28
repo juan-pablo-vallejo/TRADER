@@ -4,18 +4,21 @@
 // and while it waits to be set up on this phone, the way there (arrival.tsx); the way out, and
 // the build they are on. A worker's name, in the band, and addresses are the office's, read
 // here as lines; an admin writes their own name (`me.update`). A person whose login has no
-// email may add one, proved by a code mailed to it, in a sheet (ui/add-email.tsx).
+// email may add one, proved by a code mailed to it, in a sheet (ui/add-email.tsx). Every row
+// has its place from the first frame, at its own height, a still bar in it until its answer
+// (me.ts, awaitedRows); the phone's lock goes once the phone has said that it has none.
 //
 // The contact phone comes from the server alone: asked as Me comes into focus and as the app
 // comes back, until it has answered once (me.ts); not loaded, it says why and offers Try
-// again. A sign-in the server refuses is said as the chip's sheet says it, with Sign in
-// again, and never as the connection. Saving needs a connection and says so when it has
-// none. The switch shows what the phone keeps, never the press: refused, it stays off and
-// says so. A verdict is said aloud as it is shown (feedback.ts). Signing out never discards an
-// entry: what has not been sent stays in the outbox under its owner and goes when they sign in
-// again, and the screen says so before the button.
+// again. A sign-in the server refuses is said as such, with Sign in again, and never as the
+// connection. Saving needs a connection and says so when it has none; what became of it goes
+// at the name's next letter. The switch shows what the phone keeps, never the press: refused,
+// it stays off and says so. A verdict is said aloud as it is shown (feedback.ts). Signing out
+// never discards an entry: what has not been sent stays in the outbox under its owner and goes
+// when they sign in again, and the screen says so once, over Sign in again or before the
+// button.
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AppState,
   Keyboard,
@@ -35,13 +38,19 @@ import { keySwitch } from "../../biometric-rules";
 import { KEY_FOR, KEY_MADE_AT, useBiometrics } from "../../biometrics";
 import { apiUrl, BUILD } from "../../config";
 import { announce, felt } from "../../feedback";
-import { breakable } from "../../format";
+import { breakable, NBSP, wholePhone } from "../../format";
 import { useSpeech, useStrings } from "../../i18n";
-import { contactLoader, languagePair, signInRows, type SignInRow } from "../../me";
+import {
+  awaitedRows,
+  contactLoader,
+  languagePair,
+  signInRows,
+  type SignInRow,
+} from "../../me";
 import { useReminders } from "../../reminders";
 import { reportOnPurpose, reportsOnPurpose } from "../../report";
 import { showsLocationRow } from "../../location";
-import { headersFor, useSession } from "../../session";
+import { headersFor, providerAddresses, useSession } from "../../session";
 import { deviceStore } from "../../store/device";
 import { signInRefused } from "../../sync/failures";
 import { useSync } from "../../sync/provider";
@@ -55,24 +64,29 @@ import { AddEmail } from "../../ui/add-email";
 import { Card, Chevron, Row } from "../../ui/rows";
 import { Notice } from "../../ui/notice";
 import { SignInAgain } from "../../ui/sign-in-again";
+import { StillRow } from "../../ui/still";
 import { SyncChip } from "../../ui/sync-chip";
 import { Field } from "../../ui/field";
 import { Text } from "../../ui/text";
 
 // What the person reads and cannot change: a line, its name at the left and what it is at the
-// right, or at the largest text under it. An address breaks after its @ alone.
+// right, or at the largest text under it. An address breaks after its @ alone, and a number
+// nowhere: with no room beside its name it stands under it.
 function FactRow({
   testID,
   label,
   value,
+  number,
   help,
 }: {
-  testID: string;
+  testID?: string;
   label: string;
   value: string;
+  number: boolean;
   help?: string;
 }) {
-  const huge = useLayout().text === "huge";
+  const layout = useLayout();
+  const under = layout.text === "huge" || (number && !layout.beside([[label, value]]));
   return (
     <Row
       testID={testID}
@@ -80,12 +94,31 @@ function FactRow({
       accessibilityLabel={[`${label}: ${value}`, help].filter(Boolean).join(". ")}
       style={styles.factRow}
     >
-      <View style={!huge && styles.fact}>
+      <View style={!under && styles.fact}>
         <Text style={styles.factName}>{label}</Text>
-        <Text style={[text.body, !huge && styles.factValue]}>{breakable(value)}</Text>
+        <Text style={[text.body, !under && styles.factValue]}>
+          {number ? wholePhone(value) : breakable(value)}
+        </Text>
       </View>
       {help !== undefined && <Text style={text.secondary}>{help}</Text>}
     </Row>
+  );
+}
+
+// A row of the card in its place. `still`: its answer is awaited, and it is drawn unseen, for
+// its height at every text size, under a still bar.
+function Place({ still, children }: { still: boolean; children: ReactNode }) {
+  return (
+    <View>
+      <View
+        style={still && styles.unseen}
+        aria-hidden={still}
+        pointerEvents={still ? "none" : "auto"}
+      >
+        {children}
+      </View>
+      {still && <StillRow style={styles.over} />}
+    </View>
   );
 }
 
@@ -103,6 +136,9 @@ export default function Me() {
   const admin = snapshot?.data.me.role === "admin";
   const pulledName = snapshot?.data.me.name ?? "";
   const [name, setName] = useState(pulledName);
+  // The name as the office's system has it, which the band says, and never what is being
+  // typed: the pull's; before the first one, and after a save, the answer's.
+  const [answered, setAnswered] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
   // The addresses this person signs in with: shown, never edited here.
   const [signIn, setSignIn] = useState<SignInRow[]>([]);
@@ -134,10 +170,11 @@ export default function Me() {
   const [reported, setReported] = useState(false);
   const [adding, setAdding] = useState(false);
   // The phone's key: on for this person's, off for none or another's, absent where none can
-  // be (biometric-rules.ts). Sign out leaves it where it is.
+  // be, untold where it cannot say (biometric-rules.ts), and null until it was asked. Sign out
+  // leaves it where it is.
   const biometrics = useBiometrics();
   const who = snapshot?.data.me.id ?? null;
-  const [key, setKey] = useState<"on" | "off" | "absent">("absent");
+  const [key, setKey] = useState<ReturnType<typeof keySwitch> | null>(null);
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyFailed, setKeyFailed] = useState(false);
   const readKey = useCallback(async () => {
@@ -178,6 +215,7 @@ export default function Me() {
   // The name comes with the pull; the contact phone only from the server, when reachable.
   useEffect(() => {
     setName((typed) => (typed === "" ? pulledName : typed));
+    if (pulledName !== "") setAnswered(null);
   }, [pulledName]);
   const loadContact = useMemo(
     () =>
@@ -189,6 +227,7 @@ export default function Me() {
               setContact(state.phase);
               if (state.phase === "loaded") {
                 setName(state.contact.name);
+                setAnswered(state.contact.name);
                 setPhone(state.contact.phone ?? "");
                 setSignIn(signInRows(state.contact));
               }
@@ -233,6 +272,7 @@ export default function Me() {
         api.me.update.mutate({ name, phone: phone === "" ? null : phone }),
       );
       setName(saved.name);
+      setAnswered(saved.name);
       setPhone(saved.phone ?? "");
       setNote("saved");
       felt("success");
@@ -252,17 +292,32 @@ export default function Me() {
     }
   };
 
-  const hasEmail = signIn.some((row) => row.kind === "email");
+  const asked = contact === "loading" && signIn.length === 0 && !refused;
+  const rows = asked
+    ? awaitedRows(admin ? "admin" : "worker", session, providerAddresses())
+    : signIn;
+  const hasEmail = rows.some((row) => row.kind === "email");
+  const mayAdd = (loaded || asked) && !hasEmail && api !== null;
+  // The lock's row keeps its room until the phone has said. Before the first pull nobody knows
+  // whose key it holds, and before the provider has started the phone cannot say: then it is
+  // awaited only as long as the rest is.
+  const told = key === "on" || key === "off";
+  const locks = key !== "absent" && (told || asked || (key === null && who !== null));
   const huge = useLayout().text === "huge";
-  const shownName = name.trim() === "" ? null : name;
-  const mayAdd = loaded && !hasEmail && api !== null;
+  const storedName = answered ?? pulledName;
+  const shownName = storedName.trim() === "" ? null : storedName;
   const lock = t.biometric.meLabel(t.biometric.names[biometrics.name]);
   const unsent = records.filter(waits).length;
+  // A worker is told here that the sign-in was refused, and what waits for the next one.
+  const ended = refused && !admin;
   return (
     <Screen
       testID="me"
       band={
-        <Band title={t.me.title} beside={admin ? undefined : <SyncChip />}>
+        <Band
+          title={t.me.title}
+          beside={admin ? undefined : <SyncChip title={t.me.title} />}
+        >
           <Fact testID={admin ? undefined : "me-name"} style={type.heading as TextStyle}>
             {shownName}
           </Fact>
@@ -306,9 +361,13 @@ export default function Me() {
                     testID="me-name"
                     accessibilityLabel={t.me.name}
                     accessibilityLanguage={speech}
-                    style={[styles.input, !huge && styles.fill]}
+                    frame={!huge && styles.fill}
+                    style={styles.input}
                     value={name}
-                    onChangeText={setName}
+                    onChangeText={(typed) => {
+                      setName(typed);
+                      setNote(null);
+                    }}
                     maxLength={120}
                     autoCapitalize="words"
                     autoComplete="name"
@@ -320,25 +379,28 @@ export default function Me() {
                       kind="secondary"
                       label={t.me.save}
                       spoken={busy ? t.saving : undefined}
+                      busy={busy}
+                      atWork={t.saving}
                       disabled={busy || !loaded || refused || name.trim() === ""}
                       onPress={() => void save()}
                     />
                   </View>
                 </View>
-                {note === "saved" && (
-                  <Text
-                    testID="me-saved"
-                    accessibilityLiveRegion="polite"
-                    style={[text.secondary, { color: color.doneInk }]}
-                  >
-                    {t.me.saved}
-                  </Text>
-                )}
-                {/* No answer came: nothing is known to be wrong. */}
-                {note === "failed" && (
+                {/* Its line is there from the start, empty. No answer came: nothing is known
+                    to be wrong. */}
+                {note === "failed" ? (
                   <Notice flag testID="me-failed" accessibilityLiveRegion="polite">
                     {t.me.saveFailed}
                   </Notice>
+                ) : (
+                  <Text
+                    testID={note === null ? undefined : "me-saved"}
+                    aria-hidden={note === null}
+                    accessibilityLiveRegion="polite"
+                    style={[text.secondary, { color: color.doneInk }]}
+                  >
+                    {note === null ? NBSP : t.me.saved}
+                  </Text>
                 )}
               </Labelled>
             )}
@@ -347,66 +409,72 @@ export default function Me() {
               <Text style={text.label} accessibilityRole="header">
                 {t.me.signInHow}
               </Text>
-              {(signIn.length > 0 || mayAdd || key !== "absent") && (
+              {(rows.length > 0 || mayAdd || locks) && (
                 <Card>
                   {/* Only the office (or TRADER's support, for an admin) changes how a person
                       signs in. */}
-                  {signIn.map((row) => (
-                    <FactRow
-                      key={row.kind}
-                      testID={`me-sign-in-${row.kind}`}
-                      label={row.kind === "phone" ? t.me.number : t.me.email}
-                      value={row.value}
-                      help={
-                        row.changedBy === "support"
-                          ? breakable(t.me.signInBySupport)
-                          : undefined
-                      }
-                    />
+                  {rows.map((row) => (
+                    <Place key={row.kind} still={asked}>
+                      <FactRow
+                        testID={asked ? undefined : `me-sign-in-${row.kind}`}
+                        label={row.kind === "phone" ? t.me.number : t.me.email}
+                        value={row.value}
+                        number={row.kind === "phone"}
+                        help={
+                          row.changedBy === "support"
+                            ? breakable(t.me.signInBySupport)
+                            : undefined
+                        }
+                      />
+                    </Place>
                   ))}
                   {mayAdd && (
-                    <Row
-                      testID="add-email"
-                      accessibilityRole="button"
-                      accessibilityLabel={t.addEmail.title}
-                      onPress={() => setAdding(true)}
-                      style={styles.addRow}
-                    >
-                      <Text style={[text.body, styles.fill]}>{t.addEmail.title}</Text>
-                      <Chevron />
-                    </Row>
+                    <Place key="add" still={asked}>
+                      <Row
+                        testID={asked ? undefined : "add-email"}
+                        accessibilityRole="button"
+                        accessibilityLabel={t.addEmail.title}
+                        onPress={() => setAdding(true)}
+                        style={styles.addRow}
+                      >
+                        <Text style={[text.body, styles.fill]}>{t.addEmail.title}</Text>
+                        <Chevron />
+                      </Row>
+                    </Place>
                   )}
                   {/* The whole row is the switch, its id where it stands: the phone's own, at
                       its end, is under the size of a target and only drawn. */}
-                  {key !== "absent" && (
-                    <Row
-                      testID={`biometric-me-${key}`}
-                      accessibilityRole="switch"
-                      accessibilityLabel={lock}
-                      accessibilityHint={t.biometric.meKept}
-                      accessibilityState={{ checked: key === "on", disabled: keyBusy }}
-                      onPress={() => void setKeyOn(key !== "on")}
-                      style={styles.lock}
-                    >
-                      <View style={styles.lockLine}>
-                        <Text style={[text.body, styles.fill]}>{lock}</Text>
-                        <View
-                          pointerEvents="none"
-                          accessibilityElementsHidden
-                          importantForAccessibility="no-hide-descendants"
-                        >
-                          <Switch
-                            value={key === "on"}
-                            disabled={keyBusy}
-                            trackColor={SWITCH.track}
-                            thumbColor={SWITCH.thumb}
-                          />
+                  {locks && (
+                    <Place key="lock" still={!told}>
+                      <Row
+                        testID={told ? `biometric-me-${key}` : undefined}
+                        accessibilityRole="switch"
+                        accessibilityLabel={lock}
+                        accessibilityHint={t.biometric.meKept}
+                        accessibilityState={{ checked: key === "on", disabled: keyBusy }}
+                        onPress={() => void setKeyOn(key !== "on")}
+                        style={styles.lock}
+                      >
+                        <View style={styles.lockLine}>
+                          <Text style={[text.body, styles.fill]}>{lock}</Text>
+                          <View
+                            pointerEvents="none"
+                            accessibilityElementsHidden
+                            importantForAccessibility="no-hide-descendants"
+                          >
+                            <Switch
+                              value={key === "on"}
+                              disabled={keyBusy}
+                              trackColor={SWITCH.track}
+                              thumbColor={SWITCH.thumb?.[key === "on" ? "on" : "off"]}
+                            />
+                          </View>
                         </View>
-                      </View>
-                      <Text style={text.secondary}>
-                        {`${key === "on" ? t.biometric.meOn : t.biometric.meOff} ${t.biometric.meKept}`}
-                      </Text>
-                    </Row>
+                        <Text style={text.secondary}>
+                          {`${key === "on" ? t.biometric.meOn : t.biometric.meOff} ${t.biometric.meKept}`}
+                        </Text>
+                      </Row>
+                    </Place>
                   )}
                   {keyFailed && (
                     <Row style={styles.lock}>
@@ -415,14 +483,18 @@ export default function Me() {
                   )}
                 </Card>
               )}
-              {!admin && signIn.length > 0 && (
-                <Text style={text.secondary}>
+              {!admin && rows.length > 0 && (
+                <Text
+                  style={[text.secondary, asked && styles.unseen]}
+                  aria-hidden={asked}
+                >
                   {hasEmail ? t.me.byOffice : t.me.byOfficeNumber}
                 </Text>
               )}
               {/* The server refuses the sign-in, whatever was loaded before: an admin's card
-                  has its own way back in; a worker gets the words and the button of the
-                  chip's sheet. Trying again would be refused the same. */}
+                  has its own way back in; a worker gets the words and the button here, which
+                  speak of entries only where some wait. Trying again would be refused the
+                  same. */}
               {(refused || contact === "failed") && (
                 <>
                   {admin && (refused || keptContact !== null) ? (
@@ -438,11 +510,15 @@ export default function Me() {
                       testID={refused ? "me-sign-in-ended" : "me-not-loaded"}
                       accessibilityLiveRegion="polite"
                     >
-                      {refused ? t.sync.signInAgain : t.me.notLoaded}
+                      {!refused
+                        ? t.me.notLoaded
+                        : unsent > 0
+                          ? t.sync.signInAgain
+                          : t.today.nothingLoaded.signIn}
                     </Notice>
                   )}
                   {refused ? (
-                    !admin && <SignInAgain testID="me-sign-in-again" />
+                    ended && <SignInAgain testID="me-sign-in-again" />
                   ) : (
                     <Button
                       testID="me-retry"
@@ -517,7 +593,7 @@ export default function Me() {
             )}
 
             <View style={styles.out}>
-              {unsent > 0 && (
+              {unsent > 0 && !ended && (
                 <Notice flag testID="sign-out-unsent">
                   {t.me.unsentKept(unsent)}
                 </Notice>
@@ -571,13 +647,14 @@ export default function Me() {
 }
 
 // The phone's own switch in the app's colours: on, their navy; off, an iPhone draws its own
-// grey, and Android's, with its round part white, needs a darker one to be seen.
+// grey. Android's round part is larger than its track, and would be white on the white card:
+// off, it is the darker of the two.
 const SWITCH = {
   track: {
     true: color.brandNavy,
-    ...(Platform.OS === "android" && { false: color.muted }),
+    ...(Platform.OS === "android" && { false: color.border }),
   },
-  thumb: Platform.OS === "android" ? color.surface : undefined,
+  thumb: Platform.OS === "android" ? { on: color.surface, off: color.muted } : undefined,
 };
 
 const styles = StyleSheet.create({
@@ -609,6 +686,8 @@ const styles = StyleSheet.create({
   factName: { ...(type.body as TextStyle), color: color.inkSecondary },
   factValue: { flexGrow: 1, flexShrink: 1, textAlign: "right" },
   addRow: { minHeight: size.primary },
+  unseen: { opacity: 0 },
+  over: { ...StyleSheet.absoluteFill, justifyContent: "center", minHeight: 0 },
   lock: { flexDirection: "column", alignItems: "stretch", gap: space[1] },
   lockLine: { flexDirection: "row", alignItems: "center", gap: space[3] },
   setUp: { flexDirection: "column", alignItems: "stretch", gap: space[3] },

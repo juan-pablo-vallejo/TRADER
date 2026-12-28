@@ -151,6 +151,14 @@ type Offer =
   | { kind: "later"; next: { shift: Shift; start: string } | null }
   | { kind: "none" };
 
+// The shift an offer is of: the one to start now, or the next one today.
+export const shiftOffered = (offer: Offer): Shift | null =>
+  offer.kind === "eligible"
+    ? offer.shift
+    : offer.kind === "later"
+      ? (offer.next?.shift ?? null)
+      : null;
+
 // Under enforcement, what the clock offers at this minute of the company's day.
 export function offerAt(shifts: readonly Shift[], day: string, minute: string): Offer {
   const today = shifts.filter((s) => s.workDate === day);

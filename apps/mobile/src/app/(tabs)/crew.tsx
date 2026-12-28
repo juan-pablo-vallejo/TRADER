@@ -6,7 +6,6 @@
 // (`@trader/api/contract`, crewStatus). A person's row and their sheet, with a shift added
 // and a move to another job, are the ones an admin's Today has too (ui/person-sheet.tsx); a
 // jobsite's sheet and its location are here.
-import { Ionicons } from "@expo/vector-icons";
 import {
   crewCounts,
   crewStatus,
@@ -32,12 +31,14 @@ import { color, icon, space } from "../../theme";
 import { AdminBand, AdminHead, Figures } from "../../ui/admin-band";
 import { Pill } from "../../ui/choice";
 import { Button, Labelled, Page, Pair, Screen, text } from "../../ui/controls";
+import { Icon } from "../../ui/icon";
 import { KeptRest } from "../../ui/kept-offline";
 import { Notice } from "../../ui/notice";
 import { statusBadge } from "../../ui/person-row";
 import { PeopleSheet, usePeople } from "../../ui/person-sheet";
 import { Card, Chevron, Row } from "../../ui/rows";
 import { SheetPage } from "../../ui/sheet";
+import { StillCard } from "../../ui/still";
 import { Text } from "../../ui/text";
 import { WhatsAppButton } from "../../ui/whatsapp-button";
 
@@ -111,7 +112,7 @@ export default function CrewTab() {
       );
       if (answer.result !== "updated") return refuse("failed");
       close();
-      await people.written(t.crew.job.set, "locate");
+      people.written(t.crew.job.set, "locate");
     } catch (error) {
       // No answer came: it may have been set, so what it would change is read again. A
       // refused sign-in wrote nothing, and says so instead.
@@ -123,11 +124,29 @@ export default function CrewTab() {
   };
 
   const head = { name: "crew", kept, onRefresh: () => void kept.refresh() };
-  const figures = <Figures name="crew" figures={bandCounts(counts, t.crew.status)} />;
-  // The screen's main button, at its foot; at the largest text after the list. Where
-  // the crew could not be read nothing can be changed: greyed, and said why.
+  const figures = (
+    <Figures
+      name="crew"
+      figures={bandCounts(counts, t.crew.status)}
+      still={kept.failed ? 0 : 3}
+    />
+  );
+  // By person or by job: known before the crew is, and stands from the start.
+  const views = (
+    <Pair
+      sides={(["person", "job"] as const).map((which) => ({
+        testID: `crew-view-${which}`,
+        label: which === "person" ? t.crew.byPerson : t.crew.byJob,
+        selected: view === which,
+        onPress: () => setView(which),
+      }))}
+    />
+  );
+  // The screen's main button, at its foot from the start, before the crew is read too; at the
+  // largest text after the list. Where the crew could not be read nothing can be changed:
+  // greyed, and said why.
   const pinned = layout.text !== "huge";
-  const add = crew !== null && (
+  const add = (
     <>
       {kept.failed && (
         <Text
@@ -157,7 +176,7 @@ export default function CrewTab() {
           ) : (
             <Card flat>
               {lateFirst(group.here).map(({ person }, i) =>
-                people.row(person, `job-here-${i}`),
+                people.row(person, `job-here-${i}`, { at: group.job.id }),
               )}
             </Card>
           )}
@@ -166,7 +185,7 @@ export default function CrewTab() {
           <Labelled label={t.crew.job.scheduled}>
             <Card flat>
               {lateFirst(group.scheduled).map(({ person }, i) =>
-                people.row(person, `job-scheduled-${i}`),
+                people.row(person, `job-scheduled-${i}`, { at: group.job.id }),
               )}
             </Card>
           </Labelled>
@@ -201,6 +220,11 @@ export default function CrewTab() {
           ) : (
             <Text testID="job-located" style={text.secondary}>
               {t.crew.job.located}
+            </Text>
+          )}
+          {kept.failed && (
+            <Text testID="job-needs-connection" style={text.secondary}>
+              {greyedWhy({ refused, online }, t)}
             </Text>
           )}
           <Button
@@ -261,12 +285,18 @@ export default function CrewTab() {
         <AdminHead {...head} timeZone={zone} nothing={t.crew.offline} restBelow>
           {figures}
         </AdminHead>
+        {crew === null && !kept.failed && (
+          <>
+            {views}
+            <StillCard />
+          </>
+        )}
         {crew !== null && (
           <>
             {crew.earlier.length > 0 && (
               <View testID="crew-earlier" style={styles.earlier}>
                 <View style={styles.earlierHead}>
-                  <Ionicons name="flag" size={icon.status} color={color.attentionInk} />
+                  <Icon name="flag" size={icon.status} color={color.attentionInk} />
                   <Text style={[text.label, styles.fill, styles.attention]}>
                     {t.crew.earlierTitle}
                   </Text>
@@ -301,14 +331,7 @@ export default function CrewTab() {
               </View>
             )}
 
-            <Pair
-              sides={(["person", "job"] as const).map((which) => ({
-                testID: `crew-view-${which}`,
-                label: which === "person" ? t.crew.byPerson : t.crew.byJob,
-                selected: view === which,
-                onPress: () => setView(which),
-              }))}
-            />
+            {views}
 
             {crew.people.length === 0 && (
               <Card>
@@ -333,7 +356,16 @@ export default function CrewTab() {
 
             {view === "job" &&
               groups.map((g, i) => {
-                const there = lateFirst([...g.here, ...g.scheduled]);
+                // Whoever has a shift here and is on the clock at another job is there, and the
+                // row says so in the place of how they stand here.
+                const there = lateFirst([...g.here, ...g.scheduled]).map((one) => {
+                  const { clock } = one.person;
+                  const away = clock.status !== "off" && clock.jobId !== g.job.id;
+                  return {
+                    ...one,
+                    away: away ? t.crew.person.at(nameOf(clock.jobId)) : null,
+                  };
+                });
                 return (
                   <Card key={g.job.id}>
                     <Row
@@ -342,8 +374,8 @@ export default function CrewTab() {
                       accessibilityLabel={[
                         g.job.name,
                         ...there.map(
-                          ({ person, status }) =>
-                            `${person.person.name}, ${t.crew.status[status]}`,
+                          ({ person, status, away }) =>
+                            `${person.person.name}, ${away ?? t.crew.status[status]}`,
                         ),
                       ].join(", ")}
                       onPress={() => {
@@ -363,23 +395,32 @@ export default function CrewTab() {
                         </Text>
                         <Chevron />
                       </View>
-                      {there.map(({ person, status }) => (
-                        <View
-                          key={person.person.id}
-                          style={stacked ? styles.jobPersonStacked : styles.jobLine}
-                        >
-                          <Text style={[text.body, !stacked && styles.fill]}>
-                            {person.person.name}
-                          </Text>
-                          <Pill
-                            {...statusBadge(
-                              status,
-                              t.crew.status,
-                              `crew-job-${i}-${status}`,
-                            )}
-                          />
-                        </View>
-                      ))}
+                      {there.map(({ person, status, away }) =>
+                        away !== null ? (
+                          <View key={person.person.id}>
+                            <Text style={text.body}>{person.person.name}</Text>
+                            <Text testID={`crew-job-${i}-away`} style={text.secondary}>
+                              {away}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View
+                            key={person.person.id}
+                            style={stacked ? styles.jobPersonStacked : styles.jobLine}
+                          >
+                            <Text style={[text.body, !stacked && styles.fill]}>
+                              {person.person.name}
+                            </Text>
+                            <Pill
+                              {...statusBadge(
+                                status,
+                                t.crew.status,
+                                `crew-job-${i}-${status}`,
+                              )}
+                            />
+                          </View>
+                        ),
+                      )}
                     </Row>
                   </Card>
                 );

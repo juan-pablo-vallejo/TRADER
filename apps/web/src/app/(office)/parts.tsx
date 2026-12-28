@@ -1,9 +1,9 @@
 // A few facts on one line with a dot between them: whose an invoice is, a payment's amount,
 // day and method. Where they take another line the dot between them goes, so no line begins
-// or ends with one (invoice.module.css). A fact that is null is left out.
+// or ends with one (parts.module.css). A fact that is null is left out.
 import { Fragment, type ReactNode } from "react";
 
-import styles from "./invoice.module.css";
+import styles from "./parts.module.css";
 
 export function Parts({ of }: { of: readonly ReactNode[] }) {
   return (

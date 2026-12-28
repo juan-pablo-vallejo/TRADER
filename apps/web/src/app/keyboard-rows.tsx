@@ -8,16 +8,17 @@
 //
 // A key never acts while a field has the focus, nor with a modifier held. The arrows act
 // only once the focus is in a table: elsewhere an arrow scrolls the page. J and K also
-// start a table from the page, when the focus is on no control and the screen has one. While a panel covers the page the keys stay inside it; beside a record's panel they
-// move through its list. `?` in a table
-// lists the keys, and so does the account menu, from anywhere. Mounted by the office's
-// layout.
+// start a table from the page, when the focus is on no control and the screen has one. While
+// a panel covers the page the keys stay inside it; beside a record's panel they move through
+// its list. `?` in a table lists the keys, and so does the account menu, from anywhere. After
+// a press they go on from what was pressed (press.ts). Mounted by the office's layout.
 import { useEffect, useState } from "react";
 
 import { isShown, STOP } from "./beside";
 import { useStrings } from "./i18n";
 import { MAIN_ID } from "./main-id";
 import { useChord } from "./mod-key";
+import { pressTakesFocus } from "./press";
 import { directionOf, isField, move, type Place } from "./row-keys";
 import { SidePanel } from "./side-panel";
 import styles from "./keyboard-rows.module.css";
@@ -66,6 +67,7 @@ export function KeyboardRows() {
   const { t } = useStrings();
   const [help, setHelp] = useState(false);
   const chord = useChord();
+  useEffect(pressTakesFocus, []);
   useEffect(() => {
     const open = () => setHelp(true);
     const onKey = (event: KeyboardEvent) => {

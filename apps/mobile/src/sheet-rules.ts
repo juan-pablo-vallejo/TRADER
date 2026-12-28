@@ -6,9 +6,12 @@ import { time } from "./theme";
 // answer the question the first one opened: Clock out would pass "Clock out?" unread, and
 // Keep working would take it away unread. Both times are the phone's clock: one set back
 // meanwhile holds nothing, so no button stays dead. The X, a press outside and Back wait for
-// nothing.
-export const settled = (since: number | null, now: number): boolean =>
-  since !== null && (now < since || now - since >= time.settle);
+// nothing. Sign-in's steps hold theirs by the same rule (sign-in-steps.ts, takesPress).
+export const settled = (
+  since: number | null,
+  now: number,
+  wait: number = time.settle,
+): boolean => since !== null && (now < since || now - since >= wait);
 
 // Whether a form holds something its person changed: `given` is what it opened with, the
 // app's own choices included (a person's last job, what is owed), and `now` what stands in it.

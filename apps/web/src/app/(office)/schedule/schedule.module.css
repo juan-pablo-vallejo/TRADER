@@ -22,20 +22,40 @@ div.strip > .view {
 .add {
   flex: 1 1 auto;
 }
+/* One line however many they are: their names shorten, and how many more there are does not. */
 .nowhere {
   display: flex;
   flex: 1 1 100%;
   gap: var(--space-2);
+  min-width: 0;
   margin: 0;
   color: var(--attention-ink);
+}
+.nowhere > span {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+.named {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .nowhere > svg {
   flex: none;
   height: var(--text-line);
 }
+/* Each is pressed a target's height round its words; its ring is round its own line. */
 .nowhere a {
+  --reach: calc((var(--target) - var(--text-line)) / 2);
+  padding-block: var(--reach);
+  margin-block: calc(-1 * var(--reach));
   color: inherit;
   text-underline-offset: var(--underline-offset);
+}
+.nowhere a:focus-visible {
+  padding-inline: calc(var(--reach) + var(--rule));
+  margin-inline: calc(-1 * var(--reach) - var(--rule));
+  outline-offset: calc(-1 * var(--reach));
 }
 /* On a phone alone: how many shifts the week has. */
 .inWeek {
@@ -125,7 +145,6 @@ div.strip > .view {
   .nowhere:not(:lang(es)) {
     order: 0;
     flex: 1 1 0;
-    min-width: 0;
   }
 }
 
@@ -263,10 +282,8 @@ div.strip > .view {
 }
 /* What the keyboard reaches in the week stops clear of all three. */
 .grid tbody :focus-visible {
-  scroll-margin: calc(
-      var(--pinned-head) + var(--pinned-strip) + var(--pinned-names) + var(--space-3)
-    )
-    0 var(--space-8);
+  scroll-margin: calc(var(--pinned-strip) + var(--pinned-names) + var(--space-3)) 0
+    var(--space-8);
 }
 /* Why a row takes no shift, under its name. */
 .off {
@@ -285,6 +302,17 @@ div.strip > .view {
   .off > span {
     padding: 0;
     background: none;
+  }
+}
+
+/* A started shift's mark is an item of its card, and this only names it. The narrowest week
+   has room for its words and half of the tint's own. */
+.begun {
+  display: contents;
+}
+@media (1024px <= width < 1200px) {
+  .begun > span {
+    padding-inline: var(--space-1);
   }
 }
 
@@ -367,6 +395,35 @@ div.strip > .view {
   .card {
     padding: var(--space-1);
   }
+  /* There the hours and a mark may go to the card's very edge: a mark is its words in their
+     ink, with no tint, and with its icon only where that fits beside them ("Started"). What is
+     longer still, in a reader's own spacing say, breaks. */
+  @container (width > 719px) {
+    .hours,
+    .begun > span,
+    .card .off > span {
+      margin-right: calc(-1 * var(--space-1));
+      overflow-wrap: anywhere;
+    }
+    .hours {
+      font-variant-numeric: normal;
+    }
+    .begun > span,
+    .card .off > span {
+      min-height: 0;
+      padding: 0;
+      background: none;
+      white-space: normal;
+      hyphens: auto;
+    }
+    .card .off {
+      margin-left: calc(-1 * var(--rule));
+    }
+    .begun:lang(es) svg,
+    .card .off svg {
+      display: none;
+    }
+  }
 }
 
 /* Beside a shift's panel, a day it would cover or cut is left out whole and its room kept
@@ -397,12 +454,6 @@ div.strip > .view {
     visibility: hidden;
   }
 }
-/* Outlined, while a shift's Save is the red one: as wide as it was. */
-.strip .outlined {
-  padding: 0 calc(var(--space-4) - var(--hairline));
-  font-weight: 600;
-}
-
 .none {
   margin: var(--space-4) 0 0;
 }
@@ -423,22 +474,37 @@ div.strip > .view {
   border-radius: var(--radius-card);
   cursor: pointer;
 }
-/* On a day that has a shift, a pointer finds it at the corner of the last card, over its edge
-   and under its words; the keyboard finds it there in its turn. A finger has no such way: there
-   it stands under the cards. */
+/* On a day that has a shift, a pointer finds it at the corner of the last card, clear of its
+   words. It is pressed in a quarter of a circle round that corner, a target's width each way:
+   the rest of the card opens the shift. The tint of a press and the keyboard's ring are the
+   sign's own. A finger has no such way to find it: there it stands under the cards. */
 @media (hover: hover) {
   .cards + .addCell {
     position: absolute;
-    right: 0;
-    bottom: calc(-1.5 * var(--space-1));
-    width: var(--target);
+    right: calc(-2 * var(--space-1));
+    bottom: calc(-1 * var(--space-3));
     place-items: end;
+    width: var(--target);
+    border-radius: 100% 0 0;
     opacity: 0;
   }
   .cards + .addCell > svg {
-    padding: var(--space-1);
+    padding: var(--rule);
     background: var(--surface);
     border-radius: 50%;
+  }
+  .grid .cards + .addCell:active {
+    background: none;
+  }
+  .cards + .addCell:active > svg {
+    background: var(--border);
+  }
+  .cards + .addCell:focus-visible {
+    outline: none;
+  }
+  .cards + .addCell:focus-visible > svg {
+    outline: var(--rule) solid var(--action);
+    outline-offset: var(--rule);
   }
   .grid td:hover .addCell,
   .addCell:focus-visible {
@@ -520,16 +586,17 @@ div.strip > .view {
     .count {
       margin: 0;
     }
+    /* The hours at the card's end, and what else there is to say under the name. */
     .card {
-      display: flex;
-      flex-wrap: wrap;
+      grid-template-columns: minmax(0, 1fr) max-content;
       align-items: center;
+      align-content: center;
       gap: 0 var(--space-3);
       min-height: calc(var(--target) + var(--space-2));
       padding: var(--space-1) calc(var(--space-3) - var(--hairline));
     }
     .hours {
-      margin: 0 0 0 auto;
+      margin: 0;
       font-size: var(--text);
       line-height: var(--text-line);
     }
@@ -540,6 +607,7 @@ div.strip > .view {
       place-items: center;
       width: var(--target);
       margin-left: auto;
+      border-radius: var(--radius-card);
       opacity: 1;
     }
   }
@@ -651,6 +719,7 @@ div.strip > .view {
     place-items: center;
     width: var(--target);
     min-height: 0;
+    border-radius: var(--radius-card);
     opacity: 1;
   }
   .addCell:focus-visible {
@@ -729,6 +798,27 @@ div.strip > .view {
   .grid th .awaited {
     flex: 1 0 100%;
     min-height: var(--text-line);
+  }
+  /* Another week on its way: a row is as tall as it was, be it a name alone, so its bar stands
+     on the name's line, at least in the room that the plus has. */
+  .grid[aria-busy] tbody tr {
+    display: flex;
+    gap: var(--space-4);
+    align-items: flex-start;
+  }
+  .grid[aria-busy] tbody tr > th {
+    max-width: calc(100% - var(--target) + var(--space-2));
+  }
+  .grid[aria-busy] tbody tr > td[data-selected] {
+    flex: 1 0 0;
+    padding: 0;
+  }
+  .grid[aria-busy] .awaited {
+    justify-items: end;
+    min-height: var(--text-line);
+  }
+  .grid[aria-busy] .awaited > [data-bar] {
+    width: min(100%, var(--figure-bar));
   }
 }
 
@@ -965,33 +1055,41 @@ div.strip > .view {
 .dayOf {
   color: var(--ink-secondary);
 }
-/* A job's name goes on to the end where no badge stands there. */
+/* A job's name goes on to the end where no badge stands there, and is no stronger on the
+   shift that is open: its line breaks where the others' do. */
+.personWeek .on {
+  font-weight: 400;
+}
 .on:last-child {
   grid-column: 2 / -1;
 }
 .personWeek dd > :nth-child(3) {
   align-self: start;
 }
-/* On a phone each shift's job stands under its hours, beside its day. */
+/* On a phone each shift's job stands under its hours, beside its day; a badge at the hours'
+   right, or under them where the line has no room for both. */
 @media (width < 768px) {
   .personWeek dl {
-    grid-template-columns: calc(2 * var(--target)) minmax(0, 1fr) max-content;
+    grid-template-columns: calc(2 * var(--target)) minmax(0, 1fr);
     gap: var(--space-3) var(--space-2);
   }
   .personWeek dl > div {
     row-gap: var(--space-3);
   }
-  .personWeek dd > :has(+ .on:last-child) {
-    grid-column: 1 / -1;
+  .personWeek dd {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: var(--space-2);
   }
   .personWeek dt,
   .personWeek .on {
     font-size: var(--text-small);
   }
   .personWeek .on {
-    grid-area: 2 / 1 / auto / -1;
+    order: 1;
+    flex: 0 0 100%;
     line-height: var(--text-small-line);
-    font-weight: 400;
     color: var(--ink-secondary);
   }
 }
@@ -1031,6 +1129,9 @@ div.strip > .view {
 .started h3 + p {
   margin-top: var(--space-1);
   color: var(--ink-secondary);
+}
+.started [role="alert"] {
+  margin-top: var(--space-1);
 }
 .act {
   display: flex;

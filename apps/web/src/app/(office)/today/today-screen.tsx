@@ -25,6 +25,7 @@ import { PageHeader } from "../../page-header";
 import { useClerkOn } from "../../providers";
 import { StatusBadge } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useCompanyZone } from "../../use-company-zone";
 import {
   attentionShown,
   bands,
@@ -48,45 +49,57 @@ export function TodayScreen() {
     trpc.overview.today.queryOptions(undefined, { refetchInterval: REFRESH_MS }),
   );
   // The minute moves a person from expected to late without a new answer.
-  const now = useInstant().at;
-  const today = blocking([read]) === undefined ? read.data : undefined;
+  const { at: now, day } = useInstant();
+  const zone = useCompanyZone();
+  const failed = blocking([read]) !== undefined;
+  const today = failed ? undefined : read.data;
   const minute = today === undefined ? "" : minuteOf(today, now);
   const figures = today === undefined ? undefined : todayFigures(today, minute);
+  // A figure's name stands from the first frame, over a bar until the figures are read.
+  const figure = (label: string, value: ReactNode) =>
+    figures === undefined ? { label, value: "", awaited: true } : { label, value };
   return (
     <>
       <PageHeader
         title={s.title}
         beside={
-          today === undefined ? undefined : (
-            <p className={styles.asOf}>
-              {f.weekDay(today.today)}
-              {/* A refresh that failed says as of when, in the line under this one. */}
-              {!read.isError && ` · ${s.asOf(f.clock(today.asOf, today.timezone))}`}
-            </p>
-          )
+          <p className={styles.asOf}>
+            {today === undefined ? (
+              // Its room, by the company's clock: in a narrow window it is a line of its own.
+              <span className={controls.held}>
+                {f.weekDay(day)} · {s.asOf(f.clock(new Date(now), zone))}
+              </span>
+            ) : (
+              <>
+                {f.weekDay(today.today)}
+                {/* A refresh that failed says as of when, in the line under this one. */}
+                {!read.isError && ` · ${s.asOf(f.clock(today.asOf, today.timezone))}`}
+              </>
+            )}
+          </p>
         }
-        factPending={4}
-        {...(figures !== undefined && {
+        // While the page did not load they are left out, and their room is kept.
+        factPending={failed ? 4 : false}
+        factFailed={failed}
+        {...(!failed && {
           facts: [
-            { label: s.onTheClock, value: String(figures.working) },
-            { label: s.expected, value: String(figures.expected) },
-            { label: t.crewStatus.late, value: String(figures.late) },
-            {
-              label: s.owed,
+            figure(s.onTheClock, String(figures?.working)),
+            figure(s.expected, String(figures?.expected)),
+            figure(t.crewStatus.late, String(figures?.late)),
+            figure(
+              s.owed,
               // One amount per currency; the office's zero when nothing is owed, as
               // Invoices' title row says it.
-              value: (
-                <Link href="/invoices?show=outstanding">
-                  {figures.owed.length === 0 && f.money(0, "USD")}
-                  {figures.owed.map((o, i) => (
-                    <span key={o.currency}>
-                      {i > 0 && "+ "}
-                      {f.money(o.cents, o.currency)}
-                    </span>
-                  ))}
-                </Link>
-              ),
-            },
+              <Link href="/invoices?show=outstanding">
+                {figures?.owed.length === 0 && f.money(0, "USD")}
+                {figures?.owed.map((o, i) => (
+                  <span key={o.currency}>
+                    {i > 0 && "+ "}
+                    {f.money(o.cents, o.currency)}
+                  </span>
+                ))}
+              </Link>,
+            ),
           ],
         })}
       />
@@ -138,6 +151,8 @@ type Line = {
   jobId: string | null;
   time: string;
   paused?: boolean;
+  // Two lines on a phone: a break over the time, or a day over its time.
+  two?: boolean;
 };
 
 function Shown({ today, minute }: { today: Today; minute: string }) {
@@ -186,8 +201,9 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
       time:
         p.sinceDay === today.today
           ? s.since(f.clock(p.since, zone))
-          : s.sinceDay(f.stamp(p.since, zone)),
+          : s.sinceDay(f.weekDay(p.sinceDay), f.clock(p.since, zone)),
       paused: p.paused,
+      two: p.paused || p.sinceDay !== today.today,
     })),
     ...expected.map((p) => {
       const shift = nextShift(p);
@@ -235,7 +251,7 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
         <Part id="today-attention" title={s.attention} count={counts.attention}>
           {shown.length + places.length === 0 ? (
             <p className={`${styles.list} ${styles.alone}`}>
-              <StatusBadge tone="done" label={s.attentionClear} />
+              <StatusBadge tone="done" plain label={s.attentionClear} />
             </p>
           ) : (
             <ul className={`${styles.list} ${styles.needs}`}>
@@ -313,16 +329,15 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
         </Part>
 
         <Part id="today-clock" title={s.whoAndWhere} count={counts.people}>
-          {lines.length === 0 ? (
-            <p className={`${styles.list} ${styles.alone}`}>{s.nobodyNow}</p>
-          ) : (
+          {/* With nobody in it the figure at its heading says so. */}
+          {lines.length > 0 && (
             <DataTable
               caption={s.whoAndWhere}
               className={styles.who}
               rows={lines}
               rowKey={(line) => line.key}
               groupOf={(line) => ({ key: line.group, heading: line.group })}
-              empty={s.nobodyNow}
+              empty=""
               columns={[
                 { key: "person", header: t.schedule.person, cell: (line) => line.name },
                 {
@@ -338,7 +353,9 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
                   hiddenHeader: true,
                   narrow: { at: "right" },
                   cell: (line) => (
-                    <span className={styles.time}>
+                    <span
+                      className={`${styles.time}${line.two === true ? ` ${styles.two}` : ""}`}
+                    >
                       {line.paused === true && (
                         <StatusBadge tone="neutral" label={t.crewStatus.break} />
                       )}

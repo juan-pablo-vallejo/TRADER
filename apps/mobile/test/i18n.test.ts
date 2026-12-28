@@ -55,6 +55,34 @@ describe("the catalogs", () => {
     }
   });
 
+  // An office can have set no number to write to, and a person none: a sentence that names
+  // WhatsApp stands only over the button that opens it, and where there is none the office is
+  // asked another way (entry.askAddNoChat, entry.askCheckNoChat, week.emptyNoChat).
+  it("name WhatsApp only where there is a number to write to", () => {
+    for (const catalog of [en, es]) {
+      const naming = leaves(catalog as unknown as Tree)
+        .filter(([, leaf]) => /whatsapp/i.test(said(leaf)))
+        .map(([key]) => key);
+      expect(naming.sort()).toEqual([
+        "crew.person.whatsApp",
+        "crew.person.whatsAppSpoken",
+        "entry.askAdd",
+        "entry.askCheck",
+        "today.whatsAppSpoken",
+        "week.empty",
+      ]);
+    }
+  });
+
+  // Week's band says that no shift is ahead.
+  it("say on Week's empty card only whom to ask, never again that there is no shift", () => {
+    for (const { week } of [en, es]) {
+      expect(week.noNext).toMatch(/shift|turno/);
+      for (const words of [week.empty, week.emptyNoChat])
+        expect(words).not.toMatch(/shift|turno/);
+    }
+  });
+
   it("carry a name through a sentence built from one", () => {
     expect(en.today.clockInAt("Elm St porch")).toContain("Elm St porch");
     expect(es.today.clockInAt("Elm St porch")).toContain("Elm St porch");
@@ -130,5 +158,18 @@ describe("the phone's words", () => {
       }
     }
     expect([...new Set(found)]).toEqual([]);
+  });
+
+  // The owner's own words keep their plain space, and the page that shows them holds the name
+  // together (app/arrival-page.tsx).
+  it("never break the name of an iPhone's lock over two lines", () => {
+    for (const catalog of [en, es]) {
+      expect(catalog.arrival.body).toContain("Face ID");
+      expect(catalog.arrival.body.split("\n\n")).toHaveLength(4);
+      const broken = leaves(catalog as unknown as Tree)
+        .filter(([, leaf]) => wordings(leaf).some((text) => /(Face|Touch) ID/.test(text)))
+        .map(([key]) => key);
+      expect(broken).toEqual(["arrival.body"]);
+    }
   });
 });

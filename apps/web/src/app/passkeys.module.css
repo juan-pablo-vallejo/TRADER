@@ -27,8 +27,16 @@
 .list li > div:first-child > span {
   display: block;
 }
-.explain {
+/* Settings' row of them, whose card takes a paragraph's own room (settings.module.css): what
+   they are for, the list or that there is none, the button, and under it what came of it. */
+.own > .explain {
   max-width: var(--form-width);
   margin: var(--space-1) 0 var(--space-3);
   color: var(--ink-secondary);
+}
+.own > .none {
+  margin-bottom: var(--space-3);
+}
+.own > [role="status"] > p {
+  margin: var(--space-2) 0;
 }

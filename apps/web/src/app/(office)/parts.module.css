@@ -1,0 +1,25 @@
+/* Facts on one line, a dot in the middle of the room between two. A fact that begins a line
+   has its dot outside the line's own box, which is cut there, clear of a link's focus ring:
+   no line begins or ends with one (parts.tsx). */
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  clip-path: inset(-100vmax -100vmax -100vmax calc(-1 * var(--space-1)));
+}
+.parts > * {
+  position: relative;
+  min-width: 0;
+}
+.parts > * + *::before {
+  content: "·";
+  position: absolute;
+  right: 100%;
+  width: var(--space-3);
+  text-align: center;
+}
+/* Links that take a line each stand a target apart, and the pixel a browser rounds their
+   letters up by, so that none lies over another (controls.module.css, `under`). */
+.parts:has(a) {
+  row-gap: calc(var(--target) - var(--text-small-line) + var(--hairline));
+}

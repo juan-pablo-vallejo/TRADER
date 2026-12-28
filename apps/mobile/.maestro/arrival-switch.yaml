@@ -75,7 +75,8 @@ appId: app.jpteq.trader
             id: "arrival-page-asks"
       - takeScreenshot: arrival-page
       # Closed: it does not open by itself again, and Me keeps the way back. Its answers stand
-      # at the page's foot.
+      # at the page's foot, and take no press until it has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "arrival-page-not-now"
       - extendedWaitUntil:
@@ -95,6 +96,8 @@ appId: app.jpteq.trader
           visible:
             id: "arrival-page"
           timeout: 10000
+      # The answer takes no press until the page has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "arrival-page-continue"
       - runFlow:
@@ -131,6 +134,8 @@ appId: app.jpteq.trader
     when:
       true: ${OFFICE == "refuse"}
     commands:
+      # The answer takes no press until the page has stood for half a second.
+      - waitForAnimationToEnd
       - tapOn:
           id: "arrival-page-continue"
       # The location was refused: nothing is asked again, and the page says so first, then

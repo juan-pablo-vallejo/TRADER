@@ -29,6 +29,7 @@ import {
 import { DestructiveAction } from "./row-editor";
 import styles from "./passkeys.module.css";
 import { useCompanyZone } from "./use-company-zone";
+import { useServed } from "./use-served";
 import { WriteButton } from "./write-button";
 
 // What only the browser knows, and that does not change under a page.
@@ -51,6 +52,7 @@ type Passkey = NonNullable<ReturnType<typeof useUser>["user"]>["passkeys"][numbe
 function usePasskeys() {
   const { t } = useStrings();
   const { user, isLoaded } = useUser();
+  const served = useServed();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<PasskeyFailure | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -75,7 +77,7 @@ function usePasskeys() {
     }
   };
   return {
-    ready: isLoaded && user !== null && user !== undefined,
+    ready: !served && isLoaded && user !== null && user !== undefined,
     passkeys: user?.passkeys ?? [],
     add: () =>
       act(async () => {
@@ -195,13 +197,16 @@ export function PasskeySection({ className }: { className: string | undefined })
   const supported = useSyncExternalStore(unchanging, canPasskey, () => true);
   if (!keys.ready) return null;
   return (
-    <section aria-labelledby="settings-passkeys" className={className}>
+    <section
+      aria-labelledby="settings-passkeys"
+      className={`${className ?? ""} ${styles.own}`}
+    >
       <h3 id="settings-passkeys" className="body-strong">
         {p.title}
       </h3>
       <p className={`secondary ${styles.explain}`}>{p.explain}</p>
       {keys.passkeys.length === 0 ? (
-        <p className="body">{p.none}</p>
+        <p className={`body ${styles.none}`}>{p.none}</p>
       ) : (
         <ul className={styles.list}>
           {keys.passkeys.map((passkey) => {

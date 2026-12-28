@@ -34,7 +34,7 @@
 .main p + button {
   margin-top: var(--space-6);
 }
-.reference {
+.main .reference {
   margin-top: var(--space-6);
   font-size: var(--text-small);
 }

@@ -4,8 +4,10 @@
 // a short label, one sentence and a reference for support: the address asked for, or the
 // error's own words. The way on stands at the foot of the screen, within the thumb's reach at
 // every text size; what is over it scrolls, and starts under the head, never under the clock.
+import { useLayoutEffect } from "react";
 import { StyleSheet } from "react-native";
 
+import { clockHold } from "../sync/today";
 import { border, color, space } from "../theme";
 import { Band } from "./band";
 import { Button, Labelled, Page, Screen, text } from "./controls";
@@ -27,6 +29,9 @@ export function Fallback({
   // Shown after its label, which the caller writes in: "Reference: /crew/x".
   reference: string | null;
 }) {
+  // A page in front, whatever the address says: its way on stands where Clock in does, and a
+  // second quick press is no clock-in (sync/today.ts, tapHold).
+  useLayoutEffect(() => clockHold.front("page"), []);
   return (
     <Screen
       testID={testID}

@@ -1,5 +1,5 @@
-/* The bar at the foot of a narrow window (foot-bar.tsx). From 768 px up there is none: what
-   it holds stands where the page has it, as if nothing were round it. */
+/* The bar at the foot of a narrow window (foot-bar.tsx). From 768 px up there is none, nor in a
+   low window: what it holds stands where the page has it, as if nothing were round it. */
 .home,
 .held {
   display: contents;
@@ -7,7 +7,7 @@
 .place:empty {
   display: none;
 }
-@media (width < 768px) {
+@media (width < 768px) and (height > 479px) {
   /* The bar's own ground, a hairline over it, 12 over and under its buttons, and the phone's
      home bar under those. Until the page is the browser's it is fixed where it will stand. */
   .held {
@@ -83,19 +83,6 @@
   /* Always in view: taking the focus or saying something, what stands in it scrolls
      nothing. */
   .place .held :is(a, button, input, select, textarea, [role="status"]) {
-    scroll-margin-block: 0 calc(-1 * var(--at-foot));
-  }
-}
-/* In a low window it ends the page and goes with it. */
-@media (width < 768px) and (max-height: 479px) {
-  .place:not(:empty) {
-    position: static;
-  }
-  .place:has(> .held + .held) {
-    position: relative;
-    top: auto;
-  }
-  .held {
-    position: relative;
+    scroll-margin-block: 0 calc(-1 * (var(--at-foot) + var(--half-field)));
   }
 }

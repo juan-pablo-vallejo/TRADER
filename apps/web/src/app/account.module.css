@@ -70,8 +70,6 @@ summary.name::-webkit-details-marker {
 .item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   width: 100%;
   box-sizing: border-box;
   min-height: var(--menu-line);
@@ -89,11 +87,6 @@ summary.name::-webkit-details-marker {
 }
 .item:active {
   background: var(--border);
-}
-.key {
-  font: inherit;
-  font-size: var(--text-small);
-  color: var(--ink-secondary);
 }
 .apart {
   margin-top: var(--space-2);
@@ -139,6 +132,10 @@ summary.name::-webkit-details-marker {
   .item {
     padding-inline: calc(var(--space-4) + var(--space-1));
   }
+}
+/* A phone. A computer's narrow window, or one at 200 % zoom, keeps the line: it is the one
+   way to the list of keys from outside a table. */
+@media (width < 768px) and (hover: none) {
   .keys {
     display: none;
   }

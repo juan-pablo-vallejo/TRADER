@@ -1,11 +1,17 @@
 // Me (src/me.ts): the contact phone, fetched again on focus and on return to the app until
 // the server has answered once; the language's two sides, one of them selected; and the lines
-// of how the person signs in.
+// of how the person signs in, before that answer too.
 import { describe, expect, it } from "vitest";
 
 import { shownSignInPhone } from "@trader/api/contract";
 
-import { contactLoader, languagePair, signInRows, type ContactLoad } from "../src/me";
+import {
+  awaitedRows,
+  contactLoader,
+  languagePair,
+  signInRows,
+  type ContactLoad,
+} from "../src/me";
 
 const LUIS = {
   name: "Luis Herrera",
@@ -79,5 +85,33 @@ describe("the sign-in addresses on Me", () => {
     expect(signInRows({ ...LUIS, role: "admin" })).toEqual([
       { kind: "email", value: "luis.herrera@demo.invalid", changedBy: "support" },
     ]);
+  });
+
+  it("are, before the server has said them, the ones the provider knows", () => {
+    const { email } = LUIS;
+    const number = "+14015550177";
+    for (const known of [
+      { email, signInPhone: number },
+      { email, signInPhone: null },
+      { email: null, signInPhone: number },
+    ])
+      for (const role of ["worker", "admin"] as const)
+        expect(awaitedRows(role, { kind: "clerk" }, known)).toEqual(
+          signInRows({ ...known, role }),
+        );
+  });
+
+  it("are the development identity's own, or one number where nobody can say", () => {
+    const kinds = (...args: Parameters<typeof awaitedRows>) =>
+      awaitedRows(...args).map(({ kind }) => kind);
+    const typed = { kind: "dev", email: LUIS.email } as const;
+    // The demo's workers have both, and its admin an email alone.
+    expect(awaitedRows("worker", typed, null).at(-1)).toEqual(signInRows(LUIS)[0]);
+    expect(kinds("worker", typed, null)).toEqual(["phone", "email"]);
+    expect(kinds("admin", typed, null)).toEqual(["email"]);
+    const byNumber = { kind: "dev", phone: "+14015550109" } as const;
+    expect(kinds("worker", byNumber, null)).toEqual(["phone"]);
+    expect(kinds("worker", { kind: "clerk" }, null)).toEqual(["phone"]);
+    expect(kinds("worker", undefined, null)).toEqual(["phone"]);
   });
 });

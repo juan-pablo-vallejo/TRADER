@@ -1,11 +1,11 @@
 // What a list or a record stands in, one look for the whole app: a white card with a
 // hairline edge and the app's lift, and in it rows, a hairline between them. The card's
 // corners clip its rows, so a pressed row's tint never runs past them.
-import { Ionicons } from "@expo/vector-icons";
 import { Children, type ComponentProps, Fragment, isValidElement } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { border, color, icon, lift, size, space } from "../theme";
+import { Icon } from "./icon";
 import { Press } from "./press";
 
 type ViewProps = ComponentProps<typeof View>;
@@ -43,7 +43,7 @@ export function Row({ onPress, style, ...props }: ViewProps & { onPress?: () => 
 // At the end of a row that opens something.
 export function Chevron() {
   return (
-    <Ionicons
+    <Icon
       name="chevron-forward"
       size={icon.line}
       color={color.inkSecondary}

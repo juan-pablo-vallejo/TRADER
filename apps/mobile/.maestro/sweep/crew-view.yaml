@@ -22,7 +22,7 @@ appId: app.jpteq.trader
           file: scroll-top.yaml
           env:
             SHEET: none
-      # The page has its foot once its answer is in, with the switch.
+      # The page has its switch once its answer is in.
       - scrollUntilVisible:
           element:
             id: "crew-view-job"

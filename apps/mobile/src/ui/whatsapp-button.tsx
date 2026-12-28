@@ -47,6 +47,9 @@ export function WhatsAppButton({
         source={LOGO}
         style={{ width: Math.round(height * RATIO), height }}
         resizeMode="contain"
+        // There with its button: Android fades in an image read from a file, over 300 ms,
+        // unless told not to.
+        fadeDuration={0}
       />
     </Press>
   );

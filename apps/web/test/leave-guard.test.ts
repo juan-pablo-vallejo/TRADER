@@ -3,12 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  askedAgain,
+  asks,
   guardLeaving,
-  guardTraversal,
-  holding,
   mayLeave,
   otherPanel,
-  type Traversal,
 } from "../src/app/leave-guard";
 
 const HERE = "https://office.test/invoices/abc";
@@ -117,108 +116,28 @@ describe("a side panel by its names in the address", () => {
   it("holds a Back only while it has something to lose", () => {
     let typed = true;
     stop = guardLeaving(() => false, { leaves, holds: () => typed });
-    expect(holding("/jobs?status=all", LIST)).toBe(true);
-    expect(holding("/jobs?job=a", LIST)).toBe(false);
+    expect(asks("/jobs?status=all", LIST)).toBe(true);
+    expect(asks("/jobs?job=a", LIST)).toBe(false);
     typed = false;
-    expect(holding("/jobs?status=all", LIST)).toBe(false);
+    expect(asks("/jobs?status=all", LIST)).toBe(false);
   });
 
-  it("lets a Back made while its question stands be the answer", () => {
-    stop = guardLeaving(() => false, { leaves, holds: () => true, asking: () => true });
-    expect(holding("/jobs?status=all", LIST)).toBe(false);
+  it("holds a Back made while its question stands as well, and says the question again", () => {
+    let standing = false;
+    stop = guardLeaving(() => false, {
+      leaves,
+      holds: () => true,
+      again: () => standing,
+    });
+    expect(askedAgain()).toBe(false);
+    standing = true;
+    expect(asks("/jobs?status=all", LIST)).toBe(true);
+    expect(askedAgain()).toBe(true);
   });
 
-  it("leaves a page's own question to the traversal guard", () => {
+  it("holds a Back out of a page whose form is changed, and not one within it", () => {
     stop = guardLeaving(() => false);
-    expect(holding("/people", LIST)).toBe(false);
-  });
-});
-
-describe("the browser's Back and Forward from a page with something not saved", () => {
-  // The browser's navigation, as the guard uses it: a refused traversal goes nowhere, and
-  // one the guard makes itself comes back through the same event.
-  function browser(answer: () => boolean) {
-    let listener: ((e: Traversal) => void) | null = null;
-    const went: string[] = [];
-    const ask = vi.fn(answer);
-    const go = (
-      url: string,
-      { type = "traverse", cancelable = true, key = url } = {},
-    ): boolean => {
-      let refused = false;
-      listener?.({
-        navigationType: type,
-        cancelable,
-        destination: { url, key },
-        preventDefault: () => {
-          refused = true;
-        },
-      });
-      if (!refused) went.push(url);
-      return !refused;
-    };
-    const lift = guardTraversal(
-      {
-        addEventListener: (_type, held) => {
-          listener = held;
-        },
-        removeEventListener: () => {
-          listener = null;
-        },
-        traverseTo: (key) => {
-          go(key);
-          return { committed: Promise.resolve(), finished: Promise.resolve() };
-        },
-      },
-      () => HERE,
-    );
-    stop = guardLeaving(ask);
-    return { go, went, ask, lift };
-  }
-  const LIST = "https://office.test/invoices";
-  const settle = () => new Promise((done) => setTimeout(done, 5));
-
-  it("asks, and stays when the person cancels", async () => {
-    const { go, went, ask } = browser(() => false);
-    expect(go(LIST)).toBe(false);
-    await settle();
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(went).toEqual([]);
-    // The next Back asks again.
-    go(LIST);
-    await settle();
-    expect(ask).toHaveBeenCalledTimes(2);
-  });
-
-  it("goes where Back was going when the person agrees, asking once", async () => {
-    const { go, went, ask } = browser(() => true);
-    go(LIST);
-    await settle();
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(went).toEqual([LIST]);
-  });
-
-  it("asks once for two presses", async () => {
-    const { go, ask } = browser(() => false);
-    go(LIST);
-    go(LIST);
-    await settle();
-    expect(ask).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves alone a link, the same page, and what the browser will not have stopped", async () => {
-    const { go, ask } = browser(() => false);
-    expect(go(LIST, { type: "push" })).toBe(true);
-    expect(go(`${HERE}?x=1`)).toBe(true);
-    expect(go(LIST, { cancelable: false })).toBe(true);
-    await settle();
-    expect(ask).not.toHaveBeenCalled();
-  });
-
-  it("does nothing once lifted, or where the browser has no such event", () => {
-    const { go, lift } = browser(() => false);
-    lift();
-    expect(go(LIST)).toBe(true);
-    expect(() => guardTraversal(undefined, () => HERE)()).not.toThrow();
+    expect(asks("/people", LIST)).toBe(true);
+    expect(asks("/jobs?status=all", LIST)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
-// The foot of a shift form once the server refuses the sign-in: why it cannot be saved, that
-// what was chosen stays, and Sign in again in the place of its act. The form is kept while
-// its admin is at the sign-in screen, and is there again after it (admin/left-form.ts).
+// The foot of an admin's form once the server refuses the sign-in: why it cannot be saved,
+// that what was chosen stays, and Sign in again in the place of its act. The form is kept
+// while its admin is at the sign-in screen, and is there again after it (admin/left-form.ts).
 // Greyed on a phone with no connection, and said why, as everywhere (ui/sign-in-again.tsx).
 import { type FormTab, leftForm, type LeftForm } from "../admin/left-form";
 import { useStrings } from "../i18n";

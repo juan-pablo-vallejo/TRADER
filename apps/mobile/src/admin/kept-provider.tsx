@@ -79,8 +79,8 @@ export function useKept<T>(
   { every }: { every?: number } = {},
 ): Kept<T> & {
   refresh: () => Promise<void>;
-  // The answer kept now, for a caller that has waited for a read past the screen's drawing.
-  latest: () => T | null;
+  // The read as it is kept, for a caller that has waited past the screen's drawing.
+  latest: () => Kept<T>;
 } {
   const { store, api } = useKeptContext();
   const { refused, online, heard } = useSync();
@@ -115,7 +115,7 @@ export function useKept<T>(
     }, [key, read, every, refused, online === false]),
   );
   const refresh = useCallback(() => read(true), [read]);
-  const latest = useCallback(() => store.get<T>(key ?? NOTHING).value, [key, store]);
+  const latest = useCallback(() => store.get<T>(key ?? NOTHING), [key, store]);
   return { ...underSignIn(view, refused), refresh, latest };
 }
 

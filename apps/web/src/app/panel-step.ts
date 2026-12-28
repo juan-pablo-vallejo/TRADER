@@ -9,14 +9,21 @@
 // The entry a panel was opened over is marked too. Landed on from the panel above it, its
 // address becomes the panel's own without the panel: a filter changed while the panel was
 // open stays changed.
-import { browserNavigation, holding, mayLeave, otherPage } from "./leave-guard";
+//
+// A Back or Forward that leaves something not saved, a panel's or a page's form's, is put back
+// here and asked about (leave-guard.ts); a yes makes the same move again. One pressed while the
+// question stands is no answer to it: it is put back too, and the question is said again.
+import { asks, askedAgain, browserNavigation, mayLeave, otherPage } from "./leave-guard";
 import { uuidv7 } from "./uuidv7";
 
 type Step = { id: string; keys: readonly string[]; linked?: true };
+// The link that led from an entry to another page (way-back.tsx), and the key of the list's
+// row it stands in.
+export type Left = { href: string; row?: string };
 // `step`: the panel opened by this entry, and the names it stands under in the address.
 // `under`: the panel opened over it, by its step's id; a `linked` step's is not marked, and
 // is the entry before it.
-type Marks = { step?: Step; under?: string };
+type Marks = { step?: Step; under?: string; left?: Left };
 type Place = { href: string; marks: Marks; index: number | null };
 
 const MARKS = "panels";
@@ -42,12 +49,20 @@ export function landed(panel: string, under: string, keys: readonly string[]): s
 
 // The entry the browser stands on, as it was last left: a Back is told by what it came from.
 let last: Place | null = null;
-// A move of the office's own through the history, on its way: it is not asked about, and
-// what is changed in the address meanwhile waits for it to land.
-let waiting: (() => void)[] | null = null;
+// Whether a move of the office's own through the history is on its way: it is not asked about.
+let own = false;
 let late: ReturnType<typeof setTimeout> | undefined;
-// A Back over something not saved, put back: what is asked once the panel's entry stands.
-let putBack: (() => void) | null = null;
+// A Back or Forward over something not saved, being put back: where it led, how far that is
+// from the entry it left, as counted on the way back (`steps`), on which side of that entry the
+// browser stands (`by`), and the entry landed on last. It goes a step at a time until the entry
+// it left stands, and is asked about there: the first press alone, however many came before it
+// stood. The browser is not asked how far it was: Safari counts one too many once the page's
+// own address was opened again.
+type Move = { href: string; by: 1 | -1; steps: number; index: number | null };
+let putBack: Move | null = null;
+// What waits for either of them to land: a change of the address, and the move that answers a
+// question.
+let waiting: (() => void)[] = [];
 
 // What the screens show ahead of the address (use-url-filters.ts), given up once the browser
 // itself goes to another entry: the address there is the truth, and it may be the one that
@@ -60,44 +75,74 @@ export function onTravel(drop: () => void): () => void {
 
 function arrived(): void {
   clearTimeout(late);
-  const held = waiting ?? [];
-  waiting = null;
+  own = false;
+  const held = waiting;
+  waiting = [];
   // Once Next has drawn the address landed on.
   setTimeout(() => held.forEach(soon));
 }
 function travel(by: number): void {
-  waiting = [];
+  if (putBack !== null) return void waiting.push(() => travel(by));
+  own = true;
   // A browser that goes nowhere keeps nobody waiting.
   late = setTimeout(arrived, 1000);
   window.history.go(by);
 }
 
-// Heard before Next's own listener, which draws the address landed on.
+// One step more towards the entry that was left, once every press that has landed is heard: a
+// step asked for while one is landing is lost. A browser that does not tell its place in the
+// list is taken to have gone back: with nothing ahead to step to, it had gone forward.
+function stepOn(move: Move): void {
+  clearTimeout(late);
+  late = setTimeout(() => {
+    window.history.go(-move.by);
+    late = setTimeout(() => {
+      if (move.index === null) move.steps = move.by = 1;
+      stepOn(move);
+    }, 1000);
+  });
+}
+
+// Heard before Next's own listener, which draws the address landed on: the office's shell puts
+// it on first (panel-steps.tsx).
 function onPop(e: PopStateEvent): void {
   const from = last;
   const to = here();
-  if (putBack !== null && to.href === from?.href) {
-    const ask = putBack;
+  const was = putBack === null ? from?.index : putBack.index;
+  const way = to.index === null || was == null || to.index < was ? -1 : 1;
+  // Pressed again while it is being put back, it went further.
+  const further = to.index !== null && way === putBack?.by;
+  if (putBack !== null && !further && to.href === from?.href) {
+    const { href, steps } = putBack;
     putBack = null;
     last = to;
-    // The page never left the panel, so there is nothing for it to draw.
+    // The page still shows what the Back left, so there is nothing for it to draw.
     e.stopImmediatePropagation();
-    return ask();
+    // The question that stood before it was answered while it was on its way back.
+    const answered = waiting.length > 0;
+    arrived();
+    const go = () => travel(steps);
+    if (!answered && !askedAgain() && mayLeave(href, from.href, go)) go();
+    return;
   }
-  if (waiting === null && from !== null && holding(to.href, from.href)) {
-    const by = to.index === null || from.index === null ? -1 : to.index - from.index;
-    if (by !== 0) {
-      e.stopImmediatePropagation();
-      const go = () => travel(by);
-      putBack = () => {
-        if (mayLeave(to.href, from.href, go)) go();
-      };
-      window.history.go(-by);
-      return;
-    }
+  if (!own && from !== null && (putBack !== null || asks(to.href, from.href))) {
+    e.stopImmediatePropagation();
+    // Two presses the other way that land as one may carry it past the entry it left.
+    const beyond =
+      to.index === null || from.index === null ? 0 : Math.sign(to.index - from.index);
+    const by = beyond === 1 || beyond === -1 ? beyond : (putBack?.by ?? way);
+    // Counted from the page it was pressed for, each time that one is passed, and on its side
+    // alone.
+    if (putBack === null || to.href === putBack.href)
+      putBack = { href: to.href, by, steps: by, index: null };
+    else if (by === putBack.by && !further && by * putBack.steps > 0) putBack.steps += by;
+    putBack.by = by;
+    putBack.index = to.index;
+    stepOn(putBack);
+    return;
   }
   last = to;
-  if (waiting === null) drops.forEach((drop) => drop());
+  if (!own) drops.forEach((drop) => drop());
   const step = from?.marks.step;
   const beneath =
     step?.linked === true
@@ -120,7 +165,8 @@ function onPop(e: PopStateEvent): void {
 // The entry before the one the browser stands on, where a link of the same page led here.
 let before: Place | null = null;
 let listening = false;
-// The entry as it stands now: told by the hooks that read the address, after each draw.
+// The entry as it stands now: told by the shell and by the hooks that read the address, after
+// each draw.
 export function remember(): void {
   const from = last;
   last = here();
@@ -158,7 +204,7 @@ export function claim(keys: readonly string[]): void {
 // screen's: a change a screen makes as the page loads waits for them.
 export function soon(run: () => void): void {
   queueMicrotask(() => {
-    if (waiting !== null) waiting.push(run);
+    if (own || putBack !== null) waiting.push(run);
     else run();
   });
 }
@@ -187,3 +233,9 @@ export const isStep = (keys: readonly string[]): boolean => {
   return step !== undefined && keys.every((key) => step.keys.includes(key));
 };
 export const stepBack = (): void => travel(-1);
+
+// The link the entry the browser stands on was left by, and the same noted, or taken away.
+export const leftBy = (): Left | undefined => marksNow().left;
+export function leaveBy(left?: Left): void {
+  window.history.replaceState({ [MARKS]: { ...marksNow(), left } }, "");
+}

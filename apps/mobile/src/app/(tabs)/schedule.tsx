@@ -19,7 +19,6 @@ import {
   type ShiftPlan,
   wallClock,
 } from "@trader/api/contract";
-import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
@@ -40,6 +39,7 @@ import {
   shiftsOn,
   steppedEnd,
   type Stored,
+  storedNow,
   stripColumns,
   stripGap,
   weekDays,
@@ -49,7 +49,7 @@ import {
 } from "../../admin/schedule";
 import { type LeftAdd, leftForm, type LeftShift } from "../../admin/left-form";
 import { announce, felt } from "../../feedback";
-import { dayName, dayParts, daySpan, DOT, NBSP, wallTime } from "../../format";
+import { dayName, dayParts, daySpan, DOT, NBSP, parted, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
@@ -62,12 +62,14 @@ import { AddShiftForm } from "../../ui/add-shift";
 import { AdminBand, AdminFact, AdminHead } from "../../ui/admin-band";
 import { Choice, Choices, Pill, PickRow, TimeStepper } from "../../ui/choice";
 import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
+import { Icon } from "../../ui/icon";
 import { Notice } from "../../ui/notice";
 import { PersonRow, statusBadge } from "../../ui/person-row";
 import { Press } from "../../ui/press";
 import { Card, Row } from "../../ui/rows";
 import { Sheet, SheetAct, SheetPage } from "../../ui/sheet";
 import { useSignInAct } from "../../ui/sign-in-act";
+import { StillCard } from "../../ui/still";
 import { Text } from "../../ui/text";
 import { Toast, type ToastState } from "../../ui/toast";
 import * as Crypto from "expo-crypto";
@@ -143,17 +145,26 @@ export default function Schedule() {
   const [userId, setUserId] = useState("");
   const [jobId, setJobId] = useState("");
   const [endAt, setEndAt] = useState("15:30");
+  // Why what the open sheet asked for was not done: said until something in the sheet is
+  // changed, or it is sent again.
   const [problem, setProblem] = useState<string | null>(null);
+  // Whatever is changed since: it was tried, and the last try got no answer, so it may have
+  // been made.
+  const [tried, setTried] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toasts = useRef(0);
+  // The toast as it stands when what it waits for is read.
+  const shown = useRef(toast);
+  shown.current = toast;
   const dismiss = useCallback(() => setToast(null), []);
 
   // What this tab's form held as its sign-in ended, once its admin is back: on its own day.
   const me = snapshot?.data.me.id;
   useEffect(() => {
     const left = me === undefined ? null : leftForm.take(me, "/schedule");
-    if (left === null || left.form === "move") return;
+    if (left?.form !== "add" && left?.form !== "shift") return;
     const on = left.form === "add" ? left.day : left.shift.workDate;
     setAsked(mondayOf(on));
     setPicked(on);
@@ -225,10 +236,22 @@ export default function Schedule() {
     expectedEnd: { label: t.crew.form.end, value: wallTime(x.expectedEnd, language) },
   });
 
+  const untried = () => {
+    setProblem(null);
+    setTried(false);
+    setUnsure(false);
+  };
   const close = () => {
     setOpen(null);
-    setProblem(null);
+    untried();
   };
+  // A field of the open sheet, changed by hand.
+  const change =
+    <T,>(set: (to: T) => void) =>
+    (to: T) => {
+      set(to);
+      setProblem(null);
+    };
   const problemText = (p: Problem) =>
     p === "not_after_start"
       ? s.notAfterStart
@@ -237,10 +260,15 @@ export default function Schedule() {
         : t.crew.refusal[p];
   const stop = (why: string) => {
     setProblem(why);
+    setTried(true);
     felt("error");
     announce(why);
   };
-  const refuse = (p: Problem) => stop(problemText(p));
+  // What a try came to. A refused sign-in tells nothing of the one before it.
+  const refuse = (p: Problem) => {
+    stop(problemText(p));
+    if (p !== "sign_in") setUnsure(p === "unknown");
+  };
   // No answer came: it may have been made, so the week is read again. A refused sign-in
   // wrote nothing, and says so instead.
   const unanswered = (error: unknown, write: "edit" | "remove" | "endEarly") => {
@@ -284,7 +312,7 @@ export default function Schedule() {
           const lost = refusal === "unknown";
           const why = t.crew.refusal[refusal];
           const text = lost ? why : s.notUndone(why);
-          put({ id, text, undo: lost ? undo : undefined, stays: true });
+          put({ id, text, undo: lost ? undo : undefined, stays: true, flag: lost });
           felt("error");
           announce(text);
         });
@@ -296,7 +324,7 @@ export default function Schedule() {
     fillIn(chosen);
     const offered = endEarlyOffered(x, wall);
     setEndAt(offered);
-    setProblem(null);
+    untried();
     setOpen({ kind: "shift", shift: x, conflicts, endAt: offered });
   };
   // Stopped: somebody else changed the shift since the sheet opened, or removed it (nothing
@@ -325,7 +353,8 @@ export default function Schedule() {
       return;
     }
     const before = editProblem(form);
-    if (before !== null) return refuse(before);
+    if (before !== null) return stop(problemText(before));
+    setProblem(null);
     setSaving(true);
     try {
       const answer = await heard(api.shift.update.mutate(to));
@@ -335,23 +364,35 @@ export default function Schedule() {
       const refusal = writeRefusal(answer);
       if (refusal !== null) return refuse(refusal);
       close();
-      void wrote("edit");
-      // The shift as it then stands: what was changed here, on the newest copy read.
+      const again = wrote("edit");
+      // Whose it is: as changed here, on the newest copy read.
       const newest = week?.shifts.find((y) => y.id === x.id) ?? x;
       const { plan } = editedShift(planOf(x), form, planOf(newest));
       const name =
         whom(newest).find((p) => p.id === plan.userId)?.name ?? newest.worker.name;
       const id = toasts.current + 1;
+      const moved = to.workDate !== x.workDate;
+      const text = moved
+        ? s.did.moved(name, dayName(plan.workDate, language))
+        : s.did.edited(name);
       say(
         {
-          text:
-            to.workDate !== x.workDate
-              ? s.did.moved(name, dayName(plan.workDate, language))
-              : s.did.changed(name, hours(plan)),
+          text,
           undo: undoing(id, () => api.shift.update.mutate(back), s.undoneChange, "edit"),
         },
         "success",
       );
+      if (moved) return;
+      // Its hours are said as the office holds them, once they are read again: one left alone
+      // here may have been changed by somebody else meanwhile, and the answer names none.
+      void again.then(() => {
+        const now = storedNow(kept.latest(), x.id);
+        const was = shown.current;
+        if (now === null || was?.id !== id || was.text !== text || was.busy) return;
+        const words = s.did.changed(now.worker.name, hours(now));
+        setToast({ ...was, text: words });
+        announce(words);
+      });
     } catch (error) {
       unanswered(error, "edit");
     } finally {
@@ -362,6 +403,7 @@ export default function Schedule() {
   // One press, no question: the toast's Undo is the way back, as in the office.
   const remove = async (x: WeekShift) => {
     if (api === null) return refuse("failed");
+    setProblem(null);
     setSaving(true);
     try {
       const answer = await heard(api.shift.remove.mutate(removalOf(x)));
@@ -392,8 +434,9 @@ export default function Schedule() {
     // Nothing to send, and no success: the sheet stays, and says so.
     if (endAt === x.expectedEnd) return stop(s.unchanged);
     const before = endEarlyProblem(x, endAt);
-    if (before !== null) return refuse(before);
+    if (before !== null) return stop(problemText(before));
     if (api === null) return refuse("failed");
+    setProblem(null);
     setSaving(true);
     try {
       const answer = await heard(
@@ -413,7 +456,7 @@ export default function Schedule() {
   };
 
   // With no connection nothing can be changed; what was tried can always be tried again.
-  const held = saving || (kept.failed && problem === null);
+  const held = saving || (kept.failed && !tried);
   const said = problem !== null && (
     <Notice
       flag={problem === t.crew.refusal.unknown}
@@ -470,7 +513,15 @@ export default function Schedule() {
       testID="schedule"
       band={
         <AdminBand {...head} title={s.title}>
-          <AdminFact testID="schedule-day">{chosenDay}</AdminFact>
+          <AdminFact
+            testID="schedule-day"
+            shorter={[
+              ...(day === today ? [dayName(day, language)] : []),
+              daySpan(day, day, language),
+            ]}
+          >
+            {chosenDay}
+          </AdminFact>
         </AdminBand>
       }
       foot={!huge && add}
@@ -500,10 +551,15 @@ export default function Schedule() {
 
         {/* The day chosen, over its shifts where the band has no room for it. */}
         {huge && (
-          <Text testID="schedule-day" style={text.heading} accessibilityRole="header">
-            {chosenDay}
-          </Text>
+          <Text
+            testID="schedule-day"
+            style={text.heading}
+            accessibilityRole="header"
+            {...parted(chosenDay, huge)}
+          />
         )}
+        {/* Each week waits its own while: what the last one drew is gone with it. */}
+        {week === null && !kept.failed && <StillCard key={weekStart} />}
         {week !== null && rows.length === 0 && (
           <Card>
             <Row>
@@ -600,6 +656,7 @@ export default function Schedule() {
               busy: saving,
               changed:
                 open?.kind === "shift" && changed({ endAt: open.endAt }, { endAt }),
+              unknown: unsure,
               ...ended,
             }}
           >
@@ -607,9 +664,13 @@ export default function Schedule() {
               <Text testID="shift-job" style={text.bodyStrong}>
                 {opened.job.name}
               </Text>
-              <Text style={[text.body, styles.figures]}>
-                {`${dayName(opened.workDate, language)}${DOT}${hours(opened)}`}
-              </Text>
+              <Text
+                style={[text.body, styles.figures]}
+                {...parted(
+                  `${dayName(opened.workDate, language)}${DOT}${hours(opened)}`,
+                  huge,
+                )}
+              />
               {/* A pill its own width, under the words it belongs to. */}
               <View style={styles.row}>
                 <Pill {...STARTED} testID="shift-started" label={s.started} />
@@ -623,7 +684,7 @@ export default function Schedule() {
               language={language}
               earlier={t.crew.form.earlier(s.endEarlyAt)}
               later={t.crew.form.later(s.endEarlyAt)}
-              onChange={setEndAt}
+              onChange={change(setEndAt)}
             />
           </SheetPage>
         )}
@@ -645,6 +706,7 @@ export default function Schedule() {
               problem: said,
               busy: saving,
               changed: changed(planOf(opened), form),
+              unknown: unsure,
               ...ended,
             }}
           >
@@ -657,8 +719,11 @@ export default function Schedule() {
                 earlier={t.crew.form.earlier(t.crew.form.start)}
                 later={t.crew.form.later(t.crew.form.start)}
                 onChange={(next) => {
-                  setStart(next);
-                  if (end <= next) setEnd(offeredEnd(next));
+                  change(setStart)(next);
+                  if (end > next) return undefined;
+                  const moved = offeredEnd(next);
+                  setEnd(moved);
+                  return `${t.crew.form.end}: ${wallTime(moved, language)}`;
                 }}
               />
               {theirs("expectedStart")}
@@ -669,7 +734,8 @@ export default function Schedule() {
                 language={language}
                 earlier={t.crew.form.earlier(t.crew.form.end)}
                 later={t.crew.form.later(t.crew.form.end)}
-                onChange={(next) => setEnd(steppedEnd(start, end, next))}
+                kept={(next) => steppedEnd(start, end, next)}
+                onChange={change(setEnd)}
               />
               {theirs("expectedEnd")}
             </Labelled>
@@ -681,7 +747,7 @@ export default function Schedule() {
                 monday={mondayOf(workDate)}
                 onStep={(by) => {
                   const next = addDays(workDate, by);
-                  setWorkDate(next);
+                  change(setWorkDate)(next);
                   announce(`${s.day}: ${dayName(next, language)}`);
                 }}
               />
@@ -690,7 +756,7 @@ export default function Schedule() {
                 monday={mondayOf(workDate)}
                 day={workDate}
                 today={today}
-                onPick={setWorkDate}
+                onPick={change(setWorkDate)}
               />
             </Labelled>
             {/* Seldom changed: each says what it is, and opens its list under itself. */}
@@ -708,7 +774,7 @@ export default function Schedule() {
                       testID={`shift-person-${i}`}
                       label={p.name}
                       chosen={userId === p.id}
-                      onPress={() => setUserId(p.id)}
+                      onPress={() => change(setUserId)(p.id)}
                     />
                   ))}
                 </Choices>
@@ -726,7 +792,7 @@ export default function Schedule() {
                       testID={`shift-job-${i}`}
                       label={j.name}
                       chosen={jobId === j.id}
-                      onPress={() => setJobId(j.id)}
+                      onPress={() => change(setJobId)(j.id)}
                     />
                   ))}
                 </Choices>
@@ -738,6 +804,7 @@ export default function Schedule() {
               kind="text"
               label={s.remove}
               disabled={held || refused}
+              stopped={problem !== null && !saving}
               onPress={() => void remove(opened)}
             />
           </SheetPage>
@@ -747,12 +814,13 @@ export default function Schedule() {
   );
 }
 
-// A week by its first and last days, over how many shifts it has where that is asked and
-// known, between the arrows to the one before and the next. Spoken as one.
+// A week by its first and last days, over how many shifts it has where that is asked, between
+// the arrows to the one before and the next. Not known yet (null), the number's line is held,
+// so nothing under a finger moves. Spoken as one.
 function WeekSteps({
   testID,
   monday,
-  shifts = null,
+  shifts,
   onStep,
 }: {
   testID: string;
@@ -762,7 +830,7 @@ function WeekSteps({
 }) {
   const { t, language } = useStrings();
   const span = daySpan(monday, addDays(monday, 6), language);
-  const many = shifts === null ? null : t.schedule.shifts(shifts);
+  const many = shifts == null ? null : t.schedule.shifts(shifts);
   return (
     <View style={styles.weekHead}>
       <Press
@@ -772,7 +840,7 @@ function WeekSteps({
         onPress={() => onStep(-7)}
         style={styles.arrow}
       >
-        <Ionicons name="chevron-back" size={icon.control} color={color.action} />
+        <Icon name="chevron-back" size={icon.control} color={color.action} />
       </Press>
       <View
         testID={testID}
@@ -782,7 +850,9 @@ function WeekSteps({
         accessibilityLabel={many === null ? span : `${span}, ${many}`}
       >
         <Text style={[text.bodyStrong, styles.centre]}>{span}</Text>
-        {many !== null && <Text style={[text.secondary, styles.centre]}>{many}</Text>}
+        {shifts !== undefined && (
+          <Text style={[text.secondary, styles.centre]}>{many ?? NBSP}</Text>
+        )}
       </View>
       <Press
         testID={`${testID}-next`}
@@ -791,7 +861,7 @@ function WeekSteps({
         onPress={() => onStep(7)}
         style={styles.arrow}
       >
-        <Ionicons name="chevron-forward" size={icon.control} color={color.action} />
+        <Icon name="chevron-forward" size={icon.control} color={color.action} />
       </Press>
     </View>
   );
@@ -912,9 +982,12 @@ const styles = StyleSheet.create({
   },
   // As wide as a day: a row shares out what its days' least width (ui/press.tsx) leaves.
   noDay: { flex: 1, minWidth: size.target },
-  // Today: an edge as wide as a focus ring, its weekday in ink; chosen: their navy, as a
-  // chosen side is.
-  today: { borderWidth: border.focus },
+  // Today: an edge as wide as a focus ring, in the room of the plain one, so its week is no
+  // higher than another; its weekday in ink. Chosen: their navy, as a chosen side is.
+  today: {
+    borderWidth: border.focus,
+    paddingVertical: space[1] - (border.focus - border.hairline),
+  },
   weekdayNow: { color: color.ink, fontWeight: "600" },
   chosen: { backgroundColor: color.action, borderColor: color.action },
   onChosen: { color: color.onAction },

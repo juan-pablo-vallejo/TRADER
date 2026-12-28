@@ -35,6 +35,15 @@ type Fact = {
 const valuesOf = (value: Fact["value"]): readonly ReactNode[] =>
   Array.isArray(value) ? value : [value];
 
+// A figure on its way: its line as it will be, and after a moment a bar in it (theme.css,
+// `[data-bar]`).
+const Awaited = ({ bar = true }: { bar?: boolean }) => (
+  <span className={`${controls.factValue} ${controls.factAwaited}`} aria-hidden="true">
+    &nbsp;
+    {bar && <span data-bar />}
+  </span>
+);
+
 // The strip as it stands, told to the page and not drawn again for it: how tall it is (its
 // words may take a second line), which is where the columns' names stop under it
 // (shell.module.css, `--strip-now`), and whether the list is going under it, which is when
@@ -81,6 +90,7 @@ export function PageHeader({
   fact,
   facts,
   factPending,
+  factFailed,
   factOnTitle,
   factsNarrow,
   factsSmall,
@@ -98,7 +108,8 @@ export function PageHeader({
   above?: ReactNode;
   // The sentence that says what the screen holds, right under the title row.
   lead?: ReactNode;
-  // The record's status, right after its title on the title's line (a job's).
+  // The record's status, right after its title on the title's line (a job's, and an
+  // invoice's while it is overdue).
   badge?: ReactNode;
   under?: ReactNode;
   // Beside the title from 768 up, under it below: the range or week the screen shows
@@ -106,8 +117,8 @@ export function PageHeader({
   // buttons only: red never sits on navy.
   beside?: ReactNode;
   // `live`: the fact changes under the person's own press (Schedule's week, Hours' dates),
-  // and is said. `awaited`: what the page holds of it is still on its way, so it is seen at
-  // once and said when that stands, one time.
+  // and is said. `awaited`: its figure is still on its way, so its name is seen at once, and
+  // both are said when that stands, one time.
   // `words`: it is made of words, longer than any figure (the week's two dates).
   fact?: Fact;
   // A screen with more than one (Today's four), in their order from the left.
@@ -115,6 +126,8 @@ export function PageHeader({
   // The figures are still being read: their room is held on the title row until they
   // come, one figure's, or as many as a number says.
   factPending?: boolean | number;
+  // They did not come: their room stays, and no bar in it says that they are on their way.
+  factFailed?: boolean;
   // Its one figure is short, and so is the title: they share a line in a narrow window too.
   factOnTitle?: boolean;
   // The figures stand on the band in a narrow window alone: from 768 px up the page has them
@@ -130,12 +143,7 @@ export function PageHeader({
   // room is kept, unseen and out of reach.
   // `opens`: what it opens, where the focus goes back when the address opened the panel
   // (side-panel.tsx, `opensFrom`).
-  action?: {
-    label: string;
-    opens: string;
-    onOpen: () => void;
-    held?: boolean;
-  };
+  action?: { label: string; opens: string; onOpen: () => void; held?: boolean };
   actions?: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -193,23 +201,26 @@ export function PageHeader({
                     >
                       {one.label}
                     </span>
-                    {valuesOf(one.value).map((value, at, all) => (
-                      <span
-                        key={at}
-                        aria-hidden={one.awaited || undefined}
-                        className={`${controls.factValue} ${one.words === true ? controls.words : ""} ${all.length > 1 ? controls.several : ""}`}
-                      >
-                        {value}
-                      </span>
-                    ))}
+                    {one.awaited === true ? (
+                      <Awaited />
+                    ) : (
+                      valuesOf(one.value).map((value, at, all) => (
+                        <span
+                          key={at}
+                          className={`${controls.factValue} ${one.words === true ? controls.words : ""} ${all.length > 1 ? controls.several : ""}`}
+                        >
+                          {value}
+                        </span>
+                      ))
+                    )}
                   </p>
                 ))}
-                {/* The figures' room, kept while they are on their way: nothing beside them
-                    moves when they come. */}
+                {/* The figures' room, kept while they are on their way, with a bar for each:
+                    nothing beside them moves when they come. */}
                 {Array.from({ length: held }, (_, i) => (
                   <p key={i} className={controls.fact} aria-hidden="true">
                     <span className={controls.factLabel}>&nbsp;</span>
-                    <span className={controls.factValue}>&nbsp;</span>
+                    <Awaited bar={factFailed !== true} />
                   </p>
                 ))}
               </div>

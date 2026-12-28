@@ -7,7 +7,11 @@
 // the office's own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted
 // when its sheet opens; how one is kept as it was sent, and is never done twice, is
 // admin/invoices.ts (createWrites). After each try, answered or not, the list, its figures,
-// this invoice and Today's money are read again (admin/kept.ts).
+// this invoice and Today's money are read again (admin/kept.ts). A sheet whose sign-in ended
+// opens again once its admin is back (admin/left-form.ts).
+//
+// Until the invoice is read the page has the room of what comes: its marks and its facts are in
+// the list it was opened from, and stand over the bars, or under them unseen (ui/still.tsx).
 //
 // The PDF is the office's page (`invoice.pdf`), written to the app's cache and shown by the
 // phone's own viewer: Quick Look on iOS, an installed PDF app on Android, each with its own
@@ -21,11 +25,10 @@ import {
   type PaymentMethod,
   wallClock,
 } from "@trader/api/contract";
-import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import {
@@ -35,13 +38,16 @@ import {
   canPay,
   centsOf,
   createWrites,
+  type EmailForm,
   type Invoice,
+  type InvoiceList,
   isOver,
   looksLikeEmail,
   nextStep,
   notSent,
   paidDay,
   paidOnStep,
+  type PayForm,
   paymentProblem,
   refusedAs,
   rowFigure,
@@ -50,9 +56,25 @@ import {
   type SendVerdict,
 } from "../../../admin/invoices";
 import { greyedWhy, READS } from "../../../admin/kept";
-import { useAdminApi, useKept, useWrote } from "../../../admin/kept-provider";
+import { useAdminApi, useKept, useKeptAll, useWrote } from "../../../admin/kept-provider";
+import {
+  leftForm,
+  type LeftEmail,
+  type LeftPay,
+  standsStill,
+} from "../../../admin/left-form";
 import { announce, felt } from "../../../feedback";
-import { breakable, dayName, DOT, money, moneySign, timeOfDay } from "../../../format";
+import {
+  breakable,
+  dayName,
+  DOT,
+  money,
+  moneySign,
+  NBSP,
+  parted,
+  plainQuantity,
+  timeOfDay,
+} from "../../../format";
 import { useStrings } from "../../../i18n";
 import { createMinter } from "../../../ids";
 import { signInRefused } from "../../../sync/failures";
@@ -64,12 +86,15 @@ import { Figures } from "../../../ui/admin-band";
 import { BackBand } from "../../../ui/back-band";
 import { Choice, Choices, Stepper } from "../../../ui/choice";
 import { Button, Labelled, Page, Part, Screen, text } from "../../../ui/controls";
-import { Field } from "../../../ui/field";
+import { Field, Whole } from "../../../ui/field";
+import { Icon } from "../../../ui/icon";
 import { InvoiceMarks } from "../../../ui/invoice-status";
 import { KeptOffline } from "../../../ui/kept-offline";
 import { Notice } from "../../../ui/notice";
 import { Card, Row } from "../../../ui/rows";
 import { Sheet, SheetPage } from "../../../ui/sheet";
+import { useSignInAct } from "../../../ui/sign-in-act";
+import { blank, StillCard, useWaited } from "../../../ui/still";
 import { Text } from "../../../ui/text";
 import { Toast, type ToastState } from "../../../ui/toast";
 
@@ -80,16 +105,8 @@ const METHODS = PAYMENT_METHODS;
 type Method = PaymentMethod;
 
 // The payments and the emails under way, held outside the screen (admin/invoices.ts).
-// `byLast`: the method stands at the customer's last one, which the sheet then says.
-type PayForm = {
-  paid: string;
-  paidOn: string;
-  method: Method;
-  byLast: boolean;
-  memo: string;
-};
 const payWrites = createWrites<PayForm>(newId);
-const emailWrites = createWrites<{ to: string }>(newId);
+const emailWrites = createWrites<EmailForm>(newId);
 type SendProblem = Exclude<SendVerdict, "sent">;
 
 export default function InvoiceScreen() {
@@ -110,16 +127,24 @@ export default function InvoiceScreen() {
     (a) => a.invoice.read.query({ invoiceId: id }),
   );
   const invoice = kept.value;
+  // What the list it was opened from says of it, before the invoice itself is read.
+  const [list] = useKeptAll<InvoiceList>((key) => key === READS.invoices);
+  const listed = list?.items.find((row) => row.id === id) ?? null;
+  const named = invoice ?? listed;
+  // Greyed after a write until the invoice is read again: said once that takes a while.
+  const checking = useWaited(kept.stale && !kept.failed);
 
   // The open sheet and the act it is on; and how many tries of each kind this screen still
-  // waits for: while it waits for one, that kind's sheet sends no other.
+  // waits for the server's answer to: while it waits for one, that kind's sheet sends no other.
   // `given` is what its form opened with.
   const [open, setOpen] = useState<
     | null
-    | { kind: "pay"; act: string; given: Omit<PayForm, "byLast"> }
-    | { kind: "email"; act: string; given: { to: string } }
+    | { kind: "pay"; act: string; given: LeftPay["given"] }
+    | { kind: "email"; act: string; given: EmailForm }
   >(null);
   const [waiting, setWaiting] = useState({ pay: 0, email: 0 });
+  // The open act's last try got no answer: it may be on record, whatever is typed since.
+  const [unsure, setUnsure] = useState(false);
   const busy = open !== null && waiting[open.kind] > 0;
   // An answer can come long after its press, the sheet closed by then or on another act: what
   // is done with it goes by the sheet as it stands, not as it was drawn at the press.
@@ -140,19 +165,64 @@ export default function InvoiceScreen() {
   // Email to customer's field, and its problem.
   const [to, setTo] = useState("");
   const [sendProblem, setSendProblem] = useState<SendProblem | null>(null);
+
+  // Whose acts they are: an admin's, on one invoice.
+  const me = snapshot?.data.me.id;
+  const mine = `${me} ${id}`;
+  // Either sheet on its act, with what stands in its form. As it was sent, with no answer to
+  // it: said, unless this screen still waits for one.
+  const showPay = (act: string, shown: PayForm, given: LeftPay["given"]) => {
+    const unanswered = payWrites.unanswered(mine, act);
+    setPaid(shown.paid);
+    setPaidOn(shown.paidOn);
+    setMethod(shown.method);
+    setByLast(shown.byLast);
+    setMemo(shown.memo);
+    setPayProblem(unanswered && waiting.pay === 0 ? "failed" : null);
+    setUnsure(unanswered);
+    setOpen({ kind: "pay", act, given });
+  };
+  const showEmail = (act: string, shown: EmailForm, given: EmailForm) => {
+    const unanswered = emailWrites.unanswered(mine, act);
+    setTo(shown.to);
+    setSendProblem(unanswered && waiting.email === 0 ? "failed" : null);
+    setUnsure(unanswered);
+    setOpen({ kind: "email", act, given });
+  };
+  // What the open sheet's form held as its sign-in ended, once its admin is back and the
+  // invoice is read: where its act still can be done.
+  const page = `/invoices/${id}` as const;
+  useEffect(() => {
+    if (me === undefined || invoice === null) return;
+    const left = leftForm.take(me, page);
+    if (left === null || !standsStill(left, invoice)) return;
+    if (left.form === "pay") showPay(left.act, left.fields, left.given);
+    else showEmail(left.act, left.fields, left.given);
+  }, [me, page, invoice === null]);
+  const ended = useSignInAct(page, (): LeftPay | LeftEmail | null =>
+    open === null
+      ? null
+      : open.kind === "pay"
+        ? { form: "pay", act: open.act, fields: form(), given: open.given }
+        : { form: "email", act: open.act, fields: { to }, given: open.given },
+  );
+
   if (snapshot !== null && !admin) return <Redirect href="/today" />;
 
   const huge = layout.text === "huge";
+  // Neither kept nor to be had: the page says so, and nothing of the invoice but its name.
+  const none = invoice === null && kept.failed;
+  const known = none ? null : named;
   const title =
-    invoice === null
+    named === null
       ? // Still read: the band holds its line. Not to be had: it has none.
-        kept.failed
+        none
         ? undefined
         : null
-      : invoice.number === null
+      : named.number === null
         ? s.status.draft
-        : s.number(invoice.number);
-  const cash = (cents: number) => money(cents, invoice?.currency ?? "USD", language);
+        : s.number(named.number);
+  const cash = (cents: number) => money(cents, named?.currency ?? "USD", language);
   const at = (instant: Date) => ({
     day: dayName(dayIn(instant, zone), language),
     time: timeOfDay(instant, zone, language),
@@ -167,8 +237,17 @@ export default function InvoiceScreen() {
   const onSheet = (act: string) => stands.current?.act === act;
   const close = () => setOpen(null);
   const closeOf = (act: string) => setOpen((held) => (held?.act === act ? null : held));
-  const wait = (kind: "pay" | "email", more: 1 | -1) =>
-    setWaiting((tries) => ({ ...tries, [kind]: tries[kind] + more }));
+  // One try, counted until the server's answer: what is read again after it holds nothing.
+  const counted = async <T,>(kind: "pay" | "email", asking: Promise<T>): Promise<T> => {
+    const wait = (more: 1 | -1) =>
+      setWaiting((tries) => ({ ...tries, [kind]: tries[kind] + more }));
+    wait(1);
+    try {
+      return await asking;
+    } finally {
+      wait(-1);
+    }
+  };
   // A line that asks for a connection, but where the server refuses the sign-in: that is why.
   const signIn = t.today.nothingLoaded.signIn;
   const noAnswer = (words: string) => (refused ? signIn : words);
@@ -178,7 +257,7 @@ export default function InvoiceScreen() {
 
   const openPay = (x: Invoice) => {
     const write = payWrites.open(
-      x.id,
+      mine,
       x.payments.map((p) => p.id),
     );
     const shown = write.form ?? {
@@ -187,25 +266,16 @@ export default function InvoiceScreen() {
       ...offeredMethod(x.customerLastMethod),
       memo: "",
     };
-    setPaid(shown.paid);
-    setPaidOn(shown.paidOn);
-    setMethod(shown.method);
-    setByLast(shown.byLast);
-    setMemo(shown.memo);
-    // As it was sent, with no answer to it: said, unless this screen still waits for one.
-    setPayProblem(write.form === null || waiting.pay > 0 ? null : "failed");
     const { byLast: _why, ...given } = shown;
-    setOpen({ kind: "pay", act: write.id, given });
+    showPay(write.id, shown, given);
   };
   const openEmail = (x: Invoice) => {
     const write = emailWrites.open(
-      x.id,
+      mine,
       x.sends.map((y) => y.id),
     );
-    const given = { to: write.form?.to ?? x.customerEmail ?? "" };
-    setTo(given.to);
-    setSendProblem(write.form === null || waiting.email > 0 ? null : "failed");
-    setOpen({ kind: "email", act: write.id, given });
+    const shown = write.form ?? { to: x.customerEmail ?? "" };
+    showEmail(write.id, shown, shown);
   };
 
   const payWords = (p: PayProblem, owedCents: number): string =>
@@ -218,7 +288,7 @@ export default function InvoiceScreen() {
           : s.payProblem[p];
   // Why a payment was not recorded: in its sheet, or on the page once that was closed.
   const refusePay = (p: PayProblem, act: string) => {
-    const words = payWords(p, kept.latest()?.owedCents ?? 0);
+    const words = payWords(p, kept.latest().value?.owedCents ?? 0);
     if (!onSheet(act)) return tell(words, "error");
     setPayProblem(p);
     felt("error");
@@ -230,45 +300,40 @@ export default function InvoiceScreen() {
     if (api === null) return refusePay("failed", act);
     const note = memo.trim() === "" ? null : memo.trim();
     setPayProblem(null);
-    wait("pay", 1);
-    try {
-      const { answer, error, late } = await payWrites.send(
-        x.id,
-        { id: act, form: form() },
-        (paymentId) =>
-          heard(
-            api.invoice.recordPayment.mutate({
-              id: paymentId,
-              invoiceId: x.id,
-              amountCents: cents,
-              paidOn,
-              method,
-              note,
-            }),
-          ).catch(refusedAs("bad_amount")),
-      );
-      const read = wrote("pay");
-      const problem = paymentProblem(answer, error);
-      // Another try's answer has ended this one, and its sheet is gone: it was told then.
-      if (late && !onSheet(act)) return;
-      if (problem === null) {
-        closeOf(act);
-        return tell(s.recorded(cash(cents), x.number ?? 0), "success");
-      }
-      if (problem === "id_conflict") {
-        // An earlier try had arrived, and this one is not the same: that one stands. The
-        // sheet closes once the invoice is read again, so what is owed is offered next only
-        // from the invoice as it is now.
-        tell(s.payProblem.id_conflict, "error");
-        await read;
-        return closeOf(act);
-      }
-      // The sheet's figure follows the invoice; the page's is said once, so once it is read.
-      if (problem === "overpaid" && !onSheet(act)) await read;
-      refusePay(problem, act);
-    } finally {
-      wait("pay", -1);
+    const { answer, error, late } = await counted(
+      "pay",
+      payWrites.send(mine, { id: act, form: form() }, (paymentId) =>
+        heard(
+          api.invoice.recordPayment.mutate({
+            id: paymentId,
+            invoiceId: x.id,
+            amountCents: cents,
+            paidOn,
+            method,
+            note,
+          }),
+        ).catch(refusedAs("bad_amount")),
+      ),
+    );
+    const read = wrote("pay");
+    const problem = paymentProblem(answer, error);
+    // Another try's answer has ended this one, and its sheet is gone: it was told then.
+    if (late && !onSheet(act)) return;
+    // A refused sign-in tells nothing of a try before it.
+    if (onSheet(act) && problem !== "sign_in") setUnsure(problem === "failed");
+    if (problem === null) {
+      closeOf(act);
+      return tell(s.recorded(cash(cents), x.number ?? 0), "success");
     }
+    if (problem === "id_conflict") {
+      // An earlier try had arrived, and this one is not the same: that one stands. What is
+      // owed is offered next only from the invoice read again (canBegin).
+      closeOf(act);
+      return tell(s.payProblem.id_conflict, "error");
+    }
+    // The sheet's figure follows the invoice; the page's is said once, so once it is read.
+    if (problem === "overpaid" && !onSheet(act)) await read;
+    refusePay(problem, act);
   };
 
   const sendWords = (p: SendProblem): string =>
@@ -290,34 +355,29 @@ export default function InvoiceScreen() {
     if (api === null) return refuseSend("failed", act);
     const address = to.trim().toLowerCase();
     setSendProblem(null);
-    wait("email", 1);
-    try {
-      const { answer, error, next, late } = await emailWrites.send(
-        x.id,
-        { id: act, form: { to } },
-        (sendId) =>
-          heard(
-            api.invoice.send.mutate({ id: sendId, invoiceId: x.id, to: address }),
-          ).catch(refusedAs("bad_address")),
-      );
-      const read = wrote("send");
-      const verdict = sendVerdict(answer, error);
-      if (late && !onSheet(act)) return;
-      if (verdict === "sent") {
-        closeOf(act);
-        return tell(s.sent(breakable(address)), "success");
-      }
-      if (verdict === "id_conflict") {
-        tell(s.sendProblem.id_conflict, "error");
-        await read;
-        return closeOf(act);
-      }
-      refuseSend(verdict, act);
-      // One that failed is on record under its id: the sheet's next press is a new send.
-      setOpen((held) => (held?.act === act ? { ...held, act: next } : held));
-    } finally {
-      wait("email", -1);
+    const { answer, error, next, late } = await counted(
+      "email",
+      emailWrites.send(mine, { id: act, form: { to } }, (sendId) =>
+        heard(
+          api.invoice.send.mutate({ id: sendId, invoiceId: x.id, to: address }),
+        ).catch(refusedAs("bad_address")),
+      ),
+    );
+    void wrote("send");
+    const verdict = sendVerdict(answer, error);
+    if (late && !onSheet(act)) return;
+    if (onSheet(act) && verdict !== "sign_in") setUnsure(verdict === "failed");
+    if (verdict === "sent") {
+      closeOf(act);
+      return tell(s.sent(breakable(address)), "success");
     }
+    if (verdict === "id_conflict") {
+      closeOf(act);
+      return tell(s.sendProblem.id_conflict, "error");
+    }
+    refuseSend(verdict, act);
+    // One that failed is on record under its id: the sheet's next press is a new send.
+    setOpen((held) => (held?.act === act ? { ...held, act: next } : held));
   };
 
   const openPdf = async (x: Invoice) => {
@@ -338,13 +398,16 @@ export default function InvoiceScreen() {
     }
   };
 
-  const figure = invoice && rowFigure(invoice);
+  const figure = known && rowFigure(known);
   // What is owed, or what a draft comes to; a void one owes nothing, and the page says why.
-  const figures = invoice?.state !== "void" && title !== undefined && (
+  // Until the invoice is read the band has a bar for it, and the page at the largest text its
+  // room, under another id: the invoice's own says that it is read.
+  const figures = known?.status !== "void" && !none && (
     <Figures
-      name="invoice"
+      name={invoice === null ? "listed" : "invoice"}
+      still={1}
       figures={
-        invoice === null
+        invoice === null && !huge
           ? null
           : figure === null
             ? []
@@ -359,16 +422,33 @@ export default function InvoiceScreen() {
       none={s.paidInFull}
     />
   );
-  const lastSent =
-    invoice?.sends.filter((x) => x.outcome === "sent").at(-1)?.sentAt ?? null;
+  const lastSentAt =
+    (invoice === null
+      ? listed?.lastSentAt
+      : invoice.sends.filter((x) => x.outcome === "sent").at(-1)?.sentAt) ?? null;
   // A draft's name is its status.
-  const marks = invoice !== null && invoice.state !== "draft" && (
+  const marks = known !== null && known.status !== "draft" && (
     <InvoiceMarks
       testID="invoice"
-      status={invoice.status}
-      notSent={notSent({ status: invoice.status, lastSentAt: lastSent })}
+      status={known.status}
+      notSent={notSent({ status: known.status, lastSentAt })}
     />
   );
+  // Whose it is, for which job, and its days: four, blank, where nothing is known of it yet.
+  const facts = (
+    [
+      [s.customer, known?.customer.name],
+      [s.job, known?.job.name],
+      [s.issued, known?.issuedAt && dayName(dayIn(known.issuedAt, zone), language)],
+      [s.due, known?.dueOn && dayName(known.dueOn, language)],
+    ] as const
+  )
+    .filter(([, value]) => value !== null)
+    .map(([label, value = NBSP]) => (
+      <Fact key={label} label={label}>
+        {value}
+      </Fact>
+    ));
   // Why it did not go through; or that no answer came, and then nothing is known to be wrong.
   const said = (words: string | null, testID: string, why: string | null = null) =>
     words !== null && (
@@ -389,6 +469,7 @@ export default function InvoiceScreen() {
       : invoice !== null &&
           payProblem === null &&
           !busy &&
+          !unsure &&
           isOver(paid, invoice.owedCents)
         ? "overpaid"
         : null;
@@ -433,13 +514,14 @@ export default function InvoiceScreen() {
     const main = next === "record" ? pay : next === "send" ? send : false;
     const others = (
       <>
-        {/* Where the invoice could not be read neither can be done: greyed, and said why. */}
-        {kept.failed && (canPay(x) || canEmail(x)) && (
+        {/* Where the invoice could not be read, or is read again after a write, neither can be
+            done: greyed, and said why. */}
+        {(kept.failed || checking) && (canPay(x) || canEmail(x)) && (
           <Text
-            testID="invoice-needs-connection"
+            testID={kept.failed ? "invoice-needs-connection" : "invoice-checking"}
             style={[text.secondary, !huge && styles.why]}
           >
-            {greyedWhy({ refused, online }, t)}
+            {kept.failed ? greyedWhy({ refused, online }, t) : t.sync.checking}
           </Text>
         )}
         <View style={beside ? styles.acts : styles.stacked}>
@@ -503,43 +585,50 @@ export default function InvoiceScreen() {
             nothing={s.invoiceOffline}
           />
         )}
-        {invoice === null && !kept.failed && (
-          <Text style={text.secondary}>{t.loading}</Text>
-        )}
-        {invoice !== null && (
-          <>
-            {/* What the band has no room for at the largest text, and what the phone does not
-                do with this one. */}
-            {huge && (
-              <View style={styles.stacked}>
-                {marks}
+        {/* What the band has no room for at the largest text, and what the phone does not do
+            with this one. */}
+        {huge && !none && (
+          <View style={styles.stacked}>
+            {marks}
+            {figures !== false && (
+              <View
+                aria-hidden={invoice === null}
+                style={invoice === null && styles.unseen}
+              >
                 {figures}
               </View>
             )}
-            {invoice.state === "draft" && (
-              <Text testID="invoice-draft" style={text.body}>
-                {s.draftHere}
-              </Text>
-            )}
-            {invoice.state === "void" && (
-              <Text testID="invoice-void" style={text.body}>
-                {s.voidHere}
-              </Text>
-            )}
-
-            <Card>
-              <Row style={styles.lines}>
-                <Fact label={s.customer}>{invoice.customer.name}</Fact>
-                <Fact label={s.job}>{invoice.job.name}</Fact>
-                {invoice.issuedAt !== null && (
-                  <Fact label={s.issued}>
-                    {dayName(dayIn(invoice.issuedAt, zone), language)}
-                  </Fact>
-                )}
-                {invoice.dueOn !== null && (
-                  <Fact label={s.due}>{dayName(invoice.dueOn, language)}</Fact>
-                )}
-              </Row>
+          </View>
+        )}
+        {known?.status === "draft" && (
+          <Text testID="invoice-draft" style={text.body}>
+            {s.draftHere}
+          </Text>
+        )}
+        {known?.status === "void" && (
+          <Text testID="invoice-void" style={text.body}>
+            {s.voidHere}
+          </Text>
+        )}
+        {invoice === null && !none && (
+          <>
+            <StillCard parts={facts.map((fact) => [fact])} />
+            <Part title={s.lines}>
+              <StillCard
+                parts={[
+                  [blank.body, blank.secondary],
+                  [blank.body],
+                  [blank.body],
+                  [blank.body],
+                ]}
+              />
+            </Part>
+          </>
+        )}
+        {invoice !== null && (
+          <>
+            <Card testID="invoice-facts">
+              <Row style={styles.lines}>{facts}</Row>
             </Card>
 
             {/* The lines, in the office's English, with tax and total. */}
@@ -556,7 +645,7 @@ export default function InvoiceScreen() {
                         <Text style={text.body}>{l.description}</Text>
                         <Text style={[text.secondary, styles.figures]}>
                           {s.lineOf(
-                            l.unit === null ? l.quantity : `${l.quantity} ${l.unit}`,
+                            [plainQuantity(l.quantity), l.unit ?? []].flat().join(" "),
                             cash(l.unitPriceCents),
                           )}
                         </Text>
@@ -589,16 +678,24 @@ export default function InvoiceScreen() {
                 <Card>
                   {invoice.payments.map((p, i) => (
                     <Row key={p.id} testID={`invoice-payment-${i}`} style={styles.entry}>
-                      <Text style={[text.body, styles.figures]}>
-                        {s.paymentLine(
-                          cash(
-                            p.reversesPaymentId !== null ? -p.amountCents : p.amountCents,
-                          ),
-                          dayName(p.paidOn, language),
-                          s.methods[p.method as Method] ?? p.method,
+                      <Text
+                        style={[text.body, styles.figures]}
+                        {...parted(
+                          [
+                            s.paymentLine(
+                              cash(
+                                p.reversesPaymentId !== null
+                                  ? -p.amountCents
+                                  : p.amountCents,
+                              ),
+                              dayName(p.paidOn, language),
+                              s.methods[p.method as Method] ?? p.method,
+                            ),
+                            ...(p.note === null ? [] : [p.note]),
+                          ].join(DOT),
+                          huge,
                         )}
-                        {p.note !== null && `${DOT}${p.note}`}
-                      </Text>
+                      />
                       {(p.reversesPaymentId !== null || p.reversed) && (
                         <Text style={text.secondary}>
                           {p.reversesPaymentId !== null ? s.reversal : s.reversed}
@@ -617,7 +714,7 @@ export default function InvoiceScreen() {
                     const went = x.outcome === "sent";
                     return (
                       <Row key={x.id} testID={`invoice-send-${i}`} style={styles.sent}>
-                        <Ionicons
+                        <Icon
                           name={
                             went ? "checkmark-circle-outline" : "alert-circle-outline"
                           }
@@ -686,31 +783,33 @@ export default function InvoiceScreen() {
               ),
               busy,
               changed: changed(open.given, { paid, paidOn, method, memo }),
+              unknown: unsure,
+              ...ended,
             }}
           >
             {!huge && <Text style={text.secondary}>{s.payExplain}</Text>}
             <Labelled label={s.amount}>
-              <View style={[styles.box, amountProblem !== null && styles.wrong]}>
-                {/* Fixed, and no part of what is typed. */}
-                <Text
-                  style={[text.body, styles.sign]}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                >
-                  {moneySign(invoice.currency, language)}
-                </Text>
-                <Field
-                  testID="pay-amount"
-                  accessibilityLabel={s.amount}
-                  keyboardType="decimal-pad"
-                  value={paid}
-                  onChangeText={(next) => {
-                    setPaid(next);
-                    setPayProblem(null);
-                  }}
-                  style={[styles.typed, styles.amount, styles.figures]}
-                />
-              </View>
+              <Field
+                testID="pay-amount"
+                accessibilityLabel={s.amount}
+                frame={[styles.box, amountProblem !== null && styles.wrong]}
+                lead={
+                  <Text
+                    style={[text.body, styles.sign]}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  >
+                    {moneySign(invoice.currency, language)}
+                  </Text>
+                }
+                keyboardType="decimal-pad"
+                value={paid}
+                onChangeText={(next) => {
+                  setPaid(next);
+                  setPayProblem(null);
+                }}
+                style={[styles.typed, styles.amount, styles.figures]}
+              />
               {said(
                 amountProblem && payWords(amountProblem, invoice.owedCents),
                 "pay-amount-problem",
@@ -729,6 +828,7 @@ export default function InvoiceScreen() {
                 onStep={(by) => {
                   const next = paidOnStep(paidOn, by, today);
                   setPaidOn(next);
+                  setPayProblem(null);
                   announce(`${s.paidOn}: ${dayShown(next)}`);
                 }}
               />
@@ -749,6 +849,7 @@ export default function InvoiceScreen() {
                     onPress={() => {
                       setMethod(m);
                       setByLast(false);
+                      setPayProblem(null);
                     }}
                   />
                 ))}
@@ -760,7 +861,10 @@ export default function InvoiceScreen() {
                 accessibilityLabel={s.note}
                 maxLength={500}
                 value={memo}
-                onChangeText={setMemo}
+                onChangeText={(next) => {
+                  setMemo(next);
+                  setPayProblem(null);
+                }}
                 style={[styles.typed, styles.box, styles.field]}
               />
             </Labelled>
@@ -770,12 +874,16 @@ export default function InvoiceScreen() {
           <SheetPage
             testID="email-sheet"
             title={s.emailOf(invoice.number ?? 0)}
-            about={`${invoice.customer.name}\n${[
-              cash(invoice.totalCents),
-              ...(invoice.dueOn === null
-                ? []
-                : [s.dueOn(dayName(invoice.dueOn, language))]),
-            ].join(", ")}`}
+            about={`${invoice.customer.name}\n${
+              invoice.owedCents > 0
+                ? [
+                    s.owed(cash(invoice.owedCents)),
+                    ...(invoice.dueOn === null
+                      ? []
+                      : [s.dueOn(dayName(invoice.dueOn, language))]),
+                  ].join(", ")
+                : s.paidInFull
+            }`}
             closeID="email-close"
             form={{
               cancel: { testID: "email-cancel" },
@@ -794,6 +902,8 @@ export default function InvoiceScreen() {
               ),
               busy,
               changed: changed(open.given, { to }),
+              unknown: unsure,
+              ...ended,
             }}
           >
             <Text style={text.secondary}>{s.emailExplain}</Text>
@@ -811,8 +921,15 @@ export default function InvoiceScreen() {
                   setTo(next);
                   setSendProblem(null);
                 }}
-                style={[styles.typed, styles.box, styles.field]}
+                style={[
+                  styles.typed,
+                  styles.box,
+                  styles.field,
+                  sendProblem === "bad_address" && styles.wrong,
+                ]}
               />
+              {/* Where the invoice goes is seen before it is sent. */}
+              <Whole typed={to} />
               {said(
                 sendProblem === "bad_address" ? sendWords(sendProblem) : null,
                 "email-to-problem",
@@ -840,6 +957,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   acts: { flexDirection: "row", gap: space[2] },
   stacked: { gap: space[2] },
+  unseen: { opacity: 0 },
   pdf: { minWidth: size.beside },
   why: { textAlign: "center" },
   figures: { fontVariant: ["tabular-nums"] },
@@ -867,7 +985,7 @@ const styles = StyleSheet.create({
   box: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: size.radiusPrimary,
+    borderRadius: size.radiusCard,
     borderWidth: border.hairline,
     borderColor: color.controlBorder,
     backgroundColor: color.surface,

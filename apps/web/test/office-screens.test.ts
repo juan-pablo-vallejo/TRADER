@@ -28,6 +28,21 @@ const valid = {
   typeMismatch: false,
 };
 
+describe("a write that failed", () => {
+  it("hands its error to the words that know why, on every form and act", () => {
+    const office = fileURLToPath(new URL("../src/app/(office)/", import.meta.url));
+    const writes = readdirSync(office, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .map((file) => [file, read(`(office)/${file}`)] as const)
+      .filter(([, source]) => source.includes("useMutation("));
+    expect(writes.length).toBeGreaterThan(10);
+    for (const [file, source] of writes) {
+      expect(source, file).toMatch(/writeFailed\(|useLostAct\(/);
+      expect(source, file).not.toMatch(/onError: (async )?\(\) =>/);
+    }
+  });
+});
+
 describe("a field the browser refuses", () => {
   it("is refused in the office's own words, in the chosen language", () => {
     expect(refusalOf({ ...valid, valueMissing: true }, en)).toBe(en.fieldRefusal.missing);
@@ -173,9 +188,13 @@ describe("a stacked row", () => {
     expect(read("(office)/jobs/jobs-screen.tsx")).toMatch(
       /key: "edit",[\s\S]{0,300}?action: true/,
     );
+    // The second of a row's two columns is its end.
+    expect(rule(css, "  .table:not(.lines) tbody tr:not(.group)", NARROW)).toContain(
+      "grid-template-columns: minmax(0, 1fr) auto;",
+    );
     const line = rule(css, "  .table:not(.lines) tbody td.action", NARROW);
     expect(line).toContain("order: 5");
-    expect(line).toContain("grid-column: 3");
+    expect(line).toContain("grid-column: 2");
     const button = rule(css, "  .table tr td.action .cellOpen", NARROW);
     expect(button).toContain("min-height: var(--target)");
   });
@@ -314,18 +333,48 @@ describe("the invoices' list in a narrow row", () => {
   });
 });
 
-describe("Hours' dates", () => {
-  it("keep what was typed before the page took over, as sign-in's field does", () => {
-    const screen = read("(office)/hours/hours-screen.tsx");
-    for (const id of ["hours-from", "hours-to"]) {
-      const input = screen.slice(
-        screen.indexOf(`id="${id}"`),
-        screen.indexOf("/>", screen.indexOf(`id="${id}"`)),
-      );
-      expect(input, id).toContain("defaultValue=");
-      expect(input, id).not.toMatch(/\svalue=/);
+describe("the fields a page is drawn with", () => {
+  // Hours' two dates, the company's, the person's name, and a draft's day, tax and lines. A
+  // panel's are drawn once the page has taken over.
+  it("give the form what was typed before the page took over, each of them", () => {
+    const told = {
+      "(office)/hours/hours-screen.tsx": [
+        "DATE_FIELDS, ",
+        "DATE_FIELDS.from",
+        "DATE_FIELDS.to",
+      ],
+      "(office)/settings/settings-screen.tsx": [
+        "COMPANY_FIELDS, ",
+        "COMPANY_FIELDS.name",
+        "COMPANY_FIELDS.address",
+        "COMPANY_FIELDS.phone",
+        "COMPANY_FIELDS.email",
+        "COMPANY_FIELDS.invoiceTermsDays",
+        "COMPANY_FIELDS.paymentInstructions",
+      ],
+      "(office)/settings/me-form.tsx": ['{ name: "profile-name" }, ', '"profile-name"'],
+    };
+    for (const [file, [ids, ...fields]] of Object.entries(told)) {
+      const screen = read(file);
+      expect(screen, file).toContain(`useTypedEarly(${ids}`);
+      const drawn = [...screen.matchAll(/<(?:input|textarea)\s+id=\{?([^}\s]+)/g)];
+      expect(drawn.map((m) => m[1]).sort(), file).toEqual(fields.sort());
     }
-    // Typed before then: the field's value is not the one its markup came with.
-    expect(screen).toContain(".defaultValue");
+    // A line's are as many as the draft has.
+    const draft = read("(office)/invoices/[invoiceId]/draft-editor.tsx");
+    const drawn = [...draft.matchAll(/<input\s+id=\{?([^}\s]+(?:\}-\w`)?)/g)];
+    expect(drawn.map((m) => m[1])).toEqual([
+      '"invoice-due"',
+      "`${id}-d`",
+      "`${id}-q`",
+      "`${id}-u`",
+      "`${id}-p`",
+      '"invoice-tax"',
+    ]);
+    expect(draft).toContain('["d", "q", "u", "p"].map((part) => `line-${l.id}-${part}`)');
+    for (const id of ["invoice-due", "invoice-tax"])
+      expect(draft, id).toContain(`typed["${id}"]`);
+    for (const part of ["d", "q", "u", "p"])
+      expect(draft, part).toContain(`typed[\`line-\${l.id}-${part}\`]`);
   });
 });

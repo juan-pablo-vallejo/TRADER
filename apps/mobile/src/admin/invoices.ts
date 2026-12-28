@@ -8,12 +8,14 @@ import {
   OUTSTANDING,
   type InvoiceAction,
   type InvoiceStatus,
+  type PaymentMethod,
 } from "@trader/api/contract";
 
 import type { Api } from "../api";
 import { dayName, DOT } from "../format";
 import type { Catalog } from "../i18n/catalog";
 import { noVerdict } from "../sync/crew";
+import { signInRefused } from "../sync/failures";
 
 export type InvoiceList = Awaited<ReturnType<Api["invoice"]["list"]["query"]>>;
 export type Invoice = Awaited<ReturnType<Api["invoice"]["read"]["query"]>>;
@@ -160,6 +162,17 @@ export function paymentProblem(
   return answer.result === "rejected" ? answer.code : null;
 }
 
+// What Record a payment's sheet holds, and Email to customer's. `byLast`: the method stands at
+// the customer's last one, which the sheet then says.
+export type PayForm = {
+  paid: string;
+  paidOn: string;
+  method: PaymentMethod;
+  byLast: boolean;
+  memo: string;
+};
+export type EmailForm = { to: string };
+
 // The payments, or the emails, sent from the invoices' sheets, one act an invoice, held
 // outside the screen: leaving the invoice and coming back finds the act where it was. The id
 // is the act's, not the form's: it is kept until the invoice holds something under it. The
@@ -175,41 +188,55 @@ export type SheetWrite<F> = {
 type Answer = { result: string; code?: string };
 
 export function createWrites<F>(mint: () => string) {
-  // By invoice.
+  // By whose it is and its invoice, `of`: whoever else signs in is given nothing.
   const held = new Map<string, SheetWrite<F>>();
   return {
     // The act a sheet opens on: the one under way, as it was sent, unless the invoice lists
     // it by now.
-    open(invoiceId: string, listed: readonly string[]): SheetWrite<F> {
-      const write = held.get(invoiceId);
+    open(of: string, listed: readonly string[]): SheetWrite<F> {
+      const write = held.get(of);
       return write === undefined || listed.includes(write.id)
         ? { id: mint(), form: null }
         : write;
+    },
+    // Whether an act's last try got no answer: it may be on record.
+    unanswered(of: string, act: string): boolean {
+      const write = held.get(of);
+      return write?.id === act && write.form !== null;
     },
     // One try of an act, held as it is sent from the moment it leaves. Gives the server's
     // answer, undefined where none came and the act stands, with the error it ended in; the
     // id of the sheet's next try; and whether another try's answer had ended the act before
     // this one came.
     async send<A extends Answer>(
-      invoiceId: string,
+      of: string,
       write: { id: string; form: F },
       ask: (id: string) => Promise<A>,
     ): Promise<{ answer: A | undefined; error?: unknown; next: string; late: boolean }> {
-      held.set(invoiceId, write);
+      const before = held.get(of);
+      held.set(of, write);
       let error: unknown;
       const answer = await ask(write.id).catch((reason: unknown) => {
         error = reason;
         return undefined;
       });
-      const now = held.get(invoiceId);
+      const now = held.get(of);
       const late = now?.id !== write.id;
-      if (answer === undefined) return { answer, error, next: write.id, late };
+      const nothing = { id: write.id, form: null };
+      if (answer === undefined) {
+        // A refused sign-in is the server's word that this try wrote nothing: what is not
+        // known is what became of one before it.
+        if (now === write && signInRefused(error)) {
+          held.set(of, before?.id === write.id ? before : nothing);
+        }
+        return { answer, error, next: write.id, late };
+      }
       if (answer.result !== "rejected" || answer.code === "id_conflict") {
-        if (!late) held.delete(invoiceId);
+        if (!late) held.delete(of);
         return { answer, next: mint(), late };
       }
       // Refused: nothing is there under the id, which the next try uses.
-      if (now === write) held.set(invoiceId, { id: write.id, form: null });
+      if (now === write) held.set(of, nothing);
       return { answer, next: write.id, late };
     },
   };

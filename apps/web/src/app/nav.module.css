@@ -137,3 +137,12 @@
     background: var(--on-navy-press);
   }
 }
+/* Forced colours draw a see-through line as any other: the current link's own is left alone. */
+@media (forced-colors: active) {
+  .link:not(.current) {
+    border-color: Canvas;
+  }
+  .link.current {
+    border-top-color: Canvas;
+  }
+}

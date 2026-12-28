@@ -13,14 +13,14 @@
 // The shape: { platform, width, height, layoutWidth, nodes: [Node], faults: [string] }.
 // A Node: { parent (an index or -1), box [x0, y0, x1, y1] in points or CSS px, lines (the
 // boxes of its own words' lines, on the web), text (the words drawn), name (what a screen
-// reader says), control (a press does something),
-// stateful (a radio, a checkbox, a switch, a tab, a pressed filter, a disclosure, a nav
-// item), state (said, or null), clip (the box its nearest clipping ancestor draws in, or
-// null), truncated, broken (a word on two lines), narrow (a word wider than its box),
-// ellipsisAllowed (a catalogue string that ends so, or a busy button), pinned (fixed or
-// sticky, over what scrolls beneath it), foot (in the bar at a page's or a panel's foot, on
-// the web), scrolls (its clip is a scroller) }. `faults` are the collector's own, already
-// decided (axe, focus, console, motion, sideways scroll).
+// reader says), control (a press does something), stateful (a radio, a checkbox, a switch, a
+// tab, a pressed filter, a disclosure, a nav item), tab (one of a phone's tabs), state (said,
+// or null), clip (the box its nearest clipping ancestor draws in, or null), truncated, broken
+// (a word on two lines), narrow (a word wider than its box), ellipsisAllowed (a catalogue
+// string that ends so, or a busy button), pinned (fixed or sticky, over what scrolls beneath
+// it), foot (in the bar at a page's or a panel's foot, on the web), scrolls (its clip is a
+// scroller) }. `faults` are the collector's own, already decided (axe, focus, console,
+// motion, sideways scroll).
 import { readFileSync, writeFileSync } from "node:fs";
 import { Console } from "node:console";
 import process from "node:process";
@@ -33,7 +33,14 @@ const APP = "app.jpteq.trader";
 // catalogs, apps/mobile/src/i18n).
 const BUSY =
   /(Adding|Checking|Finding where you are|Loading|Opening|Recording|Saving|Sending|Undoing|Abriendo|Agregando|Anotando|Buscando dónde estás|Cargando|Deshaciendo|Enviando|Guardando|Revisando)…$/;
+// The sign after a shut band's counts where one is left out (apps/mobile/src/ui/admin-band.tsx).
+const MORE = "…";
 const PLATES = ["band", "foot", "sheet-head", "toast"];
+// The iPhone's own keyboard: its keys, and the dictation key beside them.
+const KEYS = /^(UIKeyboardLayoutStar|dictation$)/;
+// How far a row that is pressed may reach past its words, on both sides alike, into the page's
+// margins (ui/age-line.tsx).
+const REACH = 8;
 // A page that stands over the tabs, which stay mounted under it (ui/update-required.tsx).
 const COVER = "update-required";
 const STATEFUL_ANDROID = /\.(RadioButton|CheckBox|Switch|ToggleButton)$|TabWidget|\.Tab$/;
@@ -66,6 +73,7 @@ export function fromMaestro(root, platform, density) {
     // The framework's own frame ("android:id/content") holds every app's window: neutral.
     const foreign =
       (own !== undefined && own !== APP && own !== "android") ||
+      (platform === "ios" && KEYS.test(id)) ||
       (parent >= 0 && nodes[parent].foreign);
     const ours = !foreign;
     const text =
@@ -84,6 +92,7 @@ export function fromMaestro(root, platform, density) {
         ours &&
         a["important-for-accessibility"] !== "false",
       stateful: platform === "android" && STATEFUL_ANDROID.test(a.class ?? ""),
+      tab: id.startsWith("tab-"),
       state:
         "checked" in a || "selected" in a
           ? `${a.checked ?? ""}${a.selected ?? ""}`
@@ -105,15 +114,22 @@ export function fromMaestro(root, platform, density) {
             (box !== null &&
               nodes[parent].plate !== undefined &&
               inside(box, nodes[parent].plate)))) ||
-        (platform === "ios" && box !== null && box[1] <= 4 && box[3] <= 60),
+        (platform === "ios" &&
+          box !== null &&
+          box[1] >= 0 &&
+          box[1] <= 4 &&
+          box[3] > box[1] &&
+          box[3] <= 60),
       truncated: id.endsWith("-truncated"),
       // "-broken", or "-broken-truncated" when both apply (ui/text.tsx).
       broken: /-broken(-truncated)?$/.test(id),
       narrow: false,
-      ellipsisAllowed: BUSY.test(text),
+      ellipsisAllowed: text === MORE || BUSY.test(text),
       // iOS's scroll indicator says how far down it is ("0%", "100%"): no text of the app's.
+      // A text of no height is not drawn: a button keeps the room for its dots with one.
       hidden:
         /^\d+%$/.test(text) ||
+        (text !== "" && box !== null && box[3] - box[1] <= 0) ||
         !ours ||
         (covered && a["important-for-accessibility"] === "false") ||
         (box !== null && box[2] - box[0] <= 0 && box[3] - box[1] <= 0),
@@ -188,6 +204,26 @@ export function check(tree) {
     for (let p = n.parent; p >= 0; p = tree.nodes[p].parent) seen.add(tree.nodes[p]);
     return seen;
   };
+  // What reaches as far past its box on one side as on the other, and holds words that all
+  // keep inside it.
+  const reaches = (n) => {
+    const side = [n.parentBox[0] - n.box[0], n.box[2] - n.parentBox[2]];
+    const words = nodes.filter((m) => m.text && ancestors(m).has(n));
+    return (
+      side.every((s) => s > 0 && s <= REACH + 1) &&
+      Math.abs(side[0] - side[1]) <= 1 &&
+      words.length > 0 &&
+      words.every((m) => m.box[0] >= n.parentBox[0] - 1 && m.box[2] <= n.parentBox[2] + 1)
+    );
+  };
+  // What a page has scrolled whole under its band: seen by nobody, and an iPhone's tree then
+  // lists a control there without its words.
+  const plates = tree.nodes.flatMap((n) => (n.plate === undefined ? [] : [n.plate]));
+  const under = (n) =>
+    !n.pinned &&
+    plates.some((p) =>
+      inside([n.box[0], Math.max(n.box[1], p[1]), n.box[2], n.box[3]], p),
+    );
   for (const n of nodes) {
     const b = n.box;
     const label = n.text || n.name || "";
@@ -198,6 +234,10 @@ export function check(tree) {
     const cut = n.clip && (b[1] <= n.clip[1] + 1 || b[3] >= n.clip[3] - 1);
     if (n.control && !cut && (w < min - 0.5 || h < min - 0.5))
       say(`a target of ${Math.round(w)}×${Math.round(h)}: "${label}"`, b);
+    // Android gives a box cut where the window ends: one at a single side of it runs past
+    // that side, unless it is the first tab or the last.
+    if (!web && n.control && !n.tab && b[0] <= 0.5 !== b[2] >= tree.width - 0.5)
+      say(`cut by the window's side: "${label}"`, b);
     if (n.stateful && n.state === null) say(`a state not spoken: "${label}"`, b);
     if (n.truncated) say(`cut short: "${label}"`, b);
     if (n.text && /(…|\.\.\.)$/.test(n.text) && !n.ellipsisAllowed)
@@ -214,7 +254,9 @@ export function check(tree) {
       n.name &&
       w > 0 &&
       n.parentBox &&
-      (b[2] > n.parentBox[2] + 1 || b[0] < n.parentBox[0] - 1)
+      (b[2] > n.parentBox[2] + 1 || b[0] < n.parentBox[0] - 1) &&
+      !reaches(n) &&
+      !under(n)
     )
       say(`past its box: "${n.name}"`, b);
     else if (n.text && n.clip && w > 0 && past(n.clip[0], n.clip[2]))

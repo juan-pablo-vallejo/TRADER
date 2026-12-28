@@ -2,13 +2,23 @@
 // through: the exclamation, in the problem ink. `flag`: nothing failed, or nothing is known to
 // have, and the person can set it right; its mark is the amber flag of all that asks for a
 // look. How it is spoken is its screen's to say.
-import { Ionicons } from "@expo/vector-icons";
 import type { ComponentProps, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { color, grows, icon, size, space } from "../theme";
+import { color, icon, size, space } from "../theme";
 import { text } from "./controls";
+import { Icon, type IconName } from "./icon";
 import { Text } from "./text";
+
+export function NoticeMark({ flag = false }: { flag?: boolean }) {
+  return (
+    <Icon
+      name={flag ? "flag" : "alert-circle"}
+      size={icon.line}
+      color={flag ? color.attentionInk : color.problemInk}
+    />
+  );
+}
 
 export function Notice({
   flag = false,
@@ -23,15 +33,7 @@ export function Notice({
 }) {
   return (
     <View style={styles.row}>
-      <Ionicons
-        name={flag ? "flag" : "alert-circle"}
-        size={icon.line}
-        color={flag ? color.attentionInk : color.problemInk}
-        allowFontScaling
-        maxFontSizeMultiplier={grows.mark}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      />
+      <NoticeMark flag={flag} />
       <Text {...spoken} style={[text.said, styles.words]}>
         {children}
       </Text>
@@ -48,21 +50,13 @@ export function NoticeBox({
   under,
   ...props
 }: Omit<ComponentProps<typeof View>, "style"> & {
-  mark?: ComponentProps<typeof Ionicons>["name"];
+  mark?: IconName;
   under?: ReactNode;
 }) {
   return (
     <View {...props} style={styles.box}>
       <View style={[styles.row, styles.apart]}>
-        <Ionicons
-          name={mark}
-          size={icon.line}
-          color={color.attentionInk}
-          allowFontScaling
-          maxFontSizeMultiplier={grows.mark}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        />
+        <Icon name={mark} size={icon.line} color={color.attentionInk} />
         <View style={styles.words}>{children}</View>
       </View>
       {under}

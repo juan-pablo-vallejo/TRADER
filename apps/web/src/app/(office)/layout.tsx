@@ -4,12 +4,16 @@ import { FirstRead, signedInRole } from "../../server/first-read";
 import { FootPlace } from "../foot-bar";
 import { Header } from "../header";
 import { requestStrings } from "../i18n/server";
-import { MAIN_ID } from "../main-id";
+import { FRESH_ID, MAIN_ID } from "../main-id";
 import { KeyboardRows } from "../keyboard-rows";
+import { LateWords } from "../late-words";
+import { PanelSteps } from "../panel-steps";
 import { SessionFrame } from "../session-frame";
 import { SessionGate } from "../session-gate";
 import styles from "../shell.module.css";
+import { SkipLink } from "../skip-link";
 import { RoleHome } from "../use-role";
+import { BackToLink } from "./way-back";
 // The band's title is in their display face (page-header.tsx).
 import "../brand-fonts.css";
 
@@ -29,19 +33,21 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
   const role = await signedInRole();
   return (
     <SessionFrame {...(role !== undefined && { known: role })}>
+      <PanelSteps />
       <FirstRead shell>
         <SessionGate>
-          <a className={styles.skip} href={`#${MAIN_ID}`}>
-            {t.skipToContent}
-          </a>
+          <SkipLink className={styles.skip}>{t.skipToContent}</SkipLink>
           <Header />
           <div className={styles.shell}>
             <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
               <RoleHome>{children}</RoleHome>
+              <div id={FRESH_ID} className={styles.fresh} />
               <FootPlace />
             </main>
           </div>
           <KeyboardRows />
+          <BackToLink />
+          <LateWords />
         </SessionGate>
       </FirstRead>
     </SessionFrame>

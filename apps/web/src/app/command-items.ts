@@ -16,6 +16,8 @@ export type Item = {
   // A second, quieter line: whose job, which customer.
   detail: string;
   href: string;
+  // The key of a record that opens in a panel beside its list (side-panel.tsx, `returnTo`).
+  record?: string;
 };
 
 // What a screen is asked to open, by name in the address.
@@ -93,6 +95,7 @@ export function itemsOf(t: Catalog, lists: Lists, role: Role | null = "admin"): 
       label: p.name,
       detail: p.deactivatedAt === null ? "" : s.inactive,
       href: `/people?person=${p.id}`,
+      record: p.id,
     })),
     ...(lists.jobs ?? []).map((j): Item => ({
       id: `job-${j.id}`,
@@ -107,6 +110,7 @@ export function itemsOf(t: Catalog, lists: Lists, role: Role | null = "admin"): 
       label: c.name,
       detail: "",
       href: `/customers?customer=${c.id}`,
+      record: c.id,
     })),
     ...(lists.invoices ?? []).map((i): Item => ({
       id: `invoice-${i.id}`,

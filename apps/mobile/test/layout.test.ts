@@ -10,9 +10,11 @@ import {
   abreast,
   ageLines,
   bandShut,
+  beside,
   besideTimer,
   brokenWord,
   clearOffset,
+  hasRoom,
   level,
   low,
   markSize,
@@ -21,9 +23,13 @@ import {
   roomy,
   scrollEdges,
   shared,
+  shutCounts,
+  shutDay,
+  shutWords,
   signSize,
   textClass,
   underEdge,
+  wholeInField,
   widthClass,
 } from "../src/layout";
 
@@ -137,6 +143,54 @@ describe("the layout classes", () => {
     expect(level(1024, 2, short, "$2,485.00")).toBe(false);
   });
 
+  it("stands the times of a list beside its names in every row, or under them in every row", () => {
+    const entries = [
+      ["Entrada", "7:02 a. m."],
+      ["Inicio de descanso", "12:30 p. m."],
+    ] as const;
+    // One pair with no room takes the others with it: the same list on a small Android and on
+    // one wide enough, there still beside at Android's next size but one.
+    expect([beside(320, 1, entries), beside(360, 1, entries)]).toEqual([false, true]);
+    expect(beside(320, 1, entries.slice(0, 1))).toBe(true);
+    expect([
+      beside(411, Math.fround(1.3), entries),
+      beside(360, 1.5, entries),
+      beside(375, 1.353, entries),
+      beside(402, 1.64, entries),
+    ]).toEqual([true, false, false, false]);
+    // The words stop growing at their cap, and the room they need with them.
+    const short = [["Clock in", "7:00 AM"]] as const;
+    expect([beside(440, 2.3, short), beside(440, 3.12, short)]).toEqual([true, true]);
+    // The second end in the smaller size, and an arrow at the row's end.
+    const shift = [["mié, 23 dic", "De 7:00 a. m. a 3:30 p. m."]] as const;
+    const row = { points: 15, taken: 28 };
+    expect([beside(375, 1, shift, row), beside(402, 1, shift, row)]).toEqual([
+      false,
+      true,
+    ]);
+    // Nothing in the list: nothing to put under anything.
+    expect(beside(320, 3, [])).toBe(true);
+  });
+
+  it("knows an address that a form's field cuts", () => {
+    const address = "accounts@harborview.invalid";
+    expect([wholeInField(320, 1, address), wholeInField(402, 1, address)]).toEqual([
+      true,
+      true,
+    ]);
+    expect([wholeInField(402, 2.3, address), wholeInField(320, 1.5, address)]).toEqual([
+      false,
+      false,
+    ]);
+    expect(wholeInField(320, 3.12, "")).toBe(true);
+    // Sign-in's field has larger letters.
+    const typed = "nobody.invited@demo.invalid";
+    expect([wholeInField(375, 1, typed, 22), wholeInField(360, 1, typed, 22)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it("sets an answer's age beside a title on one line, on two, or on the page", () => {
     // The phone's own text size: whole from the commonest small Android on, two at 320.
     for (const width of [360, 375, 402, 411, 440]) expect(ageLines(width, 1)).toBe(1);
@@ -187,6 +241,8 @@ describe("the layout classes", () => {
     expect(clearOffset({ y: 100, height: 48 }, { offset: 0, view })).toBeNull();
     // Taller than what shows: its top.
     expect(clearOffset({ y: 400, height: 300 }, { offset: 0, view })).toBe(388);
+    // Whole in it, that room at both ends counted.
+    expect([hasRoom(176, view), hasRoom(177, view)]).toEqual([true, false]);
   });
 
   it("draws the mark on sign-in by the room the phone has", () => {
@@ -289,6 +345,70 @@ describe("the band over a page that scrolls", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("the chip's words in a shut band", () => {
+  const nb = "\u00a0";
+  const today = { title: "Today" };
+  const running = { title: "Today", clock: "1:23:45" };
+  const saved = `Saved on phone${nb}·${nb}1`;
+  const guardado = `Guardado en el teléfono${nb}·${nb}1`;
+
+  it("are as they are where the title, or the clock that runs, leaves them the room", () => {
+    expect(shutWords(402, 1, today, guardado)).toBe(guardado);
+    expect(shutWords(402, 1, running, guardado)).toBe(guardado);
+    expect(shutWords(375, 1, running, saved)).toBe(saved);
+    expect(shutWords(402, 1.353, today, "Not accepted")).toBe("Not accepted");
+  });
+
+  it("stand in two halves, the number with the last word, where only those are whole", () => {
+    expect(shutWords(375, 1, running, guardado)).toBe(
+      `Guardado en\nel teléfono${nb}·${nb}1`,
+    );
+    expect(shutWords(320, 1, running, saved)).toBe(`Saved on\nphone${nb}·${nb}1`);
+  });
+
+  it("are left to the chip's sign where not even the halves are, or would not fit the line", () => {
+    expect(shutWords(375, 1.118, running, guardado)).toBeNull();
+    expect(shutWords(320, 1.5, running, "Enviado")).toBeNull();
+    expect(shutWords(320, 1.5, today, "Sent")).toBe("Sent");
+  });
+});
+
+describe("what stands beside the title in an admin's shut band", () => {
+  // "On the clock", Late and Expected, and the sign "…", as an iPhone measures them.
+  const ordinary = [103, 44, 81, 13];
+  const middle = [140, 60, 109, 17.5];
+
+  it("is all three counts wherever they are whole there", () => {
+    expect(shutCounts(ordinary, 290)).toEqual([0, 1, 2]);
+    expect(shutCounts(ordinary, 252)).toEqual([0, 1, 2]);
+    // The phones round each to a part of a point.
+    expect(shutCounts(ordinary, 251.5)).toEqual([0, 1, 2]);
+  });
+
+  it("is the first ones and the sign that one is left out where they are not", () => {
+    expect(shutCounts(middle, 265)).toEqual([0, 1, 3]);
+    // Two that leave the sign no room: one, and the sign.
+    expect(shutCounts([126, 74, 111, 17.5], 223)).toEqual([0, 3]);
+  });
+
+  it("is the first alone where the sign has no room, and none that would be cut", () => {
+    expect(shutCounts(middle, 150)).toEqual([0]);
+    expect(shutCounts(middle, 139.5)).toEqual([]);
+  });
+
+  it("is the day in the longest of its wordings that is whole", () => {
+    // "Hoy · sáb, 26 dic", "sáb, 26 dic", "26 dic".
+    const day = [200, 126, 70];
+    expect(shutDay(day, 200)).toEqual([0]);
+    // Alone, the least bit over breaks it in two.
+    expect(shutDay(day, 199.5)).toEqual([1]);
+    expect(shutDay(day, 140)).toEqual([1]);
+    expect(shutDay(day, 90)).toEqual([2]);
+    // One line whatever the room.
+    expect(shutDay(day, 40)).toEqual([2]);
   });
 });
 

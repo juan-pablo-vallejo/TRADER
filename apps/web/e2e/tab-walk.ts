@@ -1,7 +1,7 @@
 // A Tab walk over a page, for the gates (screens.local.ts) and the sweep (sweep.shots.ts):
 // each stop until the walk leaves the page or comes round again, and whether it draws a
-// ring, its own or round the table row it names, and comes after the stop before it in the
-// document.
+// ring, its own, round its sign or round the table row it names, and comes after the stop
+// before it in the document.
 import type { Page } from "@playwright/test";
 
 // Each Tab stop until the walk leaves the page: whether it draws a ring, and whether it
@@ -32,6 +32,7 @@ export async function tabWalk(page: Page): Promise<string[]> {
       };
       const ring =
         outlined(el) ||
+        outlined(el.querySelector("svg")) ||
         outlined(el.closest("tr")) ||
         getComputedStyle(el).boxShadow !== "none";
       const name =

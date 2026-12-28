@@ -13,6 +13,7 @@ import {
   offerAt,
   READING_FRESH_MS,
   recordsFor,
+  shiftOffered,
   type Capture,
 } from "../../src/sync/clock";
 import type { NewRecord, OutboxRecord } from "../../src/sync/types";
@@ -365,6 +366,13 @@ describe("the schedule's offer", () => {
       expect(offered).toEqual(expected);
     });
   }
+
+  it("names the shift Today's card is of: the one to start now, the next one today, or none", () => {
+    const at = (minute: string, on = "2026-11-16") =>
+      shiftOffered(offerAt(day, on, minute));
+    expect([at("07:00"), at("06:44"), at("11:00")]).toEqual([morning, morning, midday]);
+    expect([at("15:00"), at("08:00", "2026-11-17")]).toEqual([null, null]);
+  });
 
   it("offers nothing on a day with no shift", () => {
     expect(offerAt(day, "2026-11-17", "08:00")).toEqual({ kind: "none" });

@@ -24,15 +24,18 @@ import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field, focusFirstRefused } from "../../field";
 import { shownPhone, zoneName } from "../../format";
 import { useStrings } from "../../i18n";
+import { useSayNo } from "../../late-words";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { changedIn, pick } from "../../record-form";
+import { writeFailed } from "../../refusal";
 import { DestructiveAction } from "../../row-editor";
 import { ToneIcon } from "../../status-badge";
 import { useClerkOn } from "../../providers";
 import { useTRPC } from "../../trpc";
 import { useRecordForm } from "../../use-record-form";
+import { useTypedEarly } from "../../use-typed-early";
 import { useUnsaved } from "../../use-unsaved";
 import { useRole } from "../../use-role";
 import { Group } from "./group";
@@ -148,6 +151,15 @@ const BLANK: Draft = {
   paymentInstructions: "",
   invoiceTermsDays: "",
 };
+// Each field's id.
+const COMPANY_FIELDS: Record<keyof Draft, string> = {
+  name: "company-name",
+  address: "company-address",
+  phone: "company-phone",
+  email: "company-email",
+  paymentInstructions: "company-pay",
+  invoiceTermsDays: "company-terms",
+};
 const draftOf = (c: Company): Draft => ({
   name: c.name,
   address: c.address ?? "",
@@ -178,10 +190,15 @@ function Details({ company }: { company: Company }) {
     setBadPhone(false);
     form.type({ ...fields, ...patch });
   };
+  useTypedEarly(COMPANY_FIELDS, change);
+  const sayNo = useSayNo();
   const save = useMutation(
     trpc.company.update.mutationOptions({
       onSuccess: (answer) => {
-        if ("result" in answer) form.answer(answer.company, answer.fields);
+        if ("result" in answer)
+          sayNo(company.name, t.changedElsewhere.late, () =>
+            form.answer(answer.company, answer.fields),
+          );
         else {
           form.answer(answer);
           setNote(t.saved);
@@ -189,7 +206,7 @@ function Details({ company }: { company: Company }) {
         // Read again behind the answer: the header shows the company's name too.
         void queryClient.invalidateQueries(trpc.company.pathFilter());
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) => sayNo(company.name, writeFailed(t, error), setNote),
     }),
   );
   const submit = (e: FormEvent) => {
@@ -281,9 +298,13 @@ function CompanyFields({
   return (
     <div className={styles.columns}>
       <div>
-        <Field id="company-name" label={t.settings.companyName} error={errors.name}>
+        <Field
+          id={COMPANY_FIELDS.name}
+          label={t.settings.companyName}
+          error={errors.name}
+        >
           <input
-            id="company-name"
+            id={COMPANY_FIELDS.name}
             className={controls.input}
             type="text"
             required
@@ -293,9 +314,9 @@ function CompanyFields({
             onChange={(e) => onChange({ name: e.target.value })}
           />
         </Field>
-        <Field id="company-address" label={t.address} error={errors.address}>
+        <Field id={COMPANY_FIELDS.address} label={t.address} error={errors.address}>
           <textarea
-            id="company-address"
+            id={COMPANY_FIELDS.address}
             className={controls.input}
             rows={2}
             maxLength={500}
@@ -305,13 +326,13 @@ function CompanyFields({
           />
         </Field>
         <Field
-          id="company-phone"
+          id={COMPANY_FIELDS.phone}
           label={t.phone}
           error={errors.phone}
           hint={t.companyPhoneHelp}
         >
           <input
-            id="company-phone"
+            id={COMPANY_FIELDS.phone}
             className={controls.input}
             type="tel"
             maxLength={32}
@@ -320,9 +341,13 @@ function CompanyFields({
             onChange={(e) => onChange({ phone: e.target.value })}
           />
         </Field>
-        <Field id="company-email" label={t.settings.companyEmail} error={errors.email}>
+        <Field
+          id={COMPANY_FIELDS.email}
+          label={t.settings.companyEmail}
+          error={errors.email}
+        >
           <input
-            id="company-email"
+            id={COMPANY_FIELDS.email}
             className={controls.input}
             type="email"
             maxLength={254}
@@ -334,13 +359,13 @@ function CompanyFields({
       </div>
       <div>
         <Field
-          id="company-terms"
+          id={COMPANY_FIELDS.invoiceTermsDays}
           label={t.settings.terms}
           error={errors.invoiceTermsDays}
           hint={t.settings.termsHint}
         >
           <input
-            id="company-terms"
+            id={COMPANY_FIELDS.invoiceTermsDays}
             className={controls.input}
             type="text"
             inputMode="numeric"
@@ -350,13 +375,13 @@ function CompanyFields({
           />
         </Field>
         <Field
-          id="company-pay"
+          id={COMPANY_FIELDS.paymentInstructions}
           label={t.settings.howToPay}
           error={errors.paymentInstructions}
           hint={t.settings.howToPayHint}
         >
           <textarea
-            id="company-pay"
+            id={COMPANY_FIELDS.paymentInstructions}
             className={controls.input}
             rows={5}
             maxLength={2000}
@@ -378,7 +403,15 @@ function Clock({ company }: { company: Company }) {
   // What a write answers is shown at once, and the company is read again behind it.
   const [shown, setShown] = useStored(company);
   const [note, setNote] = useState<{ on: ClockSwitch; text: string } | null>(null);
-  const save = useMutation(trpc.company.update.mutationOptions());
+  const sayNo = useSayNo();
+  const save = useMutation(
+    trpc.company.update.mutationOptions({
+      onError: (error, { scheduleEnforced }) => {
+        const on = scheduleEnforced === undefined ? "stamps" : "enforcement";
+        sayNo(t.settings[on], writeFailed(t, error), (text) => setNote({ on, text }));
+      },
+    }),
+  );
   const flip = (which: ClockSwitch) => {
     setNote(null);
     save.mutate(
@@ -391,7 +424,6 @@ function Clock({ company }: { company: Company }) {
           void queryClient.invalidateQueries(trpc.company.pathFilter());
           setNote({ on: which, text: t.saved });
         },
-        onError: () => setNote({ on: which, text: t.requestFailed }),
       },
     );
   };

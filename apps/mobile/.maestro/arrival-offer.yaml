@@ -33,8 +33,9 @@ appId: app.jpteq.trader
     visible:
       id: "clock-working"
     timeout: 60000
+# The clock-in is among the day's entries.
 - assertVisible:
-    id: "capture-saved"
+    id: "today-entry-0"
 - assertNotVisible:
     id: "clock-out-sheet"
 - takeScreenshot: arrival-clocked-in

@@ -29,13 +29,19 @@ export function WeekSteps({
   onBefore: (() => void) | null;
   onAfter: (() => void) | null;
   onThisWeek: () => void;
-  // Whether this week is the one shown, on a screen whose button says so.
-  isThisWeek?: boolean;
+  // Whether this week is the one shown, which its button says.
+  isThisWeek: boolean;
   thisWeek?: Ref<HTMLButtonElement>;
 }) {
   const { t, f } = useStrings();
-  const said = range === null ? "" : f.range(range.from, range.to);
-  const bare = range === null ? "" : f.range(range.from, range.to, false);
+  // Its words may part where the line has no room for a date (week-steps.module.css); a dash
+  // keeps to the date before it.
+  const dates = (year: boolean) =>
+    range === null
+      ? ""
+      : f.range(range.from, range.to, year).replace(/\u00a0(?!–)/g, " ");
+  const said = dates(true);
+  const bare = dates(false);
   const short = range?.to.slice(0, 4) === today.slice(0, 4) && said.startsWith(bare);
   const step = `${controls.secondary} ${styles.step}`;
   return (
@@ -80,7 +86,7 @@ export function WeekSteps({
         ref={thisWeek}
         type="button"
         className={step}
-        data-word={isThisWeek === undefined ? undefined : t.week.thisWeek}
+        data-word={t.week.thisWeek}
         aria-pressed={isThisWeek}
         onClick={onThisWeek}
       >

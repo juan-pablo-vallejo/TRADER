@@ -5,13 +5,17 @@
 // before in the browser's history, the link is a Back, which returns its scroll too. The
 // record that was read is told to the list, whose row takes the focus where nothing else has
 // it.
+//
+// Whatever page a link led from, a Back to it gives that link the focus again (BackToLink).
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { BackMark } from "../arrow";
+import { isShown } from "../beside";
 import controls from "../controls.module.css";
-import { asks, browserNavigation } from "../leave-guard";
+import { asks, browserNavigation, linkOf, otherPage } from "../leave-guard";
+import { leaveBy, leftBy } from "../panel-step";
 
 type List = "/jobs" | "/invoices";
 const kept: Record<List, { address: string; seen: string | null }> = {
@@ -35,6 +39,67 @@ export function takeSeen(list: List): void {
       document.querySelector<HTMLElement>(`tr[data-row="${id}"] a[href]`)?.focus();
     }),
   );
+}
+
+// The link that led to another page, a customer's name in a row of Jobs, is noted in the entry
+// of the browser's history that it leaves; and the page come back to gives it the focus, as a
+// browser that had kept the page would. It is known by its address, and by its row where one
+// name stands in several. For the office's shell.
+export function BackToLink() {
+  const path = usePathname();
+  useEffect(() => {
+    const pressed = (e: MouseEvent) => {
+      const link = linkOf(e);
+      if (link === null || link.closest("main") === null) return;
+      if (!otherPage(link.href, window.location.href)) return;
+      leaveBy({
+        href: link.getAttribute("href")!,
+        row: link.closest<HTMLElement>("tr[data-row]")?.dataset.row,
+      });
+    };
+    // On the window, before a question about what is not saved stops the press (leave-guard.ts).
+    window.addEventListener("click", pressed, true);
+    return () => window.removeEventListener("click", pressed, true);
+  }, []);
+  useEffect(() => {
+    const left = leftBy();
+    const page = document.querySelector("main");
+    if (left === undefined || page === null) return;
+    const row = left.row === undefined ? "" : `tr[data-row="${CSS.escape(left.row)}"] `;
+    const named = `${row}a[href="${CSS.escape(left.href)}"]`;
+    // Two frames after the page was drawn, and after each part of it that comes later: what
+    // the page itself gives the focus to has it by then (side-panel.tsx).
+    let frame = 0;
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          const link = [...page.querySelectorAll(named)].find(isShown);
+          if (link === undefined) return;
+          over();
+          link.focus();
+        });
+      });
+    };
+    const drawn = new MutationObserver(soon);
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      drawn.disconnect();
+      window.removeEventListener("keydown", over, true);
+      window.removeEventListener("pointerdown", over, true);
+    };
+    // Given, or the person went on first.
+    const over = () => {
+      stop();
+      leaveBy();
+    };
+    drawn.observe(page, { childList: true, subtree: true });
+    window.addEventListener("keydown", over, true);
+    window.addEventListener("pointerdown", over, true);
+    soon();
+    return stop;
+  }, [path]);
+  return null;
 }
 
 export function BackTo({

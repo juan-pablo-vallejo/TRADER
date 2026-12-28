@@ -22,7 +22,7 @@
 //
 // Which person and day is the address's to say (hours-view.ts, DAY_FILTERS), so a panel
 // can be linked.
-import { mondayOf } from "@trader/api/contract";
+import { dayIn, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
@@ -39,7 +39,7 @@ import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
 
 import controls from "../../controls.module.css";
-import { hours as figure, jobOption, zoneName } from "../../format";
+import { heldHours, hours as figure, jobOption, zoneName } from "../../format";
 import {
   askAgain,
   blocking,
@@ -53,14 +53,17 @@ import { LoadingRows } from "../../loading-rows";
 import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
 import { PanelFoot } from "../../panel-foot";
+import { writeFailed } from "../../refusal";
 import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { useInstant } from "../../now";
 import { SidePanel } from "../../side-panel";
 import { FlagWords, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
-import { usePane } from "../../use-wide";
+import { useOnScreen } from "../../use-on-screen";
+import { useNarrow, usePane } from "../../use-wide";
 import { WriteButton } from "../../write-button";
+import { Parts } from "../parts";
 import styles from "./day-panel.module.css";
 import {
   createMinter,
@@ -73,6 +76,7 @@ import {
   sessionOperations,
   sessionPreview,
   voidOperation,
+  workedOf,
   type AddedType,
   type LedgerEvent,
   type LedgerSession,
@@ -90,6 +94,7 @@ import {
   missingForm,
   plannedFor,
   visitHundredths,
+  wasLeft,
   type AskingDay,
   type Hours,
   type Range,
@@ -142,25 +147,19 @@ type Outcome =
   | { result: "changed" }
   | { result: "failed"; text: string };
 // What came of a correction whose day was left first: the page says it, a line for each day
-// (hours-view.ts, dayKey).
-export type Told = { key: string; text: string; tone: "saved" | "error" };
-
-// Whether the piece that asked is still on screen when an answer comes.
-function useOnScreen(): () => boolean {
-  const on = useRef(false);
-  useEffect(() => {
-    on.current = true;
-    return () => {
-      on.current = false;
-    };
-  }, []);
-  return () => on.current;
-}
+// (hours-view.ts, dayKey), with `whose` it was, the person and the day.
+export type Told = {
+  key: string;
+  whose: string;
+  text: string;
+  tone: "saved" | "error";
+};
 
 export function DayPanel({
   workerId,
   day,
   answer,
+  whole,
   range,
   editor,
   onEdit,
@@ -174,9 +173,12 @@ export function DayPanel({
 }: {
   workerId: string;
   day: string;
-  // What the page shows, for the person's name and figures and the days that ask for a look;
-  // undefined until it is read.
+  // What the page shows, for the person's name and the days that ask for a look; undefined
+  // until it is read.
   answer: Hours | undefined;
+  // The same dates with every day of this person's, for the figures their day says: undefined
+  // until it is read, and while the page asks for another person alone.
+  whole: Hours | undefined;
   range: Range;
   // The form open in the day's place: a visit's, by its root entry, or the missing hours'.
   editor: string | null;
@@ -200,6 +202,12 @@ export function DayPanel({
       refetchOnReconnect: false,
     }),
   );
+  // An address can name somebody the company does not have, whose day the server refuses: it
+  // goes out of the address, and the hours stand alone.
+  const gone = ledger.data === undefined && codeOf(ledger.error) === "FORBIDDEN";
+  useEffect(() => {
+    if (gone) onClose();
+  }, [gone, onClose]);
   // Known from the page it was opened on, so the title stands from the start.
   const name =
     answer?.people.find((p) => p.id === workerId)?.name ?? ledger.data?.worker.name;
@@ -230,6 +238,7 @@ export function DayPanel({
     </button>
   );
   const weekDay = f.weekDay(day);
+  if (gone) return null;
   return (
     <SidePanel
       title={name ?? weekDay}
@@ -255,7 +264,7 @@ export function DayPanel({
         // Another person or day is another body, with its own answers on their way.
         key={dayKey(workerId, day)}
         asked={asked}
-        answer={answer}
+        answer={whole}
         range={range}
         open={editor}
         setOpen={onEdit}
@@ -284,7 +293,7 @@ function EntryFlags({
   const held = [...entry.flags, ...marks];
   if (held.length === 0) return null;
   return (
-    <span className={styles.said}>
+    <span className={`secondary ${styles.said}`}>
       <FlagWords
         flags={held}
         said={{ location: entry.hasLocation ? t.offSite : t.noLocation }}
@@ -315,8 +324,10 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
       before: list.filter((e) => e.effect === "superseded"),
     }))
     .sort((a, b) => a.now.clientTimestamp.getTime() - b.now.clientTimestamp.getTime());
-  const by = (e: LedgerEvent) =>
-    `${t.entryBy(e.initiator.name)} · ${t.entryReceived(f.stamp(e.serverTimestamp, zone))}`;
+  const by = (e: LedgerEvent) => [
+    t.entryBy(e.initiator.name),
+    t.entryReceived(f.stamp(e.serverTimestamp, zone)),
+  ];
   return (
     <ul className={styles.entries}>
       {rows.map(({ now, before }) => (
@@ -328,7 +339,9 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
           {/* Who recorded the value that stands, directly under it; then each value it
               replaced, newest first, with who recorded that one in the same sentence, so
               no recorder is read against another's time. */}
-          <p className="secondary">{by(now)}</p>
+          <p className="secondary">
+            <Parts of={by(now)} />
+          </p>
           <EntryFlags
             entry={now}
             marks={now.type === "ended" ? session.marks : []}
@@ -338,11 +351,13 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
             .sort((a, b) => b.serverTimestamp.getTime() - a.serverTimestamp.getTime())
             .map((was) => (
               <p key={was.id} className={`secondary ${styles.was}`}>
-                <span>
-                  {t.entryWas(f.stamp(was.clientTimestamp, zone))}
-                  {was.job.id !== now.job.id && ` · ${was.job.name}`}
-                  {` · ${by(was)}`}
-                </span>
+                <Parts
+                  of={[
+                    t.entryWas(f.stamp(was.clientTimestamp, zone)),
+                    was.job.id === now.job.id ? null : was.job.name,
+                    ...by(was),
+                  ]}
+                />
                 <EntryFlags entry={was} counts={false} />
               </p>
             ))}
@@ -396,6 +411,7 @@ function Visit({
   correct?: ReactNode;
 }) {
   const { t, f } = useStrings();
+  const { at: now } = useInstant();
   return (
     <div className={styles.session}>
       <div className={styles.job}>
@@ -404,24 +420,26 @@ function Visit({
           <span className="heading">{t.hoursValue(figure(hundredths))}</span>
         )}
       </div>
+      <p className={`secondary ${styles.times}`}>
+        <Parts
+          of={[
+            s.endedAt === null
+              ? `${f.clock(s.startedAt, zone)} · ${t.stillOpen}`
+              : heldHours(f.stretch(s.startedAt, s.endedAt, zone)),
+            `${t.worked}\u00a0${f.duration(workedOf(s, now))}`,
+          ]}
+        />
+      </p>
       <div className={styles.facts}>
         <div>
           <p className="secondary">
-            {[
-              s.endedAt === null
-                ? `${f.clock(s.startedAt, zone)} · ${t.stillOpen}`
-                : f.stretch(s.startedAt, s.endedAt, zone),
-              `${t.worked} ${f.duration(s.structuralWorkedMs)}`,
-            ].join(" · ")}
-          </p>
-          <p className="secondary">
-            {[
-              s.breakMs === 0 ? null : `${t.breaks} ${f.duration(s.breakMs)}`,
-              s.job.status === "archived" ? t.jobStatus.archived : null,
-              t.sessionCounts[s.accounting],
-            ]
-              .filter((part) => part !== null)
-              .join(" · ")}
+            <Parts
+              of={[
+                s.breakMs === 0 ? null : `${t.breaks}\u00a0${f.duration(s.breakMs)}`,
+                s.job.status === "archived" ? t.jobStatus.archived : null,
+                t.sessionCounts[s.accounting],
+              ]}
+            />
           </p>
           {planned}
         </div>
@@ -454,7 +472,7 @@ function Ledger({
   onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f, language } = useStrings();
-  const { day: today } = useInstant();
+  const { at, day: today } = useInstant();
   const trpc = useTRPC();
   // Not refetched behind an open editor, on focus or on reconnect: an answer with other
   // entries would remount the editor and lose what is typed, and a correction is built from
@@ -540,11 +558,12 @@ function Ledger({
   }
   const r = ledger.data;
   const zone = r.timezone;
-  // A clock of theirs still running: since this day, or since another, which a press opens.
-  const runningHere =
-    r.openSession !== null &&
-    r.sessions.some((s) => s.rootEventId === r.openSession?.rootEventId);
-  const since = r.openSession?.workDate ?? asked.from;
+  // A clock of theirs left open: on this day, or on another, which a press opens. One that
+  // runs since today asks for nothing, on any day of theirs.
+  const left =
+    r.openSession !== null && wasLeft(r.openSession, dayIn(new Date(at), zone))
+      ? r.openSession
+      : null;
   const [beforeDay, afterDay] = t.hoursOpenSince("\n").split("\n");
   // The person's sum for the dates on the page, the server's.
   const total =
@@ -594,7 +613,8 @@ function Ledger({
       if (saved && elsewhere === null) return;
       onTold({
         key,
-        text: `${t.dayOf(r.worker.name, f.weekDay(asked.from))}: ${text}`,
+        whose: t.dayOf(r.worker.name, f.weekDay(asked.from)),
+        text,
         tone: saved ? "saved" : "error",
       });
       return;
@@ -619,18 +639,19 @@ function Ledger({
     const shifts = plannedFor(planned.data, r.worker.id, asked.from, jobId);
     return (
       <p className="secondary">
-        {shifts === null
-          ? "\u00a0"
-          : shifts.length === 0
-            ? t.week.plannedNone
-            : t.week.planned(
-                shifts
-                  .map((s) => {
-                    const hours = f.span(s.expectedStart, s.expectedEnd);
-                    return s.job.id === jobId ? hours : `${hours}, ${s.job.name}`;
-                  })
-                  .join(" · "),
-              )}
+        {shifts === null ? (
+          "\u00a0"
+        ) : shifts.length === 0 ? (
+          t.week.plannedNone
+        ) : (
+          <Parts
+            of={shifts.map((s, i) => {
+              const hours = heldHours(f.span(s.expectedStart, s.expectedEnd));
+              const said = s.job.id === jobId ? hours : `${hours}, ${s.job.name}`;
+              return i === 0 ? t.week.planned(said) : said;
+            })}
+          />
+        )}
       </p>
     );
   };
@@ -694,11 +715,11 @@ function Ledger({
         </span>
         <span>{t.timesIn(zoneName(zone, language))}</span>
       </p>
-      {r.openSession !== null && (
+      {left !== null && (
         <p className={`secondary ${styles.running}`} role="status">
           <ToneIcon tone="attention" />
           <span>
-            {runningHere ? (
+            {r.sessions.some((s) => s.rootEventId === left.rootEventId) ? (
               <>
                 <strong className="body-strong">{t.stillOpen}</strong>
                 {`. ${t.hoursOpenHere}`}
@@ -706,8 +727,8 @@ function Ledger({
             ) : (
               <>
                 {beforeDay}
-                <button type="button" onClick={() => onOpen(r.worker.id, since)}>
-                  {f.weekDay(since)}
+                <button type="button" onClick={() => onOpen(r.worker.id, left.workDate)}>
+                  {f.weekDay(left.workDate)}
                 </button>
                 {afterDay}
               </>
@@ -810,8 +831,13 @@ function useCorrection(
       },
       onError: (error) => {
         const denied = codeOf(error) === "FORBIDDEN";
-        if (editorOpen()) return setRefusal(denied ? t.notPermitted : t.correctionUnsent);
-        const text = denied ? t.correctionNotSaved(t.notPermitted) : t.correctionUnknown;
+        if (editorOpen())
+          return setRefusal(
+            denied ? t.notPermitted : writeFailed(t, error, t.correctionUnsent),
+          );
+        const text = denied
+          ? t.correctionNotSaved(t.notPermitted)
+          : writeFailed(t, error, t.correctionUnknown);
         onDone({ result: "failed", text }, false);
       },
       // Whatever the answer, and with none: it may have been written all the same.
@@ -833,18 +859,20 @@ function useCorrection(
   };
 }
 
-// An editor as it opens: brought into view inside the panel, which at phone width opens it
-// below the screen, and its first field given the focus.
+// An editor as it opens, in the place of the day's times: the panel stands at its top again,
+// where it says whose day it is and what is wrong with it, and the first field has the focus,
+// brought into view only where it is out of it.
 function useRevealed() {
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const form = ref.current;
     if (form === null) return;
-    form.scrollIntoView({ block: "nearest" });
+    form.closest("dialog")?.scrollTo(0, 0);
     const first =
       form.querySelector<HTMLElement>("[data-autofocus]") ??
       form.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea");
     first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "nearest" });
   }, []);
   return ref;
 }
@@ -951,6 +979,7 @@ function SessionCorrection({
   onCancel: () => void;
 }) {
   const { t, f } = useStrings();
+  const { at: now } = useInstant();
   const id = session.rootEventId;
   const [draft, setDraft] = useState<SessionDraft>(() => {
     const as = draftOf(session, zone);
@@ -967,8 +996,10 @@ function SessionCorrection({
     onDone,
   );
   const voided = session.events.some((e) => e.effect === "void");
-  // The act that removes: at the foot's end, or, in the pane's narrower one, last in the form.
-  const narrow = usePane();
+  // The act that removes: at the foot's end, or, where that is narrower, in the pane and on a
+  // phone, last in the form.
+  const [pane, phone] = [usePane(), useNarrow()];
+  const narrow = pane || phone;
   const act = voided ? undefined : (
     <DestructiveAction
       quiet
@@ -1061,7 +1092,7 @@ function SessionCorrection({
           onChange={(at) => setAdded(0, { at })}
         />
       )}
-      <PreviewLine preview={sessionPreview(session, typed, zone)} />
+      <PreviewLine preview={sessionPreview(session, typed, zone, now)} />
       {stopping && <p className="secondary">{t.correctionStop}</p>}
       <p className="secondary">{t.correctionExplain}</p>
       {draft.added.map((added, i) => {
@@ -1160,6 +1191,7 @@ function MissingHours({
   onCancel: () => void;
 }) {
   const { t } = useStrings();
+  const { at: now } = useInstant();
   const [held, setHeld] = useState(() => missingForm(null, from));
   // The week's schedule may come after the form was opened.
   const form = missingForm(held, from);
@@ -1225,7 +1257,7 @@ function MissingHours({
         refused={refusalOf("end")}
         onChange={(end) => change({ end })}
       />
-      <PreviewLine preview={missingPreview(draft, zone)} more={t.missingNoBreak} />
+      <PreviewLine preview={missingPreview(draft, zone, now)} more={t.missingNoBreak} />
       {filled && <p className="secondary">{t.missingFromShift}</p>}
       <PanelFoot onCancel={onCancel} note={<Refusal text={refusal ?? moved} />}>
         <WriteButton

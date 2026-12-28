@@ -1,8 +1,17 @@
-// A shift form whose sign-in ended while it was open (admin/left-form.ts): what was chosen in
-// it waits for its own admin, and is sent as the same shift.
+// A form whose sign-in ended while it was open (admin/left-form.ts): what was chosen in it
+// waits for its own admin, and is sent as the same shift, payment or email.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
-import { createLeft, type LeftAdd } from "../../src/admin/left-form";
+import {
+  createLeft,
+  type LeftAdd,
+  type LeftEmail,
+  type LeftPay,
+  standsStill,
+} from "../../src/admin/left-form";
 import { heldWrite, nextSend, noVerdict } from "../../src/sync/crew";
 
 const DANA = "dana";
@@ -32,6 +41,21 @@ const chosen = (): LeftAdd => {
     touched: { job: true, hours: true },
     held: nextSend(heldWrite(mint()), sentOf(what), "09:48", mint),
   };
+};
+
+// 75 typed on invoice 17, and the day put back after the server had refused the sign-in.
+const PAGE = "/invoices/invoice-17";
+const typed: LeftPay = {
+  form: "pay",
+  act: "act-1",
+  fields: { paid: "75", paidOn: "2026-12-26", method: "check", byLast: true, memo: "" },
+  given: { paid: "556.40", paidOn: "2026-12-27", method: "check", memo: "" },
+};
+const email: LeftEmail = {
+  form: "email",
+  act: "act-2",
+  fields: { to: "office@harborview.invalid" },
+  given: { to: "manager@harborview.invalid" },
 };
 
 describe("a form whose sign-in ended", () => {
@@ -65,7 +89,60 @@ describe("a form whose sign-in ended", () => {
     expect(left.tab(DANA)).toBeNull();
   });
 
-  it("is nobody else's, and is let go once somebody else signed in", () => {
+  it("is there again on its own invoice as it stood, under the same id", () => {
+    for (const was of [typed, email]) {
+      const left = createLeft();
+      left.keep(DANA, PAGE, was);
+      // Where the app goes once she is signed in.
+      expect(left.tab(DANA)).toBe(PAGE);
+      expect(left.take(DANA, "/invoices/invoice-18")).toBeNull();
+      expect(left.take(DANA, PAGE)).toEqual(was);
+      expect(left.take(DANA, PAGE)).toBeNull();
+
+      const others = createLeft();
+      others.keep(DANA, PAGE, was);
+      expect(others.tab(MARCUS)).toBeNull();
+      expect(others.take(MARCUS, PAGE)).toBeNull();
+      expect(others.take(DANA, PAGE)).toBeNull();
+    }
+  });
+
+  // Without it Back leads to Today, and the Invoices tab opens on that invoice alone.
+  it("has the list of invoices under its page, for Back to go to", () => {
+    const source = (path: string) =>
+      readFileSync(
+        fileURLToPath(new URL(`../../src/${path}`, import.meta.url).href),
+        "utf8",
+      );
+    expect(source("ui/admin-today.tsx")).toContain(
+      "router.navigate(tab, { withAnchor: true })",
+    );
+    expect(source("app/(tabs)/invoices/_layout.tsx")).toContain(
+      'export const unstable_settings = { anchor: "index" };',
+    );
+  });
+
+  it("opens there only while its act is still to be done", () => {
+    const invoice = {
+      state: "issued",
+      owedCents: 55_640,
+      payments: [],
+      sends: [],
+    } as const;
+    expect(standsStill(typed, invoice)).toBe(true);
+    expect(standsStill(email, invoice)).toBe(true);
+    // On record after all: the invoice lists it.
+    expect(standsStill(typed, { ...invoice, payments: [{ id: "act-1" }] })).toBe(false);
+    expect(standsStill(email, { ...invoice, sends: [{ id: "act-2" }] })).toBe(false);
+    // Paid meanwhile, which can still be emailed, or void, which cannot.
+    const paid = { ...invoice, owedCents: 0 };
+    expect([standsStill(typed, paid), standsStill(email, paid)]).toEqual([false, true]);
+    const gone = { ...invoice, state: "void" } as const;
+    expect([standsStill(typed, gone), standsStill(email, gone)]).toEqual([false, false]);
+    expect(standsStill(chosen(), invoice)).toBe(false);
+  });
+
+  it("is nobody else's, and is let go once a form is asked for in somebody else's name", () => {
     const left = createLeft();
     left.keep(DANA, "/schedule", chosen());
     expect(left.tab(MARCUS)).toBeNull();

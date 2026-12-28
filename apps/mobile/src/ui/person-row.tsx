@@ -1,10 +1,10 @@
 // One person on one job, the same row on an admin's Today, Schedule and Crew: the name and
 // at the line's end the hours, or since when they are on the clock; under them the job and
 // how they stand; and an arrow, as it opens. On a phone of 360 points or less and at a large
-// text (`shared` in layout.ts) one stands under the other, the badge beside the name where it
-// fits there: a badge
-// never takes a line of its own while it has room on another.
-import type { Ionicons } from "@expo/vector-icons";
+// text (`shared` in layout.ts), and in a job's own sheet at any width, one stands under the
+// other, the badge beside the name where it fits there: a badge never takes a line of its own
+// while it has room on another. At the largest text only the name shares its line, with the
+// arrow: each of the rest has the row's whole width.
 import type { CrewStatus } from "@trader/api/contract";
 import type { ComponentProps, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -13,16 +13,14 @@ import { useLayout } from "../layout";
 import { color, space, type } from "../theme";
 import { Pill } from "./choice";
 import { text } from "./controls";
+import type { IconName } from "./icon";
 import { Chevron, Row } from "./rows";
 import { Text } from "./text";
 
 export type Badge = ComponentProps<typeof Pill>;
 
 // A tone and an icon per status: never color alone, the word is always beside them.
-const TONE: Record<
-  CrewStatus,
-  { ink: string; tint: string; name: keyof typeof Ionicons.glyphMap }
-> = {
+const TONE: Record<CrewStatus, { ink: string; tint: string; name: IconName }> = {
   working: { ink: color.activeInk, tint: color.activeTint, name: "time" },
   // A break: the pause mark and the neutral tone, as a worker's Today draws it.
   break: { ink: color.neutralInk, tint: color.neutralTint, name: "pause-circle" },
@@ -43,6 +41,7 @@ export function PersonRow({
   hours,
   job,
   badges = [],
+  stacked = false,
   onPress,
   children,
 }: {
@@ -50,18 +49,27 @@ export function PersonRow({
   name: string;
   // None for a person with no shift.
   hours?: string;
-  job: string;
+  // Left out in the sheet of that job (`stacked`): its title says it.
+  job?: string;
   badges?: readonly Badge[];
+  stacked?: boolean;
   onPress: () => void;
   // Under the row, in its place in the card and outside its press: a button of its own.
   children?: ReactNode;
 }) {
   const layout = useLayout();
   const huge = layout.text === "huge";
-  const under = !layout.shared;
+  const under = stacked || !layout.shared;
   const marks = badges.map((badge) => <Pill key={badge.testID} {...badge} />);
   const when = hours !== undefined && (
-    <Text style={[text.said, styles.hours]}>{hours}</Text>
+    <Text style={[stacked ? text.secondary : text.said, styles.hours]}>{hours}</Text>
+  );
+  // The name's own id: at the largest text a row can be taller than the screen, and a flow taps
+  // the name, which is always in view, not the row's middle.
+  const who = (
+    <Text testID={`${testID}-name`} style={[text.bodyStrong, huge && styles.words]}>
+      {name}
+    </Text>
   );
   const row = (
     <Row
@@ -71,25 +79,42 @@ export function PersonRow({
         .filter((part) => part !== undefined)
         .join(", ")}
       onPress={onPress}
+      style={huge && styles.stack}
     >
-      <View style={styles.words}>
-        <View style={[styles.line, !under && styles.baseline, huge && styles.column]}>
-          {/* The name's own id: at the largest text a row can be taller than the screen, and
-              a flow taps the name, which is always in view, not the row's middle. */}
-          <Text testID={`${testID}-name`} style={text.bodyStrong}>
-            {name}
-          </Text>
-          {under ? marks : when}
-        </View>
-        {under && when}
-        <View
-          style={[styles.line, !under && styles.second, marks.length < 2 && styles.one]}
-        >
-          <Text style={[text.secondary, styles.job]}>{job}</Text>
-          {!under && marks}
-        </View>
-      </View>
-      <Chevron />
+      {huge ? (
+        <>
+          <View style={styles.head}>
+            {who}
+            <Chevron />
+          </View>
+          <View style={styles.marks}>{marks}</View>
+          {when}
+          {job !== undefined && <Text style={text.secondary}>{job}</Text>}
+        </>
+      ) : (
+        <>
+          <View style={styles.words}>
+            <View style={[styles.line, !under && styles.baseline]}>
+              {who}
+              {under ? marks : when}
+            </View>
+            {under && when}
+            {job !== undefined && (
+              <View
+                style={[
+                  styles.line,
+                  !under && styles.second,
+                  marks.length < 2 && styles.one,
+                ]}
+              >
+                <Text style={[text.secondary, styles.job]}>{job}</Text>
+                {!under && marks}
+              </View>
+            )}
+          </View>
+          <Chevron />
+        </>
+      )}
     </Row>
   );
   if (children === undefined) return row;
@@ -113,7 +138,9 @@ const styles = StyleSheet.create({
     columnGap: space[3],
   },
   baseline: { alignItems: "baseline" },
-  column: { flexDirection: "column", alignItems: "flex-start" },
+  stack: { flexDirection: "column", alignItems: "stretch", gap: 0 },
+  head: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  marks: { alignItems: "flex-start" },
   // As high with a badge as without one. Beside one badge a long job takes a second line.
   second: { minHeight: type.secondary.lineHeight + space[2] },
   one: { flexWrap: "nowrap" },

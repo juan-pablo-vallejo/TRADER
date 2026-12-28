@@ -15,7 +15,7 @@ import type { Room } from "./name-room";
 import { makeQueryClient } from "./query-client";
 import { ROLE_COOKIE, ROLE_COOKIE_MAX_AGE, roleFrom, verdict, type Role } from "./role";
 import { TRPCProvider } from "./trpc";
-import { wireLink } from "./wire";
+import { connectionLink, wireLink } from "./wire";
 
 import type { AppRouter } from "@trader/api";
 
@@ -144,7 +144,9 @@ export function Providers({
 }) {
   const queryClient = getQueryClient();
   const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({ links: [roleLink(role, known), wireLink()] }),
+    createTRPCClient<AppRouter>({
+      links: [connectionLink(), roleLink(role, known), wireLink()],
+    }),
   );
   // The server's answer is kept as the next page's hint, as a browser's own answer is.
   useEffect(() => {

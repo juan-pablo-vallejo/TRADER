@@ -21,6 +21,19 @@
 .jobs h3 + p {
   margin-top: var(--space-2);
 }
+/* Asked for by their count on a phone, their heading stands where the first field does, under
+   the panel's head, however few they are: they reach from there to its foot. */
+@media (width < 768px) {
+  .jobs[data-asked] {
+    min-height: calc(
+      100dvh - var(--under-head) - var(--pinned) - var(--foot) - var(--inside) -
+        var(--space-6)
+    );
+  }
+  .jobs[data-asked] > h3 {
+    scroll-margin-top: calc(var(--inside) - var(--half-field));
+  }
+}
 .jobs ul {
   margin: 0;
   padding: 0;

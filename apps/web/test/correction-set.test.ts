@@ -17,6 +17,7 @@ import {
   refusedField,
   savedDay,
   sessionPreview,
+  workedOf,
 } from "../src/app/(office)/hours/correction-set";
 
 const NY = "America/New_York";
@@ -174,7 +175,7 @@ describe("a session's correction set", () => {
         day,
         { ok: false, problem: "bad_time", field: "end-c2" },
       ]);
-      expect(sessionPreview(s, draft, NY)).toBeNull();
+      expect(sessionPreview(s, draft, NY, NOW)).toBeNull();
       const added = draftOf(s, NY);
       added.added = [{ type: "ended", at: `${day}T16:00` }];
       expect(sessionOperations(s, added, NY)).toMatchObject({ field: "added-0" });
@@ -269,7 +270,7 @@ describe("missing hours", () => {
     expect(missingHours({ ...slip, start: "2026-07-01T07:00" }, NY)).toMatchObject({
       field: "end",
     });
-    expect(missingPreview(slip, NY)).toBeNull();
+    expect(missingPreview(slip, NY, NOW)).toBeNull();
   });
 });
 
@@ -337,16 +338,18 @@ describe("a set's ids", () => {
 describe("the hours a draft would give, as the times are typed", () => {
   const at = (hhmm: string) => new Date(`2026-10-05T${hhmm}:00-04:00`);
   const H = 3_600_000;
+  const now = at("16:00").getTime();
+  const given = (marks: Parameters<typeof previewOf>[0]) => previewOf(marks, now);
 
   it("is the time between clock in and clock out, breaks left out", () => {
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("07:00") },
         { type: "ended", at: at("15:30") },
       ]),
     ).toEqual({ workedMs: 8.5 * H, open: false });
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("07:00") },
         { type: "paused", at: at("12:00") },
         { type: "resumed", at: at("12:30") },
@@ -357,7 +360,7 @@ describe("the hours a draft would give, as the times are typed", () => {
 
   it("reads the entries by their times, however they were listed", () => {
     expect(
-      previewOf([
+      given([
         { type: "ended", at: at("15:30") },
         { type: "resumed", at: at("12:30") },
         { type: "started", at: at("07:00") },
@@ -366,20 +369,25 @@ describe("the hours a draft would give, as the times are typed", () => {
     ).toEqual({ workedMs: 8 * H, open: false });
   });
 
-  it("counts closed time only while the session is still open, and says so", () => {
-    expect(previewOf([{ type: "started", at: at("07:00") }])).toEqual({
+  it("counts what is still being worked up to now, and not a break still on", () => {
+    expect(given([{ type: "started", at: at("07:00") }])).toEqual({
+      workedMs: 9 * H,
+      open: true,
+    });
+    // Later than now, as a clock that runs behind may have it: nothing yet, and never less.
+    expect(given([{ type: "started", at: at("17:00") }])).toEqual({
       workedMs: 0,
       open: true,
     });
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("07:00") },
         { type: "paused", at: at("12:00") },
       ]),
     ).toEqual({ workedMs: 5 * H, open: true });
     // Clocked out from a break: the break is not work.
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("07:00") },
         { type: "paused", at: at("12:00") },
         { type: "ended", at: at("12:45") },
@@ -388,23 +396,23 @@ describe("the hours a draft would give, as the times are typed", () => {
   });
 
   it("guesses nothing: a missing time or an order no session can have is no figure", () => {
-    expect(previewOf([])).toBeNull();
+    expect(given([])).toBeNull();
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("07:00") },
         { type: "ended", at: null },
       ]),
     ).toBeNull();
     // A clock out before the clock in.
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("15:30") },
         { type: "ended", at: at("07:00") },
       ]),
     ).toBeNull();
     // A break end with no break start.
     expect(
-      previewOf([
+      given([
         { type: "started", at: at("07:00") },
         { type: "resumed", at: at("12:00") },
         { type: "ended", at: at("15:30") },
@@ -414,17 +422,38 @@ describe("the hours a draft would give, as the times are typed", () => {
 
   it("follows a session's draft and the missing-hours form, in the company's zone", () => {
     expect(
-      missingPreview({ start: "2026-10-05T07:00", end: "2026-10-05T15:30" }, NY),
+      missingPreview({ start: "2026-10-05T07:00", end: "2026-10-05T15:30" }, NY, now),
     ).toEqual({ workedMs: 8.5 * H, open: false });
-    expect(missingPreview({ start: "2026-10-05T07:00", end: "" }, NY)).toEqual({
-      workedMs: 0,
+    expect(missingPreview({ start: "2026-10-05T07:00", end: "" }, NY, now)).toEqual({
+      workedMs: 9 * H,
       open: true,
     });
-    expect(missingPreview({ start: "", end: "2026-10-05T15:30" }, NY)).toBeNull();
+    expect(missingPreview({ start: "", end: "2026-10-05T15:30" }, NY, now)).toBeNull();
     // A time the clocks skipped that day (2:30 on the spring change) is no time.
     expect(
-      missingPreview({ start: "2026-03-08T02:30", end: "2026-03-08T10:00" }, NY),
+      missingPreview({ start: "2026-03-08T02:30", end: "2026-03-08T10:00" }, NY, now),
     ).toBeNull();
+  });
+
+  it("says of a visit what the form over it says: up to now while it goes on, and the server's figure once it is over", () => {
+    const over = {
+      ...session(),
+      endedAt: new Date("2026-07-01T19:30:00Z"),
+      structuralWorkedMs: 8.5 * H,
+    };
+    expect(workedOf(over, NOW)).toBe(8.5 * H);
+    // The server counts closed time alone: nothing yet of one with no clock out.
+    const on = {
+      ...session(),
+      endedAt: null,
+      structuralWorkedMs: 0,
+      events: [event("start", "started", "2026-07-01T11:00:00Z")],
+    };
+    expect(workedOf(on, NOW)).toBe(9 * H);
+    expect(sessionPreview(on, draftOf(on, NY), NY, NOW)).toEqual({
+      workedMs: 9 * H,
+      open: true,
+    });
   });
 });
 

@@ -22,6 +22,7 @@ import {
   type FormEvent,
   type ReactNode,
   useContext,
+  useEffect,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -33,14 +34,18 @@ import { Field } from "../../field";
 import { heldPhone, looksLikeSignInPhone, signInPhone } from "../../format";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
+import { focusNext } from "../../in-use";
+import { useSayNo } from "../../late-words";
 import { Note } from "../../note";
-import { PanelContext, PanelFoot } from "../../panel-foot";
+import { PanelContext, PanelFoot, useCancels } from "../../panel-foot";
+import { writeFailed } from "../../refusal";
 import { DestructiveAction } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { PERSON_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
+import { useOnScreen } from "../../use-on-screen";
 import { useRecordForm } from "../../use-record-form";
 import { useNarrow } from "../../use-wide";
 import { uuidv7 } from "../../uuidv7";
@@ -68,6 +73,18 @@ export function useRefresh() {
   return () => queryClient.invalidateQueries(trpc.people.pathFilter());
 }
 
+// Whether their panel asks if the invitation was sent: its words were copied or opened in
+// WhatsApp, and nobody has said that they went.
+function asksIfSent({ deactivatedAt, invited, invitation }: Row): boolean {
+  const last = invitation.sends.find((send) => send.channel === "whatsapp");
+  return (
+    deactivatedAt === null &&
+    invited &&
+    invitation.status === "not_sent" &&
+    (last?.outcome === "copied" || last?.outcome === "opened")
+  );
+}
+
 // Where a person stands: deactivated, or where their invitation is.
 const standingOf = (row: Row) =>
   row.deactivatedAt !== null ? "deactivated" : row.invitation.status;
@@ -75,21 +92,28 @@ export function Standing({ row }: { row: Row }) {
   const { t } = useStrings();
   const at = standingOf(row);
   return (
-    <StatusBadge
-      {...PERSON_LOOK[at]}
-      label={at === "deactivated" ? t.deactivated : t.invitationStatus[at]}
-    />
+    <span data-standing={at}>
+      <StatusBadge
+        {...PERSON_LOOK[at]}
+        label={at === "deactivated" ? t.deactivated : t.invitationStatus[at]}
+      />
+    </span>
   );
 }
 
 export function PersonPanel({
   read,
   people,
+  invited,
+  onTold,
   keys,
   onClose,
 }: {
   read: Row;
   people: Rows;
+  // Just invited: said once, over the ways to send the message.
+  invited: boolean;
+  onTold: () => void;
   keys: readonly string[];
   onClose: () => void;
 }) {
@@ -111,23 +135,46 @@ export function PersonPanel({
       returnTo={row.id}
       opensAt="top"
     >
-      <Person key={row.id} row={row} people={people} onStored={setRow} />
+      <Person
+        key={row.id}
+        row={row}
+        people={people}
+        invited={invited}
+        onTold={onTold}
+        onStored={setRow}
+      />
     </SidePanel>
   );
 }
 
 type FactName = "number" | "email" | "role" | "location" | "arrival";
 type Said = { text: string; saved: boolean };
-// What a change came to: said once its choice has closed.
-type Done = (said: Said) => void;
+// What a change came to, said at the fact once its choice has closed; and whether the choice
+// still stood when the answer came.
+type Done = (said: Said, stands: boolean) => void;
+
+// Says what a write came to where it is kept, `put`. Where that is gone, a refusal is said on
+// the page, with their name.
+function useSaid(name: string) {
+  const { t } = useStrings();
+  const sayNo = useSayNo();
+  return (said: Said | null, put: (said: Said | null) => void) =>
+    said === null || said.saved || said.text === t.unchanged
+      ? put(said)
+      : sayNo(name, said.text, () => put(said));
+}
 
 function Person({
   row,
   people,
+  invited,
+  onTold,
   onStored,
 }: {
   row: Row;
   people: Rows;
+  invited: boolean;
+  onTold: () => void;
   onStored: (row: Row) => void;
 }) {
   const { t, f } = useStrings();
@@ -137,8 +184,9 @@ function Person({
   // The fact open to be changed, and what the last change came to, at the fact it was of.
   const [open, setOpen] = useState<FactName | null>(null);
   const [note, setNote] = useState<(Said & { of: FactName }) | null>(null);
+  const tell = useSaid(row.name);
   const say = (of: FactName) => (said: Said | null) =>
-    setNote(said === null ? null : { ...said, of });
+    tell(said, () => setNote(said === null ? null : { ...said, of }));
   const shown = (of: FactName) => ({
     note: note?.of === of ? note.text : null,
     tone: note?.of === of && note.saved ? ("saved" as const) : undefined,
@@ -153,10 +201,12 @@ function Person({
         setOpen(of);
       }),
   });
+  // A choice left before its answer is said at its fact all the same, and what has been
+  // opened since stays open.
   const done =
     (of: FactName): Done =>
-    (said) => {
-      setOpen(null);
+    (said, stands) => {
+      if (stands) setOpen(null);
       say(of)(said);
     };
   const cancel = () => setOpen(null);
@@ -182,7 +232,15 @@ function Person({
           {p.whileDeactivated}
         </p>
       )}
-      {invites && <Invitation row={row} access={access} sends={open === null} />}
+      {invites && (
+        <Invitation
+          row={row}
+          access={access}
+          sends={open === null}
+          invited={invited}
+          onTold={onTold}
+        />
+      )}
       <section className={styles.group}>
         <h3 className="body-strong">{p.signingIn}</h3>
         <div className={styles.facts}>
@@ -314,12 +372,16 @@ function Invitation({
   row,
   access,
   sends,
+  invited,
+  onTold,
 }: {
   row: Row;
   access: Access;
   // Whether the ways to send it stand in the foot: not while a fact is open, whose question
   // stands there.
   sends: boolean;
+  invited: boolean;
+  onTold: () => void;
 }) {
   const { t, f } = useStrings();
   const p = t.personPanel;
@@ -332,11 +394,22 @@ function Invitation({
     () => window.location.origin,
     () => null,
   );
-  const [note, setNote] = useState<Said | null>(null);
+  const [note, setNote] = useState<(Said & { over?: boolean }) | null>(null);
+  const tell = useSaid(row.name);
   const say = (said: Said | null) => {
     access.clear();
-    setNote(said);
+    tell(said, setNote);
   };
+  // A frame after the panel stands: a region put there with its words in it may not be heard.
+  const welcome = p.invitedNote(row.name);
+  useEffect(() => {
+    if (!invited) return;
+    const frame = requestAnimationFrame(() => {
+      setNote({ saved: true, text: welcome, over: true });
+      onTold();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [invited, welcome, onTold]);
   // What the admin did with the words: noted, and the list says where that leaves it. A
   // copy or an opening that is not noted costs the record and nothing else, so it fails
   // quietly; "I sent it" is what makes the invitation sent, so its failure is said, and it
@@ -356,12 +429,10 @@ function Invitation({
         // the message's own.
         setMarked(true);
         say({ saved: true, text: p.markedSent });
-        requestAnimationFrame(() =>
-          document.querySelector<HTMLElement>("[data-copy-invitation]")?.focus(),
-        );
+        focusNext("[data-copy-invitation]");
       },
-      onError: (_error, input) => {
-        if (input.act === "sent") say({ saved: false, text: t.requestFailed });
+      onError: (error, input) => {
+        if (input.act === "sent") say({ saved: false, text: writeFailed(t, error) });
       },
     }),
   );
@@ -386,7 +457,7 @@ function Invitation({
         });
         void refresh();
       },
-      onError: () => say({ saved: false, text: t.requestFailed }),
+      onError: (error) => say({ saved: false, text: writeFailed(t, error) }),
     }),
   );
   const text =
@@ -399,13 +470,7 @@ function Invitation({
         });
   const did = (act: "copied" | "opened" | "sent") =>
     noted.mutate({ id: act === "sent" ? sentId : uuidv7(), userId: row.id, act });
-  // The last WhatsApp note was a copy or an opening: say whether it went.
-  const last = row.invitation.sends.find((send) => send.channel === "whatsapp");
-  const asks =
-    !marked &&
-    row.invitation.status === "not_sent" &&
-    last !== undefined &&
-    (last.outcome === "copied" || last.outcome === "opened");
+  const asks = !marked && asksIfSent(row);
   const link =
     row.signInPhone === null || text === null
       ? null
@@ -448,7 +513,13 @@ function Invitation({
       </div>
       <PanelFoot
         onCancel={null}
-        note={<Note text={said?.text ?? null} tone={said?.saved ? "saved" : undefined} />}
+        note={
+          <Note
+            text={said?.text ?? null}
+            tone={said?.saved ? "saved" : undefined}
+            over={access.note === null && note?.over === true}
+          />
+        }
         // At the panel's end in a narrow window, as everybody's is.
         end={narrow ? undefined : access.button}
       >
@@ -564,7 +635,10 @@ function Address({
   // is withdrawn.
   const [edits, setEdits] = useState(0);
   const id = `address-${kind}-${row.id}`;
+  const stands = useOnScreen();
+  useCancels(onCancel);
   const refuse = (text: string) => {
+    if (!stands()) return onDone({ saved: false, text }, false);
     setRefused(text);
     document.getElementById(id)?.focus();
   };
@@ -594,22 +668,27 @@ function Address({
       );
     }
     onStored(answer.user);
-    onDone({
-      saved: answer.result !== "unchanged",
-      text:
-        answer.result === "changed"
-          ? p.addressChanged
-          : answer.result === "matched"
-            ? p.addressMatched
-            : t.unchanged,
-    });
+    onDone(
+      {
+        saved: answer.result !== "unchanged",
+        text:
+          answer.result === "changed"
+            ? p.addressChanged
+            : answer.result === "matched"
+              ? p.addressMatched
+              : t.unchanged,
+      },
+      stands(),
+    );
     void refresh();
   };
   // An address the server would not read is said under the field; anything else failed.
   const failed = (error: { data?: { code?: string } | null }) =>
     error.data?.code === "BAD_REQUEST"
       ? refuse(kind === "email" ? p.emailInvalid : t.mobileNumberInvalid)
-      : setNote(t.requestFailed);
+      : stands()
+        ? setNote(writeFailed(t, error))
+        : onDone({ saved: false, text: writeFailed(t, error) }, false);
   const setEmail = useMutation(
     trpc.people.setEmail.mutationOptions({ onSuccess: answered, onError: failed }),
   );
@@ -776,11 +855,9 @@ function Role({
         void refresh();
         // Make an admin and Make a worker take each other's place: the focus follows to
         // the one now standing there, as it does for Deactivate and Reactivate.
-        requestAnimationFrame(() =>
-          document.querySelector<HTMLElement>("[data-role-act] button")?.focus(),
-        );
+        focusNext("[data-role-act] button");
       },
-      onError: () => say({ text: t.requestFailed, saved: false }),
+      onError: (error) => say({ text: writeFailed(t, error), saved: false }),
     }),
   );
   const other: Roles = ROLES.find((r) => r !== row.role) ?? "worker";
@@ -885,15 +962,22 @@ function LocationForm({
   );
   const { opened, typed } = form;
   const [note, setNote] = useState<string | null>(null);
+  const stands = useOnScreen();
+  useCancels(onCancel);
   const save = useMutation(
     trpc.people.setLocationStamps.mutationOptions({
       onSuccess: (answer) => {
         onStored(answer.user);
-        if (answer.result === "rejected") form.answer(answer.user, ["stamps"]);
-        else onDone({ saved: true, text: t.saved });
+        if (answer.result !== "rejected")
+          onDone({ saved: true, text: t.saved }, stands());
+        else if (stands()) form.answer(answer.user, ["stamps"]);
+        else onDone({ saved: false, text: t.changedElsewhere.late }, false);
         void refresh();
       },
-      onError: () => setNote(t.requestFailed),
+      onError: (error) =>
+        stands()
+          ? setNote(writeFailed(t, error))
+          : onDone({ saved: false, text: writeFailed(t, error) }, false),
     }),
   );
   const submit = (e: FormEvent) => {
@@ -979,7 +1063,7 @@ function Arrival({
         say({ saved: true, text: t.saved });
         void refresh();
       },
-      onError: () => say({ saved: false, text: t.requestFailed }),
+      onError: (error) => say({ saved: false, text: writeFailed(t, error) }),
     }),
   );
   const act = row.arrivalOffer ? p.turnOff : p.turnOn;
@@ -1017,17 +1101,17 @@ function useAccess(row: Row, onStored: (row: Row) => void): Access {
   const trpc = useTRPC();
   const refresh = useRefresh();
   const [note, setNote] = useState<Said | null>(null);
+  const tell = useSaid(row.name);
   const answered = (answer: { result: string; user?: Row }) => {
-    setNote(noteOf(t, answer));
+    tell(noteOf(t, answer), setNote);
     if (answer.user !== undefined) onStored(answer.user);
     void refresh();
     // Deactivate and Reactivate take each other's place: the focus follows to the one now
     // standing there, the person's state said beside it.
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>("[data-access] button")?.focus(),
-    );
+    focusNext("[data-access] button");
   };
-  const failed = () => setNote({ saved: false, text: t.requestFailed });
+  const failed = (error: unknown) =>
+    tell({ saved: false, text: writeFailed(t, error) }, setNote);
   const deactivate = useMutation(
     trpc.people.deactivate.mutationOptions({ onSuccess: answered, onError: failed }),
   );
@@ -1087,15 +1171,18 @@ function AccessFoot({
   const trpc = useTRPC();
   const narrow = useNarrow();
   const [note, setNote] = useState<Said | null>(null);
+  const tell = useSaid(row.name);
   const signOut = useMutation(
     trpc.people.signOutEverywhere.mutationOptions({
       onSuccess: (answer) =>
-        setNote(
+        tell(
           answer.result === "signed_out"
             ? { saved: true, text: p.signedOut }
             : { saved: false, text: p.signOutRefused[answer.code] },
+          setNote,
         ),
-      onError: () => setNote({ saved: false, text: p.signOutFailed }),
+      onError: (error) =>
+        tell({ saved: false, text: writeFailed(t, error, p.signOutFailed) }, setNote),
     }),
   );
   const said = access.note ?? note;

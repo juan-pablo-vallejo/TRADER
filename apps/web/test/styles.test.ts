@@ -156,6 +156,8 @@ describe("the office's styles", () => {
       "@media (min-width: 1200px)",
       "@media (max-height: 479px)",
       "@media (min-width: 768px) and (max-height: 479px)",
+      "@media (width < 768px) and (height > 479px)",
+      "@media (width < 768px) and (hover: none)",
       "@media (hover: hover) and (pointer: fine)",
       "@container (max-width: 699px)",
       "@container (min-width: 700px)",

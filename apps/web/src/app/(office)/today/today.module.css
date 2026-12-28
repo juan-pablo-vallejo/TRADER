@@ -91,6 +91,19 @@
   outline-offset: calc(-1 * var(--reach));
   box-decoration-break: clone;
 }
+/* When somebody came, and that they are on a break. */
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+/* The way on from a list, under it: small, and a full target. */
+.on {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-top: var(--space-1);
+}
 @container (max-width: 699px) {
   .parts {
     gap: var(--space-6);
@@ -161,26 +174,32 @@
     grid-row: 1 / span 2;
     align-self: center;
     color: var(--ink);
+    line-height: var(--text-line);
   }
-  /* A break is said over the time it stopped. A long time takes a second line, and leaves the
-     name and the job room for theirs. */
+  /* A break is said over the time it stopped, and a day over its time: the one on the name's
+     line, the time on the job's. A long time takes a second line, and leaves the name and the
+     job room for theirs. */
+  .who tbody tr > td:last-child:has(> .two) {
+    align-self: start;
+  }
   .time {
     flex-direction: column;
     align-items: flex-end;
+    gap: 0;
     max-width: calc(100cqi - 2 * var(--inside) - var(--customer-min));
+    white-space: pre-line;
   }
   .figure {
     white-space: nowrap;
   }
   .on {
-    margin-top: calc(-1 * var(--space-1));
+    margin-top: calc(-1 * var(--rule));
   }
 }
-/* The narrowest phone has the time in the job's size: a day and its time are one piece. */
+/* The narrowest phone alone has the time in small letters. */
 @container (min-width: 336px) and (max-width: 699px) {
   .who tbody tr > td:last-child {
     font-size: var(--text);
-    line-height: var(--text-line);
   }
 }
 @container (min-width: 700px) {
@@ -206,18 +225,6 @@
   font-size: var(--text-label);
   line-height: var(--text-label-line);
   font-weight: 600;
-}
-.time {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-/* The way on from a list, under it: small, and a full target. */
-.on {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-  margin-top: var(--space-1);
 }
 .money > li {
   display: flex;
