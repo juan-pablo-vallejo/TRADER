@@ -2,14 +2,15 @@
 // width, one a screen; a secondary one 48 pt. A label too long for one line, as Spanish
 // often is, takes a second and the button grows with it: it is never cut short. Every control carries a `testID`: a
 // Maestro flow selects by it, never by text, which is in two languages.
-import { Pressable, StyleSheet, type TextStyle, View } from "react-native";
+import { ScrollView, StyleSheet, type TextStyle, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type ReactNode, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-import { useSpeech } from "../i18n";
 import { useLayout } from "../layout";
 import { border, color, size, space, type } from "../theme";
+import { BandFrame, useBandFrame } from "./band-frame";
+import { Press } from "./press";
 import { Text } from "./text";
 
 export function Button({
@@ -40,24 +41,17 @@ export function Button({
   // A primary button that is one side of a pair says what is chosen: navy, not the red of
   // an action.
   const chosen = primary && selected === true;
-  const speech = useSpeech();
   const layout = useLayout();
   // At a large text size a mark sits above the words, which then have the button's width.
   const markAbove = mark !== undefined && layout.text !== "default";
-  // Reached by a keyboard, a switch or Android's focus: a ring of its own around its corners,
-  // so the focus never rests on the system's square highlight alone.
-  const [focused, setFocused] = useState(false);
   return (
-    <Pressable
+    <Press
       testID={testID}
       accessibilityRole={selected === undefined ? "button" : "radio"}
       accessibilityLabel={spoken ?? label}
-      accessibilityLanguage={speech}
       accessibilityState={{ disabled, ...(selected !== undefined && { selected }) }}
       disabled={disabled}
       onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.button,
         primary ? styles.primary : styles.secondary,
@@ -70,7 +64,6 @@ export function Button({
               ? styles.primaryPressed
               : styles.secondaryPressed),
         disabled && (primary ? styles.disabled : styles.secondaryDisabled),
-        focused && styles.focused,
         mark !== undefined && !markAbove && styles.withMark,
         markAbove && styles.markAbove,
       ]}
@@ -96,7 +89,7 @@ export function Button({
       >
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -127,6 +120,37 @@ export function Side({ children }: { children: ReactNode }) {
   return <View style={huge ? undefined : styles.side}>{children}</View>;
 }
 
+// A label and what it names, closer to each other than to the next group.
+export function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={styles.labelled}>
+      <Text style={text.label}>{label}</Text>
+      <View style={styles.field}>{children}</View>
+    </View>
+  );
+}
+
+// A part of a page under its heading, which a screen reader can go to: a group inside the
+// page by the label, a part of the page's own by the heading.
+export function Part({
+  title,
+  rank = "label",
+  children,
+}: {
+  title: string;
+  rank?: "label" | "heading";
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.part}>
+      <Text style={text[rank]} accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 export function Screen({
   children,
   testID,
@@ -134,7 +158,7 @@ export function Screen({
 }: {
   children: ReactNode;
   testID: string;
-  // A navy head (ui/band.tsx) that runs up under the clock; the page below keeps clear of it.
+  // A navy head (ui/band.tsx) that runs up under the clock, over the page (ui/band-frame.tsx).
   band?: ReactNode;
 }) {
   if (band === undefined) {
@@ -152,12 +176,29 @@ export function Screen({
     );
   }
   return (
-    <View testID={testID} style={styles.banded}>
-      {band}
-      <SafeAreaView style={styles.under} edges={["left", "right"]}>
-        {children}
-      </SafeAreaView>
-    </View>
+    <BandFrame testID={testID} band={band}>
+      {children}
+    </BandFrame>
+  );
+}
+
+// The page under a band, which begins behind it (ui/band-frame.tsx). It scrolls, and its
+// margins with it: outside them the sides of a card's lift and of a focus ring (ui/press.tsx)
+// would be cut.
+export function Page({
+  children,
+  ...props
+}: Omit<ComponentProps<typeof ScrollView>, "contentContainerStyle" | "onScroll">) {
+  const { over, onScroll } = useBandFrame();
+  return (
+    <ScrollView
+      {...props}
+      onScroll={onScroll}
+      scrollIndicatorInsets={{ top: over }}
+      contentContainerStyle={[styles.page, { paddingTop: space[4] + over }]}
+    >
+      {children}
+    </ScrollView>
   );
 }
 
@@ -168,7 +209,8 @@ export const text = StyleSheet.create({
   bodyStrong: { ...(type.bodyStrong as TextStyle), color: color.ink },
   secondary: { ...(type.secondary as TextStyle), color: color.inkSecondary },
   label: { ...(type.label as TextStyle), color: color.brandNavy },
-  attention: { ...(type.secondary as TextStyle), color: color.problemInk },
+  // A sentence that asks to be read (ui/notice.tsx).
+  said: { ...(type.secondary as TextStyle), color: color.ink },
 });
 
 const styles = StyleSheet.create({
@@ -179,8 +221,7 @@ const styles = StyleSheet.create({
     padding: space[4],
     gap: space[4],
   },
-  banded: { flex: 1, backgroundColor: color.brandNavyTint },
-  under: { flex: 1, padding: space[4], gap: space[4] },
+  page: { padding: space[4], paddingBottom: space[6], gap: space[4] },
   button: {
     alignItems: "center",
     justifyContent: "center",
@@ -204,12 +245,6 @@ const styles = StyleSheet.create({
   // A secondary button that cannot be pressed: a grey hairline in place of the navy edge,
   // and muted words (4.8:1 on white), so it does not read as ready.
   secondaryDisabled: { borderColor: color.border },
-  focused: {
-    outlineWidth: border.focus,
-    outlineOffset: border.focus,
-    outlineColor: color.controlBorder,
-    outlineStyle: "solid",
-  },
   buttonLabel: { ...(type.bodyStrong as TextStyle), textAlign: "center" },
   withMark: { flexDirection: "row", gap: space[3] },
   markAbove: { gap: space[2] },
@@ -219,4 +254,7 @@ const styles = StyleSheet.create({
   pair: { flexDirection: "row", gap: space[2] },
   stack: { gap: space[2] },
   side: { flex: 1 },
+  labelled: { gap: space[1] },
+  field: { gap: space[2] },
+  part: { gap: space[2] },
 });

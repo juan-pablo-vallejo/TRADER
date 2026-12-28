@@ -86,9 +86,9 @@ export const en: Catalog = {
   kept: {
     needsConnection: "A change needs a connection.",
     asOf: (time) =>
-      `No connection. This is how it stood at ${nb(time)}. It reads again when this phone reaches the office.`,
+      `This is how it stood at ${nb(time)}. It reads again when this phone reaches the office.`,
     asOfDay: (day, time) =>
-      `No connection. This is how it stood on ${day} at ${nb(time)}. It reads again when this phone reaches the office.`,
+      `This is how it stood on ${day} at ${nb(time)}. It reads again when this phone reaches the office.`,
     refusedAsOf: (time) =>
       `The office's system did not accept this sign-in. This is how it stood at ${nb(time)}.`,
     refusedAsOfDay: (day, time) =>
@@ -138,7 +138,7 @@ export const en: Catalog = {
   },
   invoices: {
     title: "Invoices",
-    outstanding: (amount) => `${amount} owed`,
+    outstanding: "owed",
     overdue: (amount) => `${amount} overdue`,
     nothingOwed: "Nothing owed.",
     offline:
@@ -360,7 +360,8 @@ export const en: Catalog = {
     upToDate: "Everything is sent.",
     unsent: (count) =>
       count === 1 ? "1 entry not sent yet." : `${count} entries not sent yet.`,
-    offline: "No connection. Your entries are saved on this phone.",
+    offline: "No connection.",
+    keptHere: "Your entries are saved on this phone.",
     working: "Sending…",
     paused:
       "Sending is paused by the office's system. Your entries are saved on this phone. Open TRADER again later to send them.",
@@ -406,11 +407,10 @@ export const en: Catalog = {
     next: (day, time, job) => `Next: ${day}, ${time}, ${job}`,
     nextToday: "today",
     noNext: "No shift ahead.",
-    updated: (age) => `Updated ${age}.`,
+    updated: (age) => `Updated ${nb(age)}.`,
     never: "Not loaded on this phone yet.",
     stale: "This may be out of date. Connect to check it.",
     staleSignIn: "This may be out of date. Sign in again to check it.",
-    refresh: "Check now",
     shifts: "Your shifts, the next two weeks",
     empty: "You have no shifts. Message the office on WhatsApp.",
     emptyNoChat: "You have no shifts. Ask the office.",
@@ -500,7 +500,6 @@ export const en: Catalog = {
     offline:
       "Crew needs a connection. Nothing is shown until this phone reaches the office.",
     empty: "Nobody has a shift or has clocked in today.",
-    refresh: "Check now",
     byPerson: "By person",
     byJob: "By job",
     status: {

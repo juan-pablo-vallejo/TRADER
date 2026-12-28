@@ -7,7 +7,7 @@ appId: app.jpteq.trader
     maxRetries: 2
     commands:
       - tapOn:
-          id: "sync-pending|sync-synced|sync-attention"
+          id: "sync-checking|sync-pending|sync-synced|sync-attention"
           point: "15%,50%"
       - extendedWaitUntil:
           visible:

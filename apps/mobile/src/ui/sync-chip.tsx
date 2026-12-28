@@ -1,66 +1,75 @@
-// The chip under a screen's title: where this phone's entries stand, in a word — Sent, Saved
-// on phone, Sending, Not accepted, or Needs attention where nothing was refused and a person
-// still has something to do — each with its icon and tint, never a color alone. A tap opens
-// what is waiting: why sending is held, if it is; each entry still on this phone with its
-// day, its reason in plain words, and WhatsApp to the office under every refusal; and Send
-// now, or Sign in again where the server refuses the sign-in. Shown on every tab, so a
-// failure is never silent.
+// The chip beside a screen's title: where this phone's entries stand, in a word — Checking…
+// until the first check since the app opened is over, Sent, Saved on phone, Sending, Not
+// accepted, or Needs attention where nothing was refused and a person still has something to
+// do — each with its icon, never a color alone. With nothing waiting it is an outline on the
+// navy; filled, it has something to say. A tap opens what is waiting: why sending is held,
+// if it is; each entry still on this phone with its day, its reason in plain words, and
+// WhatsApp to the office under every refusal; and Send now, or Sign in again where the
+// server refuses the sign-in. Shown on every tab, so a failure is never silent.
 import { whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 
-import { useSpeech, useStrings } from "../i18n";
-import { entryNote, entryWhen } from "../sync/entry";
+import { useStrings } from "../i18n";
+import { entryNote, entryWhen, whyRefused } from "../sync/entry";
 import { useSync } from "../sync/provider";
-import {
-  type ChipState,
-  chipWord,
-  sendNowHeld,
-  sheetButton,
-  waiting,
-} from "../sync/today";
-import { color, icon, size, space } from "../theme";
+import { chipWord, heldWords, sendNowHeld, sheetButton } from "../sync/today";
+import { border, color, grows, icon, size, space } from "../theme";
 import { Button, text } from "./controls";
+import { Notice } from "./notice";
+import { Press } from "./press";
+import { Card, Row } from "./rows";
 import { Sheet } from "./sheet";
 import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
 
-// The chip's look per state. The test id carries the three tones the flows select
-// by: `sync-synced`, `sync-pending`, `sync-attention`.
-const LOOK: Record<
-  ChipState,
-  {
-    tone: "synced" | "pending" | "attention";
-    icon: keyof typeof Ionicons.glyphMap;
-    ink: string;
-    tint: string;
-  }
-> = {
-  sent: {
-    tone: "synced",
-    icon: "checkmark-circle",
-    ink: color.doneInk,
-    tint: color.doneTint,
+// The chip's look per word. The test id carries the four tones the flows select by:
+// `sync-checking`, `sync-synced`, `sync-pending`, `sync-attention`.
+type Look = {
+  tone: "checking" | "synced" | "pending" | "attention";
+  icon: keyof typeof Ionicons.glyphMap;
+  ink: string;
+  tint: string;
+  pressed: string;
+  // Its edge, where it is no color of its own ground's.
+  edge?: string;
+};
+// Nothing waits: the band's own navy inside an edge.
+const outline = {
+  ink: color.onAction,
+  tint: color.brandNavy,
+  pressed: color.actionPressed,
+  edge: color.onBrandNavySoft,
+};
+const filled = (ink: string, tint: string) => ({ ink, tint, pressed: color.actionTint });
+const LOOK: Record<ReturnType<typeof chipWord>, Look> = {
+  checking: {
+    tone: "checking",
+    icon: "ellipsis-horizontal-circle-outline",
+    ...outline,
   },
+  sent: { tone: "synced", icon: "checkmark-circle-outline", ...outline },
   saved: {
     tone: "pending",
     icon: "phone-portrait-outline",
-    ink: color.neutralInk,
-    tint: color.neutralTint,
+    ...filled(color.neutralInk, color.neutralTint),
   },
   sending: {
     tone: "pending",
     icon: "arrow-up-circle-outline",
-    ink: color.activeInk,
-    tint: color.activeTint,
+    ...filled(color.activeInk, color.activeTint),
   },
   attention: {
     tone: "attention",
+    icon: "flag",
+    ...filled(color.attentionInk, color.attentionTint),
+  },
+  refused: {
+    tone: "attention",
     icon: "alert-circle",
-    ink: color.problemInk,
-    tint: color.problemTint,
+    ...filled(color.problemInk, color.problemTint),
   },
 };
 
@@ -72,21 +81,16 @@ export function SyncChip({
   sheet?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
   const { t, language } = useStrings();
-  const speech = useSpeech();
-  const { snapshot, records, clock, last, skewMs, syncing, refused, online, sync } =
-    useSync();
+  const { snapshot, records, clock, where, syncing, online, sync } = useSync();
   const [own, setOwn] = useState(false);
   const { open, setOpen } = sheet ?? { open: own, setOpen: setOwn };
-  const where = waiting({
-    data: snapshot?.data ?? null,
-    records,
-    last,
-    skewMs,
-    syncing,
-    refused,
-  });
-  const look = LOOK[where.state];
-  const word = t.sync.chip[chipWord(where)];
+  const said = chipWord(where);
+  const look = LOOK[said];
+  const word = said === "checking" ? t.sync.checking : t.sync.chip[said];
+  // Every opening goes from Checking… to Sent, which is no news: a change of the word is
+  // spoken only once the chip has said anything else.
+  const [news, setNews] = useState(false);
+  if (!news && said !== "checking" && said !== "sent") setNews(true);
   const button = sheetButton(where);
   const zone = snapshot?.data.company.timezone ?? "UTC";
   const officeChat = whatsAppLink(snapshot?.data.company.phone ?? null);
@@ -94,19 +98,6 @@ export function SyncChip({
     ...(snapshot?.data.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
     ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
   ]);
-
-  const held =
-    where.held === "sign_in"
-      ? t.sync.signInAgain
-      : where.held === "paused"
-        ? t.sync.paused
-        : where.held === "update"
-          ? t.sync.updateRequired
-          : where.held === "read_only"
-            ? t.sync.readOnly
-            : where.held === "offline"
-              ? t.sync.offline
-              : null;
 
   // Each with a test id numbered within its own kind: `entry-unsent-0` is the oldest entry
   // not sent, however many refused ones are listed before it.
@@ -127,69 +118,74 @@ export function SyncChip({
 
   return (
     <>
-      <Pressable
+      <Press
         testID={`sync-${look.tone}`}
         accessibilityRole="button"
-        accessibilityLanguage={speech}
         // The word, and the count in words: "· 2" is not read as anything.
         accessibilityLabel={
           where.unsent > 0 ? `${word}, ${t.sync.unsent(where.unsent)}` : word
         }
-        accessibilityLiveRegion="polite"
+        accessibilityLiveRegion={news ? "polite" : "none"}
         onPress={() => setOpen(true)}
         hitSlop={space[2]}
-        style={({ pressed }) => [
-          styles.chip,
-          { backgroundColor: pressed ? color.actionTint : look.tint },
-        ]}
+        ring="white"
+        style={({ pressed }) => {
+          const ground = pressed ? look.pressed : look.tint;
+          return [
+            styles.chip,
+            { backgroundColor: ground, borderColor: look.edge ?? ground },
+          ];
+        }}
       >
-        <Ionicons name={look.icon} size={icon.status} color={look.ink} />
+        <Ionicons
+          name={look.icon}
+          size={icon.status}
+          color={look.ink}
+          allowFontScaling
+          maxFontSizeMultiplier={grows.mark}
+        />
         <Text style={[text.secondary, styles.word, { color: look.ink }]}>
           {word}
           {where.unsent > 0 ? ` · ${String(where.unsent)}` : ""}
         </Text>
-      </Pressable>
+      </Press>
       <Sheet
         visible={open}
         onClose={() => setOpen(false)}
         title={t.sync.waitingTitle}
         testID="sync-sheet"
       >
-        {held !== null && (
+        {where.held !== null && (
           <Text testID="sync-held" style={text.body}>
-            {held}
+            {heldWords(where.held, where.unsent, t)}
           </Text>
         )}
         {where.wrongClock && (
-          <Text
-            testID="sync-wrong-clock"
-            accessibilityRole="alert"
-            style={text.attention}
-          >
+          <Notice flag testID="sync-wrong-clock" accessibilityRole="alert">
             {t.sync.wrongClock}
-          </Text>
+          </Notice>
         )}
         {noted.length === 0 ? (
           <Text testID="sync-nothing" style={text.body}>
-            {where.unsent === 0 && held === null
-              ? t.sync.upToDate
-              : t.sync.nothingWaiting}
+            {where.state === "checking" ? t.sync.nothingWaiting : t.sync.upToDate}
           </Text>
         ) : (
-          <View style={styles.list}>
+          <Card flat>
             {noted.map(({ record, note, testID }) => (
-              <View key={record.id} testID={testID} style={styles.row}>
+              <Row key={record.id} testID={testID} style={styles.entry}>
                 <Text style={text.bodyStrong}>
                   {[
                     ...entryWhen(record, zone, language, t.entry),
                     names.get(record.payload.jobId) ?? "—",
                   ].join(" · ")}
                 </Text>
-                <Text
-                  style={record.standing === "rejected" ? text.attention : text.secondary}
-                >
-                  {note}
-                </Text>
+                {record.standing === "rejected" ? (
+                  <Notice first={t.entry.refused}>
+                    {whyRefused(record, clock, t.entry)}
+                  </Notice>
+                ) : (
+                  <Text style={text.secondary}>{note}</Text>
+                )}
                 {record.standing === "rejected" && officeChat !== null && (
                   <WhatsAppButton
                     testID={`${testID}-whatsapp`}
@@ -199,9 +195,9 @@ export function SyncChip({
                     }
                   />
                 )}
-              </View>
+              </Row>
             ))}
-          </View>
+          </Card>
         )}
         {/* Something waits: Send now, the sheet's action. Nothing waits (all sent, or only
             a refusal the office answers): the same call, as Check now, a quiet button, so it
@@ -241,21 +237,15 @@ export function SyncChip({
 
 const styles = StyleSheet.create({
   chip: {
-    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
     gap: space[2],
-    // The whole chip is a 48-point target; its pill is drawn inside it.
-    minHeight: size.target,
     paddingHorizontal: space[3],
-    borderRadius: size.radiusPill,
+    paddingVertical: space[1],
+    borderRadius: size.radiusChip,
+    borderWidth: border.hairline,
   },
-  word: { fontWeight: "600" },
-  list: { gap: space[2] },
-  row: {
-    gap: space[1],
-    padding: space[3],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.canvas,
-  },
+  // Under a title it leaves no room beside (ui/band.tsx), a long word wraps in the chip.
+  word: { flexShrink: 1, fontWeight: "600" },
+  entry: { flexDirection: "column", alignItems: "stretch", gap: space[1] },
 });

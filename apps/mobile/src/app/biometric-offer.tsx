@@ -7,7 +7,7 @@
 // (feedback.ts).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { DECLINED_BY, KEY_FOR, KEY_MADE_AT, useBiometrics } from "../biometrics";
 import { announce, felt } from "../feedback";
@@ -16,7 +16,8 @@ import { useSession } from "../session";
 import { deviceStore } from "../store/device";
 import { space } from "../theme";
 import { Band } from "../ui/band";
-import { Button, Screen, text } from "../ui/controls";
+import { Button, Page, Screen, text } from "../ui/controls";
+import { Notice } from "../ui/notice";
 import { Text } from "../ui/text";
 
 export default function BiometricOffer() {
@@ -53,7 +54,7 @@ export default function BiometricOffer() {
 
   return (
     <Screen testID="biometric-offer" band={<Band title={b.offerTitle} />}>
-      <ScrollView contentContainerStyle={styles.page}>
+      <Page>
         <Text style={text.body}>{b.offerBody(name)}</Text>
         <View style={styles.actions}>
           <Button
@@ -71,20 +72,15 @@ export default function BiometricOffer() {
           />
         </View>
         {failed && (
-          <Text
-            testID="biometric-failed"
-            style={text.attention}
-            accessibilityRole="alert"
-          >
+          <Notice testID="biometric-failed" accessibilityRole="alert">
             {b.failed}
-          </Text>
+          </Notice>
         )}
-      </ScrollView>
+      </Page>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { gap: space[4], paddingBottom: space[6] },
   actions: { gap: space[3] },
 });

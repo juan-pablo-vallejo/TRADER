@@ -297,8 +297,12 @@ export function clockWords(
 export const waits = (r: OutboxRecord): boolean =>
   r.standing === "pending" || r.standing === "syncing";
 
-// Where this phone's entries stand: the chip's four looks.
-export type ChipState = "sent" | "saved" | "sending" | "attention";
+// Where this phone's entries stand, in the chip's words. `checking` is no entry's state: the
+// app has just opened, nothing waits, and no check has ended yet.
+export type ChipState = "checking" | "sent" | "saved" | "sending" | "attention";
+
+// Why sending is held, when it is.
+type Held = "sign_in" | "paused" | "update" | "read_only" | "offline";
 
 export type Waiting = {
   state: ChipState;
@@ -308,8 +312,8 @@ export type Waiting = {
   refused: number;
   // The newest of the refused that is not answered yet (unanswered, below), or null.
   unanswered: OutboxRecord | null;
-  // Why sending is held, when it is: said in the sheet the chip opens.
-  held: "sign_in" | "paused" | "update" | "read_only" | "offline" | null;
+  // Said in the sheet the chip opens (heldWords).
+  held: Held | null;
   wrongClock: boolean;
 };
 
@@ -400,6 +404,12 @@ export function waiting(input: {
   syncing: boolean;
   // The server would not take this session.
   refused: boolean;
+  // Whether there is a system to ask: a build with no address for the office's makes no
+  // check, and waits for none.
+  asks: boolean;
+  // The first check since the app opened, or since this person signed in, is over
+  // (checkedStands).
+  checked: boolean;
 }): Waiting {
   const { records, last } = input;
   const unsent = records.filter(waits).length;
@@ -426,11 +436,13 @@ export function waiting(input: {
     held === "update";
   const state: ChipState = attention
     ? "attention"
-    : unsent === 0
-      ? "sent"
-      : input.syncing && held === null
+    : unsent > 0
+      ? input.syncing && held === null
         ? "sending"
-        : "saved";
+        : "saved"
+      : input.asks && !input.checked
+        ? "checking"
+        : "sent";
   return {
     state,
     unsent,
@@ -441,10 +453,40 @@ export function waiting(input: {
   };
 }
 
+// Whether the first check is over, carried on from there: a cycle has ended, however it went
+// (engine.ts, createSyncer), or the chip has said anything else than Checking…. An entry
+// tapped in, sent and accepted while that first cycle still pulls goes from Sending to Sent,
+// never back to Checking….
+export const checkedStands = (before: boolean, where: Waiting): boolean =>
+  before || where.state !== "checking";
+
 // The chip's word. Attention is "Not accepted" only where the server refused an entry:
 // with sending held or a wrong clock, nothing was refused and what waits is safe here.
 export const chipWord = (where: Waiting): ChipState | "refused" =>
   where.state === "attention" && where.unanswered !== null ? "refused" : where.state;
+
+// Why sending is held, in words. That entries are saved on this phone is said only while one
+// waits here: with nothing unsent the words claim none.
+export function heldWords(
+  held: Held,
+  unsent: number,
+  { sync, today, update }: Pick<Catalog, "sync" | "today" | "update">,
+): string {
+  const kept = unsent > 0;
+  switch (held) {
+    case "sign_in":
+      return kept ? sync.signInAgain : today.nothingLoaded.signIn;
+    case "paused":
+      return kept ? sync.paused : today.nothingLoaded.paused;
+    case "update":
+      return kept ? sync.updateRequired : update.admin;
+    // Only with an entry waiting (waiting, above).
+    case "read_only":
+      return sync.readOnly;
+    case "offline":
+      return kept ? `${sync.offline} ${sync.keptHere}` : sync.offline;
+  }
+}
 
 // Whether a tap is stamped with a location at all: the pull's own word for this person
 // (their setting, else the company's). Off, the app neither asks for a location nor sends

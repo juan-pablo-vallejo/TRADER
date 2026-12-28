@@ -5,10 +5,9 @@ import { StyleSheet, View } from "react-native";
 
 import { announce } from "../feedback";
 import { wallTime } from "../format";
-import { useSpeech } from "../i18n";
 import { useLayout } from "../layout";
 import { stepTime } from "../sync/crew";
-import { border, color, icon, size, space } from "../theme";
+import { border, color, grows, icon, size, space } from "../theme";
 import { text } from "./controls";
 import { Press } from "./press";
 import { Text } from "./text";
@@ -25,12 +24,10 @@ export function Choice({
   testID: string;
   onPress: () => void;
 }) {
-  const speech = useSpeech();
   return (
     <Press
       testID={testID}
       accessibilityRole="radio"
-      accessibilityLanguage={speech}
       // The label alone: the icon is a glyph, and would be read out as one.
       accessibilityLabel={label}
       accessibilityState={{ selected: chosen }}
@@ -68,7 +65,6 @@ export function TimeStepper({
   later: string;
   onChange: (next: string) => void;
 }) {
-  const speech = useSpeech();
   const huge = useLayout().text === "huge";
   const step = (quarters: number) => {
     const next = stepTime(value, quarters);
@@ -92,7 +88,6 @@ export function TimeStepper({
         <Press
           testID={`${testID}-earlier`}
           accessibilityRole="button"
-          accessibilityLanguage={speech}
           accessibilityLabel={earlier}
           onPress={() => step(-1)}
           style={[styles.step, huge && styles.fill]}
@@ -103,7 +98,6 @@ export function TimeStepper({
         <Press
           testID={`${testID}-later`}
           accessibilityRole="button"
-          accessibilityLanguage={speech}
           accessibilityLabel={later}
           onPress={() => step(1)}
           style={[styles.step, huge && styles.fill]}
@@ -131,7 +125,13 @@ export function Pill({
 }) {
   return (
     <View testID={testID} style={[styles.pill, { backgroundColor: tint }]}>
-      <Ionicons name={name} size={icon.status} color={ink} />
+      <Ionicons
+        name={name}
+        size={icon.status}
+        color={ink}
+        allowFontScaling
+        maxFontSizeMultiplier={grows.mark}
+      />
       <Text style={[text.secondary, styles.pillText, { color: ink }]}>{label}</Text>
     </View>
   );

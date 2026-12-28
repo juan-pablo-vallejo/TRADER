@@ -30,7 +30,6 @@ import {
   Image,
   Keyboard,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   type TextInput,
@@ -74,9 +73,11 @@ import {
 } from "../sign-in-steps";
 import { deviceStore } from "../store/device";
 import { border, color, grows, icon, size, space, type } from "../theme";
-import { Button, text } from "./controls";
+import { Button, Labelled, text } from "./controls";
 import { Mark } from "./mark";
 import { Field } from "./field";
+import { Notice } from "./notice";
+import { Press } from "./press";
 import { Text } from "./text";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- React Native's way to name a bundled image
@@ -365,9 +366,9 @@ export function PhoneSignIn({
   // A refusal sits right under the field it is about: anything lower is under the keyboard
   // on Android, where the page does not scroll clear of it.
   const noteLine = note !== null && (
-    <Text testID="sign-in-note" style={text.attention} accessibilityRole="alert">
+    <Notice testID="sign-in-note" accessibilityRole="alert">
       {words(note)}
-    </Text>
+    </Notice>
   );
 
   return (
@@ -476,26 +477,27 @@ export function PhoneSignIn({
           {form.at === "field" && kept === null && (
             <>
               <Text style={text.body}>{s.helper}</Text>
-              <Text style={text.label}>{s.address}</Text>
-              <Field
-                testID="sign-in-address"
-                accessibilityLabel={s.address}
-                accessibilityLanguage={speech}
-                style={styles.input}
-                // No focus as the screen opens: the keyboard would cover what is above the
-                // field before it has been read, and Send under it.
-                value={typed}
-                onChangeText={setTyped}
-                // Letters, digits and an @: a number and an email are both typed here.
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="username"
-                autoComplete="username"
-                maxLength={254}
-                returnKeyType="go"
-                onSubmitEditing={send}
-              />
+              <Labelled label={s.address}>
+                <Field
+                  testID="sign-in-address"
+                  accessibilityLabel={s.address}
+                  accessibilityLanguage={speech}
+                  style={styles.input}
+                  // No focus as the screen opens: the keyboard would cover what is above the
+                  // field before it has been read, and Send under it.
+                  value={typed}
+                  onChangeText={setTyped}
+                  // Letters, digits and an @: a number and an email are both typed here.
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  textContentType="username"
+                  autoComplete="username"
+                  maxLength={254}
+                  returnKeyType="go"
+                  onSubmitEditing={send}
+                />
+              </Labelled>
               {noteLine}
               <Button
                 testID="sign-in-send"
@@ -520,33 +522,37 @@ export function PhoneSignIn({
                   ? s.codeTexted(shown(form.to.phone))
                   : s.codeEmailed(form.to.email)}
               </Text>
-              <Text style={text.label}>{s.code}</Text>
-              <Field
-                testID="sign-in-code"
-                ref={codeField}
-                accessibilityLabel={s.code}
-                accessibilityLanguage={speech}
-                // The texted code is offered above the keyboard, and one tap fills it: iOS by
-                // `oneTimeCode`, Android by `sms-otp`.
-                style={[styles.input, styles.code]}
-                autoFocus
-                maxLength={SIGN_IN_CODE_LENGTH}
-                value={code}
-                // Never made read-only while a code is checked: a field that is loses its
-                // focus, and the keyboard goes with it. What is typed meanwhile is ignored.
-                onChangeText={(entered) => {
-                  if (busy) return;
-                  const digits = entered.replace(/\D/g, "").slice(0, SIGN_IN_CODE_LENGTH);
-                  setCode(digits);
-                  // The last digit sends it: nobody types a code and then looks for a button.
-                  if (digits.length === SIGN_IN_CODE_LENGTH) check(digits);
-                }}
-                keyboardType="number-pad"
-                textContentType="oneTimeCode"
-                autoComplete="sms-otp"
-                returnKeyType="go"
-                onSubmitEditing={() => check(code)}
-              />
+              <Labelled label={s.code}>
+                <Field
+                  testID="sign-in-code"
+                  ref={codeField}
+                  accessibilityLabel={s.code}
+                  accessibilityLanguage={speech}
+                  // The texted code is offered above the keyboard, and one tap fills it: iOS
+                  // by `oneTimeCode`, Android by `sms-otp`.
+                  style={[styles.input, styles.code]}
+                  autoFocus
+                  maxLength={SIGN_IN_CODE_LENGTH}
+                  value={code}
+                  // Never made read-only while a code is checked: a field that is loses its
+                  // focus, and the keyboard goes with it. What is typed meanwhile is ignored.
+                  onChangeText={(entered) => {
+                    if (busy) return;
+                    const digits = entered
+                      .replace(/\D/g, "")
+                      .slice(0, SIGN_IN_CODE_LENGTH);
+                    setCode(digits);
+                    // The last digit sends it: nobody types a code and then looks for a
+                    // button.
+                    if (digits.length === SIGN_IN_CODE_LENGTH) check(digits);
+                  }}
+                  keyboardType="number-pad"
+                  textContentType="oneTimeCode"
+                  autoComplete="sms-otp"
+                  returnKeyType="go"
+                  onSubmitEditing={() => check(code)}
+                />
+              </Labelled>
               {noteLine}
               {said === "new_code" && note === null && (
                 <Text
@@ -591,32 +597,34 @@ export function PhoneSignIn({
                 {s.demo}
               </Text>
               <Text style={text.body}>{s.demoHelp}</Text>
-              <Text style={text.label}>{s.demoPhone}</Text>
-              <Field
-                testID="sign-in-demo-phone"
-                accessibilityLabel={s.demoPhone}
-                accessibilityLanguage={speech}
-                style={styles.input}
-                value={demoPhone}
-                onChangeText={setDemoPhone}
-                keyboardType="phone-pad"
-                textContentType="telephoneNumber"
-                autoComplete="tel"
-              />
-              <Text style={text.label}>{s.demoCode}</Text>
-              <Field
-                testID="sign-in-demo-code"
-                accessibilityLabel={s.demoCode}
-                accessibilityLanguage={speech}
-                style={styles.input}
-                value={demoCode}
-                onChangeText={setDemoCode}
-                autoCapitalize="none"
-                autoCorrect={false}
-                secureTextEntry
-                returnKeyType="go"
-                onSubmitEditing={demo}
-              />
+              <Labelled label={s.demoPhone}>
+                <Field
+                  testID="sign-in-demo-phone"
+                  accessibilityLabel={s.demoPhone}
+                  accessibilityLanguage={speech}
+                  style={styles.input}
+                  value={demoPhone}
+                  onChangeText={setDemoPhone}
+                  keyboardType="phone-pad"
+                  textContentType="telephoneNumber"
+                  autoComplete="tel"
+                />
+              </Labelled>
+              <Labelled label={s.demoCode}>
+                <Field
+                  testID="sign-in-demo-code"
+                  accessibilityLabel={s.demoCode}
+                  accessibilityLanguage={speech}
+                  style={styles.input}
+                  value={demoCode}
+                  onChangeText={setDemoCode}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry
+                  returnKeyType="go"
+                  onSubmitEditing={demo}
+                />
+              </Labelled>
               {noteLine}
               <Button
                 testID="sign-in-demo-submit"
@@ -683,16 +691,15 @@ function TextButton({
   onPress: () => void;
   expanded?: boolean;
 }) {
-  const speech = useSpeech();
   return (
-    <Pressable
+    <Press
       testID={testID}
       accessibilityRole="button"
-      accessibilityLanguage={speech}
       accessibilityState={{ disabled, ...(expanded !== undefined && { expanded }) }}
       disabled={disabled}
       onPress={onPress}
-      style={styles.textButton}
+      // A function, so that a press draws no tint: its words begin at the tint's own edge.
+      style={() => styles.textButton}
     >
       {/* Keyed by its state: Android draws a style that changes back without its
           underline, and a fresh label is drawn whole. */}
@@ -702,7 +709,7 @@ function TextButton({
       >
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

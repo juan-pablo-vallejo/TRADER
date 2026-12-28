@@ -18,7 +18,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
   type TextStyle,
   View,
@@ -42,11 +41,12 @@ import { deviceStore } from "../../store/device";
 import { signInRefused } from "../../sync/failures";
 import { useSync } from "../../sync/provider";
 import { stampsOn, waits } from "../../sync/today";
-import { border, color, grows, size, space, type } from "../../theme";
-import { Band } from "../../ui/band";
+import { border, color, size, space, type } from "../../theme";
+import { Band, Fact } from "../../ui/band";
 import { KeptOffline } from "../../ui/kept-offline";
-import { Button, Pair, Screen, Side, text } from "../../ui/controls";
+import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
 import { AddEmail } from "../../ui/add-email";
+import { Notice } from "../../ui/notice";
 import { SignInAgain } from "../../ui/sign-in-again";
 import { SyncChip } from "../../ui/sync-chip";
 import { Field } from "../../ui/field";
@@ -258,11 +258,9 @@ export default function Me() {
       testID="me"
       band={
         <Band title={t.me.title} beside={admin ? undefined : <SyncChip />}>
-          {name.trim() !== "" && (
-            <Text style={styles.heroName} maxFontSizeMultiplier={grows.display}>
-              {name}
-            </Text>
-          )}
+          <Fact style={type.heading as TextStyle}>
+            {name.trim() === "" ? null : name}
+          </Fact>
         </Band>
       }
     >
@@ -273,54 +271,54 @@ export default function Me() {
         style={styles.room}
         behavior={Platform.OS === "android" ? "padding" : undefined}
       >
-        <ScrollView
-          contentContainerStyle={styles.page}
+        <Page
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
         >
-          <Text style={text.label}>{t.me.language}</Text>
-          <Pair>
-            {pairs.language.map(({ value, selected }) => (
-              <Side key={value}>
-                <Button
-                  testID={`language-${value}`}
-                  kind={selected ? "primary" : "secondary"}
-                  selected={selected}
-                  label={value === "en" ? t.me.english : t.me.spanish}
-                  onPress={() => setLanguage(value)}
-                />
-              </Side>
-            ))}
-          </Pair>
+          <Labelled label={t.me.language}>
+            <Pair>
+              {pairs.language.map(({ value, selected }) => (
+                <Side key={value}>
+                  <Button
+                    testID={`language-${value}`}
+                    kind={selected ? "primary" : "secondary"}
+                    selected={selected}
+                    label={value === "en" ? t.me.english : t.me.spanish}
+                    onPress={() => setLanguage(value)}
+                  />
+                </Side>
+              ))}
+            </Pair>
+          </Labelled>
 
-          <Text style={text.label}>{t.me.name}</Text>
-          {admin ? (
-            <Field
-              testID="me-name"
-              accessibilityLabel={t.me.name}
-              accessibilityLanguage={speech}
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              maxLength={120}
-              autoCapitalize="words"
-              autoComplete="name"
-              textContentType="name"
-            />
-          ) : (
-            <>
-              <ReadOnly testID="me-name" label={t.me.name} value={name} />
-              <Text style={text.secondary}>{t.me.nameByOffice}</Text>
-            </>
-          )}
+          <Labelled label={t.me.name}>
+            {admin ? (
+              <Field
+                testID="me-name"
+                accessibilityLabel={t.me.name}
+                accessibilityLanguage={speech}
+                style={styles.input}
+                value={name}
+                onChangeText={setName}
+                maxLength={120}
+                autoCapitalize="words"
+                autoComplete="name"
+                textContentType="name"
+              />
+            ) : (
+              <>
+                <ReadOnly testID="me-name" label={t.me.name} value={name} />
+                <Text style={text.secondary}>{t.me.nameByOffice}</Text>
+              </>
+            )}
+          </Labelled>
           {/* Only the office (or TRADER's support, for an admin) changes how a person signs
               in. */}
           {signIn.map((row) => {
             const label = row.kind === "phone" ? t.me.signInPhone : t.me.signInEmail;
             return (
-              <View key={row.kind} style={styles.field}>
-                <Text style={text.label}>{label}</Text>
+              <Labelled key={row.kind} label={label}>
                 <ReadOnly
                   testID={`me-sign-in-${row.kind}`}
                   label={label}
@@ -331,7 +329,7 @@ export default function Me() {
                     ? t.me.signInByOffice
                     : t.me.signInBySupport}
                 </Text>
-              </View>
+              </Labelled>
             );
           })}
           {loaded && !hasEmail && api !== null && (
@@ -352,19 +350,19 @@ export default function Me() {
             <>
               {admin && (refused || keptContact !== null) ? (
                 <KeptOffline
-                  testID="me-offline"
+                  name="me"
                   at={keptContact === null ? null : mine.at}
                   timeZone={snapshot?.data.company.timezone ?? "UTC"}
                   nothing={t.me.notLoaded}
                 />
               ) : (
-                <Text
+                <Notice
+                  flag
                   testID={refused ? "me-sign-in-ended" : "me-not-loaded"}
                   accessibilityLiveRegion="polite"
-                  style={text.attention}
                 >
                   {refused ? t.sync.signInAgain : t.me.notLoaded}
-                </Text>
+                </Notice>
               )}
               {refused ? (
                 !admin && <SignInAgain testID="me-sign-in-again" />
@@ -386,32 +384,31 @@ export default function Me() {
               onPress={() => void save()}
             />
           )}
-          {note !== null && (
+          {note === "saved" && (
             <Text
-              testID={`me-${note}`}
+              testID="me-saved"
               accessibilityLiveRegion="polite"
-              style={
-                note === "saved"
-                  ? [text.secondary, { color: color.doneInk }]
-                  : text.attention
-              }
+              style={[text.secondary, { color: color.doneInk }]}
             >
-              {note === "saved" ? t.me.saved : t.me.saveFailed}
+              {t.me.saved}
             </Text>
+          )}
+          {/* No answer came: nothing is known to be wrong. */}
+          {note === "failed" && (
+            <Notice flag testID="me-failed" accessibilityLiveRegion="polite">
+              {t.me.saveFailed}
+            </Notice>
           )}
 
           {/* Shift reminders are always on; the phone's own refusal is the one way off. */}
           {reminders.refused && (
-            <Text testID="reminders-refused" style={text.attention}>
+            <Notice flag testID="reminders-refused">
               {t.reminders.refused}
-            </Text>
+            </Notice>
           )}
 
           {pairs.key !== null && (
-            <>
-              <Text style={text.label}>
-                {t.biometric.meLabel(t.biometric.names[biometrics.name])}
-              </Text>
+            <Labelled label={t.biometric.meLabel(t.biometric.names[biometrics.name])}>
               <Pair>
                 {pairs.key.map(({ value, selected }) => (
                   <Side key={value}>
@@ -428,34 +425,30 @@ export default function Me() {
               </Pair>
               <Text style={text.secondary}>{t.biometric.meHelp}</Text>
               {keyFailed && (
-                <Text testID="biometric-me-failed" style={text.attention}>
-                  {t.biometric.failed}
-                </Text>
+                <Notice testID="biometric-me-failed">{t.biometric.failed}</Notice>
               )}
-            </>
+            </Labelled>
           )}
 
           {locationRowShown && (
-            <>
-              <Text style={text.label}>{t.locationPage.title}</Text>
-              <Text testID="location-me-help" style={text.secondary}>
+            <Labelled label={t.locationPage.title}>
+              <Notice flag testID="location-me-help">
                 {t.locationPage.meHelp}
-              </Text>
+              </Notice>
               <Button
                 testID="location-me-open"
                 kind="secondary"
                 label={t.locationPage.meOpen}
                 onPress={() => router.push("/location-page")}
               />
-            </>
+            </Labelled>
           )}
 
           {/* The clock by notification: a worker's only, and the office's to turn on and
               off. One line says where it stands; turned on and not set up on this phone,
               the way to its page, greyed with its reason where the page cannot help yet. */}
           {arrival.status.shown && (
-            <>
-              <Text style={text.label}>{t.arrival.title}</Text>
+            <Labelled label={t.arrival.title}>
               <Text testID={`arrival-me-${arrival.status.state}`} style={text.secondary}>
                 {arrival.status.state === "on"
                   ? t.arrival.me.on
@@ -486,13 +479,13 @@ export default function Me() {
                   />
                 </>
               )}
-            </>
+            </Labelled>
           )}
 
           {unsent > 0 && (
-            <Text testID="sign-out-unsent" style={text.attention}>
+            <Notice flag testID="sign-out-unsent">
               {t.me.unsentKept(unsent)}
-            </Text>
+            </Notice>
           )}
           <Button
             testID="sign-out"
@@ -521,7 +514,7 @@ export default function Me() {
               {t.me.testReportSent}
             </Text>
           )}
-        </ScrollView>
+        </Page>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -530,7 +523,6 @@ export default function Me() {
 const styles = StyleSheet.create({
   room: { flex: 1 },
   fill: { flex: 1 },
-  page: { gap: space[3], paddingBottom: space[6] },
   input: {
     minHeight: size.target,
     paddingHorizontal: space[3],
@@ -542,9 +534,6 @@ const styles = StyleSheet.create({
     fontSize: type.body.fontSize,
   },
   build: { textAlign: "center" },
-  // The person's name, large on the navy band.
-  heroName: { ...(type.display as TextStyle), color: color.onAction },
-  field: { gap: space[3] },
   // Greyed, so it reads as locked: a grey fill, a hairline in place of a control's navy
   // edge, and the secondary ink (above 4.5:1 on the fill).
   readOnly: {

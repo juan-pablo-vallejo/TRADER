@@ -256,16 +256,27 @@ describe("an admin's own details", () => {
 });
 
 describe("the day's counts on an admin's band", () => {
-  const labels = { working: "On the clock", late: "Late", expected: "Expected" };
+  const said = (counts: Parameters<typeof bandCounts>[0]) =>
+    bandCounts(counts, en.crew.status)?.map(({ value, word }) => `${value} ${word}`);
 
   it("are who is on the clock, a break among them, who is late and who is expected", () => {
-    expect(bandCounts({ working: 2, break: 1, late: 1, expected: 4 }, labels)).toBe(
-      "3 On the clock · 1 Late · 4 Expected",
-    );
+    const counts = { working: 2, break: 1, late: 1, expected: 4, done: 0 };
+    expect(said(counts)).toEqual(["3 On the clock", "1 Late", "4 Expected"]);
   });
 
-  it("are nothing before the day's answer has come", () => {
-    expect(bandCounts(null, labels)).toBeUndefined();
+  it("keep the first three at nought, and count who is done once anybody is", () => {
+    const none = { working: 0, break: 0, late: 0, expected: 0, done: 0 };
+    expect(said(none)).toEqual(["0 On the clock", "0 Late", "0 Expected"]);
+    expect(said({ ...none, done: 2 })).toEqual([
+      "0 On the clock",
+      "0 Late",
+      "0 Expected",
+      "2 Done",
+    ]);
+  });
+
+  it("are not known before the day's answer has come", () => {
+    expect(bandCounts(null, en.crew.status)).toBeNull();
   });
 });
 
@@ -311,7 +322,7 @@ describe("the card over an admin's screen that could not be read", () => {
   // Intl writes a no-break space before "PM", and the catalogs hold a time to one line.
   const words = (language: "en" | "es", at: number | null, refused: boolean) => {
     const t = language === "en" ? en : es;
-    return cardWords(
+    const { first, rest } = cardWords(
       {
         refused,
         at,
@@ -321,7 +332,8 @@ describe("the card over an admin's screen that could not be read", () => {
         nothing: t.adminToday.offline,
       },
       t,
-    ).replace(/[\u00a0\u202f]/g, " ");
+    );
+    return (first === null ? rest : `${first} ${rest}`).replace(/[\u00a0\u202f]/g, " ");
   };
 
   it("blames the connection when there was no answer, as of when it was read", () => {

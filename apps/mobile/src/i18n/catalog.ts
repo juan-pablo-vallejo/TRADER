@@ -96,6 +96,7 @@ export type Catalog = {
   kept: {
     // Under a button that changes something, greyed while the office is not reached.
     needsConnection: string;
+    // After sync.offline, "No connection."
     asOf: (time: string) => string;
     asOfDay: (day: string, time: string) => string;
     // The same where the server refused the sign-in, above the button that signs in again.
@@ -152,8 +153,9 @@ export type Catalog = {
   // invoices). What an invoice itself says (its lines) is the office's English.
   invoices: {
     title: string;
-    // The band's fact: the office's figures above its list.
-    outstanding: (amount: string) => string;
+    // The band's fact: the office's figures above its list. The first is the word after the
+    // sum, which stands apart as a figure.
+    outstanding: string;
     overdue: (amount: string) => string;
     nothingOwed: string;
     offline: string;
@@ -371,7 +373,9 @@ export type Catalog = {
   sync: {
     upToDate: string;
     unsent: (count: number) => string;
+    // With no connection, and what follows it while an entry waits here.
     offline: string;
+    keptHere: string;
     working: string;
     paused: string;
     readOnly: string;
@@ -415,13 +419,14 @@ export type Catalog = {
     next: (day: string, time: string, job: string) => string;
     nextToday: string;
     noNext: string;
+    // How old an answer is, here and on an admin's pages (ui/age-line.tsx): the age itself
+    // is held to one line.
     updated: (age: string) => string;
     never: string;
     // An old schedule: a connection checks it or, where the server refused the sign-in,
     // signing in again.
     stale: string;
     staleSignIn: string;
-    refresh: string;
     // Each list's heading names its span, once.
     shifts: string;
     empty: string;
@@ -435,7 +440,8 @@ export type Catalog = {
     // A day's total beside its name.
     dayTotal: (hours: string) => string;
     // Why the office may look at an entry, in words, each led by the office's own name for
-    // the flag (apps/web/src/app/i18n, reasonTags), so both sides say the same word;
+    // the flag (apps/web/src/app/i18n, reasonTags), so both sides say the same word. All but
+    // `offline`: the office's tag says the entry was sent later, and this one why.
     // `unscheduled` is above.
     flags: {
       offline: string;
@@ -534,7 +540,6 @@ export type Catalog = {
     title: string;
     offline: string;
     empty: string;
-    refresh: string;
     byPerson: string;
     byJob: string;
     status: {

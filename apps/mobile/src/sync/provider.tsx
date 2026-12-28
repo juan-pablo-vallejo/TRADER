@@ -45,7 +45,15 @@ import {
 } from "./engine";
 import { createFailureLog, hearing } from "./failures";
 import { createReconnect, reachable } from "./network";
-import { attentionNews, skewStands, stampsOn, waiting } from "./today";
+import {
+  attentionNews,
+  checkedStands,
+  heldWords,
+  skewStands,
+  stampsOn,
+  waiting,
+  type Waiting,
+} from "./today";
 import type { OutboxRecord, Snapshot, Transport } from "./types";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
@@ -56,8 +64,9 @@ type Value = {
   clock: ClockState;
   // The last cycle's outcome; null before the first one ends.
   last: CycleResult | null;
-  // How far this phone's clock is off, as a push last said (today.ts, skewStands).
-  skewMs: number | null;
+  // Where this phone's entries stand (today.ts, waiting): one answer for the chip of every
+  // tab and for the update screen's count.
+  where: Waiting;
   syncing: boolean;
   // The server would not take this session: sign in again; the records are kept.
   refused: boolean;
@@ -91,6 +100,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [refused, setRefused] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
   const [taken, setTaken] = useState(false);
+  const [checked, setChecked] = useState(false);
   const signedIn = session !== null && session !== undefined;
 
   const refresh = useCallback(async () => {
@@ -190,6 +200,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
       },
       { now: Date.now, endedWell },
+      () => {
+        // The end of a session's last cycle is no check of the next one's.
+        if (!ended.aborted) setChecked(true);
+      },
     );
     return askedInFront(syncer, inFront);
   }, [signedIn, session, ended, heard, refresh, replied]);
@@ -203,6 +217,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setSkewMs(null);
       setRefused(false);
       setTaken(false);
+      setChecked(false);
       return;
     }
     void refresh();
@@ -248,24 +263,32 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     [snapshot, records],
   );
 
-  // The chip's turn to Needs attention, said once as it turns.
-  const news = attentionNews(
-    waiting({ data: snapshot?.data ?? null, records, last, skewMs, syncing, refused }),
+  const where = useMemo(
+    () =>
+      waiting({
+        data: snapshot?.data ?? null,
+        records,
+        last,
+        skewMs,
+        syncing,
+        refused,
+        asks: request !== null,
+        checked,
+      }),
+    [snapshot, records, last, skewMs, syncing, refused, request, checked],
   );
+  // Carried from what the chip says now to what it says next (today.ts, checkedStands).
+  if (request !== null && checkedStands(checked, where) !== checked) setChecked(true);
+
+  // The chip's turn to Needs attention, said once as it turns.
+  const news = attentionNews(where);
   const told = useRef(news);
-  const admin = snapshot?.data.me.role === "admin";
   useEffect(() => {
     if (news !== null && news !== told.current) {
-      const s = strings.current.sync;
+      const s = strings.current;
       felt("error");
       announce(
-        {
-          // An admin has no entries to send: said as their screens' card says it.
-          sign_in: admin ? strings.current.today.nothingLoaded.signIn : s.signInAgain,
-          paused: s.paused,
-          update: s.updateRequired,
-          wrong_clock: s.wrongClock,
-        }[news],
+        news === "wrong_clock" ? s.sync.wrongClock : heldWords(news, where.unsent, s),
       );
     }
     told.current = news;
@@ -297,7 +320,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       records,
       clock: state,
       last,
-      skewMs,
+      where,
       syncing,
       refused,
       online,
@@ -311,7 +334,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       records,
       state,
       last,
-      skewMs,
+      where,
       syncing,
       refused,
       online,

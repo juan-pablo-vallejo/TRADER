@@ -2,6 +2,9 @@
 // clock, whatever zone the phone is in: it is the clock the schedule is written on.
 import type { Catalog } from "./i18n/catalog";
 
+// A space no line breaks at; alone, it holds an empty line open.
+export const NBSP = String.fromCharCode(0xa0);
+
 // A time of day on a 12-hour clock in both languages, as the office writes it: "2:30 PM",
 // "2:30 p. m.".
 export function timeOfDay(instant: Date, timeZone: string, language: string): string {

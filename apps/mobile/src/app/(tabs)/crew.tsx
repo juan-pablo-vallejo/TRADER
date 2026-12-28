@@ -8,7 +8,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import {
   compareNames,
-  CREW_STATUSES,
   crewCounts,
   crewStatus,
   type CrewStatus,
@@ -19,13 +18,13 @@ import {
 import * as Crypto from "expo-crypto";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 
-import { READS, type Write } from "../../admin/kept";
+import { bandCounts, READS, type Write } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
 import { announce, felt } from "../../feedback";
-import { age, dayName, duration, wallTime } from "../../format";
-import { useSpeech, useStrings } from "../../i18n";
+import { dayName, duration, wallTime } from "../../format";
+import { useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { currentFix } from "../../location";
 import {
@@ -45,16 +44,16 @@ import {
 import { CYCLE_MS } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import { mapsLink } from "../../sync/today";
-import { border, color, size, space, icon } from "../../theme";
-import { AddShiftForm } from "../../ui/add-shift";
-import { Choice, Pill, TimeStepper } from "../../ui/choice";
-import { Button, Pair, Screen, Side, text } from "../../ui/controls";
-import { KeptOffline } from "../../ui/kept-offline";
-import { Sheet } from "../../ui/sheet";
-import { Band } from "../../ui/band";
-import { Toast, type ToastState } from "../../ui/toast";
 import { useLayout } from "../../layout";
-import { Press } from "../../ui/press";
+import { color, icon, space } from "../../theme";
+import { AddShiftForm } from "../../ui/add-shift";
+import { AdminBand, AdminHead, Figures } from "../../ui/admin-band";
+import { Choice, Pill, TimeStepper } from "../../ui/choice";
+import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
+import { Notice } from "../../ui/notice";
+import { Card, Chevron, Row } from "../../ui/rows";
+import { Sheet } from "../../ui/sheet";
+import { Toast, type ToastState } from "../../ui/toast";
 import { Text } from "../../ui/text";
 import { WhatsAppButton } from "../../ui/whatsapp-button";
 
@@ -82,11 +81,7 @@ const TONE: Record<
   working: { ink: color.activeInk, tint: color.activeTint, icon: "time" },
   // A break: the pause mark and the neutral tone, as a worker's Today draws it.
   break: { ink: color.neutralInk, tint: color.neutralTint, icon: "pause-circle" },
-  late: {
-    ink: color.attentionInk,
-    tint: color.attentionTint,
-    icon: "alert-circle-outline",
-  },
+  late: { ink: color.attentionInk, tint: color.attentionTint, icon: "flag" },
   expected: { ink: color.neutralInk, tint: color.neutralTint, icon: "hourglass-outline" },
   done: { ink: color.doneInk, tint: color.doneTint, icon: "checkmark-circle-outline" },
 };
@@ -114,12 +109,9 @@ function StatusPill({
 
 export default function CrewTab() {
   const { t, language } = useStrings();
-  const speech = useSpeech();
   // From a large text size a status goes under the name it belongs to: beside it, the
   // pill takes the row and the name is pressed to a letter a line (layout.ts).
-  const layout = useLayout();
-  const stacked = layout.text !== "default";
-  const huge = layout.text === "huge";
+  const stacked = useLayout().text !== "default";
   // A shift's hours as Today and Week write them, on a line of their own under the job's
   // name: the catalog's one range, which breaks only between its two times.
   const timeRange = (start: string, end: string): string =>
@@ -315,9 +307,9 @@ export default function CrewTab() {
     announce(problemText(p));
   };
   const said = problem !== null && (
-    <Text testID="crew-problem" style={text.attention} accessibilityRole="alert">
+    <Notice flag={problem === "unknown"} testID="crew-problem" accessibilityRole="alert">
       {problemText(problem)}
-    </Text>
+    </Notice>
   );
   const jobChoices =
     openJobs.length === 0 ? (
@@ -342,19 +334,17 @@ export default function CrewTab() {
     index: number,
     prefix: string,
   ) => (
-    <Press
+    <Row
       key={`${prefix}-${person.person.id}`}
       testID={`${prefix}-${index}`}
       accessibilityRole="button"
-      accessibilityLanguage={speech}
       accessibilityLabel={`${person.person.name}, ${statusLabel(status)}, ${line(person)}`}
       onPress={() => {
         setNote(null);
         setOpen({ kind: "person", id: person.person.id });
       }}
-      style={styles.row}
     >
-      <View style={styles.fill}>
+      <View style={[styles.fill, stacked && styles.stacked]}>
         {/* The name's own id: at the largest text a row can be taller than the screen, and
             a flow taps the name, which is always in view, not the row's middle. */}
         <Text testID={`${prefix}-${index}-name`} style={text.bodyStrong}>
@@ -376,8 +366,8 @@ export default function CrewTab() {
           testID={`${prefix}-${index}-${status}`}
         />
       )}
-      <Ionicons name="chevron-forward" size={icon.line} color={color.inkSecondary} />
-    </Press>
+      <Chevron />
+    </Row>
   );
 
   // What the one sheet is showing: nothing when its person or jobsite left the answer.
@@ -401,82 +391,59 @@ export default function CrewTab() {
   };
   const sheet = open === null ? null : sheets[open.kind];
 
+  const head = { name: "crew", kept, onRefresh: () => void kept.refresh() };
+  const figures = <Figures name="crew" figures={bandCounts(counts, t.crew.status)} />;
+
   return (
-    // The counts stand right under the band, each with its mark: the band carries the
-    // title alone here.
-    <Screen testID="crew" band={<Band title={t.crew.title} />}>
-      <ScrollView contentContainerStyle={styles.page}>
-        {/* The counts first, the main fact; then how fresh they are with a small Check now
-            beside it, as Week has. "On the clock" counts a person on a break too, as the
-            office's Today counts it; the break is also counted on its own. */}
-        {crew !== null && counts !== null && (
-          <View style={styles.counts}>
-            {CREW_STATUSES.map((status) => (
-              <StatusPill
-                key={status}
-                status={status}
-                testID={`crew-count-${status}`}
-                label={`${status === "working" ? counts.working + counts.break : counts[status]} ${statusLabel(status)}`}
-              />
-            ))}
-          </View>
-        )}
-        {/* At the largest text the button goes under its line, as on Week (layout.ts). */}
-        <View style={huge ? styles.ageStack : styles.age}>
-          {/* With no connection the card below says how old the answer kept is. */}
-          <Text testID="crew-age" style={[text.secondary, !huge && styles.fill]}>
-            {crew !== null
-              ? t.week.updated(age(Math.max(0, now - crew.asOf.getTime()), t.age))
-              : kept.failed
-                ? ""
-                : t.loading}
-          </Text>
-          <Button
-            testID="crew-refresh"
-            kind="secondary"
-            label={kept.reading ? t.sync.checking : t.crew.refresh}
-            disabled={kept.reading}
-            onPress={() => void kept.refresh()}
-          />
-        </View>
-        {kept.failed && (
-          <KeptOffline
-            testID="crew-offline"
-            at={kept.at}
-            timeZone={zone}
-            nothing={t.crew.offline}
-          />
-        )}
+    <Screen
+      testID="crew"
+      band={
+        <AdminBand {...head} title={t.crew.title}>
+          {figures}
+        </AdminBand>
+      }
+    >
+      <Page>
+        <AdminHead {...head} timeZone={zone} nothing={t.crew.offline}>
+          {figures}
+        </AdminHead>
         {crew !== null && (
           <>
             {crew.earlier.length > 0 && (
-              <View testID="crew-earlier" style={[styles.card, styles.attention]}>
-                <Text style={text.bodyStrong}>{t.crew.earlierTitle}</Text>
-                {crew.earlier.map((e, i) => {
-                  const chat = whatsAppLink(e.person.phone);
-                  return (
-                    <View key={e.person.id} style={styles.earlier}>
-                      <View style={styles.fill}>
-                        <Text style={text.bodyStrong}>{e.person.name}</Text>
-                        <Text style={text.secondary}>
-                          {t.crew.earlierRow(
-                            nameOf(e.jobId),
-                            dayName(e.sinceDay, language),
-                          )}
-                        </Text>
-                      </View>
-                      {chat !== null && (
-                        <WhatsAppButton
-                          testID={`crew-earlier-whatsapp-${i}`}
-                          spoken={t.crew.person.whatsAppSpoken(e.person.name)}
-                          onPress={() =>
-                            void Linking.openURL(chat).catch(() => undefined)
-                          }
-                        />
-                      )}
-                    </View>
-                  );
-                })}
+              <View testID="crew-earlier" style={styles.earlier}>
+                <View style={styles.earlierHead}>
+                  <Ionicons name="flag" size={icon.status} color={color.attentionInk} />
+                  <Text style={[text.label, styles.fill, styles.attention]}>
+                    {t.crew.earlierTitle}
+                  </Text>
+                </View>
+                <Card>
+                  {crew.earlier.map((e, i) => {
+                    const chat = whatsAppLink(e.person.phone);
+                    return (
+                      <Row key={e.person.id} style={styles.wraps}>
+                        <View style={styles.fill}>
+                          <Text style={text.bodyStrong}>{e.person.name}</Text>
+                          <Text style={text.secondary}>
+                            {t.crew.earlierRow(
+                              nameOf(e.jobId),
+                              dayName(e.sinceDay, language),
+                            )}
+                          </Text>
+                        </View>
+                        {chat !== null && (
+                          <WhatsAppButton
+                            testID={`crew-earlier-whatsapp-${i}`}
+                            spoken={t.crew.person.whatsAppSpoken(e.person.name)}
+                            onPress={() =>
+                              void Linking.openURL(chat).catch(() => undefined)
+                            }
+                          />
+                        )}
+                      </Row>
+                    );
+                  })}
+                </Card>
               </View>
             )}
 
@@ -497,70 +464,70 @@ export default function CrewTab() {
             </Pair>
 
             {crew.people.length === 0 && (
-              <Text testID="crew-empty" style={text.secondary}>
-                {t.crew.empty}
-              </Text>
+              <Card>
+                <Row>
+                  <Text testID="crew-empty" style={[text.body, styles.fill]}>
+                    {t.crew.empty}
+                  </Text>
+                </Row>
+              </Card>
             )}
 
             {view === "person" && crew.people.length > 0 && (
-              <View style={styles.list}>
+              <Card>
                 {crew.people.map((p, i) =>
                   personRow(p, crewStatus(p, minute), i, "crew-person"),
                 )}
-              </View>
+              </Card>
             )}
 
             {view === "job" &&
               groups.map((g, i) => (
-                <Press
-                  key={g.job.id}
-                  testID={`crew-job-${i}`}
-                  accessibilityRole="button"
-                  accessibilityLanguage={speech}
-                  accessibilityLabel={[
-                    g.job.name,
-                    ...[...g.here, ...g.scheduled].map(
-                      ({ person, status }) =>
-                        `${person.person.name}, ${statusLabel(status)}`,
-                    ),
-                  ].join(", ")}
-                  onPress={() => {
-                    setNote(null);
-                    setOpen({ kind: "job", id: g.job.id });
-                  }}
-                  style={styles.card}
-                >
-                  <View style={styles.jobHead}>
-                    {/* Its own id, as a person row's name has: a flow taps it, never the
-                        middle of a card that can be taller than the screen. */}
-                    <Text
-                      testID={`crew-job-${i}-name`}
-                      style={[text.bodyStrong, styles.fill]}
-                    >
-                      {g.job.name}
-                    </Text>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={icon.line}
-                      color={color.inkSecondary}
-                    />
-                  </View>
-                  {[...g.here, ...g.scheduled].map(({ person, status }) => (
-                    <View
-                      key={person.person.id}
-                      style={stacked ? styles.jobPersonStacked : styles.jobPerson}
-                    >
-                      <Text style={[text.body, !stacked && styles.fill]}>
-                        {person.person.name}
+                <Card key={g.job.id}>
+                  <Row
+                    testID={`crew-job-${i}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={[
+                      g.job.name,
+                      ...[...g.here, ...g.scheduled].map(
+                        ({ person, status }) =>
+                          `${person.person.name}, ${statusLabel(status)}`,
+                      ),
+                    ].join(", ")}
+                    onPress={() => {
+                      setNote(null);
+                      setOpen({ kind: "job", id: g.job.id });
+                    }}
+                    style={styles.job}
+                  >
+                    <View style={styles.jobHead}>
+                      {/* Its own id, as a person row's name has: a flow taps it, never the
+                          middle of a card that can be taller than the screen. */}
+                      <Text
+                        testID={`crew-job-${i}-name`}
+                        style={[text.bodyStrong, styles.fill]}
+                      >
+                        {g.job.name}
                       </Text>
-                      <StatusPill
-                        status={status}
-                        label={statusLabel(status)}
-                        testID={`crew-job-${i}-${status}`}
-                      />
+                      <Chevron />
                     </View>
-                  ))}
-                </Press>
+                    {[...g.here, ...g.scheduled].map(({ person, status }) => (
+                      <View
+                        key={person.person.id}
+                        style={stacked ? styles.jobPersonStacked : styles.jobPerson}
+                      >
+                        <Text style={[text.body, !stacked && styles.fill]}>
+                          {person.person.name}
+                        </Text>
+                        <StatusPill
+                          status={status}
+                          label={statusLabel(status)}
+                          testID={`crew-job-${i}-${status}`}
+                        />
+                      </View>
+                    ))}
+                  </Row>
+                </Card>
               ))}
 
             {/* The screen's main button. With no connection, or a sign-in the server
@@ -578,7 +545,7 @@ export default function CrewTab() {
             )}
           </>
         )}
-      </ScrollView>
+      </Page>
       <Toast toast={toast} onClose={dismiss} />
 
       {/* One sheet, whose content changes: two modals trading places do not both show. */}
@@ -610,18 +577,19 @@ export default function CrewTab() {
                 <Text testID="person-hours" style={text.body}>
                   {t.today.hoursToday(duration(workedNow(opened)))}
                 </Text>
-                <Text style={text.label}>{t.crew.person.shifts}</Text>
-                {opened.shifts.length === 0 ? (
-                  <Text testID="person-no-shifts" style={text.secondary}>
-                    {t.crew.person.noShifts}
-                  </Text>
-                ) : (
-                  opened.shifts.map((s, i) => (
-                    <Text key={s.id} testID={`person-shift-${i}`} style={text.body}>
-                      {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end)}`}
+                <Labelled label={t.crew.person.shifts}>
+                  {opened.shifts.length === 0 ? (
+                    <Text testID="person-no-shifts" style={text.secondary}>
+                      {t.crew.person.noShifts}
                     </Text>
-                  ))
-                )}
+                  ) : (
+                    opened.shifts.map((s, i) => (
+                      <Text key={s.id} testID={`person-shift-${i}`} style={text.body}>
+                        {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end)}`}
+                      </Text>
+                    ))
+                  )}
+                </Labelled>
                 {whatsAppLink(opened.person.phone) === null ? (
                   <Text testID="person-no-phone" style={text.secondary}>
                     {t.crew.person.noPhone}
@@ -689,8 +657,7 @@ export default function CrewTab() {
                 <Text testID="move-from" style={text.body}>
                   {t.crew.form.moveFrom(wallTime(minute, language))}
                 </Text>
-                <Text style={text.label}>{t.crew.form.job}</Text>
-                {jobChoices}
+                <Labelled label={t.crew.form.job}>{jobChoices}</Labelled>
                 {covering !== null ? (
                   // The new shift takes the end of the one they are on: said, not asked.
                   <Text testID="move-end-kept" style={text.body}>
@@ -729,44 +696,49 @@ export default function CrewTab() {
           <>
             {open?.kind === "job" && openedJob !== null && (
               <>
-                <Text style={text.label}>{t.crew.job.here}</Text>
-                {openedJob.here.length === 0 ? (
-                  <Text testID="job-nobody" style={text.secondary}>
-                    {t.crew.job.nobodyHere}
-                  </Text>
-                ) : (
-                  openedJob.here.map(({ person, status }, i) =>
-                    personRow(person, status, i, "job-here"),
-                  )
-                )}
-                {openedJob.scheduled.length > 0 && (
-                  <>
-                    <Text style={text.label}>{t.crew.job.scheduled}</Text>
-                    {openedJob.scheduled.map(({ person, status }, i) =>
-                      personRow(person, status, i, "job-scheduled"),
-                    )}
-                  </>
-                )}
-                <Text style={text.label}>{t.today.job.address}</Text>
-                {openedJob.job.address === null ? (
-                  <Text style={text.secondary}>{t.today.job.noAddress}</Text>
-                ) : (
-                  <>
-                    <Text testID="crew-job-address" style={text.body} selectable>
-                      {openedJob.job.address}
+                <Labelled label={t.crew.job.here}>
+                  {openedJob.here.length === 0 ? (
+                    <Text testID="job-nobody" style={text.secondary}>
+                      {t.crew.job.nobodyHere}
                     </Text>
-                    <Button
-                      testID="crew-job-maps"
-                      kind="secondary"
-                      label={t.today.job.openMaps}
-                      onPress={() =>
-                        void Linking.openURL(
-                          mapsLink(openedJob.job.address!, Platform.OS),
-                        ).catch(() => undefined)
-                      }
-                    />
-                  </>
+                  ) : (
+                    <Card flat>
+                      {openedJob.here.map(({ person, status }, i) =>
+                        personRow(person, status, i, "job-here"),
+                      )}
+                    </Card>
+                  )}
+                </Labelled>
+                {openedJob.scheduled.length > 0 && (
+                  <Labelled label={t.crew.job.scheduled}>
+                    <Card flat>
+                      {openedJob.scheduled.map(({ person, status }, i) =>
+                        personRow(person, status, i, "job-scheduled"),
+                      )}
+                    </Card>
+                  </Labelled>
                 )}
+                <Labelled label={t.today.job.address}>
+                  {openedJob.job.address === null ? (
+                    <Text style={text.secondary}>{t.today.job.noAddress}</Text>
+                  ) : (
+                    <>
+                      <Text testID="crew-job-address" style={text.body} selectable>
+                        {openedJob.job.address}
+                      </Text>
+                      <Button
+                        testID="crew-job-maps"
+                        kind="secondary"
+                        label={t.today.job.openMaps}
+                        onPress={() =>
+                          void Linking.openURL(
+                            mapsLink(openedJob.job.address!, Platform.OS),
+                          ).catch(() => undefined)
+                        }
+                      />
+                    </>
+                  )}
+                </Labelled>
                 <Text
                   testID={
                     openedJob.job.location === null ? "job-not-located" : "job-located"
@@ -828,39 +800,16 @@ export default function CrewTab() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { gap: space[4], paddingBottom: space[6] },
-  counts: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
-  card: {
-    gap: space[2],
-    padding: space[4],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-  },
-  attention: { borderColor: color.attentionInk },
+  // A status under the name is as wide as its words, never the row.
+  stacked: { alignItems: "flex-start" },
+  attention: { color: color.attentionInk },
+  earlier: { gap: space[2] },
+  earlierHead: { flexDirection: "row", gap: space[2] },
   // The button's logo grows with the text: where it no longer fits beside the name it goes
   // under it.
-  earlier: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: space[3],
-  },
-  age: { flexDirection: "row", alignItems: "center", gap: space[3] },
-  ageStack: { gap: space[3] },
-  list: { gap: space[2] },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space[2],
-    minHeight: size.primary,
-    padding: space[3],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-  },
+  wraps: { flexWrap: "wrap" },
+  // A job's own line, then a line a person.
+  job: { flexDirection: "column", alignItems: "stretch" },
   jobHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
   jobPerson: { flexDirection: "row", alignItems: "center", gap: space[2] },
   jobPersonStacked: { alignItems: "flex-start", gap: space[1] },

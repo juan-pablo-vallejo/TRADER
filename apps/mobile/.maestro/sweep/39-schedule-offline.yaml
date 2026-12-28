@@ -10,16 +10,13 @@ appId: app.jpteq.trader
           visible:
             id: "schedule"
           timeout: 10000
-# The kept week is read again on Check now, which fails and puts the card up. It stands under
-# the days, below a small phone's foot at the largest text: from the page's top, down to it.
+# The kept week is read again on Check now, which fails and puts the card up. It stands at the
+# right end of the band's title or, at the largest text, first on the page: from the page's
+# top a plain tap finds it.
 - runFlow:
     file: scroll-top.yaml
     env:
       SHEET: none
-- scrollUntilVisible:
-    element:
-      id: "schedule-refresh"
-    centerElement: true
 - tapOn:
     id: "schedule-refresh"
 - extendedWaitUntil:

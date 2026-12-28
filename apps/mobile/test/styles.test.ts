@@ -5,7 +5,12 @@
 //   1 as a flex weight, are not sizes.
 // - No Text, TextInput or Pressable taken from react-native outside src/ui/: the app's own
 //   pieces carry its font, its voice and its 48-point target.
+// - Every control is the one Press (ui/press.tsx), so each shows a press and wears the
+//   focus ring; a sheet's shade is no control, and no screen reader stops on it.
+// - A page scrolls with its margins inside (ui/controls.tsx, Page; a sheet's own scroll and
+//   sign-in's the same): outside them the sides of a focus ring and a card's lift are cut.
 // - No Dimensions.get: a screen asks layout.ts, which follows the window as it changes.
+// - A style never changes a word's case: it is read as the catalogs write it.
 // - Every radio, checkbox, switch and tab says its state to a screen reader.
 // - What a person only reads is text, and no field: one that wraps keeps a drag that starts
 //   on it, on an iPhone, and the page stays still.
@@ -43,6 +48,7 @@ describe("the phone's styles", () => {
       if (file === "theme.ts") continue;
       expect([file, numbers(source)]).toEqual([file, []]);
       expect([file, [...source.matchAll(COLOUR)].map((m) => m[1])]).toEqual([file, []]);
+      expect([file, source.includes("hairlineWidth")]).toEqual([file, false]);
     }
   });
 
@@ -59,9 +65,34 @@ describe("the phone's styles", () => {
     }
   });
 
+  // The files that draw an element, by its tag.
+  const drawing = (tag: string): string[] =>
+    sources
+      .filter(([, source]) => new RegExp(`<${tag}\\b`).test(source))
+      .map(([file]) => file)
+      .sort();
+
+  it("draws every control through the one Press", () => {
+    expect(drawing("Pressable")).toEqual(["ui/press.tsx", "ui/sheet.tsx"]);
+  });
+
+  it("scrolls a page with its margins inside", () => {
+    expect(drawing("ScrollView")).toEqual([
+      "ui/controls.tsx",
+      "ui/phone-sign-in.tsx",
+      "ui/sheet.tsx",
+    ]);
+  });
+
   it("reads the window through layout.ts, never Dimensions.get", () => {
     for (const [file, source] of sources) {
       expect([file, source.includes("Dimensions.get")]).toEqual([file, false]);
+    }
+  });
+
+  it("shows every word in the case it is written in", () => {
+    for (const [file, source] of sources) {
+      expect([file, source.includes("textTransform")]).toEqual([file, false]);
     }
   });
 

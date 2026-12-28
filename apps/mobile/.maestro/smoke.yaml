@@ -43,7 +43,7 @@ appId: app.jpteq.trader
     id: "job-card"
 - takeScreenshot: today-off-es
 - tapOn:
-    id: "sync-synced|sync-pending|sync-attention"
+    id: "sync-checking|sync-synced|sync-pending|sync-attention"
 - assertVisible:
     id: "sync-now"
 - takeScreenshot: today-chip-sheet-es

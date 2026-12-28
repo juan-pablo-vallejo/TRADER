@@ -56,20 +56,32 @@ export const lift = {
 // How far a style grows with the phone's text size, at most: past it a long word no longer
 // fits the smallest phone's line and breaks inside itself. Body text and labels to 2.3
 // times (more than WCAG's 200%), a heading (20 pt and up) to twice its size, so it is never
-// smaller than the text under it, display type (a band's title, a name set large) half again.
+// smaller than the text under it, display type (a band's title) half again.
 // A tab's word grows half again at most: an admin's five share a small phone's width, and the
 // bar grows by the same measure so the word is never squeezed out under its icon.
-export const grows = { body: 2.3, heading: 2, display: 1.5, tab: 1.5 } as const;
+// A mark grows with the words it leads until it is as large as they are.
+export const grows = {
+  body: 2.3,
+  heading: 2,
+  display: 1.5,
+  tab: 1.5,
+  mark: 1.7,
+} as const;
 
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24 } as const;
 
 export const size = {
   target: 48,
   primary: 56,
+  // A row of a list, at least.
+  row: 64,
   radiusCard: 8,
   radiusPrimary: 12,
   // A pill's ends: round at any height.
   radiusPill: 999,
+  // The chip under a title: round while its word keeps to one line, and with the word on two
+  // the corners still clear of it.
+  radiusChip: 32,
   // D'Sierra's mark above sign-in, on its rounded tile.
   mark: 72,
   radiusMark: 16,
@@ -78,14 +90,13 @@ export const size = {
 } as const;
 
 // An icon: beside a small word, a status word, a line of body text, a row's choice mark, a
-// control's own glyph, an empty state.
+// control's own glyph.
 export const icon = {
   small: 16,
   status: 18,
   line: 20,
   row: 22,
   control: 24,
-  large: 28,
 } as const;
 
 // A control's and a card's edge; and the ring a focused control wears, as wide as the gap
@@ -101,23 +112,20 @@ export const type = {
   body: { fontSize: 17, lineHeight: 24, fontWeight: "400" },
   bodyStrong: { fontSize: 17, lineHeight: 24, fontWeight: "600" },
   secondary: { fontSize: 15, lineHeight: 20, fontWeight: "400" },
-  // A screen's title on the navy band and a name set large: Bodoni Moda, as D'Sierra's
-  // wordmark and homepage headings are. The face draws its own weight; none is asked.
+  // A screen's title on the navy band: Bodoni Moda, as D'Sierra's wordmark and homepage
+  // headings are. The face draws its own weight; none is asked. Android draws nothing of a
+  // letter past its line, so its line also holds the tail of a "y" (ui/band.tsx).
   display: {
     fontSize: 30,
     lineHeight: 36,
     fontFamily: "BodoniModa_700Bold",
     fontWeight: "normal",
   },
+  displayAndroid: { lineHeight: 40 },
   // The running clock, the sign-in heading and the typed code: sizes no other text takes.
   timer: { fontSize: 56, lineHeight: 64, fontWeight: "600" },
   signInHeading: { fontSize: 32, lineHeight: 38 },
   code: { fontSize: 22, letterSpacing: 6 },
-  label: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
+  // What a group is, in words over it: a field, a card, a sheet's entries.
+  label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
 } as const;

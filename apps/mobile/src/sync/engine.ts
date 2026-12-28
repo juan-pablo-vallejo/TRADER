@@ -335,6 +335,8 @@ export const endedWell = (result: CycleResult): boolean =>
 export function createSyncer<T>(
   run: () => Promise<T>,
   recent?: { now: () => number; endedWell: (result: T) => boolean },
+  // Told as each cycle is over, however it went: answered, no connection, or thrown.
+  over: () => void = () => undefined,
 ) {
   let running: Promise<T> | null = null;
   let queued: Promise<T> | null = null;
@@ -365,6 +367,7 @@ export function createSyncer<T>(
       )
       .finally(() => {
         if (running === p) running = null;
+        over();
       });
     running = p;
     return p;

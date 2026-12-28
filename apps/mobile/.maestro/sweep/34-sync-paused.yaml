@@ -15,7 +15,7 @@ appId: app.jpteq.trader
               id: "sync-sheet"
           commands:
             - tapOn:
-                id: "sync-pending|sync-synced|sync-attention"
+                id: "sync-checking|sync-pending|sync-synced|sync-attention"
                 point: "15%,50%"
             - extendedWaitUntil:
                 visible:

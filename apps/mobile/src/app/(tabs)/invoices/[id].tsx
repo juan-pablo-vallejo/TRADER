@@ -26,7 +26,7 @@ import { File, Paths } from "expo-file-system";
 import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import {
   amountText,
@@ -56,11 +56,13 @@ import { signInRefused } from "../../../sync/failures";
 import { useSync } from "../../../sync/provider";
 import { border, color, icon, size, space } from "../../../theme";
 import { Choice } from "../../../ui/choice";
-import { Button, Screen, text } from "../../../ui/controls";
+import { Button, Labelled, Page, Part, Screen, text } from "../../../ui/controls";
 import { Field } from "../../../ui/field";
 import { InvoiceMarks } from "../../../ui/invoice-status";
 import { KeptOffline } from "../../../ui/kept-offline";
+import { Notice } from "../../../ui/notice";
 import { Press } from "../../../ui/press";
+import { Card, Row } from "../../../ui/rows";
 import { Sheet } from "../../../ui/sheet";
 import { Text } from "../../../ui/text";
 import { Toast, type ToastState } from "../../../ui/toast";
@@ -316,11 +318,16 @@ export default function InvoiceScreen() {
 
   const lastSent =
     invoice?.sends.filter((x) => x.outcome === "sent").at(-1)?.sentAt ?? null;
-  const said = (words: string | null, testID: string) =>
+  // Why it did not go through; or that no answer came, and then nothing is known to be wrong.
+  const said = (words: string | null, testID: string, why: string | null = null) =>
     words !== null && (
-      <Text testID={testID} style={text.attention} accessibilityRole="alert">
+      <Notice
+        flag={why === "failed" && !refused}
+        testID={testID}
+        accessibilityRole="alert"
+      >
         {words}
-      </Text>
+      </Notice>
     );
 
   return (
@@ -328,24 +335,16 @@ export default function InvoiceScreen() {
     // takes the banded frame, its band only the header's light status bar.
     <Screen testID="invoice" band={<StatusBar style="light" />}>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentContainerStyle={styles.page}>
+      <Page>
         {kept.failed && (
-          <>
-            <KeptOffline
-              testID="invoice-offline"
-              at={kept.at}
-              timeZone={zone}
-              nothing={s.invoiceOffline}
-            />
-            {/* The way to ask again, as the lists have it. */}
-            <Button
-              testID="invoice-refresh"
-              kind="secondary"
-              label={kept.reading ? t.sync.checking : t.crew.refresh}
-              disabled={kept.reading}
-              onPress={() => void kept.refresh()}
-            />
-          </>
+          <KeptOffline
+            name="invoice"
+            at={kept.at}
+            reading={kept.reading}
+            onRefresh={() => void kept.refresh()}
+            timeZone={zone}
+            nothing={s.invoiceOffline}
+          />
         )}
         {invoice === null && !kept.failed && (
           <Text style={text.secondary}>{t.loading}</Text>
@@ -415,71 +414,79 @@ export default function InvoiceScreen() {
               />
             )}
 
-            <View style={styles.card}>
-              <Text style={text.label}>{s.customer}</Text>
-              <Text style={text.body}>{invoice.customer.name}</Text>
-              <Text style={text.label}>{s.job}</Text>
-              <Text style={text.body}>{invoice.job.name}</Text>
-              {invoice.issuedAt !== null && (
-                <Text style={text.secondary}>
-                  {s.issuedOn(dayName(dayIn(invoice.issuedAt, zone), language))}
-                </Text>
-              )}
-              {invoice.dueOn !== null && (
-                <Text style={text.secondary}>
-                  {s.dueOn(dayName(invoice.dueOn, language))}
-                </Text>
-              )}
-            </View>
+            <Card>
+              <Row style={styles.lines}>
+                <Labelled label={s.customer}>
+                  <Text style={text.body}>{invoice.customer.name}</Text>
+                </Labelled>
+                <Labelled label={s.job}>
+                  <Text style={text.body}>{invoice.job.name}</Text>
+                </Labelled>
+                {invoice.issuedAt !== null && (
+                  <Text style={text.secondary}>
+                    {s.issuedOn(dayName(dayIn(invoice.issuedAt, zone), language))}
+                  </Text>
+                )}
+                {invoice.dueOn !== null && (
+                  <Text style={text.secondary}>
+                    {s.dueOn(dayName(invoice.dueOn, language))}
+                  </Text>
+                )}
+              </Row>
+            </Card>
 
             {/* The lines, in the office's English, with tax and total. */}
-            <Text style={text.heading} accessibilityRole="header">
-              {s.lines}
-            </Text>
-            <View style={styles.card}>
-              {invoice.lines.map((l, i) => (
-                <View key={l.id} testID={`invoice-line-${i}`} style={styles.line}>
-                  <View style={styles.fill}>
-                    <Text style={text.bodyStrong}>{l.description}</Text>
+            <Part title={s.lines}>
+              <Card>
+                {invoice.lines.map((l, i) => (
+                  <Row key={l.id} testID={`invoice-line-${i}`} style={styles.line}>
+                    <View style={styles.fill}>
+                      <Text style={text.bodyStrong}>{l.description}</Text>
+                      <Text style={[text.secondary, styles.figures]}>
+                        {s.lineOf(
+                          l.unit === null ? l.quantity : `${l.quantity} ${l.unit}`,
+                          cash(l.unitPriceCents),
+                        )}
+                      </Text>
+                    </View>
+                    <Text style={[text.body, styles.figures]}>{cash(l.amountCents)}</Text>
+                  </Row>
+                ))}
+                <Row style={styles.lines}>
+                  <View style={styles.sum}>
+                    <Text style={[text.secondary, styles.fill]}>{s.subtotal}</Text>
                     <Text style={[text.secondary, styles.figures]}>
-                      {s.lineOf(
-                        l.unit === null ? l.quantity : `${l.quantity} ${l.unit}`,
-                        cash(l.unitPriceCents),
-                      )}
+                      {cash(invoice.subtotalCents)}
                     </Text>
                   </View>
-                  <Text style={[text.body, styles.figures]}>{cash(l.amountCents)}</Text>
-                </View>
-              ))}
-              <View style={styles.sum}>
-                <Text style={[text.secondary, styles.fill]}>{s.subtotal}</Text>
-                <Text style={[text.secondary, styles.figures]}>
-                  {cash(invoice.subtotalCents)}
-                </Text>
-              </View>
-              <View style={styles.sum}>
-                <Text style={[text.secondary, styles.fill]}>{s.tax}</Text>
-                <Text style={[text.secondary, styles.figures]}>
-                  {cash(invoice.taxCents)}
-                </Text>
-              </View>
-              <View style={styles.sum}>
-                <Text style={[text.bodyStrong, styles.fill]}>{s.total}</Text>
-                <Text testID="invoice-total" style={[text.bodyStrong, styles.figures]}>
-                  {cash(invoice.totalCents)}
-                </Text>
-              </View>
-            </View>
+                  <View style={styles.sum}>
+                    <Text style={[text.secondary, styles.fill]}>{s.tax}</Text>
+                    <Text style={[text.secondary, styles.figures]}>
+                      {cash(invoice.taxCents)}
+                    </Text>
+                  </View>
+                  <View style={styles.sum}>
+                    <Text style={[text.bodyStrong, styles.fill]}>{s.total}</Text>
+                    <Text
+                      testID="invoice-total"
+                      style={[text.bodyStrong, styles.figures]}
+                    >
+                      {cash(invoice.totalCents)}
+                    </Text>
+                  </View>
+                </Row>
+              </Card>
+            </Part>
 
-            <Text style={text.heading} accessibilityRole="header">
-              {s.payments}
-            </Text>
-            <View style={styles.card}>
-              {invoice.payments.length === 0 ? (
-                <Text style={text.body}>{s.noPayments}</Text>
-              ) : (
-                invoice.payments.map((p, i) => (
-                  <View key={p.id} testID={`invoice-payment-${i}`} style={styles.entry}>
+            <Part title={s.payments}>
+              <Card>
+                {invoice.payments.length === 0 && (
+                  <Row>
+                    <Text style={[text.body, styles.fill]}>{s.noPayments}</Text>
+                  </Row>
+                )}
+                {invoice.payments.map((p, i) => (
+                  <Row key={p.id} testID={`invoice-payment-${i}`} style={styles.entry}>
                     <Text style={[text.body, styles.figures]}>
                       {s.paymentLine(
                         cash(
@@ -495,25 +502,25 @@ export default function InvoiceScreen() {
                         {p.reversesPaymentId !== null ? s.reversal : s.reversed}
                       </Text>
                     )}
-                  </View>
-                ))
-              )}
-            </View>
+                  </Row>
+                ))}
+              </Card>
+            </Part>
 
-            <Text style={text.heading} accessibilityRole="header">
-              {s.sends}
-            </Text>
-            <View style={styles.card}>
-              {invoice.sends.length === 0 ? (
-                <Text style={text.body}>
-                  {invoice.state === "void" ? s.neverSent : s.noSends}
-                </Text>
-              ) : (
-                invoice.sends.map((x, i) => {
+            <Part title={s.sends}>
+              <Card>
+                {invoice.sends.length === 0 && (
+                  <Row>
+                    <Text style={[text.body, styles.fill]}>
+                      {invoice.state === "void" ? s.neverSent : s.noSends}
+                    </Text>
+                  </Row>
+                )}
+                {invoice.sends.map((x, i) => {
                   const when = at(x.sentAt);
                   const went = x.outcome === "sent";
                   return (
-                    <View key={x.id} testID={`invoice-send-${i}`} style={styles.line}>
+                    <Row key={x.id} testID={`invoice-send-${i}`} style={styles.line}>
                       <Ionicons
                         name={went ? "checkmark-circle-outline" : "alert-circle-outline"}
                         size={icon.line}
@@ -522,14 +529,14 @@ export default function InvoiceScreen() {
                       <Text style={[text.body, styles.fill]}>
                         {(went ? s.sentTo : s.failedTo)(x.recipient, when.day, when.time)}
                       </Text>
-                    </View>
+                    </Row>
                   );
-                })
-              )}
-            </View>
+                })}
+              </Card>
+            </Part>
           </>
         )}
-      </ScrollView>
+      </Page>
       <Toast toast={toast} onClose={dismiss} />
 
       {/* One sheet, whose content changes: two modals trading places do not both show. */}
@@ -548,96 +555,100 @@ export default function InvoiceScreen() {
         {invoice !== null && open?.kind === "pay" && (
           <>
             <Text style={text.secondary}>{s.payExplain}</Text>
-            <Text style={text.label}>{s.amount}</Text>
-            <Field
-              testID="pay-amount"
-              accessibilityLabel={s.amount}
-              keyboardType="decimal-pad"
-              value={paid}
-              onChangeText={(next) => {
-                setPaid(next);
-                setPayProblem(null);
-              }}
-              style={[text.body, styles.field, styles.figures]}
-            />
-            {said(
-              payProblem === "bad_amount" || payProblem === "overpaid"
-                ? payWords(payProblem, invoice.owedCents)
-                : null,
-              "pay-amount-problem",
-            )}
-            <Text style={text.label}>{s.paidOn}</Text>
-            <View style={styles.stepper}>
-              <Press
-                testID="pay-day-earlier"
-                accessibilityRole="button"
-                accessibilityLabel={s.earlierDay}
-                onPress={() => {
-                  const next = paidOnStep(paidOn, -1, today);
-                  setPaidOn(next);
-                  announce(`${s.paidOn}: ${dayName(next, language)}`);
+            <Labelled label={s.amount}>
+              <Field
+                testID="pay-amount"
+                accessibilityLabel={s.amount}
+                keyboardType="decimal-pad"
+                value={paid}
+                onChangeText={(next) => {
+                  setPaid(next);
+                  setPayProblem(null);
                 }}
-                style={styles.step}
-              >
-                <Ionicons name="remove" size={icon.control} color={color.ink} />
-              </Press>
-              <Text
-                testID="pay-day"
-                style={[text.bodyStrong, styles.day]}
-                accessibilityLabel={`${s.paidOn}: ${dayName(paidOn, language)}`}
-              >
-                {paidOn === today ? `${t.schedule.today} · ` : ""}
-                {dayName(paidOn, language)}
-              </Text>
-              <Press
-                testID="pay-day-later"
-                accessibilityRole="button"
-                accessibilityLabel={s.laterDay}
-                accessibilityState={{ disabled: paidOn >= today }}
-                disabled={paidOn >= today}
-                onPress={() => {
-                  const next = paidOnStep(paidOn, 1, today);
-                  setPaidOn(next);
-                  announce(`${s.paidOn}: ${dayName(next, language)}`);
-                }}
-                style={[styles.step, paidOn >= today && styles.stepOff]}
-              >
-                <Ionicons
-                  name="add"
-                  size={icon.control}
-                  color={paidOn >= today ? color.muted : color.ink}
-                />
-              </Press>
-            </View>
-            <Text style={text.label}>{s.method}</Text>
-            {byLast && (
-              <Text testID="pay-last-method" style={text.secondary}>
-                {s.lastMethod(s.methods[method].toLocaleLowerCase(language))}
-              </Text>
-            )}
-            <View accessibilityRole="radiogroup" style={styles.choices}>
-              {METHODS.map((m) => (
-                <Choice
-                  key={m}
-                  testID={`pay-method-${m}`}
-                  label={s.methods[m]}
-                  chosen={method === m}
+                style={[text.body, styles.field, styles.figures]}
+              />
+              {said(
+                payProblem === "bad_amount" || payProblem === "overpaid"
+                  ? payWords(payProblem, invoice.owedCents)
+                  : null,
+                "pay-amount-problem",
+              )}
+            </Labelled>
+            <Labelled label={s.paidOn}>
+              <View style={styles.stepper}>
+                <Press
+                  testID="pay-day-earlier"
+                  accessibilityRole="button"
+                  accessibilityLabel={s.earlierDay}
                   onPress={() => {
-                    setMethod(m);
-                    setByLast(false);
+                    const next = paidOnStep(paidOn, -1, today);
+                    setPaidOn(next);
+                    announce(`${s.paidOn}: ${dayName(next, language)}`);
                   }}
-                />
-              ))}
-            </View>
-            <Text style={text.label}>{s.note}</Text>
-            <Field
-              testID="pay-note"
-              accessibilityLabel={s.note}
-              maxLength={500}
-              value={memo}
-              onChangeText={setMemo}
-              style={[text.body, styles.field]}
-            />
+                  style={styles.step}
+                >
+                  <Ionicons name="remove" size={icon.control} color={color.ink} />
+                </Press>
+                <Text
+                  testID="pay-day"
+                  style={[text.bodyStrong, styles.day]}
+                  accessibilityLabel={`${s.paidOn}: ${dayName(paidOn, language)}`}
+                >
+                  {paidOn === today ? `${t.schedule.today} · ` : ""}
+                  {dayName(paidOn, language)}
+                </Text>
+                <Press
+                  testID="pay-day-later"
+                  accessibilityRole="button"
+                  accessibilityLabel={s.laterDay}
+                  accessibilityState={{ disabled: paidOn >= today }}
+                  disabled={paidOn >= today}
+                  onPress={() => {
+                    const next = paidOnStep(paidOn, 1, today);
+                    setPaidOn(next);
+                    announce(`${s.paidOn}: ${dayName(next, language)}`);
+                  }}
+                  style={[styles.step, paidOn >= today && styles.stepOff]}
+                >
+                  <Ionicons
+                    name="add"
+                    size={icon.control}
+                    color={paidOn >= today ? color.muted : color.ink}
+                  />
+                </Press>
+              </View>
+            </Labelled>
+            <Labelled label={s.method}>
+              {byLast && (
+                <Text testID="pay-last-method" style={text.secondary}>
+                  {s.lastMethod(s.methods[method].toLocaleLowerCase(language))}
+                </Text>
+              )}
+              <View accessibilityRole="radiogroup" style={styles.choices}>
+                {METHODS.map((m) => (
+                  <Choice
+                    key={m}
+                    testID={`pay-method-${m}`}
+                    label={s.methods[m]}
+                    chosen={method === m}
+                    onPress={() => {
+                      setMethod(m);
+                      setByLast(false);
+                    }}
+                  />
+                ))}
+              </View>
+            </Labelled>
+            <Labelled label={s.note}>
+              <Field
+                testID="pay-note"
+                accessibilityLabel={s.note}
+                maxLength={500}
+                value={memo}
+                onChangeText={setMemo}
+                style={[text.body, styles.field]}
+              />
+            </Labelled>
             {said(
               payProblem !== null &&
                 payProblem !== "bad_amount" &&
@@ -645,6 +656,7 @@ export default function InvoiceScreen() {
                 ? payWords(payProblem, invoice.owedCents)
                 : null,
               "pay-problem",
+              payProblem,
             )}
             <Button
               testID="pay-save"
@@ -663,23 +675,28 @@ export default function InvoiceScreen() {
         {invoice !== null && open?.kind === "email" && (
           <>
             <Text style={text.secondary}>{s.emailExplain}</Text>
-            <Text style={text.label}>{s.sendTo}</Text>
-            <Field
-              testID="email-to"
-              accessibilityLabel={s.sendTo}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="off"
-              maxLength={254}
-              value={to}
-              onChangeText={(next) => {
-                setTo(next);
-                setSendProblem(null);
-              }}
-              style={[text.body, styles.field]}
-            />
-            {said(sendProblem === null ? null : sendWords(sendProblem), "email-problem")}
+            <Labelled label={s.sendTo}>
+              <Field
+                testID="email-to"
+                accessibilityLabel={s.sendTo}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                maxLength={254}
+                value={to}
+                onChangeText={(next) => {
+                  setTo(next);
+                  setSendProblem(null);
+                }}
+                style={[text.body, styles.field]}
+              />
+              {said(
+                sendProblem === null ? null : sendWords(sendProblem),
+                "email-problem",
+                sendProblem,
+              )}
+            </Labelled>
             <Button
               testID="email-send"
               label={busy ? s.sending : s.send}
@@ -701,20 +718,17 @@ export default function InvoiceScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { gap: space[4], paddingBottom: space[6] },
   head: { gap: space[2] },
   figures: { fontVariant: ["tabular-nums"] },
-  card: {
-    gap: space[2],
-    padding: space[4],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-  },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: space[2] },
+  lines: { flexDirection: "column", alignItems: "stretch" },
+  line: { alignItems: "flex-start" },
   sum: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  entry: { gap: space[1] },
+  entry: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    justifyContent: "center",
+    gap: space[1],
+  },
   field: {
     minHeight: size.target,
     paddingHorizontal: space[3],

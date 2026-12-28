@@ -12,12 +12,15 @@ apps/mobile/src/fonts.ts                 smoke                        all
 apps/mobile/src/motion.ts                smoke                        all
 apps/mobile/src/ui/text.tsx              smoke                        all
 apps/mobile/src/ui/band.tsx              smoke                        all
+apps/mobile/src/ui/band-frame.tsx        smoke,clock,crew,admin-schedule,admin-invoices all
 apps/mobile/src/ui/controls.tsx          smoke,clock                  all
 apps/mobile/src/ui/press.tsx             smoke,clock                  all
+apps/mobile/src/ui/rows.tsx              smoke,clock,crew,admin-schedule,admin-invoices all
 apps/mobile/src/ui/sheet.tsx             smoke,clock,crew,admin-invoices all
 apps/mobile/src/ui/field.tsx             sign-in-codes,add-email      all
 apps/mobile/src/ui/mark.tsx              smoke                        all
 apps/mobile/src/ui/fallback.tsx          not-found                    all
+apps/mobile/src/ui/notice.tsx            sign-in-refused,add-email,crew,admin-schedule,admin-invoices,schedule-refused,arrival-switch 26-sign-in-refused,27-add-email-refused,33-sync-refused
 apps/mobile/src/i18n/*                   smoke,sign-in-spanish        all
 apps/mobile/src/format.ts                smoke,clock                  all
 
@@ -25,6 +28,7 @@ apps/mobile/src/format.ts                smoke,clock                  all
 apps/mobile/src/app/_layout.tsx          smoke,not-found              all
 apps/mobile/src/app/index.tsx            smoke,sign-in-codes          00-start,01-sign-in
 apps/mobile/src/app/(tabs)/_layout.tsx   smoke,crew,admin-schedule    all
+apps/mobile/src/ui/update-required.tsx   smoke                        -
 apps/mobile/src/session.tsx              smoke,sign-in-codes,biometric,sign-in-ended -
 apps/mobile/src/token.ts                 smoke,sign-in-codes,biometric -
 apps/mobile/src/api.ts                   smoke,clock,deliver,offline-capture -
@@ -80,6 +84,8 @@ apps/mobile/src/app/(tabs)/invoices/*    admin-invoices,admin-schedule 38-invoic
 apps/mobile/src/ui/invoice-status.tsx    admin-invoices               40-invoices-list,41-invoice
 apps/mobile/src/ui/add-shift.tsx         crew,admin-schedule          17-crew-add,37-schedule-add
 apps/mobile/src/ui/choice.tsx            crew,admin-schedule,admin-invoices 15-crew,17-crew-add,23-crew-move,35-schedule,36-schedule-shift,37-schedule-add,40-invoices-list,41-invoice,42-invoice-pay
+apps/mobile/src/ui/admin-band.tsx        crew,admin-schedule,admin-invoices 14-admin-today,15-crew,24-admin-today-offline,25-crew-offline,35-schedule,39-schedule-offline,40-invoices-list
+apps/mobile/src/ui/age-line.tsx          schedule,crew,admin-schedule,admin-invoices 10-week,14-admin-today,15-crew,25-crew-offline,35-schedule,39-schedule-offline,40-invoices-list
 apps/mobile/src/ui/kept-offline.tsx      crew,admin-schedule,admin-invoices,admin-sign-in-ended 24-admin-today-offline,25-crew-offline,39-schedule-offline
 apps/mobile/src/ui/toast.tsx             admin-schedule,admin-invoices -
 apps/mobile/src/app/+not-found.tsx       not-found                    19-not-found

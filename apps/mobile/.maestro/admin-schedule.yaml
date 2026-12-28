@@ -44,8 +44,10 @@ appId: app.jpteq.trader
           visible:
             id: "invoices"
           timeout: 10000
-- assertVisible:
-    id: "invoices-age"
+- extendedWaitUntil:
+    visible:
+      id: "invoices-age"
+    timeout: 30000
 # Schedule, on today.
 - retry:
     maxRetries: 2

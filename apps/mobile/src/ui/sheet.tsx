@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: size.radiusPrimary,
     borderTopRightRadius: size.radiusPrimary,
     paddingTop: space[4],
-    paddingHorizontal: space[4],
   },
-  content: { gap: space[3], paddingBottom: space[2] },
+  // Its margins scroll with it: outside them a focus ring (ui/press.tsx) would be cut.
+  content: { gap: space[4], paddingHorizontal: space[4], paddingBottom: space[2] },
 });

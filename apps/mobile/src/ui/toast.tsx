@@ -91,6 +91,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],
+    margin: space[4],
     padding: space[3],
     borderRadius: size.radiusCard,
     backgroundColor: color.surface,

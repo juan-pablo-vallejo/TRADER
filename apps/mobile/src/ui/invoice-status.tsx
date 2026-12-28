@@ -17,7 +17,7 @@ const TONE: Record<
   neutral: { ink: color.neutralInk, tint: color.neutralTint, icon: "ellipse-outline" },
   active: { ink: color.activeInk, tint: color.activeTint, icon: "time-outline" },
   done: { ink: color.doneInk, tint: color.doneTint, icon: "checkmark-circle-outline" },
-  attention: { ink: color.attentionInk, tint: color.attentionTint, icon: "flag-outline" },
+  attention: { ink: color.attentionInk, tint: color.attentionTint, icon: "flag" },
   problem: {
     ink: color.problemInk,
     tint: color.problemTint,

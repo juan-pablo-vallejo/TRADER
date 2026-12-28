@@ -4,11 +4,12 @@
 // leads to more than one prompt, one main button that leads to the prompt, and a quiet way
 // out; after a refusal, why and the way to the phone's settings. It scrolls, so the button is reached at
 // the phone's largest text.
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { space } from "../theme";
 import { Band } from "./band";
-import { Button, Screen, text } from "./controls";
+import { Button, Labelled, Page, Screen, text } from "./controls";
+import { Notice } from "./notice";
 import { Text } from "./text";
 
 export function Disclosure({
@@ -41,33 +42,34 @@ export function Disclosure({
 }) {
   return (
     <Screen testID={testID} band={<Band title={title} />}>
-      <ScrollView contentContainerStyle={styles.page}>
+      <Page>
         <Text testID={`${testID}-body`} style={text.body}>
           {body}
         </Text>
         {asks != null && asks.rows.length > 0 && (
-          <View testID={`${testID}-asks`} style={styles.asks}>
-            <Text style={text.label}>{asks.heading}</Text>
-            {asks.rows.map((row) => (
-              <View
-                key={row.key}
-                testID={`${testID}-ask-${row.key}`}
-                accessible
-                accessibilityLabel={
-                  row.state === null ? row.label : `${row.label}, ${row.state}`
-                }
-                style={styles.ask}
-              >
-                <Text style={[row.next ? text.bodyStrong : text.body, styles.asked]}>
-                  {row.label}
-                </Text>
-                {row.state !== null && (
-                  <Text style={row.next ? text.bodyStrong : text.secondary}>
-                    {row.state}
+          <View testID={`${testID}-asks`}>
+            <Labelled label={asks.heading}>
+              {asks.rows.map((row) => (
+                <View
+                  key={row.key}
+                  testID={`${testID}-ask-${row.key}`}
+                  accessible
+                  accessibilityLabel={
+                    row.state === null ? row.label : `${row.label}, ${row.state}`
+                  }
+                  style={styles.ask}
+                >
+                  <Text style={[row.next ? text.bodyStrong : text.body, styles.asked]}>
+                    {row.label}
                   </Text>
-                )}
-              </View>
-            ))}
+                  {row.state !== null && (
+                    <Text style={row.next ? text.bodyStrong : text.secondary}>
+                      {row.state}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </Labelled>
           </View>
         )}
         <View style={styles.actions}>
@@ -86,14 +88,14 @@ export function Disclosure({
           />
         </View>
         {refused !== null && (
-          <Text
+          <Notice
+            flag
             testID={`${testID}-refused`}
-            style={text.attention}
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
           >
             {refused}
-          </Text>
+          </Notice>
         )}
         {refused !== null && settings != null && (
           <Button
@@ -104,15 +106,13 @@ export function Disclosure({
             onPress={settings.onPress}
           />
         )}
-      </ScrollView>
+      </Page>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { gap: space[4], paddingBottom: space[6] },
   actions: { gap: space[3] },
-  asks: { gap: space[2] },
   // A row wraps at a large text size: the word that says where it stands goes under.
   ask: { flexDirection: "row", flexWrap: "wrap", columnGap: space[3] },
   asked: { flexGrow: 1, flexShrink: 1 },

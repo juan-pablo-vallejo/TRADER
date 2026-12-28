@@ -9,13 +9,13 @@
 import { wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, ScrollView, StyleSheet, type TextStyle, View } from "react-native";
+import { Linking, StyleSheet, type TextStyle, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useArrival } from "../../arrival";
 import { announce, felt } from "../../feedback";
 import { duration, wallTime } from "../../format";
-import { useSpeech, useStrings } from "../../i18n";
+import { useStrings } from "../../i18n";
 import { lastReading } from "../../location";
 import type { Captured } from "../../sync/capture";
 import { offerAt, type Tap } from "../../sync/clock";
@@ -35,12 +35,14 @@ import {
   unanswered,
   workedOn,
 } from "../../sync/today";
-import { border, color, icon, lift, size, space, type } from "../../theme";
+import { color, icon, size, space, type } from "../../theme";
 import { useLayout } from "../../layout";
 import { AdminToday } from "../../ui/admin-today";
-import { Band } from "../../ui/band";
-import { Button, Pair, Screen, Side, text } from "../../ui/controls";
+import { Band, Fact } from "../../ui/band";
+import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
+import { Notice } from "../../ui/notice";
+import { Card, Chevron, Row } from "../../ui/rows";
 import { Sheet } from "../../ui/sheet";
 import { SignInAgain } from "../../ui/sign-in-again";
 import { SyncChip } from "../../ui/sync-chip";
@@ -55,7 +57,6 @@ const TIMER_GROWS = 1.25;
 
 export default function Today() {
   const { t, language } = useStrings();
-  const speech = useSpeech();
   // At the largest text the clock leaves the band for the page, and the foot's buttons
   // scroll with it (layout.ts).
   const huge = useLayout().text === "huge";
@@ -140,42 +141,45 @@ export default function Today() {
       sign_in: t.today.nothingLoaded.signIn,
     };
     return (
-      <Screen testID="today">
-        <View style={styles.head}>
-          <Text style={text.title} accessibilityRole="header">
-            {t.today.title}
-          </Text>
-          <SyncChip />
-        </View>
-        {reason === null ? (
-          <Text testID="today-loading" style={text.body}>
-            {t.loading}
-          </Text>
-        ) : (
-          <>
-            <Text
-              testID={`today-failed-${reason}`}
-              style={text.attention}
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
-            >
-              {said[reason]}
+      <Screen
+        testID="today"
+        band={
+          <Band title={t.today.title} beside={<SyncChip />}>
+            <Fact>{null}</Fact>
+          </Band>
+        }
+      >
+        <Page>
+          {reason === null ? (
+            <Text testID="today-loading" style={text.body}>
+              {t.loading}
             </Text>
-            {/* Trying again cannot update the app, nor have a refused sign-in taken. */}
-            {reason === "sign_in" ? (
-              <SignInAgain testID="today-sign-in-again" />
-            ) : (
-              reason !== "update" && (
-                <Button
-                  testID="today-retry"
-                  kind="secondary"
-                  label={t.retry}
-                  onPress={() => void sync()}
-                />
-              )
-            )}
-          </>
-        )}
+          ) : (
+            <>
+              <Notice
+                flag={reason !== "failed"}
+                testID={`today-failed-${reason}`}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
+                {said[reason]}
+              </Notice>
+              {/* Trying again cannot update the app, nor have a refused sign-in taken. */}
+              {reason === "sign_in" ? (
+                <SignInAgain testID="today-sign-in-again" />
+              ) : (
+                reason !== "update" && (
+                  <Button
+                    testID="today-retry"
+                    kind="secondary"
+                    label={t.retry}
+                    onPress={() => void sync()}
+                  />
+                )
+              )}
+            </>
+          )}
+        </Page>
       </Screen>
     );
   }
@@ -359,21 +363,30 @@ export default function Today() {
         )}
       </View>
       {notSaved && (
-        <Text testID="capture-not-saved" style={text.attention} accessibilityRole="alert">
+        <Notice testID="capture-not-saved" accessibilityRole="alert">
           {t.today.notSaved}
-        </Text>
+        </Notice>
       )}
       {nothingWhy !== null && (
-        <Text testID="arrival-nothing" style={text.attention} accessibilityRole="alert">
+        <Notice testID="arrival-nothing" accessibilityRole="alert">
           {nothingWhy}
-        </Text>
+        </Notice>
       )}
     </View>
   );
 
-  // The foot of the screen: the one button, and what goes beneath it.
+  // The foot of the screen: the one button, and what goes beneath it. Under the page it has
+  // margins of its own; at the largest text it scrolls inside the page's.
+  const low = Math.max(insets.bottom, space[2]);
   const foot = (
-    <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, space[2]) }]}>
+    <View
+      style={[
+        styles.foot,
+        huge
+          ? { paddingBottom: low }
+          : [styles.pinned, { paddingBottom: space[4] + low }],
+      ]}
+    >
       {clock.status === "off" && noShift === null && (
         <Button
           testID="clock-in"
@@ -465,11 +478,11 @@ export default function Today() {
           title={t.today.title}
           beside={<SyncChip sheet={{ open: listed, setOpen: setListed }} />}
         >
-          {!huge && <View style={styles.status}>{clockPart(true)}</View>}
+          <View>{clockPart(true)}</View>
         </Band>
       }
     >
-      <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
+      <Page>
         {refusal !== null && (
           <Press
             testID="today-refused"
@@ -481,7 +494,7 @@ export default function Today() {
             <Ionicons name="alert-circle" size={icon.line} color={color.problemInk} />
             <View style={styles.fill}>
               <Text style={text.bodyStrong}>{refusedWhen.join(" · ")}</Text>
-              <Text style={text.attention}>{refusedWhy}</Text>
+              <Text style={text.said}>{refusedWhy}</Text>
             </View>
             <Ionicons name="chevron-forward" size={icon.line} color={color.problemInk} />
           </Press>
@@ -489,7 +502,7 @@ export default function Today() {
 
         {earlier !== null && (
           <View testID="today-earlier" style={styles.said} accessibilityRole="alert">
-            <Ionicons name="alert-circle" size={icon.line} color={color.attentionInk} />
+            <Ionicons name="flag" size={icon.line} color={color.attentionInk} />
             <View style={styles.earlier}>
               <Text testID="today-earlier-text" style={[text.body, styles.earlierText]}>
                 {earlier}
@@ -504,43 +517,41 @@ export default function Today() {
         {huge && statusPart}
 
         {card !== null && (
-          <Press
-            testID="job-card"
-            accessibilityRole="button"
-            accessibilityLanguage={speech}
-            accessibilityLabel={[
-              card.name,
-              card.address,
-              shift !== null && clock.status === "off"
-                ? t.today.shiftHours(
-                    wallTime(shift.start, language),
-                    wallTime(shift.end, language),
-                  )
-                : null,
-            ]
-              .filter((part) => part !== null)
-              .join(", ")}
-            onPress={() => setOpened(card.id)}
-            style={styles.card}
-          >
-            <View style={styles.cardHead}>
-              <Text style={[text.heading, styles.fill]}>{card.name}</Text>
-              <Ionicons
-                name="chevron-forward"
-                size={icon.line}
-                color={color.inkSecondary}
-              />
-            </View>
-            {card.address !== null && <Text style={text.secondary}>{card.address}</Text>}
-            {shift !== null && clock.status === "off" && (
-              <Text testID="offer-eligible" style={text.bodyStrong}>
-                {t.today.shiftHours(
-                  wallTime(shift.start, language),
-                  wallTime(shift.end, language),
+          <Card>
+            <Row
+              testID="job-card"
+              accessibilityRole="button"
+              accessibilityLabel={[
+                card.name,
+                card.address,
+                shift !== null && clock.status === "off"
+                  ? t.today.shiftHours(
+                      wallTime(shift.start, language),
+                      wallTime(shift.end, language),
+                    )
+                  : null,
+              ]
+                .filter((part) => part !== null)
+                .join(", ")}
+              onPress={() => setOpened(card.id)}
+            >
+              <View style={[styles.fill, styles.job]}>
+                <Text style={text.heading}>{card.name}</Text>
+                {card.address !== null && (
+                  <Text style={text.secondary}>{card.address}</Text>
                 )}
-              </Text>
-            )}
-          </Press>
+                {shift !== null && clock.status === "off" && (
+                  <Text testID="offer-eligible" style={text.bodyStrong}>
+                    {t.today.shiftHours(
+                      wallTime(shift.start, language),
+                      wallTime(shift.end, language),
+                    )}
+                  </Text>
+                )}
+              </View>
+              <Chevron />
+            </Row>
+          </Card>
         )}
 
         {!huge && statusPart}
@@ -551,36 +562,34 @@ export default function Today() {
               {noShift.said}
             </Text>
             {noShift.old !== null && (
-              <Text testID="today-stale" style={text.attention} accessibilityRole="alert">
+              <Notice flag testID="today-stale" accessibilityRole="alert">
                 {noShift.old}
-              </Text>
+              </Notice>
             )}
           </View>
         )}
 
         {offer === null && clock.status === "off" && (
-          <>
-            <Text style={text.label}>{t.today.jobs}</Text>
+          <Labelled label={t.today.jobs}>
             {jobs.length === 0 ? (
               <Text testID="today-empty" style={text.body}>
                 {t.today.noJobs}
               </Text>
             ) : (
-              <View testID="job-list" accessibilityRole="radiogroup" style={styles.list}>
+              <Card testID="job-list" accessibilityRole="radiogroup">
                 {jobs.map((job, index) => {
                   const chosen = job.id === target;
                   return (
-                    <Press
+                    <Row
                       key={job.id}
                       testID={`job-row-${index}`}
                       accessibilityRole="radio"
-                      accessibilityLanguage={speech}
                       accessibilityLabel={[job.name, job.address]
                         .filter((part) => part !== null)
                         .join(", ")}
                       accessibilityState={{ selected: chosen }}
                       onPress={() => setPicked(job.id)}
-                      style={[styles.row, chosen && styles.chosen]}
+                      style={chosen && styles.chosen}
                     >
                       <Ionicons
                         name={chosen ? "radio-button-on" : "radio-button-off"}
@@ -593,15 +602,15 @@ export default function Today() {
                           <Text style={text.secondary}>{job.address}</Text>
                         )}
                       </View>
-                    </Press>
+                    </Row>
                   );
                 })}
-              </View>
+              </Card>
             )}
-          </>
+          </Labelled>
         )}
         {huge && foot}
-      </ScrollView>
+      </Page>
       {!huge && foot}
 
       {/* Clock out asks once, naming the job, the time worked and a running break. A session
@@ -642,19 +651,21 @@ export default function Today() {
         title={t.today.switchTitle}
         testID="switch-sheet"
       >
-        {switchTo.map((jobId, index) => (
-          <Button
-            key={jobId}
-            testID={`switch-row-${index}`}
-            kind="secondary"
-            label={nameOf(jobId)}
-            onPress={press(() => {
-              setAsking(null);
-              setPicked(null);
-              void capture({ action: "switch", jobId });
-            })}
-          />
-        ))}
+        <View style={styles.list}>
+          {switchTo.map((jobId, index) => (
+            <Button
+              key={jobId}
+              testID={`switch-row-${index}`}
+              kind="secondary"
+              label={nameOf(jobId)}
+              onPress={press(() => {
+                setAsking(null);
+                setPicked(null);
+                void capture({ action: "switch", jobId });
+              })}
+            />
+          ))}
+        </View>
         <Button
           testID="switch-cancel"
           kind="secondary"
@@ -670,8 +681,6 @@ export default function Today() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  head: { gap: space[2] },
-  page: { gap: space[4], paddingBottom: space[4] },
   // What a person must act on, at the head of the page: a session left open, in the
   // attention tone; a refused entry, in the chip's tone for it.
   said: {
@@ -684,16 +693,7 @@ const styles = StyleSheet.create({
   refused: { alignItems: "center", backgroundColor: color.problemTint },
   earlier: { flex: 1, gap: space[2] },
   earlierText: { color: color.attentionInk },
-  card: {
-    ...lift,
-    gap: space[1],
-    padding: space[4],
-    borderRadius: size.radiusPrimary,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-  },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  job: { gap: space[1] },
   status: { gap: space[1] },
   statusLine: {
     flexDirection: "row",
@@ -710,19 +710,8 @@ const styles = StyleSheet.create({
   onNavy: { color: color.onAction },
   onNavySoft: { color: color.onBrandNavySoft },
   list: { gap: space[2] },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space[3],
-    ...lift,
-    minHeight: size.target,
-    padding: space[3],
-    borderRadius: size.radiusPrimary,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-  },
-  chosen: { borderColor: color.action, backgroundColor: color.actionTint },
+  chosen: { backgroundColor: color.actionTint },
   foot: { gap: space[2] },
+  pinned: { paddingTop: space[4], paddingHorizontal: space[4] },
   why: { textAlign: "center" },
 });

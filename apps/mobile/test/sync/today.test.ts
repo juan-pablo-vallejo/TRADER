@@ -1,7 +1,7 @@
 // What Today works out (src/sync/today.ts): the running timer, an open session from an
 // earlier day, what is said of a clock that is on and where there is no clock-in, the chip's
-// four states and what it says as it turns, when a refused entry is answered, why nothing is
-// loaded, whether a tap is stamped, and the two links.
+// five states and what it says as it turns, why sending is held in words, when a refused
+// entry is answered, why nothing is loaded, whether a tap is stamped, and the two links.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,9 +20,11 @@ import { clockState, offerAt, type ClockState } from "../../src/sync/clock";
 import type { CycleResult } from "../../src/sync/engine";
 import {
   attentionNews,
+  checkedStands,
   chipWord,
   clockWords,
   fromEarlierDay,
+  heldWords,
   mapsLink,
   noShiftWords,
   nothingLoaded,
@@ -550,6 +552,8 @@ describe("the chip", () => {
     skewMs: null,
     syncing: false,
     refused: false,
+    asks: true,
+    checked: true,
   };
 
   it("says Sent with nothing waiting, Saved on phone with an entry, Sending while it goes", () => {
@@ -632,6 +636,113 @@ describe("the chip", () => {
   });
 });
 
+// The failure: the app opened, and the chip said Sent before anything had been asked. The
+// other one would be Checking… left standing on a phone that gets no answer. How a cycle's
+// end is told, however it went, is engine.test.ts.
+describe("the chip before its first check is over", () => {
+  const opened = {
+    data: snapshot(),
+    records: [],
+    last: null,
+    skewMs: null,
+    syncing: true,
+    refused: false,
+    asks: true,
+    checked: false,
+  };
+  const said = (over: Partial<Parameters<typeof waiting>[0]>) =>
+    chipWord(waiting({ ...opened, ...over }));
+  const tapped = [record(1, "started", T0)];
+
+  it("says Checking… with nothing waiting, on a phone that has loaded nothing yet too", () => {
+    expect(said({})).toBe("checking");
+    expect(said({ data: null })).toBe("checking");
+    // Before the cycle has begun: the app opened in the background, and nothing was asked.
+    expect(said({ syncing: false })).toBe("checking");
+  });
+
+  it("says Sent once it is over, whatever it came to: every entry here was accepted", () => {
+    const nothingAsked = {
+      settled: 0,
+      rejected: 0,
+      drained: true,
+      pulled: false,
+      clockSkewMs: null,
+    };
+    for (const last of [
+      // It threw: there is no outcome.
+      null,
+      { outcome: "unreachable" },
+      { outcome: "synced", state: "normal", ...nothingAsked },
+      { outcome: "synced", state: "read_only", ...nothingAsked },
+    ] satisfies (CycleResult | null)[]) {
+      expect(said({ last, checked: true, syncing: false })).toBe("sent");
+      // The next check, a minute later, is no news either.
+      expect(said({ last, checked: true })).toBe("sent");
+    }
+  });
+
+  it("waits for no check where there is no system to ask", () => {
+    expect(said({ asks: false, syncing: false })).toBe("sent");
+  });
+
+  it("says at once what waits here, and what asks for attention", () => {
+    expect(said({ records: tapped, syncing: false })).toBe("saved");
+    expect(said({ records: tapped })).toBe("sending");
+    expect(said({ records: [record(1, "started", T0, "rejected")] })).toBe("refused");
+    expect(said({ refused: true })).toBe("attention");
+    expect(said({ skewMs: 6 * MIN })).toBe("attention");
+  });
+
+  // Each step as the provider carries it: the first cycle still pulls while the tap's entry
+  // is sent, answered and pruned.
+  it("never goes back to Checking… from a tap", () => {
+    let checked = false;
+    const step = (over: Partial<Parameters<typeof waiting>[0]>) => {
+      const where = waiting({ ...opened, ...over, checked });
+      checked = checkedStands(checked, where);
+      return chipWord(where);
+    };
+    expect(step({})).toBe("checking");
+    expect(checked).toBe(false);
+    expect(step({ records: tapped })).toBe("sending");
+    expect(step({ records: [record(1, "started", T0, "settled")] })).toBe("sent");
+    expect(step({})).toBe("sent");
+  });
+
+  it("is no news to say aloud", () => {
+    expect(attentionNews(waiting(opened))).toBeNull();
+  });
+});
+
+describe("why sending is held", () => {
+  const all = ["sign_in", "paused", "update", "offline"] as const;
+
+  // The failure: with no connection the sheet said entries were saved on the phone where
+  // none waited.
+  it("claims no entry kept on this phone where none waits", () => {
+    for (const held of all) {
+      expect(heldWords(held, 0, en)).not.toMatch(/saved|entr/i);
+      expect(heldWords(held, 0, es)).not.toMatch(/guardad|registro/i);
+    }
+    expect(heldWords("offline", 0, en)).toBe("No connection.");
+    expect(heldWords("offline", 0, es)).toBe("Sin conexión.");
+  });
+
+  it("says that what waits is saved on this phone", () => {
+    for (const held of [...all, "read_only"] as const) {
+      expect(heldWords(held, 1, en)).toMatch(/saved on this phone/);
+      expect(heldWords(held, 1, es)).toMatch(/guardad.* en este teléfono/);
+    }
+    expect(heldWords("offline", 2, en)).toBe(
+      "No connection. Your entries are saved on this phone.",
+    );
+    expect(heldWords("offline", 2, es)).toBe(
+      "Sin conexión. Tus registros están guardados en este teléfono.",
+    );
+  });
+});
+
 describe("a refused entry", () => {
   const HOUR = 60 * MIN;
   const DAY = 24 * HOUR;
@@ -678,6 +789,8 @@ describe("a refused entry", () => {
       skewMs: null,
       syncing: false,
       refused: false,
+      asks: true,
+      checked: true,
     });
   const word = (...args: Parameters<typeof where>) => chipWord(where(...args));
   const clockIn = pulled(1, "started", T0);
@@ -995,6 +1108,8 @@ describe("the main button of the chip's sheet", () => {
         skewMs: null,
         syncing: false,
         refused: false,
+        asks: true,
+        checked: true,
         ...over,
       }),
     );

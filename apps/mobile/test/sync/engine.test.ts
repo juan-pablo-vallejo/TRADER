@@ -24,6 +24,7 @@ import {
   SNAPSHOT_KEY,
   SNAPSHOT_SHAPE,
 } from "../../src/sync/engine";
+import { checkedStands, chipWord, waiting } from "../../src/sync/today";
 import type { PushAnswer, Transport } from "../../src/sync/types";
 import { memoryStore } from "../memory-store";
 
@@ -973,6 +974,147 @@ describe("a call that never answers", () => {
     expect(await p.cycle()).toEqual({ outcome: "ended" });
     expect(p.standing(id!)).toBe("rejected");
     expect(p.told).toEqual([]);
+  });
+});
+
+// The chip says Checking… until the first cycle since the app opened, or since this person
+// signed in, is over (today.ts, waiting): an end that is not told would leave it there.
+describe("the first cycle's end, told however it went", () => {
+  // One sign-in's cycles as the provider runs them (provider.tsx), the store and the server
+  // as they were before it.
+  function signIn(store = memoryStore(), srv = server()) {
+    const session = new AbortController();
+    let checked = false;
+    let syncing = false;
+    const words: string[] = [];
+    // The word after each turn, as the chip shows it.
+    const draw = async () => {
+      const data = (await readSnapshot(store))?.data ?? null;
+      const where = waiting({
+        data,
+        records: await store.records(ME),
+        last: null,
+        skewMs: null,
+        syncing,
+        refused: false,
+        asks: true,
+        checked,
+      });
+      checked = checkedStands(checked, where);
+      const word = chipWord(where);
+      if (words.at(-1) !== word) words.push(word);
+    };
+    const request = createSyncer(
+      async () => {
+        syncing = true;
+        await draw();
+        try {
+          return await runCycle(
+            store,
+            srv.transport,
+            () => T0,
+            session.signal,
+            undefined,
+            50,
+            () => void draw(),
+          );
+        } finally {
+          syncing = false;
+        }
+      },
+      { now: () => T0, endedWell },
+      () => {
+        if (!session.signal.aborted) checked = true;
+      },
+    );
+    return { store, srv, session, request, words, draw, checked: () => checked };
+  }
+  const tap = async (store: ReturnType<typeof memoryStore>) => {
+    const mint = createMinter((n) => new Uint8Array(n).fill(7));
+    await store.append(
+      recordsFor(
+        { action: "start", jobId: JOB },
+        { status: "off" },
+        { me: ME, now: T0 + 1000, reading: null, location: null, mint },
+      ),
+    );
+  };
+
+  it("by an answer, and not before it", async () => {
+    const p = signIn();
+    const first = p.request("open");
+    await p.draw();
+    expect(p.checked()).toBe(false);
+    expect(await first).toMatchObject({ outcome: "synced", pulled: true });
+    expect(p.checked()).toBe(true);
+    await p.draw();
+    expect(p.words).toEqual(["checking", "sent"]);
+  });
+
+  it("with no connection, a call that never answers, a dropped pull, or sending held", async () => {
+    for (const fails of [
+      { statusDown: true },
+      { hang: "status" },
+      { hang: "pull" },
+      { pullDown: true },
+      { state: "paused" },
+      { state: "update_required" },
+    ] satisfies Partial<ReturnType<typeof server>>[]) {
+      const p = signIn();
+      Object.assign(p.srv, fails);
+      await p.request("open");
+      expect([fails, p.checked()]).toEqual([fails, true]);
+    }
+  });
+
+  it("by a cycle that throws", async () => {
+    const p = signIn();
+    p.store.due = () => Promise.reject(new Error("the disk"));
+    await expect(p.request("open")).rejects.toThrow("the disk");
+    expect(p.checked()).toBe(true);
+  });
+
+  it("but not by one whose session ended meanwhile: the next person's word waits for their own", async () => {
+    const p = signIn();
+    p.srv.hang = "pull";
+    const late = p.request("open");
+    p.session.abort();
+    expect(await late).toEqual({ outcome: "ended" });
+    expect(p.checked()).toBe(false);
+    p.srv.hang = null;
+    const next = signIn(p.store, p.srv);
+    await next.draw();
+    expect(next.words).toEqual(["checking"]);
+    await next.request("open");
+    expect(next.checked()).toBe(true);
+    expect(p.checked()).toBe(false);
+  });
+
+  // The server took the entry, its answer was lost, and the resend is a duplicate: each of it
+  // while the app has only just opened.
+  it("never comes back once a tap was made, through a lost answer and a duplicate", async () => {
+    const p = signIn();
+    await p.request("open");
+    // Opened again on what the last pull left.
+    const again = signIn(p.store, p.srv);
+    await again.draw();
+    await tap(again.store);
+    await again.draw();
+    p.srv.dropResponse = true;
+    await again.request("tap");
+    await again.draw();
+    expect(again.words).toEqual(["checking", "saved", "sending", "saved"]);
+    await again.request("timer");
+    await again.draw();
+    expect(again.words).toEqual([
+      "checking",
+      "saved",
+      "sending",
+      "saved",
+      "sending",
+      "sent",
+    ]);
+    expect([...p.srv.accepted.values()]).toEqual([2]);
   });
 });
 

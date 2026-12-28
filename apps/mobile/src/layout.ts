@@ -8,6 +8,8 @@
 // scroll with the page, and no line count is capped.
 import { useWindowDimensions } from "react-native";
 
+import { size, space } from "./theme";
+
 export type WidthClass = "compact" | "regular" | "wide";
 export type TextClass = "default" | "large" | "huge";
 
@@ -17,9 +19,51 @@ export const widthClass = (width: number): WidthClass =>
 export const textClass = (fontScale: number): TextClass =>
   fontScale >= 1.8 ? "huge" : fontScale >= 1.3 ? "large" : "default";
 
-export function useLayout(): { width: WidthClass; text: TextClass } {
+// The lines the age of an answer takes at the right end of a band's title (ui/age-line.tsx),
+// beside the longest of them, "Schedule" and "Facturas": one; two on a small phone or at a
+// larger text; none where not even two fit, or the band keeps its title alone, and then it
+// stands on the page. Counted in points of the phone's own text size, the page's margins and
+// the gap between the two left out.
+export const ageLines = (width: number, fontScale: number): 0 | 1 | 2 => {
+  const room = (width - 40) / fontScale;
+  if (room < 260 || textClass(fontScale) === "huge") return 0;
+  return room < 317 ? 2 : 1;
+};
+
+// Up to 360 points, the commonest small Android: a name has no room beside its hours, "De
+// 7:00 a. m. a 3:30 p. m." being most of the line.
+export const narrow = (width: number): boolean => width <= 360;
+
+// Whether the band over a page that scrolls is shut to its one line (ui/band-frame.tsx), from
+// how far the page is scrolled, how far it can be, how much of the page the open band covers,
+// and whether it is shut now. It shuts once the first row has left the view, and not before
+// what it uncovers is the list, never the bare page over it; it opens at the page's top. In
+// the gap between the two it stays as it is, so it never flickers. An iPhone pulls a page past
+// both its ends: past the bottom counts as the bottom, so a page too short to scroll never
+// shuts it, and past the top as the top.
+export const bandShut = (
+  offset: number,
+  page: { range: number; over: number },
+  shut: boolean,
+): boolean => {
+  const at = Math.min(offset, page.range);
+  if (at <= 0) return false;
+  return shut || at >= Math.max(space[4] + size.row, page.over);
+};
+
+export function useLayout(): {
+  width: WidthClass;
+  narrow: boolean;
+  text: TextClass;
+  ageLines: 0 | 1 | 2;
+} {
   const { width, fontScale } = useWindowDimensions();
-  return { width: widthClass(width), text: textClass(fontScale) };
+  return {
+    width: widthClass(width),
+    narrow: narrow(width),
+    text: textClass(fontScale),
+    ageLines: ageLines(width, fontScale),
+  };
 }
 
 // A word split across two lines: a line that ends in a letter or a figure, and the next that

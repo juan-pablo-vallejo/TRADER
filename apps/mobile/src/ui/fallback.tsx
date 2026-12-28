@@ -4,11 +4,11 @@
 // a short label, one sentence, the way on, and a reference for support: the address asked
 // for, or the error's own words. The page scrolls, so at the largest text nothing runs off
 // its foot, and it starts under the head, never under the clock.
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 
-import { color, space } from "../theme";
+import { border, color, space } from "../theme";
 import { Band } from "./band";
-import { Button, Screen, text } from "./controls";
+import { Button, Labelled, Page, Screen, text } from "./controls";
 import { Text } from "./text";
 
 export function Fallback({
@@ -29,9 +29,10 @@ export function Fallback({
 }) {
   return (
     <Screen testID={testID} band={<Band title={title} />}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={text.label}>{code}</Text>
-        <Text style={text.body}>{body}</Text>
+      <Page>
+        <Labelled label={code}>
+          <Text style={text.body}>{body}</Text>
+        </Labelled>
         <Button
           testID={`${testID}-action`}
           label={action.label}
@@ -42,17 +43,16 @@ export function Fallback({
             {reference}
           </Text>
         )}
-      </ScrollView>
+      </Page>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { gap: space[3], paddingBottom: space[6] },
   reference: {
     marginTop: space[6],
     paddingTop: space[3],
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: border.hairline,
     borderTopColor: color.border,
   },
 });

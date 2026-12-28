@@ -18,16 +18,25 @@ import { Text } from "../../ui/text";
 import { RemindersProvider } from "../../reminders";
 import { useSession } from "../../session";
 import { SyncProvider, useSync } from "../../sync/provider";
-import { updateScreen, updateStands, waiting } from "../../sync/today";
+import { updateScreen, updateStands } from "../../sync/today";
 import { UpdateRequired } from "../../ui/update-required";
 import { color, grows, size, type } from "../../theme";
 
-// An icon beside each word: the word stays, so the tab is never an icon alone.
+// An icon beside each word: the word stays, so the tab is never an icon alone. The open tab
+// draws the filled one of its pair, the others the outline: told by shape as well as by ink.
 const icon =
-  (name: keyof typeof Ionicons.glyphMap) =>
-  ({ color: tint, size }: { color: ColorValue; size: number }) => (
+  (name: "time" | "calendar" | "document-text" | "people" | "person") =>
+  ({
+    focused,
+    color: tint,
+    size,
+  }: {
+    focused: boolean;
+    color: ColorValue;
+    size: number;
+  }) => (
     <Ionicons
-      name={name}
+      name={focused ? name : `${name}-outline`}
       size={size}
       color={typeof tint === "string" ? tint : undefined}
     />
@@ -53,7 +62,7 @@ export default function TabsLayout() {
 // The tabs, inside the sync layer: which of them exist is the last pull's to say.
 function AppTabs() {
   const { t } = useStrings();
-  const { snapshot, last, skewMs, records, syncing, refused } = useSync();
+  const { snapshot, last, where } = useSync();
   const admin = snapshot?.data.me.role === "admin";
   // Whether the server is asking for a newer build, carried across the cycles that did not
   // reach it (sync/today.ts, updateStands): worked out as each cycle's outcome arrives.
@@ -67,14 +76,7 @@ function AppTabs() {
     role: admin ? "admin" : "worker",
     kept,
     // The chip's own count, so the two never disagree.
-    unsent: waiting({
-      data: snapshot?.data ?? null,
-      records,
-      last,
-      skewMs,
-      syncing,
-      refused,
-    }).unsent,
+    unsent: where.unsent,
     loaded: snapshot !== null,
   });
   const insets = useSafeAreaInsets();
@@ -131,7 +133,7 @@ function AppTabs() {
             options={{
               title: t.tabs.today,
               tabBarButtonTestID: "tab-today",
-              tabBarIcon: icon("time-outline"),
+              tabBarIcon: icon("time"),
             }}
           />
           <Tabs.Screen
@@ -139,7 +141,7 @@ function AppTabs() {
             options={{
               title: t.tabs.week,
               tabBarButtonTestID: "tab-week",
-              tabBarIcon: icon("calendar-outline"),
+              tabBarIcon: icon("calendar"),
               // A worker's own week: an admin is never scheduled, and has Schedule.
               href: admin ? null : "/week",
             }}
@@ -149,7 +151,7 @@ function AppTabs() {
             options={{
               title: t.tabs.schedule,
               tabBarButtonTestID: "tab-schedule",
-              tabBarIcon: icon("calendar-outline"),
+              tabBarIcon: icon("calendar"),
               href: admin ? "/schedule" : null,
             }}
           />
@@ -158,7 +160,7 @@ function AppTabs() {
             options={{
               title: t.tabs.invoices,
               tabBarButtonTestID: "tab-invoices",
-              tabBarIcon: icon("document-text-outline"),
+              tabBarIcon: icon("document-text"),
               href: admin ? "/invoices" : null,
             }}
           />
@@ -167,7 +169,7 @@ function AppTabs() {
             options={{
               title: t.tabs.crew,
               tabBarButtonTestID: "tab-crew",
-              tabBarIcon: icon("people-outline"),
+              tabBarIcon: icon("people"),
               // Admins only: for anyone else the tab does not exist.
               href: admin ? "/crew" : null,
             }}
@@ -177,7 +179,7 @@ function AppTabs() {
             options={{
               title: t.tabs.me,
               tabBarButtonTestID: "tab-me",
-              tabBarIcon: icon("person-outline"),
+              tabBarIcon: icon("person"),
             }}
           />
         </Tabs>

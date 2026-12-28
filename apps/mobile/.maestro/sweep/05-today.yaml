@@ -12,3 +12,8 @@ appId: app.jpteq.trader
     visible:
       id: "today"
     timeout: 30000
+# The chip at rest: past its first word, Checking….
+- extendedWaitUntil:
+    notVisible:
+      id: "sync-checking"
+    timeout: 30000

@@ -5,14 +5,13 @@
 // worker may go on clocking on this build: their entries are saved here and go out once it
 // is updated. An admin has nothing to carry on with here, so theirs has Sign out in its
 // place: the way off this phone, which Me would otherwise be.
-import { Linking, ScrollView, StyleSheet } from "react-native";
+import { Linking } from "react-native";
 
 import { apiUrl } from "../config";
 import { useStrings } from "../i18n";
 import { useSession } from "../session";
-import { space } from "../theme";
 import { Band } from "./band";
-import { Button, Screen, text } from "./controls";
+import { Button, Page, Screen, text } from "./controls";
 import { Text } from "./text";
 
 export function UpdateRequired({
@@ -27,7 +26,7 @@ export function UpdateRequired({
   const s = t.update;
   return (
     <Screen testID="update-required" band={<Band title={s.title} />}>
-      <ScrollView contentContainerStyle={styles.page}>
+      <Page>
         <Text testID="update-why" style={text.body}>
           {update.for === "admin" ? s.admin : s.worker}
         </Text>
@@ -54,11 +53,7 @@ export function UpdateRequired({
             onPress={() => void signOut()}
           />
         )}
-      </ScrollView>
+      </Page>
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { gap: space[3], paddingBottom: space[6] },
-});

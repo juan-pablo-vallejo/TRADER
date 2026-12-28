@@ -6,7 +6,14 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 390, fontScale: 1 }),
 }));
 
-import { brokenWord, textClass, widthClass } from "../src/layout";
+import {
+  ageLines,
+  bandShut,
+  brokenWord,
+  narrow,
+  textClass,
+  widthClass,
+} from "../src/layout";
 
 describe("the layout classes", () => {
   it("reads the window's width", () => {
@@ -15,6 +22,25 @@ describe("the layout classes", () => {
     expect(widthClass(360)).toBe("regular");
     expect(widthClass(419)).toBe("regular");
     expect(widthClass(420)).toBe("wide");
+  });
+
+  it("gives a name its own line up to 360 points, and shares it from an iPhone SE on", () => {
+    expect(narrow(320)).toBe(true);
+    expect(narrow(360)).toBe(true);
+    expect(narrow(375)).toBe(false);
+    expect(narrow(402)).toBe(false);
+  });
+
+  it("sets an answer's age beside a title on one line, on two, or on the page", () => {
+    // The phone's own text size: whole from the commonest small Android on, two at 320.
+    for (const width of [360, 375, 402, 411, 440]) expect(ageLines(width, 1)).toBe(1);
+    expect(ageLines(320, 1)).toBe(2);
+    // A larger text needs a wider phone for the same.
+    expect([ageLines(411, 1.15), ageLines(402, 1.235)]).toEqual([1, 2]);
+    expect([ageLines(360, 1.15), ageLines(320, 1.15)]).toEqual([2, 0]);
+    expect([ageLines(402, 1.353), ageLines(360, 1.3)]).toEqual([2, 0]);
+    // At the largest the band keeps its title alone, however wide the phone.
+    expect([ageLines(402, 1.8), ageLines(1024, 2)]).toEqual([0, 0]);
   });
 
   it("reads the phone's text size", () => {
@@ -40,5 +66,71 @@ describe("the layout classes", () => {
     expect(brokenWord(["7:00 a. m", "."])).toBe(true);
     expect(brokenWord(["10:0", "0 a. m."])).toBe(true);
     expect(brokenWord(["until 3:30 p. m. ", "today"])).toBe(false);
+  });
+});
+
+// Its row is 64 points high, under a margin of 16 (src/theme.ts).
+describe("the band over a page that scrolls", () => {
+  // An iPhone 17's Crew: the open band covers 58 points of a page that scrolls 300.
+  const crew = { range: 300, over: 58 };
+  // Whether it is shut at each of these places in turn, from open.
+  const through = (offsets: number[], page = crew): boolean[] => {
+    let shut = false;
+    return offsets.map((offset) => {
+      shut = bandShut(offset, page, shut);
+      return shut;
+    });
+  };
+
+  it("shuts once the first row has left the view, and opens at the page's top", () => {
+    expect(through([0, 40, 79, 80, 300])).toEqual([false, false, false, true, true]);
+    expect(through([200, 79, 40, 1, 0])).toEqual([true, true, true, true, false]);
+  });
+
+  it("does not flicker around either edge", () => {
+    expect(through([79, 80, 79, 81, 78])).toEqual([false, true, true, true, true]);
+    expect(through([200, 1, 0, 1, 0, 79])).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("takes a bounce past either end for that end", () => {
+    expect(through([200, 30, -24, -3, 0, 2])).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(through([290, 340, 300])).toEqual([true, true, true]);
+  });
+
+  it("stays open over a page too short to scroll, however far it is pulled", () => {
+    expect(through([60, 140, 0], { range: -120, over: 58 })).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    // Or one that ends before its first row is gone.
+    expect(through([79, 140, 79], { range: 79, over: 58 })).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("uncovers the list, never the bare page over it", () => {
+    // A worker's Today on the clock: its band covers more than the first row.
+    expect(through([80, 115, 116], { range: 300, over: 116 })).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });

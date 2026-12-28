@@ -15,8 +15,9 @@ import { useSpeech, useStrings } from "../i18n";
 import { signInRefused } from "../sync/failures";
 import { useSync } from "../sync/provider";
 import { border, color, size, space, type } from "../theme";
-import { Button, text } from "./controls";
+import { Button, Part, text } from "./controls";
 import { Field } from "./field";
+import { Notice } from "./notice";
 import { Text } from "./text";
 
 type Refusal = keyof ReturnType<typeof useStrings>["t"]["addEmail"]["refused"];
@@ -85,96 +86,90 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
 
   const message =
     note === null ? null : (
-      <Text
-        testID="add-email-refused"
-        accessibilityLiveRegion="polite"
-        style={text.attention}
-      >
+      <Notice testID="add-email-refused" accessibilityLiveRegion="polite">
         {note === "invalid" ? a.invalid : a.refused[note]}
-      </Text>
+      </Notice>
     );
 
   return (
-    <View testID="add-email" style={styles.box}>
-      <Text style={text.label} accessibilityRole="header">
-        {a.title}
-      </Text>
-      {step === "email" ? (
-        <>
-          <Text style={text.secondary}>{a.help}</Text>
-          <Field
-            testID="add-email-address"
-            accessibilityLabel={a.email}
-            accessibilityLanguage={speech}
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-            maxLength={254}
-            returnKeyType="send"
-            onSubmitEditing={() => void send()}
-          />
-          {message}
-          <Button
-            testID="add-email-send"
-            kind="secondary"
-            label={busy ? a.sending : a.send}
-            disabled={busy || email.trim() === ""}
-            onPress={() => void send()}
-          />
-        </>
-      ) : (
-        <>
-          <Text style={text.body}>{a.codeTitle(email)}</Text>
-          <Text style={text.secondary}>{a.codeHelp}</Text>
-          <Field
-            testID="add-email-code"
-            accessibilityLabel={a.code}
-            accessibilityLanguage={speech}
-            style={styles.input}
-            value={code}
-            onChangeText={(typed) => setCode(typed.replace(/\D/g, "").slice(0, 6))}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-            maxLength={6}
-          />
-          {message}
-          <Button
-            testID="add-email-add"
-            label={busy ? a.adding : a.add}
-            disabled={busy || code.length !== 6}
-            onPress={() => void add()}
-          />
-          <Button
-            testID="add-email-again"
-            kind="secondary"
-            label={a.again}
-            disabled={busy}
-            onPress={() => void send()}
-          />
-          <Button
-            testID="add-email-other"
-            kind="secondary"
-            label={a.other}
-            disabled={busy}
-            onPress={() => {
-              setNote(null);
-              setStep("email");
-            }}
-          />
-        </>
-      )}
+    <View testID="add-email">
+      <Part title={a.title}>
+        {step === "email" ? (
+          <>
+            <Text style={text.secondary}>{a.help}</Text>
+            <Field
+              testID="add-email-address"
+              accessibilityLabel={a.email}
+              accessibilityLanguage={speech}
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              maxLength={254}
+              returnKeyType="send"
+              onSubmitEditing={() => void send()}
+            />
+            {message}
+            <Button
+              testID="add-email-send"
+              kind="secondary"
+              label={busy ? a.sending : a.send}
+              disabled={busy || email.trim() === ""}
+              onPress={() => void send()}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={text.body}>{a.codeTitle(email)}</Text>
+            <Text style={text.secondary}>{a.codeHelp}</Text>
+            <Field
+              testID="add-email-code"
+              accessibilityLabel={a.code}
+              accessibilityLanguage={speech}
+              style={styles.input}
+              value={code}
+              onChangeText={(typed) => setCode(typed.replace(/\D/g, "").slice(0, 6))}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              maxLength={6}
+            />
+            {message}
+            <Button
+              testID="add-email-add"
+              label={busy ? a.adding : a.add}
+              disabled={busy || code.length !== 6}
+              onPress={() => void add()}
+            />
+            <Button
+              testID="add-email-again"
+              kind="secondary"
+              label={a.again}
+              disabled={busy}
+              onPress={() => void send()}
+            />
+            <Button
+              testID="add-email-other"
+              kind="secondary"
+              label={a.other}
+              disabled={busy}
+              onPress={() => {
+                setNote(null);
+                setStep("email");
+              }}
+            />
+          </>
+        )}
+      </Part>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { gap: space[3] },
   input: {
     minHeight: size.target,
     paddingHorizontal: space[3],

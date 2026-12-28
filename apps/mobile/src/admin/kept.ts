@@ -10,7 +10,7 @@
 // changed stale and reads them again at once (`invalidate`). An answer that lands after a
 // newer one is dropped; one that lands after `clear` (sign-out, another person) is someone
 // else's and dropped too.
-import { dayIn } from "@trader/api/contract";
+import { type CrewStatus, dayIn } from "@trader/api/contract";
 
 import { dayName, timeOfDay } from "../format";
 import type { Catalog, Language } from "../i18n/catalog";
@@ -96,9 +96,10 @@ export const underSignIn = <T>(view: Kept<T>, refused: boolean): Kept<T> =>
   refused ? { ...view, failed: true } : view;
 
 // What the card over a screen that could not be read says (ui/kept-offline.tsx): why, and as
-// of when the answer kept under it is. A sign-in the server refused is never said to be the
-// connection. With no answer kept: the screen's own sentence that it needs a connection, or
-// the one Today says of a refused sign-in with nothing loaded.
+// of when the answer kept under it is; "No connection." stands first, apart. A sign-in the
+// server refused is never said to be the connection. With no answer kept: the screen's own
+// sentence that it needs a connection, or the one Today says of a refused sign-in with
+// nothing loaded.
 export function cardWords(
   card: {
     // The server would not take this sign-in (sync/provider.tsx).
@@ -109,16 +110,21 @@ export function cardWords(
     language: Language;
     nothing: string;
   },
-  t: Pick<Catalog, "kept" | "today">,
-): string {
+  t: Pick<Catalog, "kept" | "sync" | "today">,
+): { first: string | null; rest: string } {
   const { refused, at, timeZone, language } = card;
-  if (at === null) return refused ? t.today.nothingLoaded.signIn : card.nothing;
+  if (at === null) {
+    return { first: null, rest: refused ? t.today.nothingLoaded.signIn : card.nothing };
+  }
   const time = timeOfDay(new Date(at), timeZone, language);
   const day = keptDay(at, card.now, timeZone);
   const { asOf, asOfDay } = refused
     ? { asOf: t.kept.refusedAsOf, asOfDay: t.kept.refusedAsOfDay }
     : t.kept;
-  return day === null ? asOf(time) : asOfDay(dayName(day, language), time);
+  return {
+    first: refused ? null : t.sync.offline,
+    rest: day === null ? asOf(time) : asOfDay(dayName(day, language), time),
+  };
 }
 
 type Entry = {
@@ -263,17 +269,19 @@ export function createKept(now: () => number) {
 
 export type KeptStore = ReturnType<typeof createKept>;
 
-// The day's counts as an admin's band carries them, in Crew's own words: who is on the
-// clock (a break among them, as the office's Today counts it), who is late and who is
-// expected. Nothing before the day's answer has come.
+// The day's counts as an admin's band carries them, each a figure and Crew's own word: who
+// is on the clock (a break among them, as the office's Today counts it), who is late, who is
+// expected and, once anybody is, who is done. Null before the day's answer has come.
 export function bandCounts(
-  counts: { working: number; break: number; late: number; expected: number } | null,
-  labels: { working: string; late: string; expected: string },
-): string | undefined {
-  if (counts === null) return undefined;
+  counts: Record<CrewStatus, number> | null,
+  words: Record<Exclude<CrewStatus, "break">, string>,
+): { id: CrewStatus; value: string; word: string }[] | null {
+  if (counts === null) return null;
+  const { working, late, expected, done } = counts;
   return [
-    `${counts.working + counts.break} ${labels.working}`,
-    `${counts.late} ${labels.late}`,
-    `${counts.expected} ${labels.expected}`,
-  ].join(" · ");
+    { id: "working", value: String(working + counts.break), word: words.working },
+    { id: "late", value: String(late), word: words.late },
+    { id: "expected", value: String(expected), word: words.expected },
+    ...(done > 0 ? [{ id: "done" as const, value: String(done), word: words.done }] : []),
+  ];
 }

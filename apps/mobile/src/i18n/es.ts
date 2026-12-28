@@ -94,9 +94,9 @@ export const es: Catalog = {
   kept: {
     needsConnection: "Un cambio necesita conexión.",
     asOf: (time) =>
-      `${end(`Sin conexión. Así estaba a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+      `${end(`Así estaba a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
     asOfDay: (day, time) =>
-      `${end(`Sin conexión. Así estaba el ${day} a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
+      `${end(`Así estaba el ${day} a ${las(time)} ${nb(time)}`)} Se vuelve a leer cuando este teléfono llegue a la oficina.`,
     refusedAsOf: (time) =>
       end(
         `El sistema de la oficina no aceptó este inicio de sesión. Así estaba a ${las(time)} ${nb(time)}`,
@@ -150,7 +150,7 @@ export const es: Catalog = {
   },
   invoices: {
     title: "Facturas",
-    outstanding: (amount) => `${amount} por cobrar`,
+    outstanding: "por cobrar",
     overdue: (amount) => `${amount} vencido`,
     nothingOwed: "Nada por cobrar.",
     offline:
@@ -380,7 +380,8 @@ export const es: Catalog = {
     upToDate: "Todo está enviado.",
     unsent: (count) =>
       count === 1 ? "1 registro sin enviar." : `${count} registros sin enviar.`,
-    offline: "Sin conexión. Tus registros están guardados en este teléfono.",
+    offline: "Sin conexión.",
+    keptHere: "Tus registros están guardados en este teléfono.",
     working: "Enviando…",
     paused:
       "El sistema de la oficina pausó el envío. Tus registros están guardados en este teléfono. Abre TRADER de nuevo más tarde para enviarlos.",
@@ -430,11 +431,10 @@ export const es: Catalog = {
     next: (day, time, job) => `Sigue: ${day}, ${time}, ${job}`,
     nextToday: "hoy",
     noNext: "No tienes turnos por delante.",
-    updated: (age) => `Actualizado ${age}.`,
+    updated: (age) => `Actualizado ${nb(age)}.`,
     never: "Todavía no se ha cargado en este teléfono.",
     stale: "Puede estar desactualizado. Conéctate para revisarlo.",
     staleSignIn: "Puede estar desactualizado. Inicia sesión de nuevo para revisarlo.",
-    refresh: "Actualizar ahora",
     shifts: "Tus turnos, las próximas dos semanas",
     empty: "No tienes turnos. Escribe a la oficina por WhatsApp.",
     emptyNoChat: "No tienes turnos. Pregunta a la oficina.",
@@ -526,7 +526,6 @@ export const es: Catalog = {
     offline:
       "El equipo necesita conexión. No se muestra nada hasta que este teléfono llegue a la oficina.",
     empty: "Nadie tiene turno ni ha marcado entrada hoy.",
-    refresh: "Actualizar ahora",
     byPerson: "Por persona",
     byJob: "Por obra",
     status: {

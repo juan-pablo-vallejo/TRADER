@@ -37,7 +37,8 @@ import {
 import { useSync } from "../sync/provider";
 import { space } from "../theme";
 import { Choice, TimeStepper } from "./choice";
-import { Button, text } from "./controls";
+import { Button, Labelled, text } from "./controls";
+import { Notice } from "./notice";
 import { Text } from "./text";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
@@ -187,8 +188,7 @@ export function AddShiftForm({
   return (
     <>
       {person === null ? (
-        <>
-          <Text style={text.label}>{t.crew.form.who}</Text>
+        <Labelled label={t.crew.form.who}>
           {people.value === null ? (
             <Text testID="form-people" style={text.secondary}>
               {people.failed ? t.crew.form.noPeople : t.loading}
@@ -211,37 +211,38 @@ export function AddShiftForm({
               ))}
             </View>
           )}
-        </>
+        </Labelled>
       ) : (
         <Text testID="form-for" style={text.bodyStrong}>
           {person.name}
         </Text>
       )}
-      <Text style={text.label}>{t.crew.form.job}</Text>
-      {byLast && (
-        <Text testID="form-last-job" style={text.secondary}>
-          {t.crew.form.lastFilled}
-        </Text>
-      )}
-      {jobs.length === 0 ? (
-        <Text style={text.secondary}>{t.crew.form.noJobs}</Text>
-      ) : (
-        <View accessibilityRole="radiogroup" style={styles.choices}>
-          {jobs.map((j, i) => (
-            <Choice
-              key={j.id}
-              testID={`form-job-${i}`}
-              label={j.name}
-              chosen={jobId === j.id}
-              onPress={() => {
-                setTouched((was) => ({ ...was, job: true }));
-                setJobId(j.id);
-                setByLast(false);
-              }}
-            />
-          ))}
-        </View>
-      )}
+      <Labelled label={t.crew.form.job}>
+        {byLast && (
+          <Text testID="form-last-job" style={text.secondary}>
+            {t.crew.form.lastFilled}
+          </Text>
+        )}
+        {jobs.length === 0 ? (
+          <Text style={text.secondary}>{t.crew.form.noJobs}</Text>
+        ) : (
+          <View accessibilityRole="radiogroup" style={styles.choices}>
+            {jobs.map((j, i) => (
+              <Choice
+                key={j.id}
+                testID={`form-job-${i}`}
+                label={j.name}
+                chosen={jobId === j.id}
+                onPress={() => {
+                  setTouched((was) => ({ ...was, job: true }));
+                  setJobId(j.id);
+                  setByLast(false);
+                }}
+              />
+            ))}
+          </View>
+        )}
+      </Labelled>
       <TimeStepper
         testID="form-start"
         label={t.crew.form.start}
@@ -270,9 +271,13 @@ export function AddShiftForm({
         }}
       />
       {problem !== null && (
-        <Text testID="crew-problem" style={text.attention} accessibilityRole="alert">
+        <Notice
+          flag={problem === "unknown"}
+          testID="crew-problem"
+          accessibilityRole="alert"
+        >
           {problemText(problem)}
-        </Text>
+        </Notice>
       )}
       <Button
         testID="form-save"

@@ -20,7 +20,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { READS } from "../../admin/kept";
 import { useAdminApi, useKept, useWrote } from "../../admin/kept-provider";
@@ -46,8 +46,8 @@ import {
   type WeekShift,
 } from "../../admin/schedule";
 import { announce, felt } from "../../feedback";
-import { age, dayName, dayParts, wallTime } from "../../format";
-import { useSpeech, useStrings } from "../../i18n";
+import { dayName, dayParts, wallTime } from "../../format";
+import { useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
 import { CYCLE_MS } from "../../sync/clock";
@@ -55,11 +55,12 @@ import { noVerdict, offeredEnd, schedulable } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
 import { border, color, icon, size, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
-import { AdminBand } from "../../ui/admin-band";
+import { AdminBand, AdminFact, AdminHead } from "../../ui/admin-band";
 import { Choice, Pill, TimeStepper } from "../../ui/choice";
-import { Button, Screen, text } from "../../ui/controls";
-import { KeptOffline } from "../../ui/kept-offline";
+import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
+import { Notice } from "../../ui/notice";
 import { Press } from "../../ui/press";
+import { Card, Chevron, Row } from "../../ui/rows";
 import { Sheet } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import { Toast, type ToastState } from "../../ui/toast";
@@ -78,9 +79,12 @@ type Problem = SeenRefusal | "unknown" | "not_after_start";
 export default function Schedule() {
   const { t, language } = useStrings();
   const s = t.schedule;
-  const speech = useSpeech();
   const { width, fontScale } = useWindowDimensions();
-  const huge = useLayout().text === "huge";
+  const layout = useLayout();
+  const huge = layout.text === "huge";
+  // A shift's name and hours share a line, and its job and its badge the next, where both
+  // fit; else they stand one under the other, the badge beside the name while it fits there.
+  const under = layout.narrow || layout.text !== "default";
   const { snapshot, refused, heard } = useSync();
   const api = useAdminApi();
   const wrote = useWrote();
@@ -367,17 +371,21 @@ export default function Schedule() {
   // With no connection nothing can be changed; what was tried can always be tried again.
   const held = saving || (kept.failed && problem === null);
   const said = problem !== null && (
-    <Text testID="schedule-problem" style={text.attention} accessibilityRole="alert">
+    <Notice
+      flag={problem === t.crew.refusal.unknown}
+      testID="schedule-problem"
+      accessibilityRole="alert"
+    >
       {problem}
-    </Text>
+    </Notice>
   );
   // At a field somebody else changed too: what it is stored as now.
   const theirs = (field: Field) =>
     open?.kind === "shift" &&
     open.conflicts.includes(field) && (
-      <Text testID={`shift-changed-${field}`} style={text.attention}>
+      <Notice flag testID={`shift-changed-${field}`}>
         {s.changedTo(stored(open.shift)[field].value)}
-      </Text>
+      </Notice>
     );
   const sheetTitle =
     open?.kind === "add"
@@ -387,10 +395,21 @@ export default function Schedule() {
       : opened !== null
         ? s.shiftOf(opened.worker.name)
         : "";
+  const head = { name: "schedule", kept, onRefresh: () => void kept.refresh() };
+  const chosenDay = `${day === today ? `${s.today} · ` : ""}${dayName(day, language)}`;
 
   return (
-    <Screen testID="schedule" band={<AdminBand title={s.title} />}>
-      <ScrollView contentContainerStyle={styles.page}>
+    <Screen
+      testID="schedule"
+      band={
+        <AdminBand {...head} title={s.title}>
+          <AdminFact testID="schedule-day">{chosenDay}</AdminFact>
+        </AdminBand>
+      }
+    >
+      <Page>
+        <AdminHead {...head} timeZone={zone} nothing={s.offline} />
+
         {/* The week, with the ones before and after. */}
         <WeekSteps
           testID="schedule-week"
@@ -415,7 +434,6 @@ export default function Schedule() {
                     key={d}
                     testID={`schedule-day-${days.indexOf(d)}`}
                     accessibilityRole="radio"
-                    accessibilityLanguage={speech}
                     accessibilityLabel={(d === today ? s.todaySpoken : s.daySpoken)(
                       dayName(d, language),
                       shifts,
@@ -444,97 +462,86 @@ export default function Schedule() {
           ))}
         </View>
 
-        {/* How fresh the week is, with Check now beside it, as Crew has. */}
-        <View style={huge ? styles.ageStack : styles.age}>
-          <Text testID="schedule-age" style={[text.secondary, !huge && styles.fill]}>
-            {kept.at !== null
-              ? t.week.updated(age(Math.max(0, now - kept.at), t.age))
-              : kept.failed
-                ? ""
-                : t.loading}
+        {/* The day chosen, over its shifts where the band has no room for it. */}
+        {huge && (
+          <Text testID="schedule-day" style={text.heading} accessibilityRole="header">
+            {chosenDay}
           </Text>
-          <Button
-            testID="schedule-refresh"
-            kind="secondary"
-            label={kept.reading ? t.sync.checking : t.crew.refresh}
-            disabled={kept.reading}
-            onPress={() => void kept.refresh()}
-          />
-        </View>
-        {kept.failed && (
-          <KeptOffline
-            testID="schedule-offline"
-            at={kept.at}
-            timeZone={zone}
-            nothing={s.offline}
-          />
         )}
-
-        <Text testID="schedule-day" style={text.heading} accessibilityRole="header">
-          {day === today ? `${s.today} · ` : ""}
-          {dayName(day, language)}
-        </Text>
         {week !== null && rows.length === 0 && (
-          <Text testID="schedule-empty" style={text.body}>
-            {s.empty(dayName(day, language))}
-          </Text>
+          <Card>
+            <Row>
+              <Text testID="schedule-empty" style={[text.body, styles.fill]}>
+                {s.empty(dayName(day, language))}
+              </Text>
+            </Row>
+          </Card>
         )}
         {rows.length > 0 && (
-          <View style={styles.list}>
-            {rows.map((x, i) => (
-              <Press
-                key={x.id}
-                testID={`schedule-shift-${i}`}
-                accessibilityRole="button"
-                accessibilityLanguage={speech}
-                accessibilityLabel={[
-                  x.worker.name,
-                  x.job.name,
-                  hours(x),
-                  ...(x.locked ? [s.started] : []),
-                  ...(x.worker.active ? [] : [s.deactivated]),
-                ].join(", ")}
-                onPress={() => openShift(x)}
-                style={styles.row}
-              >
-                <View style={styles.fill}>
-                  {/* The name's own id: a flow taps it, never a tall row's middle. */}
-                  <Text testID={`schedule-shift-${i}-name`} style={text.bodyStrong}>
-                    {x.worker.name}
-                  </Text>
-                  <Text style={text.body}>{x.job.name}</Text>
-                  <Text style={[text.secondary, styles.figures]}>{hours(x)}</Text>
+          <Card>
+            {rows.map((x, i) => {
+              const badges = (
+                <>
                   {x.locked && (
-                    <View style={styles.mark}>
-                      <Pill
-                        testID={`schedule-shift-${i}-started`}
-                        ink={color.activeInk}
-                        tint={color.activeTint}
-                        name="time"
-                        label={s.started}
-                      />
-                    </View>
+                    <Pill
+                      testID={`schedule-shift-${i}-started`}
+                      ink={color.activeInk}
+                      tint={color.activeTint}
+                      name="time"
+                      label={s.started}
+                    />
                   )}
                   {!x.worker.active && (
-                    <View style={styles.mark}>
-                      <Pill
-                        testID={`schedule-shift-${i}-deactivated`}
-                        ink={color.neutralInk}
-                        tint={color.neutralTint}
-                        name="ellipse-outline"
-                        label={s.deactivated}
-                      />
-                    </View>
+                    <Pill
+                      testID={`schedule-shift-${i}-deactivated`}
+                      ink={color.neutralInk}
+                      tint={color.neutralTint}
+                      name="ellipse-outline"
+                      label={s.deactivated}
+                    />
                   )}
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={icon.line}
-                  color={color.inkSecondary}
-                />
-              </Press>
-            ))}
-          </View>
+                </>
+              );
+              const when = <Text style={[text.said, styles.figures]}>{hours(x)}</Text>;
+              return (
+                <Row
+                  key={x.id}
+                  testID={`schedule-shift-${i}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    x.worker.name,
+                    x.job.name,
+                    hours(x),
+                    ...(x.locked ? [s.started] : []),
+                    ...(x.worker.active ? [] : [s.deactivated]),
+                  ].join(", ")}
+                  onPress={() => openShift(x)}
+                >
+                  <View style={styles.fill}>
+                    <View
+                      style={[
+                        styles.line,
+                        !under && styles.words,
+                        huge && styles.oneUnderTheOther,
+                      ]}
+                    >
+                      {/* The name's own id: a flow taps it, never a tall row's middle. */}
+                      <Text testID={`schedule-shift-${i}-name`} style={text.bodyStrong}>
+                        {x.worker.name}
+                      </Text>
+                      {under ? badges : when}
+                    </View>
+                    {under && when}
+                    <View style={styles.line}>
+                      <Text style={text.secondary}>{x.job.name}</Text>
+                      {!under && badges}
+                    </View>
+                  </View>
+                  <Chevron />
+                </Row>
+              );
+            })}
+          </Card>
         )}
         {/* With no connection, or a sign-in the server refuses, nothing can be changed:
             greyed, and said why. */}
@@ -552,7 +559,7 @@ export default function Schedule() {
             {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
           </Text>
         )}
-      </ScrollView>
+      </Page>
       <Toast toast={toast} onClose={dismiss} />
 
       {/* One sheet, whose content changes: two modals trading places do not both show. */}
@@ -594,22 +601,25 @@ export default function Schedule() {
           <>
             {opened.locked ? (
               <>
-                <Text testID="shift-job" style={text.bodyStrong}>
-                  {opened.job.name}
-                </Text>
-                <Text style={[text.body, styles.figures]}>
-                  {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
-                </Text>
-                <View style={styles.mark}>
-                  <Pill
-                    testID="shift-started"
-                    ink={color.activeInk}
-                    tint={color.activeTint}
-                    name="time"
-                    label={s.started}
-                  />
+                <View style={styles.group}>
+                  <Text testID="shift-job" style={text.bodyStrong}>
+                    {opened.job.name}
+                  </Text>
+                  <Text style={[text.body, styles.figures]}>
+                    {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
+                  </Text>
+                  {/* A pill its own width, under the words it belongs to. */}
+                  <View style={styles.line}>
+                    <Pill
+                      testID="shift-started"
+                      ink={color.activeInk}
+                      tint={color.activeTint}
+                      name="time"
+                      label={s.started}
+                    />
+                  </View>
+                  <Text style={text.secondary}>{s.lockedExplain}</Text>
                 </View>
-                <Text style={text.secondary}>{s.lockedExplain}</Text>
                 <TimeStepper
                   testID="end-early-at"
                   label={s.endEarlyAt}
@@ -635,78 +645,85 @@ export default function Schedule() {
               </>
             ) : (
               <>
-                <Text style={text.label}>{t.crew.form.who}</Text>
-                {theirs("userId")}
-                <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {whom(opened).map((p, i) => (
-                    <Choice
-                      key={p.id}
-                      testID={`shift-person-${i}`}
-                      label={p.name}
-                      chosen={userId === p.id}
-                      onPress={() => setUserId(p.id)}
-                    />
-                  ))}
+                <Labelled label={t.crew.form.who}>
+                  {theirs("userId")}
+                  <View accessibilityRole="radiogroup" style={styles.group}>
+                    {whom(opened).map((p, i) => (
+                      <Choice
+                        key={p.id}
+                        testID={`shift-person-${i}`}
+                        label={p.name}
+                        chosen={userId === p.id}
+                        onPress={() => setUserId(p.id)}
+                      />
+                    ))}
+                  </View>
+                </Labelled>
+                <Labelled label={t.crew.form.job}>
+                  {theirs("jobId")}
+                  <View accessibilityRole="radiogroup" style={styles.group}>
+                    {where(opened).map((j, i) => (
+                      <Choice
+                        key={j.id}
+                        testID={`shift-job-${i}`}
+                        label={j.name}
+                        chosen={jobId === j.id}
+                        onPress={() => setJobId(j.id)}
+                      />
+                    ))}
+                  </View>
+                </Labelled>
+                <Labelled label={s.day}>
+                  {theirs("workDate")}
+                  {/* Another week: the day chosen goes with it, so one is always chosen. */}
+                  <WeekSteps
+                    testID="shift-week"
+                    days={weekDays(mondayOf(workDate))}
+                    onStep={(by) => {
+                      const next = addDays(workDate, by);
+                      setWorkDate(next);
+                      announce(`${s.day}: ${dayName(next, language)}`);
+                    }}
+                  />
+                  <View accessibilityRole="radiogroup" style={styles.group}>
+                    {weekDays(mondayOf(workDate)).map((d, i) => (
+                      <Choice
+                        key={d}
+                        testID={`shift-day-${i}`}
+                        label={dayName(d, language)}
+                        chosen={workDate === d}
+                        onPress={() => setWorkDate(d)}
+                      />
+                    ))}
+                  </View>
+                </Labelled>
+                <View style={styles.group}>
+                  <TimeStepper
+                    testID="shift-start"
+                    label={t.crew.form.start}
+                    value={start}
+                    language={language}
+                    earlier={t.crew.form.earlier(t.crew.form.start)}
+                    later={t.crew.form.later(t.crew.form.start)}
+                    onChange={(next) => {
+                      setStart(next);
+                      if (end <= next) setEnd(offeredEnd(next));
+                    }}
+                  />
+                  {theirs("expectedStart")}
                 </View>
-                <Text style={text.label}>{t.crew.form.job}</Text>
-                {theirs("jobId")}
-                <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {where(opened).map((j, i) => (
-                    <Choice
-                      key={j.id}
-                      testID={`shift-job-${i}`}
-                      label={j.name}
-                      chosen={jobId === j.id}
-                      onPress={() => setJobId(j.id)}
-                    />
-                  ))}
+                <View style={styles.group}>
+                  <TimeStepper
+                    testID="shift-end"
+                    label={t.crew.form.end}
+                    value={end}
+                    language={language}
+                    earlier={t.crew.form.earlier(t.crew.form.end)}
+                    later={t.crew.form.later(t.crew.form.end)}
+                    onChange={(next) => setEnd(steppedEnd(start, end, next))}
+                  />
+                  {theirs("expectedEnd")}
                 </View>
-                <Text style={text.label}>{s.day}</Text>
-                {theirs("workDate")}
-                {/* Another week: the day chosen goes with it, so one is always chosen. */}
-                <WeekSteps
-                  testID="shift-week"
-                  days={weekDays(mondayOf(workDate))}
-                  onStep={(by) => {
-                    const next = addDays(workDate, by);
-                    setWorkDate(next);
-                    announce(`${s.day}: ${dayName(next, language)}`);
-                  }}
-                />
-                <View accessibilityRole="radiogroup" style={styles.choices}>
-                  {weekDays(mondayOf(workDate)).map((d, i) => (
-                    <Choice
-                      key={d}
-                      testID={`shift-day-${i}`}
-                      label={dayName(d, language)}
-                      chosen={workDate === d}
-                      onPress={() => setWorkDate(d)}
-                    />
-                  ))}
-                </View>
-                <TimeStepper
-                  testID="shift-start"
-                  label={t.crew.form.start}
-                  value={start}
-                  language={language}
-                  earlier={t.crew.form.earlier(t.crew.form.start)}
-                  later={t.crew.form.later(t.crew.form.start)}
-                  onChange={(next) => {
-                    setStart(next);
-                    if (end <= next) setEnd(offeredEnd(next));
-                  }}
-                />
-                {theirs("expectedStart")}
-                <TimeStepper
-                  testID="shift-end"
-                  label={t.crew.form.end}
-                  value={end}
-                  language={language}
-                  earlier={t.crew.form.earlier(t.crew.form.end)}
-                  later={t.crew.form.later(t.crew.form.end)}
-                  onChange={(next) => setEnd(steppedEnd(start, end, next))}
-                />
-                {theirs("expectedEnd")}
                 {said}
                 <Button
                   testID="shift-save"
@@ -748,13 +765,11 @@ function WeekSteps({
   onStep: (by: -7 | 7) => void;
 }) {
   const { t, language } = useStrings();
-  const speech = useSpeech();
   return (
     <View style={styles.weekHead}>
       <Press
         testID={`${testID}-previous`}
         accessibilityRole="button"
-        accessibilityLanguage={speech}
         accessibilityLabel={t.schedule.previousWeek}
         onPress={() => onStep(-7)}
         style={styles.arrow}
@@ -771,7 +786,6 @@ function WeekSteps({
       <Press
         testID={`${testID}-next`}
         accessibilityRole="button"
-        accessibilityLanguage={speech}
         accessibilityLabel={t.schedule.nextWeek}
         onPress={() => onStep(7)}
         style={styles.arrow}
@@ -784,7 +798,6 @@ function WeekSteps({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { gap: space[4], paddingBottom: space[6] },
   weekHead: { flexDirection: "row", alignItems: "center", gap: space[2] },
   weekName: { flex: 1, textAlign: "center" },
   arrow: {
@@ -811,22 +824,17 @@ const styles = StyleSheet.create({
   today: { borderWidth: border.focus, borderColor: color.action },
   chosen: { backgroundColor: color.action, borderColor: color.action },
   onChosen: { color: color.onAction },
-  age: { flexDirection: "row", alignItems: "center", gap: space[3] },
-  ageStack: { gap: space[3] },
-  list: { gap: space[2] },
-  row: {
+  // Two facts of a shift at the two ends of a line, the second under the first where it
+  // does not fit. Two of words stand on one baseline; a badge, taller, on the middle.
+  line: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: space[2],
-    minHeight: size.primary,
-    padding: space[3],
-    borderRadius: size.radiusCard,
-    backgroundColor: color.surface,
-    borderWidth: border.hairline,
-    borderColor: color.border,
+    justifyContent: "space-between",
+    columnGap: space[3],
   },
+  words: { alignItems: "baseline" },
+  oneUnderTheOther: { flexDirection: "column", alignItems: "flex-start" },
   figures: { fontVariant: ["tabular-nums"] },
-  // A pill its own width, under the words it belongs to.
-  mark: { flexDirection: "row", paddingTop: space[1] },
-  choices: { gap: space[2] },
+  group: { gap: space[2] },
 });

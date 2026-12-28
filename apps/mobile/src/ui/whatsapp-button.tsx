@@ -6,11 +6,11 @@
 // them, `label` draws them as a line of ours above it. The button around the logo is ours:
 // white, the control's navy edge, a full target tall. The logo grows with the phone's text
 // size as a heading does. A screen reader hears the control's words once, on the button.
-import { Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
 
-import { useSpeech } from "../i18n";
 import { border, color, grows, size, space } from "../theme";
 import { text } from "./controls";
+import { Press } from "./press";
 import { Text } from "./text";
 
 // The logo's own proportions: 1487 by 346.
@@ -31,24 +31,22 @@ export function WhatsAppButton({
   label?: boolean;
   onPress: () => void;
 }) {
-  const speech = useSpeech();
   const grown = Math.max(1, Math.min(useWindowDimensions().fontScale, grows.heading));
   const height = Math.round(HEIGHT * grown);
   const button = (
-    <Pressable
+    <Press
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={spoken}
-      accessibilityLanguage={speech}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      style={styles.button}
     >
       <Image
         source={LOGO}
         style={{ width: Math.round(height * RATIO), height }}
         resizeMode="contain"
       />
-    </Pressable>
+    </Press>
   );
   if (!label) return button;
   return (
@@ -70,15 +68,13 @@ export function WhatsAppButton({
 const styles = StyleSheet.create({
   labelled: { gap: space[2] },
   button: {
-    minHeight: size.target,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: space[4],
     paddingVertical: space[2],
-    borderRadius: size.radiusCard,
+    borderRadius: size.radiusPrimary,
     borderWidth: border.hairline,
     borderColor: color.controlBorder,
     backgroundColor: color.surface,
   },
-  pressed: { backgroundColor: color.actionTint },
 });

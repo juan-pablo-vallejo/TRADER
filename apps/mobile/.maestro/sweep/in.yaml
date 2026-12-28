@@ -44,3 +44,9 @@ appId: app.jpteq.trader
     visible:
       id: ${LANDS_ON}
     timeout: 30000
+# The chip's first word, Checking…, stands until the first check is over: past it before any
+# picture.
+- extendedWaitUntil:
+    notVisible:
+      id: "sync-checking"
+    timeout: 30000
