@@ -116,6 +116,28 @@ export function formatters(language: Language, t: Catalog) {
       );
     },
 
+    // Two days as one stretch of dates: "Dec 14 – 20, 2026", "14–20 dic 2026". What the two
+    // share is written once, and the year not at all where the page says it already.
+    range(from: string, to: string, year = true): string {
+      const [y, m] = from.split("-");
+      const [toY, toM, d] = to.split("-");
+      const short = (iso: string) => {
+        const [a, b, c] = iso.split("-").map(Number);
+        return whole(
+          new Intl.DateTimeFormat(timeLocale, { month: "short", day: "numeric" }).format(
+            new Date(a!, b! - 1, c),
+          ),
+        );
+      };
+      const last = year ? said.day(to) : short(to);
+      if (from === to) return last;
+      if (y !== toY) return `${year ? said.day(from) : short(from)}\u00a0– ${last}`;
+      if (m !== toM) return `${short(from)}\u00a0– ${last}`;
+      return language === "es"
+        ? `${Number(from.slice(8))}–${last}`
+        : last.replace(short(to), whole(`${short(from)} – ${Number(d)}`));
+    },
+
     // A work date with its weekday, as a plan is read: "Mon, Nov 16". From its parts.
     weekDay(iso: string): string {
       const [y, m, d] = iso.split("-").map(Number);
@@ -126,24 +148,6 @@ export function formatters(language: Language, t: Catalog) {
           month: "short",
           day: "numeric",
         }).format(new Date(y, m - 1, d)),
-      );
-    },
-
-    // The days from one to another, the month written once where they share it:
-    // "Dec 14 – 20", "14–20 dic", "Nov 30 – Dec 6". As the phone writes them.
-    daySpan(from: string, to: string): string {
-      const named = (iso: string) => {
-        const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
-        return new Intl.DateTimeFormat(timeLocale, {
-          month: "short",
-          day: "numeric",
-        }).format(new Date(y, m - 1, d));
-      };
-      const date = (iso: string) => String(Number(iso.slice(8)));
-      if (from.slice(0, 7) !== to.slice(0, 7))
-        return whole(`${named(from)} – ${named(to)}`);
-      return whole(
-        language === "es" ? `${date(from)}–${named(to)}` : `${named(from)} – ${date(to)}`,
       );
     },
 

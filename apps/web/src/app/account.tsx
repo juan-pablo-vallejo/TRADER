@@ -100,7 +100,12 @@ export function Account({ signInHref }: { signInHref: string }) {
   // focus back on the name.
   return (
     <details ref={menu} className={styles.account}>
-      <summary className={styles.name} title={t.account}>
+      <summary
+        className={styles.name}
+        title={t.account}
+        // Safari gives a pressed name no focus: Tab goes on from here all the same.
+        onClick={(e) => e.currentTarget.focus()}
+      >
         <span className={styles.nameText}>{me.data.name}</span>
         {/* At phone width the first name alone, kept whole beside the company's. */}
         <span className={styles.firstName}>{firstName(me.data.name)}</span>

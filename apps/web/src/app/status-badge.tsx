@@ -90,34 +90,46 @@ export function FlagCount({
 }
 
 // Flags in one line of words: those that ask for a look, in the order given (the server's),
-// after one mark, then in quiet grey the one that does not. `said` is a flag's word where its
-// entry tells more than the flag's name; none `asks` on an entry that no longer counts.
-// Nothing at all for no flags.
+// after one mark, then in quiet grey the one that does not: one sentence, so only its first
+// word has a capital. `said` is a flag's word where its entry tells more than the flag's name;
+// none `asks` on an entry that no longer counts. `lead`: a sentence of attention's before them
+// (a clock still running). Nothing at all for no flags.
 export function FlagWords({
   flags,
   said = {},
   asks = true,
+  lead,
 }: {
   flags: readonly Flag[];
   said?: Partial<Record<Flag, string>>;
   asks?: boolean;
+  lead?: string;
 }) {
   const { t } = useStrings();
   if (flags.length === 0) return null;
-  const words = (of: readonly Flag[]) =>
-    of.map((flag) => said[flag] ?? t.reasonTags[flag]).join(", ");
   const asking = asks ? flags.filter(asksForLook) : [];
   const quiet = asks ? flags.filter((flag) => !asksForLook(flag)) : flags;
+  const first = [...asking, ...quiet][0];
+  const words = (of: readonly Flag[]) =>
+    of
+      .map((flag) => {
+        const word = said[flag] ?? t.reasonTags[flag];
+        return flag === first ? word : word.charAt(0).toLowerCase() + word.slice(1);
+      })
+      .join(", ");
   return (
     <span className={styles.words}>
-      {asking.length > 0 && (
-        <span className={styles.asking}>
-          <ToneIcon tone="attention" />
-          {words(asking)}
-        </span>
-      )}
-      {asking.length > 0 && quiet.length > 0 && ", "}
-      {words(quiet)}
+      {asking.length > 0 && <ToneIcon tone="attention" />}
+      <span>
+        {asking.length > 0 && (
+          <span className={styles.asking}>
+            {lead !== undefined && `${lead}. `}
+            {words(asking)}
+          </span>
+        )}
+        {asking.length > 0 && quiet.length > 0 && ", "}
+        {words(quiet)}
+      </span>
     </span>
   );
 }

@@ -1028,6 +1028,8 @@ export const es: Catalog = {
 
   hoursRange: "Elige hasta 31 días, el primero no después del último.",
   emptyHours: "No hay horas registradas para esta persona en estos días.",
+  hoursOpenHere:
+    "No puede marcar entrada de nuevo hasta que ese tiempo se termine o se corrija.",
   hoursOpenSince: (day) =>
     `Sigue trabajando desde el ${day}. No puede marcar entrada de nuevo hasta que ese tiempo se termine o se corrija.`,
   sessionCounts: {
@@ -1064,24 +1066,19 @@ export const es: Catalog = {
     ended_on_break: "Salida en descanso",
     long_stretch: `Tramo de más de ${LONG_STRETCH_HOURS} horas`,
   },
-  reconExplain: "Las horas de cada persona por día y obra, en los días que elijas.",
   reconRules:
     "El tiempo de un día en una obra se suma primero y después se redondea a la centésima de hora.",
-  reconFlags:
-    "Todos los registros cuentan; un aviso dice por qué quizá quieras revisarlo.",
-  workDatesIn: (zone) => `Fechas de trabajo en ${zone}.`,
+  workDatesIn: (zone) => `Días de trabajo en ${zone}.`,
   noHoursYet: "Todavía no ha terminado ninguna hora en estos días.",
-  reconTotal: (hours) => `${hours}\u00a0h en estos días`,
   hoursValue: (hours) => `${hours}\u00a0h`,
   emptyReconciliation:
-    "No hay horas registradas en estos días. Elige La semana pasada, u otras fechas, arriba.",
+    "No hay horas registradas en estos días. Elige otras fechas arriba.",
 
   correct: "Corregir",
   correctionOf: (job, started) => `Corregir ${job}, ${started}`,
   correctionExplain:
     "Cambia una hora o la obra, o agrega un registro que falta. Cada cambio es un registro nuevo y cuenta de inmediato.",
-  correctionTimes: "Horas",
-  correctionAdded: "Registros por agregar",
+  correctionStop: "Escribe a qué hora terminó. Aquí no se pone ninguna hora por ti.",
   addEntry: "Agregar un registro",
   addedEntryType: (n) => `Registro ${n}`,
   addedEntryTime: (n) => `Hora del registro ${n}`,
@@ -1103,7 +1100,8 @@ export const es: Catalog = {
     "Este tiempo dejará de contar. Si sigue abierto, primero se marca la salida. Sus registros se conservan.",
   addMissingHours: "Agregar horas que faltan",
   missingHoursExplain:
-    "Horas que nadie registró: una entrada y, cuando se sabe, la salida. Cuentan de inmediato, con el aviso de hora puesta a mano. No se registra ningún descanso con ellas.",
+    "Horas que nadie registró: una entrada y, cuando se sabe, la salida. Cuentan de inmediato, con el aviso de hora puesta a mano.",
+  missingNoBreak: "No se registra ningún descanso con ellas.",
   missingFromShift: "Puesto a partir de su turno de ese día. Cambia lo que sea distinto.",
   missingClockIn: "Entrada",
   missingClockOut: "Salida (opcional)",
@@ -1146,13 +1144,14 @@ export const es: Catalog = {
 
   week: {
     thisWeek: "Esta semana",
-    lastWeek: "La semana pasada",
     dates: "Fechas",
+    otherDates: "Otras fechas",
+    recorded: "Registradas",
     flaggedOnly: "Solo con avisos",
     show: "Mostrar estas fechas",
     caption: (range) => `Horas por persona y día, ${range}`,
     listCaption: (range) => `Horas por persona, fecha y obra, ${range}`,
-    total: "Suma",
+    total: "Suma, h",
     allPeople: "Todos",
     openDay: (name, day) => `${name}, ${day}: abrir los registros`,
     openBlank: (name, day) => `${name}, ${day}: sin horas, abrir el día`,
@@ -1162,6 +1161,19 @@ export const es: Catalog = {
       "Todavía no hay salida, así que este tiempo no está en ninguna cifra de abajo.",
     stillOpenBadge: "trabajando",
     emptyFlagged: "No hay avisos en estos días.",
+    flaggedDay: (n, of) => `día con aviso ${n} de ${of}`,
+    previousFlagged: "Día con aviso anterior",
+    nextFlagged: "Día con aviso siguiente",
+    correctFrom: (time) => `Corregir desde ${las(time)} ${time}`,
+    totalOn: (range) => `Suma, ${range}:`,
+    asksForLook: "Pide revisión",
+    askingDays: (n, range) => `${n} ${n === 1 ? "día" : "días"}, ${range}`,
+    sentLaterOnly: (n) =>
+      n === 1
+        ? "Otro día solo se envió después, desde el teléfono. Ahí no hay nada que hacer."
+        : `Otros ${n} días solo se enviaron después, desde el teléfono. Ahí no hay nada que hacer.`,
+    planned: (hours) => `Planeado: ${hours}`,
+    plannedNone: "Planeado: sin turno este día.",
     flagsLine: (sentLater) =>
       "Todos los registros cuentan. Un aviso con número pide revisión." +
       (sentLater === 0
@@ -1192,6 +1204,7 @@ export const es: Catalog = {
     exportNothing:
       "No hay horas registradas en estos días, así que no hay nada que descargar.",
     downloaded: (filename) => `Se guardó ${filename}.`,
+    exportFailed: "No se pudo hacer el archivo. Revisa la conexión e inténtalo de nuevo.",
   },
 
   hours: "Horas",

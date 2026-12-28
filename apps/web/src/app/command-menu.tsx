@@ -63,8 +63,10 @@ function Menu({ onClose }: { onClose: () => void }) {
     [t, role, people.data, jobs.data, customers.data, invoices.data?.items],
   );
   const found = search(items, query);
-  const loading =
-    reads.enabled && [people, jobs, customers, invoices].some((q) => q.isPending);
+  const lists = reads.enabled ? [people, jobs, customers, invoices] : [];
+  const loading = lists.some((q) => q.isPending);
+  // A list that did not load may hold the name: nothing found is then not said of it.
+  const unread = lists.some((q) => q.data === undefined);
   // The hint in the field, short where the field is.
   const [narrow] = useState(() => window.matchMedia("(width < 768px)").matches);
   const hint = role === "worker" ? s.placeholderWorker : s.placeholder;
@@ -211,8 +213,8 @@ function Menu({ onClose }: { onClose: () => void }) {
         <div role="status">
           {found.length === 0 && !loading && (
             <div className={styles.none}>
-              <p>{s.none}</p>
-              <p className="secondary">{hint}</p>
+              <p>{unread ? t.loadFailedHelp : s.none}</p>
+              {!unread && <p className="secondary">{hint}</p>}
             </div>
           )}
         </div>

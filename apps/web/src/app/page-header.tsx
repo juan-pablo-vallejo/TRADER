@@ -10,13 +10,14 @@
 // while the list scrolls, so it is a child of the page itself, beside this header: a sticky
 // box never leaves its parent.
 //
-// `action` opens the screen's create form in the side panel. `actions` is what shares its
-// row: a list's filters, at the row's start, or a screen's other buttons (Schedule's Copy
-// last week). `above` is what leads to the screen and sits on the title row over its
+// `action` opens the screen's create form in the side panel; below 768 px it stands in the bar
+// at the window's foot (foot-bar.tsx). `actions` is what shares its row: a list's filters, at
+// the row's start, or a screen's other buttons (Schedule's Copy last week). `above` is what leads to the screen and sits on the title row over its
 // title: the tabs of Jobs and Customers, an invoice's way back to the list.
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
+import { FootBar } from "./foot-bar";
 
 type Fact = {
   label: string;
@@ -196,18 +197,20 @@ export function PageHeader({
         <div ref={row} className={controls.strip} data-strip>
           {actions}
           {action !== undefined && (
-            <button
-              type="button"
-              className={`${
-                action.quiet === true ? controls.secondary : controls.primary
-              } ${action.held === true ? controls.held : ""}`}
-              aria-hidden={action.held === true || undefined}
-              inert={action.held === true}
-              data-opens={action.opens}
-              onClick={action.onOpen}
-            >
-              {action.label}
-            </button>
+            <FootBar>
+              <button
+                type="button"
+                className={`${
+                  action.quiet === true ? controls.secondary : controls.primary
+                } ${action.held === true ? controls.held : ""}`}
+                aria-hidden={action.held === true || undefined}
+                inert={action.held === true}
+                data-opens={action.opens}
+                onClick={action.onOpen}
+              >
+                {action.label}
+              </button>
+            </FootBar>
           )}
         </div>
       )}

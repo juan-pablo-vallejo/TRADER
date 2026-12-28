@@ -6,7 +6,8 @@
 //
 // A movement turned round half-way goes on from where the eye is: `--from`, `--off` and
 // `--shade` carry how strongly the text stood, how far from its place, and how dark the shade
-// was. Under reduced motion there is no picture, and what comes is simply there.
+// was. A panel that is the whole window (side-panel.tsx, `data-whole`) fades, in and out, and
+// does not travel. Under reduced motion there is no picture, and what comes is simply there.
 
 type Kind = "panel" | "message";
 // Its box, and what is written in it, which is what moves. A message is one and the same.
@@ -116,7 +117,7 @@ export function goes(kind: Kind, { box, text }: Drawn): void {
   });
   picture.inert = true;
   picture.ariaHidden = "true";
-  picture.dataset.leaving = modal ? "modal" : "";
+  picture.dataset.leaving = modal ? "modal" : box.matches("[data-whole]") ? "whole" : "";
   carry(
     picture,
     { box, text },

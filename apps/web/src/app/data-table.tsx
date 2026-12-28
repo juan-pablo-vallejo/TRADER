@@ -4,12 +4,15 @@
 // for of the same rows, those keep their names and stand empty (use-wait.ts). Rows may be
 // grouped under a heading, a closing row may hold totals, and a cell may open something. Still
 // a native `<table>`, so a screen reader reads rows and columns, and still table.module.css,
-// whose container query stacks a row into a card when the column is narrow: a cell's
-// `data-label` is what names it there. Between the two, in a window under 1,024 px, a second
+// whose container query stacks each row's cells when the column is narrow, the rows in one card
+// with a hairline between them. A column says where it stands in such a row (`narrow`), and a
+// cell's `data-label` is what names it there. A stacked row is no table row to every browser:
+// the roles are written out, so it is still read as one. Between the two, in a window under 1,024 px, a second
 // fact may stand under a first (`under`): it is drawn in both places, and the styles show
 // one, so nothing here waits to learn how wide the window is.
 // A row the person's own write just added fades in (use-fresh-rows.ts).
 import {
+  isValidElement,
   useLayoutEffect,
   useRef,
   type MouseEvent,
@@ -36,7 +39,9 @@ function useCovered(list: RefObject<HTMLTableElement | null>, on: boolean): void
     const held = list.current;
     if (held === null) return;
     const mark = () => {
-      const panel = on ? document.querySelector<HTMLElement>("main dialog[open]") : null;
+      const panel = on
+        ? document.querySelector<HTMLElement>("main dialog[open]:not([data-whole])")
+        : null;
       const heads = [...held.querySelectorAll("thead th")];
       const from =
         panel === null
@@ -45,9 +50,13 @@ function useCovered(list: RefObject<HTMLTableElement | null>, on: boolean): void
               heads.map((th) => th.getBoundingClientRect().right),
               document.documentElement.clientWidth - panel.offsetWidth,
             );
-      for (const row of held.rows)
-        for (const [at, cell] of [...row.cells].entries())
+      for (const row of held.rows) {
+        let at = 0;
+        for (const cell of row.cells) {
           cell.toggleAttribute("data-covered", at >= from);
+          at += cell.colSpan;
+        }
+      }
     };
     mark();
     if (!on) return;
@@ -90,8 +99,9 @@ export type Column<Row> = {
   empty?: (row: Row) => boolean;
   // What the cell opens, and the name of that for a screen reader; null when it opens
   // nothing for this row. A cell with no words in it (`cell` gives "") that opens all the same
-  // is drawn as a plus.
-  open?: (row: Row) => { label: string; onOpen: () => void } | null;
+  // is drawn as a plus. `key`: of what it opens, where that is not the row's own record (a
+  // person's day in a week).
+  open?: (row: Row) => { label: string; onOpen: () => void; key?: string } | null;
   // Where this fact stands in a window under 1,024 px, which has no room for a column of its
   // own: under another column's, which is then named for both. `cell` is what is drawn there,
   // where it must say more than under its own name ("Due Dec 24, 2026").
@@ -99,15 +109,50 @@ export type Column<Row> = {
   // A fact the table does without in such a window (the day an invoice was issued, the
   // status of jobs that all have the one asked for).
   wideOnly?: boolean;
-  // A row's act (its Edit): on a line of its own, a full target tall, in a narrow row.
+  // Where the cell stands in a narrow row, whose name is always first; and, where it says
+  // more there than under its column's name ("Worker · (401) 555-0104"), what is drawn, with
+  // no link or button in it: both are in the page, one of them shown.
+  // `line`, a line of its own under the name, is every column's that says nothing, but
+  // `status`'s, which stands at the `right`: at the row's end, on the name's line, where a
+  // figure takes a second line for what it is ("$500.00", "owed"); and but a link's, which
+  // stands at the `last` line, a full target tall. `beside` is right after the name; `none`
+  // leaves the cell out.
+  narrow?: {
+    at?: "line" | "beside" | "right" | "last" | "none";
+    cell?: (row: Row) => ReactNode;
+  };
+  // A row's act (its Edit): at the end of a narrow row's last line, a full target tall.
   action?: boolean;
-  // Named by its column in a narrow row, as a figure is: "WhatsApp (401) 555-0104".
+  // Named by its column in a narrow row, as a figure on a line is: "WhatsApp (401) 555-0104".
   labeled?: boolean;
   // A header read by a screen reader only, over cells that name themselves (Jobs' Edit,
   // "Edit, <job>"): its column is as narrow as its cells.
   hiddenHeader?: boolean;
   // The closing row's cell for this column.
   total?: ReactNode;
+};
+
+type Group = {
+  key: string;
+  heading: ReactNode;
+  total?: { column: string; cell: ReactNode };
+};
+
+const isLink = (cell: ReactNode): boolean =>
+  isValidElement<{ href?: unknown }>(cell) && cell.props.href !== undefined;
+// A cell's place in a narrow row, as its class.
+const placeIn = <Row,>(c: Column<Row>, index: number, cell: ReactNode): string => {
+  if (index === 0) return "";
+  if (c.action === true) return table.action!;
+  const at =
+    c.narrow?.at ?? (c.key === "status" ? "right" : isLink(cell) ? "last" : "line");
+  return {
+    line: table.inLine!,
+    beside: table.beside!,
+    right: table.right!,
+    last: table.last!,
+    none: table.leftOut!,
+  }[at];
 };
 
 export function DataTable<Row>({
@@ -125,6 +170,7 @@ export function DataTable<Row>({
   totalLabel,
   lines = false,
   current,
+  chosen,
   className,
 }: {
   // Names the table; read by a screen reader, not drawn.
@@ -146,13 +192,16 @@ export function DataTable<Row>({
   empty: string;
   emptyAction?: ReactNode;
   // Rows that share a group's key stand under its heading, in the order the rows came.
-  groupOf?: (row: Row) => { key: string; heading: ReactNode };
+  // `total`: the group's own figure, which the heading's row holds under that column.
+  groupOf?: (row: Row) => Group;
   // The closing row's name, when any column has a total.
   totalLabel?: string;
   // A table of figures by column: a narrow row gives each cell its own line.
   lines?: boolean;
   // The row whose record stands open beside the list (side-panel.tsx), by its key.
   current?: string;
+  // The cell whose thing stands open there, by its key, in a table whose cells each open one.
+  chosen?: string;
   // A screen's own class on the table: its stacked rows' lines (job-screen.tsx).
   className?: string;
 }) {
@@ -166,23 +215,24 @@ export function DataTable<Row>({
   useFreshRows(list, unread || first || emptied || busy ? null : rows.map(rowKey));
   useHeldRows(list, emptied);
   useWait(list, unread ? null : first ? "rows" : emptied ? "cells" : null, awaits);
-  useCovered(list, current !== undefined);
+  useCovered(list, current !== undefined || chosen !== undefined);
   if (unread) return <>{failed}</>;
   if (!first && rows.length === 0)
     return <EmptyState text={empty} action={emptyAction} />;
 
-  const groups: { key: string; heading: ReactNode | null; rows: Row[] }[] = [];
+  const groups: (Group & { rows: Row[] })[] = [];
   for (const row of first ? [] : rows) {
     const group = groupOf?.(row);
     const last = groups.at(-1);
     if (last !== undefined && last.key === (group?.key ?? "")) last.rows.push(row);
     else
       groups.push({
-        key: group?.key ?? "",
-        heading: group?.heading ?? null,
+        ...(group ?? { key: "", heading: null }),
         rows: [row],
       });
   }
+  const placeOf = (total: { column: string }) =>
+    columns.findIndex((c) => c.key === total.column);
   // Known by its name before any figure is.
   const hasTotals =
     columns.some((c) => c.total !== undefined) ||
@@ -209,19 +259,21 @@ export function DataTable<Row>({
       aria-busy={busy || emptied || undefined}
       // Names over no rows are nothing to read yet: one word says so (below).
       aria-hidden={first || undefined}
+      role="table"
       data-keys
       // A table of figures has no act of a whole row: each cell opens its own.
       onClick={lines ? undefined : pressRow}
     >
       <caption className="visually-hidden">{caption}</caption>
-      <thead>
-        <tr>
+      <thead role="rowgroup">
+        <tr role="row">
           {columns.map((c) => {
             const both = secondOf(c.key)?.under?.named;
             return (
               <th
                 key={c.key}
                 scope="col"
+                role="columnheader"
                 data-key={c.key}
                 className={[c.number ? table.number : "", leaves(c)].join(" ").trim()}
               >
@@ -252,17 +304,32 @@ export function DataTable<Row>({
         </tbody>
       )}
       {groups.map((group) => (
-        <tbody key={group.key}>
+        <tbody key={group.key} role="rowgroup">
           {group.heading !== null && (
-            <tr className={table.group}>
-              <th scope="rowgroup" colSpan={columns.length}>
+            <tr className={table.group} role="row">
+              <th
+                scope="rowgroup"
+                role="rowheader"
+                colSpan={
+                  group.total === undefined ? columns.length : placeOf(group.total)
+                }
+              >
                 {group.heading}
               </th>
+              {group.total !== undefined && (
+                <>
+                  <td role="cell" className={`${table.number} body-strong`}>
+                    {group.total.cell}
+                  </td>
+                  <td role="cell" colSpan={columns.length - placeOf(group.total) - 1} />
+                </>
+              )}
             </tr>
           )}
           {group.rows.map((row) => (
             <tr
               key={rowKey(row)}
+              role="row"
               data-row={rowKey(row)}
               aria-current={rowKey(row) === current || undefined}
             >
@@ -271,24 +338,31 @@ export function DataTable<Row>({
                 const opens = awaited ? null : (c.open?.(row) ?? null);
                 const content = awaited ? (
                   <span key={awaits} className={table.bar} data-bar aria-hidden="true" />
-                ) : (
+                ) : c.narrow?.cell === undefined ? (
                   c.cell(row)
+                ) : (
+                  <>
+                    <span className={table.forWide}>{c.cell(row)}</span>
+                    <span className={table.forNarrow}>{c.narrow.cell(row)}</span>
+                  </>
                 );
                 const second = awaited ? undefined : secondOf(c.key);
+                const isChosen = chosen !== undefined && opens?.key === chosen;
                 return (
                   <td
                     key={c.key}
                     // The row's first cell names the row, for a screen reader's table
                     // reading; a cell kept as td, so the stacked layout's rules hold.
-                    role={index === 0 ? "rowheader" : undefined}
+                    role={index === 0 ? "rowheader" : "cell"}
                     data-label={c.label ?? c.header}
                     data-key={c.key}
+                    data-chosen={isChosen ? "" : undefined}
                     data-empty={
                       !awaited && opens === null && c.empty?.(row) ? "" : undefined
                     }
                     className={[
                       c.number ? table.number : "",
-                      c.action ? table.action : "",
+                      placeIn(c, index, content),
                       c.labeled ? table.labeled : "",
                       leaves(c),
                       index === 0 ? "body-strong" : "",
@@ -304,7 +378,8 @@ export function DataTable<Row>({
                       <button
                         type="button"
                         className={table.cellOpen}
-                        data-open={rowKey(row)}
+                        aria-current={isChosen || undefined}
+                        data-open={opens.key ?? rowKey(row)}
                         onClick={opens.onOpen}
                         // A hidden span is read after a space ("Edit , name"): where what
                         // shows is plain words, the name is said whole.
@@ -352,12 +427,12 @@ export function DataTable<Row>({
         </tbody>
       ))}
       {hasTotals && (
-        <tfoot>
-          <tr className={table.totals}>
+        <tfoot role="rowgroup">
+          <tr className={table.totals} role="row">
             {columns.map((c, index) => (
               <td
                 key={c.key}
-                role={index === 0 ? "rowheader" : undefined}
+                role={index === 0 ? "rowheader" : "cell"}
                 data-label={c.label ?? c.header}
                 data-empty={
                   index !== 0 && c.total === undefined && !emptied ? "" : undefined

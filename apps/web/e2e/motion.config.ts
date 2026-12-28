@@ -8,11 +8,14 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const ORIGIN = "http://localhost:3000";
+// The people whose day is the day of the run, written beside the demo (look-prepare.ts).
+process.env.PREPARE_DB = "trader_demo_motion";
 const viewport = { width: 1280, height: 800 };
 
 export default defineConfig({
   testDir: ".",
   testMatch: "motion.shots.ts",
+  globalSetup: "./look-prepare.ts",
   outputDir: process.env.E2E_OUTPUT_DIR ?? "./test-results",
   // One page at a time: a second one takes frames from the first.
   fullyParallel: false,

@@ -1133,6 +1133,8 @@ export const en = {
   // Hours
   hoursRange: "Choose up to 31 days, the first no later than the last.",
   emptyHours: "No hours are recorded for this person on these days.",
+  // Running since the day on screen, and since another, which is a link.
+  hoursOpenHere: "They cannot clock in again until that time is ended or corrected.",
   hoursOpenSince: (day: string) =>
     `Still on the clock since ${day}. They cannot clock in again until that time is ended or corrected.`,
   sessionCounts: {
@@ -1175,26 +1177,21 @@ export const en = {
     ended_on_break: "Clocked out on a break",
     long_stretch: `Over ${LONG_STRETCH_HOURS} hours on the clock`,
   },
-  reconExplain: "Each person's hours by day and job, for the days you choose.",
-  // Beside the hours themselves, where they are read (hours-screen.tsx): how they add up and,
-  // over a list of days, what a flag is.
+  // Under the hours themselves, where they are read (hours-screen.tsx): how they add up.
   reconRules:
     "A day's time on a job is added up first, then rounded to the hundredth of an hour.",
-  reconFlags: "Every entry counts; a flag says why you may want to look at it.",
   workDatesIn: (zone: string) => `Work dates in ${zone}.`,
   noHoursYet: "No hours have ended on these days yet.",
-  reconTotal: (hours: string) => `${hours}\u00a0h on these days`,
   hoursValue: (hours: string) => `${hours}\u00a0h`,
-  emptyReconciliation:
-    "No hours are recorded on these days. Choose Last week, or other dates, above.",
+  emptyReconciliation: "No hours are recorded on these days. Choose other dates above.",
 
   // Correcting hours
   correct: "Correct",
   correctionOf: (job: string, started: string) => `Correct ${job}, ${started}`,
   correctionExplain:
     "Change a time or the job, or add an entry that is missing. Each change is a new entry and counts at once.",
-  correctionTimes: "Times",
-  correctionAdded: "Entries to add",
+  // A clock out nobody recorded, asked for by itself.
+  correctionStop: "Type when they stopped. Nothing is filled in for you.",
   addEntry: "Add an entry",
   addedEntryType: (n: number) => `Entry ${n}`,
   addedEntryTime: (n: number) => `Entry ${n} time`,
@@ -1219,7 +1216,9 @@ export const en = {
     "This time will no longer count. If it is still on the clock, it is clocked out first. Its entries stay on record.",
   addMissingHours: "Add missing hours",
   missingHoursExplain:
-    "Hours nobody recorded: a clock in and, when it is known, the clock out. They count at once, flagged as entered by hand. No break is recorded with them.",
+    "Hours nobody recorded: a clock in and, when it is known, the clock out. They count at once, flagged as entered by hand.",
+  // Right after what those times give.
+  missingNoBreak: "No break is recorded with them.",
   // The form opened on the person's shift of that day.
   missingFromShift: "Filled in from their shift that day. Change what differs.",
   missingClockIn: "Clock in",
@@ -1262,17 +1261,20 @@ export const en = {
       "This person is an admin and does not clock. Add their hours with both a clock in and a clock out.",
   },
 
-  // The Hours screen as a week: people by days, the presets, the strip of who is still on the clock
-  // and the export's dialog.
+  // The Hours screen as a week: people by days, the steps from one week to the next, who is
+  // still on the clock, and the export's dialog.
   week: {
     thisWeek: "This week",
-    lastWeek: "Last week",
     dates: "Dates",
+    // What opens the two dates in a window with no room for them.
+    otherDates: "Other dates",
+    // The band's fact: the server's sum of what is shown.
+    recorded: "Recorded",
     flaggedOnly: "Flagged only",
     show: "Show these dates",
     caption: (range: string) => `Hours by person and day, ${range}`,
     listCaption: (range: string) => `Hours by person, date and job, ${range}`,
-    total: "Total",
+    total: "Total, h",
     allPeople: "Everyone",
     openDay: (name: string, day: string) => `${name}, ${day}: open the entries`,
     // A day with nothing recorded, drawn as a plus.
@@ -1283,6 +1285,23 @@ export const en = {
     openExplain: "No clock-out yet, so this time is in no figure below.",
     stillOpenBadge: "on the clock",
     emptyFlagged: "Nothing is flagged on these days.",
+    // A person's day: where it stands among the days that ask for a look, the way to the
+    // next of them, what they have in all on the dates shown, and what was planned.
+    flaggedDay: (n: number, of: number) => `flagged day ${n} of ${of}`,
+    previousFlagged: "Previous flagged day",
+    nextFlagged: "Next flagged day",
+    correctFrom: (time: string) => `Correct from ${time}`,
+    totalOn: (range: string) => `Total, ${range}:`,
+    // The pane at rest: the days that ask for a look, and under them those that do not.
+    asksForLook: "Asks for a look",
+    askingDays: (n: number, range: string) =>
+      `${n} ${n === 1 ? "day" : "days"}, ${range}`,
+    sentLaterOnly: (n: number) =>
+      n === 1
+        ? "1 more day was only sent later, from the phone. Nothing to do there."
+        : `${n} more days were only sent later, from the phone. Nothing to do there.`,
+    planned: (hours: string) => `Planned: ${hours}`,
+    plannedNone: "Planned: no shift this day.",
     // Under the week: what the mark in a cell says, and how many days have none though they
     // hold a flag, each one person's day.
     flagsLine: (sentLater: number) =>
@@ -1316,6 +1335,7 @@ export const en = {
     exportNothing:
       "No hours are recorded on these days, so there is nothing to download.",
     downloaded: (filename: string) => `Saved ${filename}.`,
+    exportFailed: "The file could not be made. Check the connection and try again.",
   },
 
   hours: "Hours",

@@ -1,165 +1,235 @@
-/* The Hours screen's own layout: the range form, the lines above the hours, and
-   the gaps between one person and the next. The tables themselves are table.module.css. */
-/* The dates' card is the page's row of controls: 16 inside at every width, and as far over
-   what it shows as a strip of filters is, so the week starts as high as it can. */
+/* The Hours screen's own layout: the dates in the band and in the row of controls, the line
+   of who is still on the clock, and what a day's cell holds. The tables themselves are
+   table.module.css. */
+
+/* In the band: a week back, the dates, a week on, and this week. On the navy a button is its
+   edge and its words, in white. The dates keep one width from week to week, so an arrow
+   stays under the pointer that presses it. */
+.steps > .step {
+  color: var(--on-action);
+  background: none;
+  border-color: var(--on-brand-navy-soft);
+}
+.steps > .step:hover:not(:disabled) {
+  background: var(--on-navy-wash);
+}
+.steps > .step:active:not(:disabled) {
+  background: var(--on-navy-press);
+}
+.steps svg {
+  display: block;
+}
+.steps > .step:last-child {
+  margin-left: var(--space-3);
+}
+.dates {
+  min-width: var(--name-column);
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* The two dates and what shows them. Out of sight behind their button until the window has
+   the room (below); never off the page. */
 .lookup {
-  --inside: var(--space-4);
-  display: grid;
-  gap: 0 var(--space-4);
-  margin-bottom: var(--space-4);
-}
-/* What shares the dates' row: a button or the check, under a spacer the height of a
-   field's label from 768 up, so it stands on the inputs' line. */
-.beside {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-bottom: var(--space-4);
-}
-.beside > label {
-  margin-bottom: 0;
-}
-.spacer {
   display: none;
 }
-/* What the hours are of, and what they come to: beside each other from 768 up, where the
-   figure's place is kept before it comes and over days that have none, so the table under
-   it never moves. */
-.over {
+.unfolded {
   display: grid;
-  gap: var(--space-2) var(--space-6);
-  margin-bottom: var(--space-4);
+  order: 1;
+  flex-basis: 100%;
 }
-.over > p {
+.flagged {
   margin: 0;
 }
-.line {
-  color: var(--ink-secondary);
-  text-wrap: pretty;
+@media (min-width: 768px) {
+  .unfolded {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  /* A field on the row: its name at its left. What a date is refused for takes the line
+     under the row. */
+  .lookup > div {
+    display: contents;
+  }
+  .lookup label {
+    margin-right: calc(-1 * var(--space-1));
+  }
+  /* As wide as a date and its calendar: the row is one line in Spanish at 1024 too. */
+  .lookup input {
+    width: var(--date-field);
+  }
+  .lookup [role="alert"] {
+    order: 1;
+    flex: 0 0 100%;
+  }
+  .flagged {
+    gap: var(--space-2);
+    margin-right: auto;
+  }
 }
-/* The line under the week: what its marks say. */
+@media (min-width: 1024px) {
+  .otherDates {
+    display: none;
+  }
+  .lookup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .unfolded {
+    order: 0;
+    flex-basis: auto;
+  }
+}
+
+/* What is shown for the dates, and under it what the figures are. In a narrow window that
+   stands over the first card, where the first mark is met. */
+.shown {
+  display: flex;
+  flex-direction: column;
+}
+/* Beside them, in a window with the room, the days that ask for a look or the one that is open
+   (day-pane.tsx, day-panel.tsx). */
+@media (min-width: 1200px) {
+  .shown {
+    padding-right: calc(var(--pane) + var(--space-6));
+  }
+}
+/* A day the address opens, in a window where the days change place beside it: until the page
+   has measured which, no figure is seen under a name it then leaves. */
+@media (min-width: 1024px) and (width < 1200px) {
+  .shown[data-unsettled] table tr > :not(:first-child) > * {
+    visibility: hidden;
+  }
+}
 .under {
   margin: var(--space-3) 0 0;
   color: var(--ink-secondary);
+  text-wrap: pretty;
 }
-
-.total {
-  font-variant-numeric: tabular-nums;
-}
-@media (width < 768px) {
-  .total[aria-hidden] {
-    display: none;
-  }
-}
-.person {
-  margin: var(--space-4) 0 0;
-}
-.person h3 {
-  margin: 0 0 var(--space-2);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-4);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 768px) {
-  .lookup {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto auto;
-    align-items: start;
-  }
-  /* One row: the card's own inside is all that stands under it. */
-  .lookup > div {
-    margin-bottom: 0;
-  }
-  .spacer {
-    display: block;
-  }
-  .beside > button {
-    width: auto;
-  }
-  .over {
-    grid-template-columns: minmax(0, 1fr) minmax(var(--line-min), max-content);
-    align-items: baseline;
-    margin-bottom: var(--space-2);
-  }
-  .total {
-    line-height: var(--text-small-line);
-    text-align: right;
-  }
-}
-/* Under 1024 one row cannot hold two dates read whole and three controls: the dates and
-   their Show, then the check and the main button at the two ends of a second row. */
-@media (min-width: 768px) and (width < 1024px) {
-  .lookup {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-    row-gap: var(--space-4);
-  }
-  .lookup > .beside:nth-last-child(-n + 2) > .spacer {
-    display: none;
-  }
-  .lookup > .beside:last-child {
-    grid-column: 2 / -1;
-    justify-self: end;
+@container (max-width: 699px) {
+  .under {
+    order: -1;
+    margin: 0 0 var(--space-4);
   }
 }
 
-/* Sessions still open: a strip above the table, in the active tone; in attention's as soon
-   as one of them was left open on an earlier day. */
+/* Sessions still open: one line over the table, in attention's tone, for their time is in no
+   figure until somebody writes when it ended. */
 .strip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--active-tint);
-  color: var(--ink);
-}
-.strip:has(.earlier) {
   background: var(--attention-tint);
-}
-.strip h2,
-.strip p {
-  margin: 0;
-}
-.strip ul {
-  list-style: none;
-  margin: var(--space-1) 0;
-  padding: 0;
-}
-/* Each line's mark, in its own tone, before its words: in the middle of their first line,
-   however many they take. */
-.strip li {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  color: var(--active-ink);
-}
-.strip .earlier {
   color: var(--attention-ink);
 }
-.strip svg {
+.strip > svg {
   flex: none;
-  translate: 0 calc(var(--space-1) / 2);
+  height: var(--text-line);
 }
-/* A line opens that person's day, so it is underlined as every opener is. Its words wrap
-   from the left, with room between one line and the next. */
+.strip > div {
+  min-width: 0;
+}
+.strip :is(h2, ul, p) {
+  margin: 0;
+}
+.strip :is(h2, ul, li) {
+  display: inline;
+}
+.strip ul {
+  padding: 0;
+  list-style: none;
+}
+.strip li::before {
+  content: " ";
+}
+/* A name opens that person's day, so it is underlined as what goes somewhere is, and wraps
+   as the words around it do. Its target reaches over and under its line. */
 .strip li button {
-  padding: var(--space-1) 0;
+  padding: calc((var(--target) - var(--text-line)) / 2) 0;
+  margin: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   text-align: left;
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
+  cursor: pointer;
 }
-/* A person's heading over their rows of a list: the name, and their sum at the end. */
-.groupHead {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-4);
-  font-variant-numeric: tabular-nums;
+@media (width < 768px) {
+  .strip li {
+    display: block;
+  }
+  .strip li button {
+    margin: 0;
+  }
 }
+
+/* A day's cell in the week. The clock of who is still working is small and blue; its words
+   stand where the figure will. */
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.marks:empty {
+  display: none;
+}
+.clock {
+  display: inline-flex;
+  color: var(--active-ink);
+}
+.onClock {
+  color: var(--active-ink);
+  font-size: var(--text-badge);
+  line-height: var(--text-badge-line);
+}
+@container (min-width: 700px) {
+  .marks > [role="img"] {
+    min-height: var(--text-small-line);
+  }
+  /* One line of words, or none: in a column too narrow for them they wrap out of a box one
+     line high. */
+  .onClock {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: 100%;
+    height: var(--text-badge-line);
+    overflow: hidden;
+  }
+  .onClock::before {
+    content: "";
+    height: var(--text-badge-line);
+  }
+}
+
+/* What the payroll file holds: its sum large, then what in it asks for a look. */
 .holds {
-  margin: 0 0 var(--space-3);
-  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
   font-variant-numeric: tabular-nums;
+}
+.asks {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.asks > svg {
+  flex: none;
+  height: var(--text-line);
+  color: var(--attention-ink);
 }
 
 /* Narrowed to one person: who, and the way back to everyone. */

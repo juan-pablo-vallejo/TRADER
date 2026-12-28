@@ -108,13 +108,16 @@ sees their own Today, Week and Me, read only, and clocks on the phone.
   location, Me, language and passkeys.
 
 **Across the office.** The screens are tabs in the header, with no sidebar; below 768 px
-they fold into the menu. A screen arrives with its rows. One table, one set of status
-marks (a badge while something is open, its word and sign alone once it is finished), a side
-panel for a row's detail, filters kept in the address, Undo on schedule edits, keyboard row
-movement, a command menu. A save over what another screen changed meanwhile stops and shows
-it, except a worker's sign-in email or number, which asks first and then saves.
-Compact on a laptop, large targets on a phone. A table shows rows where its own column is
-720 px or wider and stacks them into cards below that, whatever the window.
+they fold into the menu, and a page's one main button stands in a bar at the window's
+foot. A screen arrives with its rows. One table, one set of status marks (a badge while
+something is open, its word and sign alone once it is finished), a side panel for a row's
+detail (on a phone the whole window), filters kept in the address, Undo on schedule edits,
+keyboard row movement, a command menu. A save over what another screen changed meanwhile
+stops and shows it, except a worker's sign-in email or number, which asks first and then
+saves.
+Compact on a laptop, large targets on a phone. A table shows columns where its own column
+is 700 px or wider; below that, whatever the window, its rows stack in one card, a hairline
+between them: the name first, then its lines, a status or a figure at the right.
 
 **The look.** D'Sierra's brand. Their roller and brush is the icon. The office, the phone
 app, the homepage and the two sign-in screens are on one scheme: their red for an action,
@@ -220,9 +223,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-6. Hours: from 1,200 px a day opens in a column beside the week, and that column lists at
-   rest the days that ask for a look; below 1,200 px in the panel, the week moved over
-   beside it. A day links to its planned shift.
 7. Schedule and Today: the week moves over beside an open shift, which shows its job's
    address and notes; what asks for attention on one line each, its act at the end, a
    forgotten clock-out's Correct among them.

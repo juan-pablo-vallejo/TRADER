@@ -1,0 +1,68 @@
+"use client";
+
+// The bar at the foot of a narrow window (below 768 px): what a page is for, its one main
+// button with what shares its row, always in view and in reach of a thumb. What stands in it
+// is written once, where the page has it from 768 px up, and is one and the same on the page
+// whatever the width: as the window narrows it is carried to the bar's place, the last thing
+// of the page's main part, so the keyboard and a screen reader come to it after the content
+// it acts on, and carried back as it widens. What is focused keeps the focus.
+//
+// Its buttons stand side by side while they fit, or one under the other; anything that is no
+// button (a total, a note, a refusal, a question with its own buttons) takes a line over or
+// under them, in the order written (foot-bar.module.css). A form's button in it names its
+// form (`form`): the bar is not inside it.
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+
+import styles from "./foot-bar.module.css";
+import { narrowNow, onNarrow } from "./use-wide";
+
+const PLACE_ID = "office-foot";
+
+// Where the bar stands, once, at the end of the office's main part ((office)/layout.tsx).
+export const FootPlace = () => <div id={PLACE_ID} className={styles.place} data-foot />;
+
+export function FootBar({ children }: { children: ReactNode }) {
+  const home = useRef<HTMLDivElement>(null);
+  const held = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const [own, bar, place] = [
+      home.current,
+      held.current,
+      document.getElementById(PLACE_ID),
+    ];
+    if (own === null || bar === null || place === null) return;
+    const root = document.documentElement;
+    const carry = (to: HTMLElement) => {
+      if (bar.parentElement === to) return;
+      const active = document.activeElement;
+      to.append(bar);
+      if (active instanceof HTMLElement && bar.contains(active))
+        active.focus({ preventScroll: true });
+    };
+    // How tall it stands: what comes into view stops over it, and so does a message
+    // (theme.css, `--at-foot`).
+    const measure = () => root.style.setProperty("--bar-now", `${place.offsetHeight}px`);
+    const stand = () => {
+      carry(narrowNow() ? place : own);
+      measure();
+    };
+    stand();
+    const lift = onNarrow(stand);
+    const sized = new ResizeObserver(measure);
+    sized.observe(place);
+    return () => {
+      lift();
+      sized.disconnect();
+      root.style.removeProperty("--bar-now");
+      // Back in its own place, for React to take off the page.
+      carry(own);
+    };
+  }, []);
+  return (
+    <div ref={home} className={styles.home} data-foot-home>
+      <div ref={held} className={styles.held}>
+        {children}
+      </div>
+    </div>
+  );
+}

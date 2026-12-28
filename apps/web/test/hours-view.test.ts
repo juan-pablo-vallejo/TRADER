@@ -5,7 +5,10 @@ import { addDays, MAX_RANGE_DAYS } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import {
+  aroundDay,
+  askingDays,
   csvFile,
+  dayInSchedule,
   daysIn,
   daysSentLater,
   HOURS_FILTERS,
@@ -15,9 +18,11 @@ import {
   missingForm,
   onlySentLater,
   opensDay,
-  openTone,
+  plannedFor,
   rangeOf,
+  stepWeek,
   stillOpen,
+  visitHundredths,
   weekOf,
   weekRows,
   weekTotals,
@@ -262,10 +267,107 @@ describe("a longer range", () => {
       ],
     );
   });
+});
 
-  it("asks for a look at a clock left running on an earlier day, and not at today's", () => {
-    expect(openTone("2026-10-05", "2026-10-06")).toBe("attention");
-    expect(openTone("2026-10-06", "2026-10-06")).toBe("active");
+describe("the days that ask for a look", () => {
+  // Three of them: Eva's Monday, then Ana's and Tom's Tuesday. Tom's Monday was only sent
+  // later, and Ana's has a clock running.
+  const marked = (flags: Cell["flags"]) => ({ flags, flaggedEntries: 1 });
+  const theirs = (worker: Cell["worker"], days: Hours["workers"][number]["days"]) => ({
+    worker,
+    hundredths: 0,
+    openSessions: 0,
+    flaggedEntries: 0,
+    askingEntries: 0,
+    days,
+  });
+  const busy: Hours = {
+    ...answer,
+    workers: [
+      theirs(ana, [
+        day("2026-10-05", 0, { openSessions: 1 }),
+        day("2026-10-06", 800, marked(["corrected"])),
+      ]),
+      theirs(eva, [day("2026-10-05", 800, marked(["offline", "location"]))]),
+      theirs(tom, [
+        day("2026-10-05", 800, marked(["offline"])),
+        day("2026-10-06", 800, marked(["user_timed"])),
+      ]),
+    ],
+  };
+  const named = (d: { worker: { name: string }; day: { workDate: string } } | null) =>
+    d === null ? null : `${d.worker.name} ${d.day.workDate.slice(8)}`;
+  const around = (of: Hours, worker: { id: string }, on: string) => {
+    const { at, before, after } = aroundDay(of, askingDays(of), worker.id, on);
+    return [at, named(before), named(after)];
+  };
+
+  it("are in order of date, and on one date in the table's order of names", () => {
+    expect(askingDays(busy).map(named)).toEqual(["Eva 05", "Ana 06", "Tom 06"]);
+  });
+
+  it("each have the one before and the one after, and nothing past the first and the last", () => {
+    expect(around(busy, eva, "2026-10-05")).toEqual([0, null, "Ana 06"]);
+    expect(around(busy, ana, "2026-10-06")).toEqual([1, "Eva 05", "Tom 06"]);
+    expect(around(busy, tom, "2026-10-06")).toEqual([2, "Ana 06", null]);
+  });
+
+  it("are found from a day that is none of them, or no longer is", () => {
+    // Between Eva's Monday and Tuesday; and before them all.
+    expect(around(busy, tom, "2026-10-05")).toEqual([null, "Eva 05", "Ana 06"]);
+    expect(around(busy, ana, "2026-10-05")).toEqual([null, null, "Eva 05"]);
+    const settled = {
+      ...busy,
+      workers: busy.workers.map((w) =>
+        w.worker === ana ? theirs(ana, [day("2026-10-06", 800)]) : w,
+      ),
+    };
+    expect(around(settled, ana, "2026-10-06")).toEqual([null, "Eva 05", "Tom 06"]);
+  });
+
+  it("are one person's under their filter, and may be one or none", () => {
+    // The server answers for that person alone.
+    const only = (...workers: Hours["workers"]) => ({ ...busy, workers });
+    expect(askingDays(only(busy.workers[2]!)).map(named)).toEqual(["Tom 06"]);
+    expect(around(only(busy.workers[2]!), tom, "2026-10-06")).toEqual([0, null, null]);
+    expect(askingDays(only())).toEqual([]);
+    expect(around(only(), tom, "2026-10-06")).toEqual([null, null, null]);
+  });
+});
+
+describe("a visit's hours", () => {
+  const visit = (
+    job: Cell["job"],
+    accounting: "eligible" | "voided" = "eligible",
+    complete = true,
+  ) => ({ job: { ...job, status: "open" as const }, accounting, complete });
+  const said = (one: ReturnType<typeof visit>, all: ReturnType<typeof visit>[]) =>
+    visitHundredths(answer, ana.id, "2026-10-05", one, all);
+
+  it("are the server's figure for its job that day", () => {
+    const [kitchen, porch] = [visit(J), visit(K)];
+    expect(said(kitchen, [kitchen, porch])).toBe(200);
+    expect(said(porch, [kitchen, porch])).toBe(350);
+  });
+
+  it("are not said where the figure is of two visits, or the visit counts for none", () => {
+    const [first, second] = [visit(J), visit(J)];
+    expect(said(first, [first, second])).toBeNull();
+    const [voided, running] = [visit(J, "voided"), visit(J, "eligible", false)];
+    expect(said(voided, [voided, second])).toBeNull();
+    expect(said(second, [voided, second])).toBe(200);
+    expect(said(running, [running])).toBeNull();
+  });
+});
+
+describe("a day on the schedule", () => {
+  it("is that week, day and person, and this week is no week in the address", () => {
+    expect(dayInSchedule(ana.id, "2026-10-06", "2026-10-07")).toBe(
+      `/schedule?day=2026-10-06&who=${ana.id}`,
+    );
+    expect(dayInSchedule(ana.id, "2026-10-04", "2026-10-07")).toBe(
+      `/schedule?week=2026-09-28&day=2026-10-04&who=${ana.id}`,
+    );
   });
 });
 
@@ -303,6 +405,36 @@ describe("the dates the address asks for", () => {
     expect(dates("", "2026-10-01")).toBeNull();
     expect(dates("2026-13-40", "2026-10-01")).toBeNull();
     expect(dates("yesterday", "today")).toBeNull();
+  });
+
+  it("goes a week back and a week on from a week, no further than this one", () => {
+    const week = { from: "2026-10-05", to: "2026-10-11" };
+    const last = { from: "2026-09-28", to: "2026-10-04" };
+    const before = { from: "2026-09-21", to: "2026-09-27" };
+    const [thisOne, lastOne] = [
+      { range: "this", from: "", to: "" },
+      { range: "last", from: "", to: "" },
+    ];
+    expect(stepWeek(week, "before", TODAY)).toEqual(lastOne);
+    expect(stepWeek(last, "before", TODAY)).toEqual({ range: "dates", ...before });
+    expect(stepWeek(before, "after", TODAY)).toEqual(lastOne);
+    expect(stepWeek(last, "after", TODAY)).toEqual(thisOne);
+    expect(stepWeek(week, "after", TODAY)).toBeNull();
+    // A week still to come leads back, a week at a time. A pay week from a Wednesday goes on to today's.
+    expect(stepWeek({ from: "2026-10-12", to: "2026-10-18" }, "before", TODAY)).toEqual(
+      thisOne,
+    );
+    const later = { from: "2026-11-02", to: "2026-11-08" };
+    expect(stepWeek(later, "before", TODAY)).toMatchObject({ from: "2026-10-26" });
+    expect(stepWeek(later, "after", TODAY)).toBeNull();
+    expect(stepWeek({ from: "2026-09-30", to: "2026-10-06" }, "after", TODAY)).toEqual({
+      range: "dates",
+      from: "2026-10-07",
+      to: "2026-10-13",
+    });
+    const days = { from: "2026-10-05", to: "2026-10-12" };
+    expect(stepWeek(days, "before", TODAY)).toBeNull();
+    expect(stepWeek(days, "after", TODAY)).toBeNull();
   });
 
   it("survives a reload: the address written is the address read", () => {
@@ -351,6 +483,23 @@ describe("what the missing hours' form opens with", () => {
       end: "2026-11-16T11:30",
     });
     expect(missingDraft(week, tom.id, "2026-11-16", jobs)).toMatchObject({ jobId: K.id });
+  });
+
+  it("stands beside a visit too: its job's shift, else the day's others, else none", () => {
+    const week = {
+      shifts: [
+        planned("s1", ana, K, "2026-10-05", "13:00", "17:00"),
+        planned("s2", ana, J, "2026-10-05", "07:00", "11:30"),
+        planned("s3", tom, J, "2026-10-05", "06:00", "14:00"),
+      ],
+    } as unknown as Parameters<typeof plannedFor>[0];
+    const ids = (jobId: string | null, day = "2026-10-05") =>
+      plannedFor(week, ana.id, day, jobId)?.map((s) => s.id);
+    expect(ids(K.id)).toEqual(["s1"]);
+    expect(ids("another")).toEqual(["s2", "s1"]);
+    expect(ids(null)).toEqual(["s2", "s1"]);
+    expect(ids(J.id, "2026-10-06")).toEqual([]);
+    expect(plannedFor(undefined, ana.id, "2026-10-05", J.id)).toBeNull();
   });
 
   it("is nothing with no shift of theirs that day, or the week not read", () => {

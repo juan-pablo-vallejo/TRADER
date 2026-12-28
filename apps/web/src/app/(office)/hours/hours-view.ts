@@ -15,6 +15,9 @@ import {
   mondayOf,
 } from "@trader/api/contract";
 
+import { writeFilters } from "../../url-filters";
+import { SCHEDULE_FILTERS, weekFilter } from "../schedule/schedule-view";
+
 type Outputs = inferRouterOutputs<AppRouter>;
 export type Hours = Outputs["labor"]["hours"];
 export type Cell = Hours["cells"][number];
@@ -43,6 +46,36 @@ export function panelOf(
     : null;
 }
 
+// What Today's Correct adds to it: the open visit's form opens with the day. Read once, and
+// taken from the address (hours-screen.tsx), so that no reload and no Back opens it again.
+export const FORM_FILTER = { open: "" };
+
+// A person's day by one name: its cell, its panel, and what the page still has to say of it.
+export const dayKey = (workerId: string, day: string): string => `${workerId}-${day}`;
+
+// The schedule of a person's day: its week, that day and that person alone.
+export const dayInSchedule = (who: string, day: string, today: string): string => {
+  const week = weekFilter(mondayOf(day), today);
+  return `/schedule${writeFilters(SCHEDULE_FILTERS, { week, day, who })}`;
+};
+
+// What was planned for a visit: the person's shifts of that day on its job; with none
+// there, their others that day; for a day with no visit (`jobId` null), all of them. Null
+// while the week is not read.
+export function plannedFor(
+  week: Outputs["shift"]["week"] | undefined,
+  workerId: string,
+  day: string,
+  jobId: string | null,
+): Outputs["shift"]["week"]["shifts"] | null {
+  if (week === undefined) return null;
+  const theirs = week.shifts
+    .filter((s) => s.worker.id === workerId && s.workDate === day)
+    .sort((a, b) => a.expectedStart.localeCompare(b.expectedStart));
+  const there = theirs.filter((s) => s.job.id === jobId);
+  return there.length > 0 ? there : theirs;
+}
+
 // What the missing hours' form opens with: the person's shift that day, from the week's
 // schedule, the earliest when the day holds several: its job, and its hours as the form's
 // own fields write a time (a wall-clock `YYYY-MM-DDTHH:MM`). Null with no shift of theirs
@@ -54,9 +87,7 @@ export function missingDraft(
   day: string,
   jobs: readonly { id: string }[],
 ): { jobId: string; start: string; end: string } | null {
-  const shift = (week?.shifts ?? [])
-    .filter((s) => s.worker.id === workerId && s.workDate === day)
-    .sort((a, b) => a.expectedStart.localeCompare(b.expectedStart))[0];
+  const shift = plannedFor(week, workerId, day, null)?.[0];
   if (shift === undefined) return null;
   return {
     jobId: jobs.some((job) => job.id === shift.job.id) ? shift.job.id : "",
@@ -112,6 +143,24 @@ export function rangeOf(filters: HoursFilters, today: string): Range | null {
   if (!isDay(from) || !isDay(to)) return null;
   if (from > to || to > addDays(from, MAX_RANGE_DAYS - 1)) return null;
   return { from, to };
+}
+
+// The address of the week before a week on screen, or of the one after it. Null for dates
+// that are no week, and for one after the week with today, where nothing is recorded yet.
+// This week and the last have names of their own (`range`).
+export function stepWeek(
+  shown: Range,
+  by: "before" | "after",
+  today: string,
+): Pick<HoursFilters, "range" | "from" | "to"> | null {
+  if (!isWeek(shown)) return null;
+  const days = by === "before" ? -7 : 7;
+  const next = { from: addDays(shown.from, days), to: addDays(shown.to, days) };
+  const [current, last] = [weekOf(today).from, weekOf(addDays(today, -7)).from];
+  if (by === "after" && next.from > today) return null;
+  if (next.from === current) return { range: "this", from: "", to: "" };
+  if (next.from === last) return { range: "last", from: "", to: "" };
+  return { range: "dates", ...next };
 }
 
 // Every day of a range, in order.
@@ -178,6 +227,63 @@ export function weekTotals(
 export const onlySentLater = (day: Pick<Day, "flags">): boolean =>
   day.flags.length > 0 && !day.flags.some(asksForLook);
 
+// The days that ask for a look, each one person's: by date, and on one date in the table's
+// order of names. The same answer as the table, so a filter narrows both.
+export type AskingDay = { worker: Cell["worker"]; day: Day };
+export function askingDays(answer: Hours): AskingDay[] {
+  const order = inOrder(answer);
+  return answer.workers
+    .flatMap(({ worker, days }) => days.map((day) => ({ worker, day })))
+    .filter(({ day }) => day.flags.some(asksForLook))
+    .sort((a, b) => order([a.worker.id, a.day.workDate], [b.worker.id, b.day.workDate]));
+}
+type At = [workerId: string, day: string];
+const inOrder = (answer: Hours) => {
+  const place = new Map(answer.people.map((p, index) => [p.id, index]));
+  const of = (id: string) => place.get(id) ?? place.size;
+  return (a: At, b: At): number => a[1].localeCompare(b[1]) || of(a[0]) - of(b[0]);
+};
+
+// Where a person's day stands among them: its place, from 0, or null for a day that does not
+// ask, or no longer does; and the ones right before and after it.
+export function aroundDay(
+  answer: Hours,
+  asking: readonly AskingDay[],
+  workerId: string,
+  day: string,
+): { at: number | null; before: AskingDay | null; after: AskingDay | null } {
+  const order = inOrder(answer);
+  const from = asking.map((d) => order([d.worker.id, d.day.workDate], [workerId, day]));
+  const at = from.indexOf(0);
+  return {
+    at: at === -1 ? null : at,
+    before: asking[from.filter((o) => o < 0).length - 1] ?? null,
+    after: asking[from.findIndex((o) => o > 0)] ?? null,
+  };
+}
+
+// The server's hours for one visit: its job's cell that day, where the job has no other
+// visit there that counts. Null where the figure would be of more than this one, or of none.
+export function visitHundredths(
+  answer: Hours,
+  workerId: string,
+  day: string,
+  visit: Visit,
+  visits: readonly Visit[],
+): number | null {
+  const counts = (v: Visit) =>
+    v.job.id === visit.job.id && v.complete && v.accounting === "eligible";
+  if (!counts(visit) || visits.filter(counts).length > 1) return null;
+  const cell = answer.cells.find(
+    (c) => c.worker.id === workerId && c.workDate === day && c.job.id === visit.job.id,
+  );
+  return cell?.hundredths ?? null;
+}
+type Visit = Pick<
+  Outputs["labor"]["ledger"]["sessions"][number],
+  "job" | "complete" | "accounting"
+>;
+
 // How many of the answer's days, each one person's, were only sent later: said under the
 // week. Not one whose clock is still running, which its cell says.
 export const daysSentLater = (answer: Hours): number =>
@@ -206,11 +312,6 @@ export function listRows(answer: Hours): Cell[] {
 export function stillOpen(answer: Hours): Cell[] {
   return answer.cells.filter((c) => c.openSessions > 0);
 }
-
-// The tone of a clock still running: attention's when it runs since a day before the
-// company's today, for it asks for a correction; active, somebody at work, on today's own.
-export const openTone = (workDate: string, today: string): "attention" | "active" =>
-  workDate < today ? "attention" : "active";
 
 // The hours as a file. The mark at its start says UTF-8: without it Excel reads an accented
 // name in the machine's own old encoding.

@@ -1,0 +1,121 @@
+/* Hours' second column at rest: its head, the days that ask for a look and its foot, on the
+   ground a day's panel takes when it opens (side-panel.module.css, `.pane`). */
+.pane {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .pane {
+    display: block;
+    position: fixed;
+    inset: var(--list-top, var(--pane-top)) var(--pane-side) var(--space-6) auto;
+    box-sizing: border-box;
+    width: var(--pane);
+    overflow-y: auto;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--lift);
+  }
+}
+.pane > section {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.pane :is(h2, p, ul) {
+  margin: 0;
+}
+.head,
+.foot {
+  position: sticky;
+  z-index: var(--z-sticky);
+  background: var(--surface);
+}
+.head {
+  top: 0;
+  padding: var(--panel-head) var(--inside);
+  border-bottom: var(--hairline) solid var(--border);
+}
+.head p {
+  margin-top: var(--space-1);
+}
+.head p,
+.foot,
+.none {
+  color: var(--ink-secondary);
+}
+.foot {
+  bottom: 0;
+  margin-top: auto;
+  padding: var(--space-3) var(--inside);
+  border-top: var(--hairline) solid var(--border);
+}
+.none {
+  padding: var(--inside);
+}
+.pane ul {
+  padding: 0;
+  list-style: none;
+}
+.pane li {
+  border-bottom: var(--hairline) solid var(--border);
+}
+.pane li:last-child {
+  border-bottom: 0;
+}
+/* A name and its day on one line, the flags under them, and at the row's end the mark of
+   what opens. */
+.pane li button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  gap: 0 var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--row-two) - var(--hairline));
+  padding: var(--space-2) calc(var(--inside) + var(--chevron) + var(--space-3))
+    var(--space-2) var(--inside);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.pane li button > :nth-child(2) {
+  color: var(--ink-secondary);
+  line-height: var(--text-line);
+  white-space: nowrap;
+}
+.flags {
+  grid-column: 1 / -1;
+}
+.pane li button::after {
+  content: "";
+  position: absolute;
+  right: var(--inside);
+  top: 50%;
+  width: var(--chevron);
+  height: var(--chevron);
+  border-right: var(--rule) solid var(--ink-secondary);
+  border-bottom: var(--rule) solid var(--ink-secondary);
+  transform: translateY(-50%) rotate(-45deg);
+}
+.pane li button:hover {
+  background: var(--brand-navy-tint);
+}
+.pane li button:active {
+  background: var(--border);
+}
+/* Its ring stays inside the row: the pane cuts what goes past its edge. */
+.pane li button:focus-visible {
+  outline-offset: calc(-1 * var(--rule));
+}
+/* In a low window nothing is pinned. */
+@media (max-height: 479px) {
+  .head,
+  .foot {
+    position: static;
+  }
+}

@@ -112,11 +112,18 @@ describe("what needs attention", () => {
     expect(attention(day, "07:15").map((r) => r.kind)).toEqual(["late"]);
   });
 
-  it("sends Fix to Hours on the day the session was left open, with its panel", () => {
-    const [row] = attention(today([], [left(6, "Forgot", "2026-11-13")]), "10:00");
-    if (row?.kind !== "open") throw new Error("an open session is the row");
-    expect(correctHref(row)).toBe(
-      `/hours?range=dates&from=2026-11-13&to=2026-11-13&who=${id(6)}&day=2026-11-13`,
+  it("sends Correct to the week of the day the session was left open, that day and its form", () => {
+    const href = (day: string) => {
+      const [row] = attention(today([], [left(6, "Forgot", day)]), "10:00");
+      if (row?.kind !== "open") throw new Error("an open session is the row");
+      return correctHref(row);
+    };
+    expect(href("2026-11-13")).toBe(
+      `/hours?range=dates&from=2026-11-09&to=2026-11-15&who=${id(6)}&day=2026-11-13&open=1`,
+    );
+    // A Sunday is its week's last day.
+    expect(href("2026-11-15")).toBe(
+      `/hours?range=dates&from=2026-11-09&to=2026-11-15&who=${id(6)}&day=2026-11-15&open=1`,
     );
   });
 

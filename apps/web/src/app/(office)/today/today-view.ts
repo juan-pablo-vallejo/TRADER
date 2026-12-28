@@ -4,8 +4,10 @@
 // bands and its attention rows.
 import type { AppRouter } from "@trader/api";
 import {
+  addDays,
   attention as sharedAttention,
   crewStatus,
+  mondayOf,
   type Attention,
 } from "@trader/api/contract";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -90,7 +92,11 @@ export function nextShift(person: Person): Person["shifts"][number] | null {
 export const dayInHours = (who: string, day: string, from = day, to = day): string =>
   `/hours?range=dates&from=${from}&to=${to}&who=${who}&day=${day}`;
 
-// Where Correct goes: Hours on the day the session was left open.
+// Where Correct goes: Hours on the week of the day the session was left open, that day and the
+// open visit's form with it (hours-view.ts, FORM_FILTER).
 export const correctHref = (
   row: Extract<Attention<Person["person"]>, { kind: "open" }>,
-): string => dayInHours(row.person.id, row.sinceDay);
+): string => {
+  const monday = mondayOf(row.sinceDay);
+  return `${dayInHours(row.person.id, row.sinceDay, monday, addDays(monday, 6))}&open=1`;
+};

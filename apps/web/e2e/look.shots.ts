@@ -1,5 +1,5 @@
 // Pictures of every catalogue entry (screens.ts) at each width of LOOK_WIDTHS (default
-// `390 768 1280`) in each language of LOOK_LANGS (default `en es`), one PNG an entry, width
+// `390 768 1280`, and an entry's further ones) in each language of LOOK_LANGS (default `en es`), one PNG an entry, width
 // and language in LOOK_DIR, and a contact sheet, index.html, grouped by width and language.
 // LOOK_BEFORE names an earlier run's folder: its picture of the same entry sits beside each
 // new one. LOOK_SCREENS narrows the run to some entries.
@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { reach, release, signedIn, viewportOf, WIDTHS } from "./reach";
+import { reach, release, signedIn, viewportOf, WIDTHS, widthsOf } from "./reach";
 import { SCREENS, type As, type Entry, type Lang } from "./screens";
 import { signInByTicket } from "./ticket-session";
 
@@ -62,7 +62,8 @@ async function shoot(page: Page, entry: Entry, lang: Lang, width: number): Promi
 function contactSheet(): void {
   const have = new Set(readdirSync(dir));
   const rows: string[] = [];
-  for (const width of WIDTHS) {
+  const widths = new Set([...WIDTHS, ...SCREENS.flatMap(widthsOf)]);
+  for (const width of [...widths].sort((a, b) => a - b)) {
     for (const lang of ["en", "es"] as const) {
       const cells = SCREENS.filter((e) => have.has(fileOf(width, lang, e.name)));
       if (cells.length === 0) continue;
@@ -116,7 +117,7 @@ test("every catalogue entry, as pictures", async ({ browser }) => {
           .context()
           .addCookies([{ name: "trader_lang", value: lang, url: origin }]);
       }
-      for (const width of WIDTHS) {
+      for (const width of widthsOf(entry)) {
         if (entry.narrowOnly === true && width >= 768) continue;
         try {
           await shoot(page, entry, lang, width);
@@ -131,6 +132,11 @@ test("every catalogue entry, as pictures", async ({ browser }) => {
           console.log(`missed ${line}`);
         }
       }
+    }
+    // This language's own pages, done with.
+    if (!staging) {
+      for (const page of pages.values()) await page.context().close();
+      pages.clear();
     }
   }
   if (misses.length > 0) writeFileSync(join(dir, "misses.txt"), misses.join("\n") + "\n");

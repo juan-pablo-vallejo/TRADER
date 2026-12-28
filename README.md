@@ -127,7 +127,7 @@ A batch sweeps a few cells, as the `verify` skill's step 4 says.
 - `pnpm e2e:local`: the office in a real browser on the demo data (`apps/web/e2e`,
   `office.local.ts`; `public.local.ts`, the public pages, the pages that say no, the menu and
   search; and `screens.local.ts`: axe, sideways scroll and a Tab walk over every screen and
-  state of `screens.ts`). It rebuilds the database `trader_demo_browser` and
+  state of `screens.ts`, or those `LOOK_SCREENS` names). It rebuilds the database `trader_demo_browser` and
   starts its own office on port 3000. Playwright's browsers come first, once, from
   `apps/web`: `pnpm exec playwright install chromium webkit`. Not in CI.
 - `pnpm --filter @trader/web look`: pictures of every screen and state of

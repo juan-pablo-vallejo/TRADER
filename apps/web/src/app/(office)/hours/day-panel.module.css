@@ -1,135 +1,204 @@
-/* The day panel's own layout: the lines above the day, the gap between one session and the
-   next. The tables themselves are table.module.css. */
+/* A person's day in its panel: the lines over it, a visit's facts, its entries down a line of
+   points, and the form that takes the day's place. */
+
+/* The arrows to the flagged days: a target's square each. One that goes nowhere stays. */
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  min-width: 0;
+  height: var(--target);
+  padding: 0;
+}
+
 .line {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   color: var(--ink-secondary);
 }
-/* The clock they left running on another day, over this one's: in its tone (hours-view.ts,
-   openTone), its mark on the first line. */
+.line > span {
+  display: block;
+}
+/* In the pane the table says the sum beside it, and the two lines are one. */
+@media (min-width: 1200px) {
+  .line > span {
+    display: inline;
+  }
+  .line > span + span::before {
+    content: " · ";
+  }
+  .sum {
+    display: none;
+  }
+}
+.line strong {
+  color: var(--ink);
+  font-size: inherit;
+}
+/* A clock of theirs still running, here or on another day, which is a link. */
 .running {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
-}
-.running p {
-  margin: 0;
-}
-.running svg {
-  flex: none;
-  margin-top: var(--space-1);
-}
-.attention {
-  background: var(--attention-tint);
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
   color: var(--attention-ink);
 }
-.active {
-  background: var(--active-tint);
-  color: var(--active-ink);
+.running > svg {
+  flex: none;
+  height: var(--text-small-line);
 }
-.day {
-  margin: var(--space-8) 0 0;
+.running strong {
+  font-size: inherit;
 }
-.day h3 {
-  margin: 0 0 var(--space-2);
+.running button {
+  padding: calc((var(--target) - var(--text-small-line)) / 2) 0;
+  margin: calc((var(--text-small-line) - var(--target)) / 2) 0;
+  border: 0;
+  background: none;
+  color: var(--action);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
 }
+
+/* A visit: its job and its hours on one line, its facts under them with Correct beside. */
 .session {
   margin: var(--space-4) 0 0;
 }
-.session h4 {
-  margin: 0 0 var(--space-1);
+.session + .session {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--border);
 }
-.flags {
-  display: inline-flex;
+.job {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.job h3 {
+  min-width: 0;
+  margin: 0;
+}
+.job > span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.facts {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
 }
-/* Correction: the line of actions under a session or under the person, the editor that opens
-   beneath it, and its fields — one column narrow, two wide. */
-.actions {
-  margin: var(--space-2) 0 0;
+.facts > :first-child {
+  flex: 1 1 var(--line-min);
 }
-.editor {
-  margin: var(--space-2) 0 0;
-}
-.editor > p {
-  margin: 0 0 var(--space-4);
+.facts p {
+  margin: 0;
   color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
 }
-.fields {
-  display: grid;
-  gap: 0 var(--space-4);
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
 }
-.added {
-  display: grid;
-  gap: 0 var(--space-4);
-  align-items: end;
-}
-.added button {
-  margin-bottom: var(--space-4);
-  justify-self: start;
+.actions button {
+  width: auto;
 }
 
-/* Two to a row only where each control keeps its whole date and time beside the navigation.
-   `minmax(0, …)`: a control's own width must never widen the page. */
-@media (min-width: 768px) {
-  .fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .added {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-  }
-}
-
-/* A session's entries: a line each, its time at the right of its name and its flags
-   after; under it what a correction replaced, struck through, and who recorded it. */
+/* The entries, each a point on one line. */
 .entries {
+  --point: var(--placeholder-bar);
   list-style: none;
-  margin: var(--space-2) 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
 }
 .entries li {
-  padding: var(--space-2) var(--space-3);
+  position: relative;
+  padding: 0 0 var(--space-3) var(--space-6);
 }
-.entries li + li {
-  border-top: var(--hairline) solid var(--border);
+.entries li::before {
+  content: "";
+  position: absolute;
+  left: var(--hairline);
+  top: calc((var(--text-line) - var(--point)) / 2);
+  width: var(--point);
+  height: var(--point);
+  border-radius: 50%;
+  background: var(--action);
+}
+.entries li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--hairline) + (var(--point) - var(--rule)) / 2);
+  top: calc((var(--text-line) + var(--point)) / 2);
+  bottom: calc((var(--point) - var(--text-line)) / 2);
+  width: var(--rule);
+  background: var(--border);
+}
+.entries li:last-child {
+  padding-bottom: 0;
 }
 .entries p {
   margin: 0;
 }
+.entries p:not(.entry) {
+  color: var(--ink-secondary);
+}
+/* What it was, and when at the right; the time takes a line of its own, from the left, where
+   the two do not fit. */
 .entry {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
 .time {
   font-variant-numeric: tabular-nums;
 }
-/* A line's flags stand at its right edge, so down a session they share one. */
+/* What an entry is flagged for, on lines of its own under it, from the left. */
 .said {
-  margin-left: auto;
-  text-align: right;
-}
-.was {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
+  display: block;
 }
 .was > span:first-child {
   text-decoration: line-through;
 }
+
+/* The form in the day's place: one field under another, what they give, and what is said of
+   it in small. */
+.editor {
+  margin: var(--space-4) 0 0;
+}
+.editor > p {
+  margin: 0 0 var(--space-2);
+}
+.editor > p:first-child {
+  margin-bottom: var(--space-4);
+}
+.editor > p:not(:first-child, .preview) {
+  color: var(--ink-secondary);
+}
+.editor > button {
+  margin-left: calc(-1 * var(--space-2));
+}
 .preview {
-  margin: var(--space-2) 0 var(--space-3);
-  color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+.added {
+  margin: var(--space-4) 0 0;
+}
+.added > button {
+  margin-left: calc(-1 * var(--space-2));
+}
+/* What the day holds, under the form. */
+.after {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--hairline);
+  border-top: var(--hairline) solid var(--border);
 }
 
 /* A refusal focused by the page, not by a person: no ring around words read as it lands. */

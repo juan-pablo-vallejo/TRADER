@@ -34,14 +34,27 @@ export function useWait(
     if (table === null || was === null) return;
     const seen = performance.now() - was.at >= WAIT_MS;
     if (seen !== (was.what === "rows")) return;
-    table.setAttribute("data-came", was.what);
-    // Taken off once it is over: what is written in the table later does not play it again.
-    void Promise.allSettled(
-      table.getAnimations({ subtree: true }).map((a) => a.finished),
-    ).then(() => {
-      table.removeAttribute("data-came");
-    });
+    comesIn(table, was.what);
   }, [list, what, of]);
+}
+
+// Its rows, or the figures beside its names, fade in (theme.css, `data-came`).
+const playing = new WeakMap<HTMLElement, symbol>();
+export function comesIn(table: HTMLElement, what: "rows" | "cells"): void {
+  if (table.hasAttribute("data-came")) {
+    table.removeAttribute("data-came");
+    // Drawn once without it, or the browser sees no change and plays nothing.
+    void table.offsetWidth;
+  }
+  table.setAttribute("data-came", what);
+  const play = Symbol();
+  playing.set(table, play);
+  // Taken off once it is over: what is written in the table later does not play it again.
+  void Promise.allSettled(
+    table.getAnimations({ subtree: true }).map((a) => a.finished),
+  ).then(() => {
+    if (playing.get(table) === play) table.removeAttribute("data-came");
+  });
 }
 
 // Rows whose cells are emptied keep the height they had (`--held`, theme.css): nothing under

@@ -18,11 +18,15 @@ export { codeOf, EmptyState };
 export function Failure({
   error,
   onRetry,
+  said,
 }: {
   error: unknown;
   // Handed on by every screen, and read by none of this: the way in is the signed-out page's.
   signInHref: string;
   onRetry?: () => void;
+  // What could not be done, and the step, in one sentence each, where it is not the page that
+  // did not load (Hours' export file).
+  said?: string;
 }) {
   const { t } = useStrings();
   const code = codeOf(error);
@@ -45,9 +49,9 @@ export function Failure({
     <div className={controls.banner} role="alert">
       <p className={`body-strong ${controls.bannerHead}`}>
         <ToneIcon tone="problem" size={16} />
-        {t.loadFailed}
+        {said ?? t.loadFailed}
       </p>
-      <p className="secondary">{t.loadFailedHelp}</p>
+      {said === undefined && <p className="secondary">{t.loadFailedHelp}</p>}
       {onRetry !== undefined && (
         <button type="button" className={controls.secondary} onClick={onRetry}>
           {t.tryAgain}

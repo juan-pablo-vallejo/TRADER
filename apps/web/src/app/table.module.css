@@ -1,8 +1,8 @@
 /* The office data table: rows of one height with a hairline between them and none around,
    figures right aligned, no zebra striping; status words in ink-secondary. A row's record
-   opens in a side panel. Narrow: each row a card — its name on a line of its own, then the
-   other cells as items that wrap whole, an empty one omitted — every stretching control full
-   width, the destructive button never. */
+   opens in a side panel. Narrow: the rows in one card, a hairline between them, each its name
+   first, then its lines, an empty one omitted, a figure or a status at its right — every
+   stretching control full width, the destructive button never. */
 .table {
   width: 100%;
   /* Each cell keeps its own edge, so the hairline under the names goes with them. */
@@ -180,7 +180,7 @@
    something (data-table.tsx). The heading is a row of its own in the canvas's color; the
    totals stand under one stronger line; a cell's button fills the cell, so the whole cell
    is the target, and shows its focus inside the cell's own box. */
-.group th {
+.group :is(th, td) {
   height: var(--row);
   background: var(--canvas);
   color: var(--ink);
@@ -265,7 +265,7 @@
 /* A row's name is a link or a button that opens the row, but it is read as the row's name:
    ink and not underlined at rest, navy and underlined under the pointer and with the
    focus. What it opens is told by the row's own hover, by the ring round the whole row and
-   by the chevron at the row's end (below). */
+   by the chevron at the row's end (below). A narrow row's name is drawn the same. */
 .table tr td:first-child .cellOpen,
 .table tr td:first-child .rowLink {
   color: var(--ink);
@@ -353,13 +353,20 @@
 .table tbody tr[aria-current] > td:first-child {
   box-shadow: inset calc(var(--rule) + var(--hairline)) 0 0 var(--action);
 }
+/* The cell whose day is open beside the week: the same tint, with a line all round. */
+@media (min-width: 1024px) {
+  .table tbody td[data-chosen] {
+    background: var(--action-tint);
+    box-shadow: inset 0 0 0 var(--rule) var(--action);
+  }
+}
 /* A column the panel beside the list would cover or cut is left out whole, and its room is
    kept, so the others stay where they are: only the row's ground and hairline, and the
    names' own ground, go on to the panel's edge. */
 .table :is(th, td)[data-covered] {
   visibility: hidden;
 }
-.table tbody td[data-covered] {
+.table :is(tbody, tfoot) td[data-covered] {
   position: relative;
 }
 .table :is(th, td)[data-covered]::before {
@@ -373,16 +380,22 @@
 .table thead th[data-covered]::before {
   background: var(--surface);
 }
-.table tbody tr:last-child > td[data-covered]::before {
+.table :is(tbody, tfoot) tr:last-child > td[data-covered]::before {
   bottom: 0;
   border-bottom: 0;
+}
+/* The line over the totals goes on too: it is the cell's own edge, outside its box. */
+.table .totals td[data-covered]::before {
+  top: calc(-1 * var(--rule));
+  border-top: var(--rule) solid var(--border);
 }
 /* A second fact under the first, small and grey (data-table.tsx, `under`): only while the
    window is under 1024 px and the rows are a table's. The column of its own is left out
    then, and so is one whose fact the list can go without; the first's column is named for
    both. Every row of such a table is a row of two lines, also one with a single fact. */
 .second,
-.forBoth {
+.forBoth,
+.forNarrow {
   display: none;
 }
 .second {
@@ -435,7 +448,7 @@
 }
 
 /* A table of figures by column carries a mark or two in each cell: tighter cells, and
-   edges a step nearer until the window is 1200 px wide. */
+   edges a step nearer. */
 .lines th,
 .lines td {
   --from: var(--space-2);
@@ -452,18 +465,19 @@
   padding: var(--space-1) 0;
   margin: 0;
 }
-/* The week's columns. The names keep a share of the table, so a long one has more room the
-   wider the window is; each day and the total start from one width, so what marks a day holds
-   hardly moves a column. Where the page is too narrow for that, each is as wide as its head
-   and its widest cell. */
+/* The week's columns: the names and the total have their width, and the days share the rest
+   evenly, whatever stands in one of them. A long name takes another line. */
 .lines {
-  table-layout: auto;
+  table-layout: fixed;
 }
 .lines thead th:first-child {
-  width: 22%;
+  width: var(--label-column);
 }
-.lines thead th:not(:first-child) {
-  width: var(--action-column);
+.lines thead th[data-key="total"] {
+  width: var(--total-column);
+}
+.lines td:first-child {
+  overflow-wrap: break-word;
 }
 /* A day's head and the total keep the cell's edge, so a head stands over its figures and
    figures line up down a stacked row too. A day's head stays on one line however narrow
@@ -479,27 +493,32 @@
 .lines :is(th, td):last-child {
   --to: var(--space-4);
 }
-@media (min-width: 1200px) {
-  .lines :is(th, td):first-child {
-    --from: var(--inside);
-  }
-  .lines :is(th, td):last-child {
-    --to: var(--inside);
-  }
-}
 .lines thead th,
 .lines td:not(:first-child) {
   white-space: nowrap;
 }
-/* One line, the row's height: the figure at the cell's right edge, first in the markup and
-   last on the line, and the day's marks before it, so figures line up down a column
-   whatever a day carries. Only where the week has no more room does a mark go under its
-   figure, at the same edge. */
+/* In a card's line the figure stands at the right edge, first in the markup and last on the
+   line, and the day's marks before it. */
 .lines .cellOpen {
   flex-flow: row-reverse wrap;
   justify-content: flex-start;
   align-items: center;
   gap: var(--space-1);
+}
+/* In the table the marks stand over the figure, at the same edge, the two in a row's height:
+   figures line up down a column whatever a day carries. A figure is no link's words: it is
+   underlined under the pointer and with the focus. */
+@container (min-width: 700px) {
+  .lines td:not(:first-child) .cellOpen {
+    flex-flow: column-reverse nowrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 0;
+    padding: 0;
+  }
+  .lines .cellOpen:not(:hover, :focus-visible) > :first-child {
+    text-decoration: none;
+  }
 }
 /* The box a week stands in, which is what is lifted off the page. A week that fits has its
    names in view as every table has. One whose days outgrow the column all the same (a very
@@ -584,12 +603,12 @@
 }
 
 /* Rows the narrow way whenever the table's own column is under 700 px: a phone, a small
-   window, and a 768 px one whose scrollbar takes room of its own. The cells flow as one line
-   of text after the row's name. */
+   window, and a 768 px one whose scrollbar takes room of its own. */
 @container (max-width: 699px) {
   .table,
   .table thead,
   .table tbody,
+  .table tfoot,
   .table tr {
     display: block;
   }
@@ -602,7 +621,7 @@
     position: absolute;
     left: var(--away);
   }
-  /* The names are not seen: over the first card. */
+  /* The names are not seen: over the first row. */
   .asks::before {
     content: "";
     display: block;
@@ -616,79 +635,101 @@
   .place > div {
     min-height: calc(var(--text-row-name-line) + var(--text-row-line));
   }
-  .table tbody tr {
-    position: relative;
+  /* The rows are one card, lifted off the page as a card is; the totals another, set apart. */
+  .table > :is(tbody, tfoot) {
+    overflow: clip;
     background: var(--surface);
-    border: var(--hairline) solid transparent;
     box-shadow: var(--lift);
     border-radius: var(--radius-card);
-    margin-bottom: var(--space-2);
-    min-height: var(--target);
-    box-sizing: border-box;
-    padding: var(--space-3) var(--space-4);
   }
-  .table tr td {
-    display: inline;
+  .table > tfoot {
+    margin-top: var(--space-4);
+  }
+  .table :is(tbody, tfoot) tr {
+    position: relative;
+    box-sizing: border-box;
+    min-height: var(--target);
+    padding: var(--space-3) var(--inside);
+    border-bottom: var(--hairline) solid var(--border);
+  }
+  .table :is(tbody, tfoot) tr:last-child {
+    border-bottom: 0;
+  }
+  .table tr td,
+  .table tr td.number {
+    display: block;
+    min-width: 0;
     height: auto;
     border: 0;
     padding: 0;
     font-size: var(--text-row);
     line-height: var(--text-row-line);
     color: var(--ink-secondary);
+    text-align: left;
     overflow-wrap: anywhere;
   }
   .table tr td:first-child {
-    display: block;
     font-size: var(--text-row-name);
     line-height: var(--text-row-name-line);
     color: var(--ink);
   }
-  .table tr td[data-empty] {
+  .table tr td:is([data-empty], .leftOut),
+  .forWide {
     display: none;
   }
-  /* 48 pt of target around a one-line name link, without making the row taller: its own
-     padding reaches into the row's padding above and below, and a name on two lines keeps
-     both. */
-  .rowLink {
-    width: auto;
-    min-height: 0;
-    padding: var(--space-3) 0;
-    margin: calc(-1 * var(--space-3)) 0;
+  .forNarrow {
+    display: inline;
   }
-  /* A figure's label in a narrow row: "Jobs 1". */
-  .table tr td.number::before,
-  .table tr td.labeled::before {
+  /* A figure on a line is named: "Jobs 1". */
+  .table tr td:is(.number, .labeled):not(.right)::before {
     content: attr(data-label) " ";
   }
 
-  /* A group's heading is a line of its own, not a card; the totals are a card like a
-     row, set apart; a cell's button is a line of the row's text with a full target. */
+  /* Rows in groups: each heading a line on the page's own ground, its rows a card under it. */
+  .table > tbody:has(> .group) {
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+  }
   .table tbody tr.group {
     border: 0;
-    background: none;
     min-height: 0;
-    padding: var(--space-2) 0 0;
-    margin-bottom: var(--space-1);
+    padding: var(--space-3) 0 var(--space-1);
   }
-  .table tr.group th {
+  .table tr.group {
+    display: flex;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+  }
+  .table tr.group :is(th, td) {
     display: block;
     height: auto;
     padding: 0;
     border: 0;
     background: none;
+    color: var(--ink);
   }
-  .table tfoot,
-  .table tfoot tr {
-    display: block;
+  .table tr.group td::before {
+    content: none;
   }
-  .table tfoot tr {
-    margin-top: var(--space-4);
+  .table tr.group td:empty {
+    display: none;
+  }
+  .group ~ tr {
     background: var(--surface);
-    box-shadow: var(--lift);
-    border-radius: var(--radius-card);
-    padding: var(--space-3) var(--space-4);
   }
-  /* Its words carry the one underline (above): the button itself draws none. */
+  .group + tr {
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+  .group ~ tr:last-child {
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+  }
+  .group + tr:last-child {
+    border-radius: var(--radius-card);
+  }
+
+  /* What opens something in a row: its words alone. */
   .cellOpen {
     display: inline;
     width: auto;
@@ -700,21 +741,106 @@
     padding: 0;
     margin: 0;
   }
-  /* A row's name that opens its record is set as Jobs' name link is: the link's color, and
-     a target the width of its line, reaching into the row's padding as .rowLink does. */
+  /* A name's target is its whole line, 48 pt tall without making the row taller: it reaches
+     into the row's padding over it and over the first line under it, which opens the same. */
+  .rowLink {
+    width: auto;
+    min-height: 0;
+    padding: var(--space-3) 0;
+    margin: calc(-1 * var(--space-3)) 0;
+  }
   .table tr td:first-child .cellOpen {
     display: flex;
     width: 100%;
     margin: calc(-1 * var(--space-3)) 0;
-    color: var(--action);
   }
-  /* A card's name is drawn as what opens it, in navy and underlined, as a phone's row is:
-     no hover tells it there. The card keeps no chevron and no hover of its own. */
-  .table tr td:first-child .rowLink,
-  .table tr td:first-child .cellOpen > :first-child {
-    color: var(--action);
-    text-decoration: underline;
-    text-underline-offset: var(--underline-offset);
+  /* With no such line it stops at its own, so it never lies over another thing to press. */
+  .table.lines tr > td:first-child :is(.rowLink, .cellOpen),
+  .table
+    tr:not(:has(> .inLine:not([data-empty])))
+    > td:first-child
+    :is(.rowLink, .cellOpen) {
+    margin-bottom: 0;
+  }
+
+  /* A plain table's row (not a table of figures): the name, what stands right after it, and
+     what stands at the row's end on one line; the lines under it; then the last line, a
+     second link at its start and the row's act at its end. The page's own order is the
+     columns'. */
+  .table:not(.lines) tbody tr:not(.group) {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--space-2);
+  }
+  .table:not(.lines) tbody td {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+  .table:not(.lines) tbody td:first-child {
+    order: 0;
+  }
+  .table:not(.lines) tbody td.beside {
+    order: 1;
+    grid-column: 2;
+  }
+  .table:not(.lines) tbody td.right {
+    order: 2;
+    grid-column: 3;
+    text-align: right;
+  }
+  .table tbody td.right.number {
+    grid-row: span 2;
+    font-size: var(--text-row-name);
+    line-height: var(--text-row-name-line);
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .table:not(.lines) tbody tr:has(> .right:not([data-empty])) > td:first-child,
+  .table:not(.lines)
+    tbody
+    tr:has(> .right.number:not([data-empty]))
+    > :nth-child(1 of .inLine:not([data-empty])) {
+    grid-column: 1 / 3;
+  }
+  .table:not(.lines) tbody tr:has(> .beside:not([data-empty])) > td:first-child {
+    grid-column: 1;
+  }
+  .table:not(.lines) tbody td.last {
+    order: 4;
+    grid-column: 1 / 3;
+  }
+  .table tr td.last > a {
+    display: inline-flex;
+    align-items: center;
+    min-width: var(--target);
+    min-height: var(--target);
+  }
+  .table:not(.lines) tbody td.action {
+    order: 5;
+    grid-column: 3;
+    justify-self: end;
+  }
+  .table tr td.action .cellOpen {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: var(--target);
+    padding: 0;
+  }
+  /* A row that opens something keeps its chevron, at its end and in its middle, clear of
+     every cell; no cell and no hover draws a ground of its own, and pressed the whole row
+     answers. */
+  .table:not(.lines):has(tbody :is(.place, td:first-child :is(.cellOpen, .rowLink)))
+    tbody
+    tr:not(.group) {
+    padding-right: calc(var(--inside) + var(--chevron) + var(--space-3));
+  }
+  .table:not(.lines)
+    tbody
+    tr:has(> td:first-child :is(.cellOpen, .rowLink))
+    > td:last-child {
+    position: static;
   }
   .table:not(.lines)
     tbody
@@ -722,10 +848,20 @@
     > td:last-child::after {
     content: none;
   }
+  .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink))::after {
+    content: "";
+    position: absolute;
+    right: var(--inside);
+    top: 50%;
+    width: var(--chevron);
+    height: var(--chevron);
+    border-right: var(--rule) solid var(--ink-secondary);
+    border-bottom: var(--rule) solid var(--ink-secondary);
+    transform: translateY(-50%) rotate(-45deg);
+  }
   .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
     background: none;
   }
-  /* Pressed, the card answers as one, its name's cell with it. */
   .table:not(.lines)
     tbody
     tr:has(> td:first-child :is(.cellOpen, .rowLink)):active:not(
@@ -734,34 +870,17 @@
     background: var(--border);
     transition-duration: 0s;
   }
-  .table:not(.lines)
-    tbody
-    tr:has(> td:first-child :is(.cellOpen, .rowLink))
-    > td:last-child {
-    position: static;
-  }
-  /* The name above a second line's link stops at its own line, so the two never overlap. */
-  .table tr td:first-child .rowLink,
-  .table tr td:first-child .cellOpen {
-    margin-bottom: 0;
-  }
-  /* A row's act (its Edit) is a line of its own under the rest, a full target tall. */
-  .table tr td.action {
-    display: block;
-    margin-top: var(--space-2);
-  }
-  .table tr td.action .cellOpen {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: var(--target);
-    padding: 0;
-    color: var(--action);
-    font-weight: 600;
-  }
+
   /* A table of figures by column (a week of days): in a narrow row each cell is a line
      of its own, its column's name at the left and its figure at the right, where the
-     joined line of a plain table would run seven figures together. */
+     joined line of a plain table would run seven figures together. A name in it that opens
+     something is drawn so: no chevron tells it. */
+  .table.lines tr td:first-child .rowLink,
+  .table.lines tr td:first-child .cellOpen > :first-child {
+    color: var(--action);
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+  }
   .table.lines tr td:not(:first-child):not([data-empty]) {
     display: flex;
     align-items: center;
@@ -789,27 +908,6 @@
     padding: var(--space-1) 0;
     text-decoration: none;
     color: var(--ink);
-  }
-
-  /* A plain table's row (not a table of figures): its name on a line of its own, then the
-     other cells as items that wrap whole, a gap between them, so nothing is left at a
-     line's end or start; a cell breaks inside only
-     when it alone is wider than the line (a long address), never a phone number at its
-     hyphen. A figure keeps its label ("Jobs 1"). */
-  .table:not(.lines) tbody tr:not(.group) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-  }
-  .table:not(.lines) tbody tr:not(.group) td:first-child,
-  .table:not(.lines) tbody tr:not(.group) td.action {
-    flex: 0 0 100%;
-  }
-  .table:not(.lines) tbody tr td:not(:first-child) {
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: break-word;
   }
 
   /* The destructive button is never full width; the others stretch on narrow. */

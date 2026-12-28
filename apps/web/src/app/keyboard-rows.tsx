@@ -72,7 +72,7 @@ export function KeyboardRows() {
       if (event.defaultPrevented) return;
       const active = document.activeElement;
       if (isField(active)) return;
-      const dialog = document.querySelector("dialog:modal");
+      const dialog = document.querySelector("dialog:is(:modal, [data-whole])");
       const inside = active?.closest("[data-keys]") ?? null;
       if (inside === null) {
         // From the page itself, with the focus on no control: J or K starts at the first

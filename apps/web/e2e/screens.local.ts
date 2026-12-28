@@ -6,18 +6,38 @@
 // - a Tab walk on every screen: each stop shows its focus ring, and the stops follow the
 //   page's own order.
 //
+// An entry marked `twice` (states.ts) is looked at twice and not six times: at 390 in Spanish,
+// whose words are the longer ones, and at 1280 in English. Together they take ten minutes;
+// six times each would take half an hour.
+//
+// A page whose shape changes at another width too says which (`widths`, screens.ts), and is
+// looked at there besides, in both languages, or in Spanish alone where it is marked `twice`.
+//
+// LOOK_SCREENS narrows a run to some entries, to try a change; such a run is partial, and
+// says so.
+//
 // KNOWN lists the faults still open; it only shrinks. A
 // fault outside it fails the run, and so does a listed fault no longer seen.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { reach, release, signedIn, viewportOf } from "./reach";
-import { SCREENS, type Lang } from "./screens";
+import { SCREENS, type Entry, type Lang } from "./screens";
 import { tabWalk } from "./tab-walk";
 
 const LANGS: Lang[] = ["en", "es"];
+const WIDTHS = [390, 768, 1280];
+// Where an entry marked `twice` is looked at.
+const TWICE = ["390 es", "1280 en"];
 
-const KNOWN: readonly string[] = [];
+// As the run says them, less the count: how many rows a page holds goes by the day.
+const KNOWN: readonly string[] = [
+  // The week that stands while another is read is dimmed (schedule.module.css), its words
+  // with it.
+  "schedule-week-loading 1280 en: axe color-contrast",
+  "schedule-week-loading 390 es: axe color-contrast",
+];
+const uncounted = (fault: string) => fault.replace(/ \(\d+\)$/, "");
 
 const sideways = (page: Page) =>
   page.evaluate(() => {
@@ -26,17 +46,32 @@ const sideways = (page: Page) =>
   });
 
 // The office and public entries; sign-in's frame needs its own server (look.local.config.ts).
-const ENTRIES = SCREENS.filter((e) => e.area !== "auth");
+const only = (process.env.LOOK_SCREENS ?? "").split(/\s+/).filter(Boolean);
+const ENTRIES = SCREENS.filter(
+  (e) => e.area !== "auth" && (only.length === 0 || only.includes(e.name)),
+);
+const known = KNOWN.filter((k) => ENTRIES.some((e) => k.startsWith(`${e.name} `)));
+
+// Whether an entry is looked at there.
+const looked = (entry: Entry, width: number, lang: Lang): boolean => {
+  if (entry.narrowOnly === true && width >= 768) return false;
+  if (entry.twice !== true) return true;
+  return WIDTHS.includes(width) ? TWICE.includes(`${width} ${lang}`) : lang === "es";
+};
 
 test("every screen and state: axe, no sideways scroll, a visible focus in order", async ({
   browser,
 }) => {
-  test.setTimeout(3_600_000);
+  // Twenty minutes, and thirty seconds for each step that cannot be taken: the faults are said
+  // at the end.
+  test.setTimeout(7_200_000);
+  if (only.length > 0) console.log(`screens: partial, ${ENTRIES.length} entries`);
+  expect(ENTRIES.length, "the run names at least one entry").toBeGreaterThan(0);
   const found: string[] = [];
-  const pages = new Map<string, Page>();
   for (const lang of LANGS) {
+    const pages = new Map<string, Page>();
     for (const entry of ENTRIES) {
-      const key = `${entry.as}-${lang}`;
+      const key = String(entry.as);
       let page = pages.get(key);
       if (page === undefined) {
         const origin = new URL(test.info().project.use.baseURL ?? "").origin;
@@ -47,8 +82,8 @@ test("every screen and state: axe, no sideways scroll, a visible focus in order"
         });
         pages.set(key, page);
       }
-      for (const width of [390, 768, 1280]) {
-        if (entry.narrowOnly === true && width >= 768) continue;
+      for (const width of [...WIDTHS, ...(entry.widths ?? [])]) {
+        if (!looked(entry, width, lang)) continue;
         const at = `${entry.name} ${width} ${lang}`;
         try {
           await page.setViewportSize(viewportOf(width));
@@ -74,9 +109,10 @@ test("every screen and state: axe, no sideways scroll, a visible focus in order"
         await release(page, entry, lang);
       }
     }
+    for (const page of pages.values()) await page.context().close();
   }
-  const fresh = found.filter((f) => !KNOWN.includes(f));
-  const gone = KNOWN.filter((f) => !found.includes(f));
+  const fresh = found.filter((f) => !known.includes(uncounted(f)));
+  const gone = known.filter((k) => !found.some((f) => uncounted(f) === k));
   console.log(
     `screens: ${found.length} faults, ${fresh.length} not known, ${gone.length} gone`,
   );

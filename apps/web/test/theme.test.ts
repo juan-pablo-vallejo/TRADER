@@ -313,6 +313,7 @@ describe("the theme", () => {
       ["(public)/public-band.module.css", ".brand"],
       ["(public)/public-band.module.css", ".title"],
       ["controls.module.css", ".bandTitle"],
+      ["side-panel.module.css", ".head h2"],
     ]);
     for (const [file, rule] of fixed) {
       const sheet = read(`../src/app/${file}`).replace(/\s+/g, " ");

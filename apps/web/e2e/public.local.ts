@@ -861,6 +861,28 @@ test.describe("the person's menu and search", () => {
     }
   });
 
+  test("a search whose lists did not load says so, and never that nothing has the name", async ({
+    browser,
+  }) => {
+    for (const lang of LANGS) {
+      const t = CATALOGS[lang];
+      const page = await signedIn(browser, originOf(), "admin", lang);
+      await ready(page, "/settings");
+      await page.route("**/api/trpc/**customer.list**", (route) => route.abort());
+      await page.keyboard.press("Control+k");
+      await searchOf(page).getByRole("combobox").fill("harbor");
+      await expect(searchOf(page).getByRole("status")).toHaveText(t.loadFailedHelp);
+      // Opened again once they can be read, it finds.
+      await page.unroute("**/api/trpc/**customer.list**");
+      await page.keyboard.press("Escape");
+      await expect(searchOf(page)).toHaveCount(0);
+      await page.keyboard.press("Control+k");
+      await searchOf(page).getByRole("combobox").fill("harbor");
+      await expect(searchOf(page).getByRole("option").first()).toBeVisible();
+      await page.context().close();
+    }
+  });
+
   test("neither has a serious fault for axe, in both languages at 390 and 1,280", async ({
     browser,
   }) => {

@@ -12,7 +12,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { destinationsOf } from "./destinations";
 import styles from "./nav.module.css";
@@ -46,31 +46,43 @@ export function Nav() {
     // Schedule opens among the company's people and the jobs beside its week.
     if (href === "/schedule") [fetch.people, fetch.job].forEach((f) => f());
   };
-  // Narrow, the list lies over the page: a press anywhere outside the navigation closes it.
+  // Narrow, the list lies over the page, and closes as the person's menu does (account.tsx):
+  // by a press outside it, by the focus arriving outside it, and by Escape wherever the focus
+  // is, which hands the focus back to the button that opened it. The focus lost to nothing
+  // closes nothing.
   const own = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
-    const outside = (e: PointerEvent) => {
+    const outside = (e: Event) => {
       if (!own.current?.contains(e.target as Node)) setOpen(false);
     };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
     document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
   }, [open]);
-  // Escape closes the menu and hands focus back to the button that opened it.
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !open) return;
-    setOpen(false);
-    toggle.current?.focus();
-  };
   return (
-    <nav ref={own} className={styles.nav} aria-label={t.navigation} onKeyDown={onKeyDown}>
+    <nav ref={own} className={styles.nav} aria-label={t.navigation}>
       <button
         ref={toggle}
         type="button"
         className={styles.toggle}
         aria-expanded={open}
         aria-controls="office-nav"
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          // Safari gives a pressed button no focus: Tab goes on from here all the same.
+          e.currentTarget.focus();
+          setOpen((o) => !o);
+        }}
       >
         {t.menu}
       </button>
@@ -91,11 +103,12 @@ export function Nav() {
                   aria-current={here ? "page" : within ? "true" : undefined}
                   onClick={() => {
                     // Narrow, the choice closes the menu and hides the link that had the
-                    // focus: the focus goes to the screen, not to nothing.
+                    // focus: the focus goes to the screen, not to nothing, and the screen
+                    // stays at its top.
                     if (open) {
                       setOpen(false);
                       requestAnimationFrame(() =>
-                        document.getElementById(MAIN_ID)?.focus(),
+                        document.getElementById(MAIN_ID)?.focus({ preventScroll: true }),
                       );
                     }
                   }}

@@ -3,12 +3,15 @@
 // deploy: every office screen opens for an admin with nothing thrown and nothing refused;
 // a change made in a form is read back from the server; a worker is refused the office.
 // The demo database is rebuilt before every run, so what a test writes does not outlive it.
+import { existsSync } from "node:fs";
+
 import AxeBuilder from "@axe-core/playwright";
 import {
   devices,
   expect,
   test,
   webkit,
+  type Browser,
   type BrowserContext,
   type Locator,
   type Page,
@@ -579,11 +582,9 @@ test("in a scrolled panel at phone width, what is not saved is said in sight, an
     .first()
     .click();
   const times = panel.locator('input[type="datetime-local"]');
-  await expect(times.first()).toBeFocused();
+  await expect(panel.locator("form select").first()).toBeFocused();
   // The form opens clear of the title: its first words are read, not covered.
-  await expect
-    .poll(() => uncovered(panel.getByText("Change a time or the job")))
-    .toBe(true);
+  await expect.poll(() => uncovered(panel.locator("form label").first())).toBe(true);
 
   // Typed low in the form, then Escape: the question is in sight, and so is the field, which
   // has the focus again once the person goes on.
@@ -778,9 +779,10 @@ test("in every panel the main button is in view at any scroll, no field that tak
       const main = foot.getByRole("button").first();
       await expect(main, where).toBeVisible();
       await page.waitForLoadState("networkidle");
-      // Narrow, it is the whole screen; wide, 512 px of it.
+      // Narrow, it is the whole screen; wide, 512 px of it, and a day of Hours its column.
       const wide = (await panel.boundingBox())!.width;
-      expect(Math.round(wide), where).toBe(width === 390 ? 390 : 512);
+      const own = ["a day", "a correction", "missing hours"].includes(name) ? 400 : 512;
+      expect(Math.round(wide), where).toBe(width === 390 ? 390 : own);
       const inView = async (when: string) => {
         await expect(main, `${where} ${when}`).toBeVisible();
         const box = (await main.boundingBox())!;
@@ -1430,6 +1432,165 @@ test("a panel that closes is gone at once, by every road, and what is seen leavi
   await expect(picture(page)).toHaveCount(0);
 });
 
+test("below 768 px a record is the whole window under the header: its way back names its place and closes it, Back and Escape do the same, and what is typed asks first", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    await page.goto("/customers");
+    await page.waitForLoadState("networkidle");
+    const panel = page.getByRole("dialog");
+    const list = page.locator("main table");
+    const opener = page.getByRole("main").locator("[data-open]").last();
+    const back = panel.getByRole("button", { name: "Close, Customers" });
+    await opener.scrollIntoViewIfNeeded();
+    const was = await page.evaluate(() => window.scrollY);
+    for (const [road, go] of [
+      ["the way back", () => back.click()],
+      ["Escape", () => page.keyboard.press("Escape")],
+      ["Back", () => page.evaluate(() => window.history.back())],
+    ] as const) {
+      const by = `${engine}: ${road}`;
+      await opener.click();
+      await expect(panel, by).toBeVisible();
+      expect(await panel.boundingBox(), by).toEqual({
+        x: 0,
+        y: 57,
+        width: 390,
+        height: 844 - 57,
+      });
+      // Not over the header, whose menu stays in use; the list behind is seen by nobody.
+      await expect(page.locator("dialog:modal"), by).toHaveCount(0);
+      expect(await uncovered(page.getByRole("button", { name: "Menu" })), by).toBe(true);
+      await expect(list, by).toBeHidden();
+      await expect(back, by).toHaveText("Customers");
+      expect((await back.boundingBox())!.height, by).toBeGreaterThanOrEqual(48);
+      await go();
+      await expect(panel, by).toHaveCount(0);
+      await expect(opener, by).toBeFocused();
+      await expect(page, by).toHaveURL(/\/customers$/);
+      expect(await page.evaluate(() => window.scrollY), by).toBe(was);
+    }
+
+    // The keyboard goes through the header and the panel, and never behind it.
+    await opener.click();
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      const lost = await page.evaluate(() => {
+        const el = document.activeElement!;
+        return el !== document.body &&
+          el.closest("header, dialog, nextjs-portal") === null
+          ? el.outerHTML.slice(0, 80)
+          : null;
+      });
+      expect(lost, `${engine}: Tab ${i + 1}`).toBeNull();
+    }
+
+    // Typed: each road asks, and the answer is kept or given up.
+    const name = panel.getByLabel("Name", { exact: true });
+    await name.fill("Typed on a phone");
+    for (const go of [
+      () => back.click(),
+      () => page.evaluate(() => window.history.back()),
+    ]) {
+      await go();
+      await expect(panel.getByText(/is not saved/)).toBeVisible();
+      await panel.getByRole("button", { name: "Keep editing" }).click();
+      await expect(name).toHaveValue("Typed on a phone");
+    }
+    await back.click();
+    await panel.getByRole("button", { name: "Discard" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL(/\/customers$/);
+  });
+});
+
+test("a form half typed as the window crosses 768 px both ways keeps its text, its focus and its step, and in a low window covers the header", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  await page.waitForLoadState("networkidle");
+  const start = await place(page);
+  await page.getByRole("button", { name: "Add job", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  const modal = page.locator("dialog:modal");
+  const name = panel.getByLabel("Job", { exact: true });
+  await expect(modal).toHaveCount(0);
+  await name.fill("Half ty");
+  for (const [width, modals] of [
+    [800, 1],
+    [390, 0],
+    [1280, 1],
+    [390, 0],
+  ] as const) {
+    await resized(page, width, 844);
+    await expect(modal, `at ${width}`).toHaveCount(modals);
+    await expect(panel).toBeVisible();
+    await expect(name).toHaveValue("Half ty");
+    await expect(name).toBeFocused();
+  }
+  // Its main button first, Cancel beside it, 56 px tall over the window's foot.
+  const [main, cancel] = [
+    (await footOf(panel).getByRole("button").nth(0).boundingBox())!,
+    (await footOf(panel).getByRole("button", { name: "Cancel" }).boundingBox())!,
+  ];
+  expect([main.height, main.y + main.height]).toEqual([56, 844 - 12]);
+  expect(cancel.x).toBeGreaterThan(main.x + main.width);
+
+  // 400 px high nothing is pinned, and the header is not over the title.
+  await resized(page, 390, 400);
+  expect(await uncovered(panel.getByRole("button", { name: "Close" }))).toBe(true);
+  expect((await panel.boundingBox())!.y).toBe(0);
+  await panel.evaluate((d) => d.scrollTo(0, 300));
+  expect((await headOf(panel).boundingBox())!.y).toBeLessThan(0);
+  await resized(page, 390, 844);
+  await closeAndDiscard(panel);
+  await expect.poll(() => place(page)).toBe(start);
+});
+
+test("below 768 px a record comes and goes in a 140 ms fade, without travel", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  await page.goto("/customers");
+  await page.waitForLoadState("networkidle");
+  const opener = page.getByRole("main").locator("[data-open]").first();
+  const row = await opener.getAttribute("data-open");
+  await opener.click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toBeVisible();
+  expect(
+    await panel.evaluate((d) =>
+      ["--open", "--open-from"].map((name) => getComputedStyle(d).getPropertyValue(name)),
+    ),
+  ).toEqual(["140ms", "0px"]);
+  // Left the page at once: what fades is a picture of it, over the list in use again.
+  const left = await untilLeft(page);
+  await panel.getByRole("button", { name: "Close" }).click();
+  expect(await left()).toEqual({
+    inert: true,
+    hidden: "true",
+    named: 0,
+    focus: row,
+    reached: true,
+    dialogs: 0,
+    after: 0,
+  });
+  // Under reduced motion there is none.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await opener.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>("dialog [data-close]")!.click(),
+  );
+  await expect(panel).toHaveCount(0);
+  await expect(picture(page)).toHaveCount(0);
+});
+
 test("a panel closed while it opens, and opened while it leaves, goes on from where its text stands; with motion reduced nothing is left behind", async ({
   page,
 }) => {
@@ -1929,6 +2090,9 @@ test("another week in Schedule: its days with the press, no shift of the week be
   ).toBeEnabled();
 });
 
+// A week's dates as the band of Hours says them: "Dec 14 – 20, 2026".
+const DATES = /^\w{3}\s\d+(,\s\d{4})?\s–\s(\w{3}\s)?\d+,\s\d{4}$/;
+
 test("Hours: other dates show at once with no figure under them, and a filter keeps its rows until the filtered ones come", async ({
   page,
 }) => {
@@ -1938,8 +2102,10 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   const main = page.getByRole("main");
   const table = main.getByRole("table");
   await expect(table).toBeVisible();
-  const band = main.getByText(/^\w{3}\s\d+,\s\d{4} – \w{3}\s\d+,\s\d{4}$/);
-  const total = band.locator("xpath=following-sibling::*");
+  const band = main.getByText(DATES);
+  const total = main
+    .getByText("Recorded", { exact: true })
+    .locator("xpath=following-sibling::*");
   // The dates and the total on the band, and every word of the table.
   const shown = async () => ({
     dates: await band.innerText(),
@@ -1949,7 +2115,7 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   const thisWeek = await shown();
   const names = await table.locator("tbody td:first-child").allInnerTexts();
   const letGo = await holdReads(page, "labor.hours");
-  await page.getByRole("button", { name: "Last week" }).click();
+  await page.getByRole("button", { name: "Previous week" }).click();
   await expect(table).toHaveAttribute("aria-busy", "true");
   // The dates asked for, over the names alone: no figure, no total, nothing to open.
   const empty = await shown();
@@ -1973,7 +2139,10 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   const lastWeek = await shown();
   expect(lastWeek.dates).toBe(empty.dates);
   expect(lastWeek.total).not.toBe(thisWeek.total);
-  expect(lastWeek.table).toContain(lastWeek.total);
+  // The unit is in the column's name and in the band, never in a cell.
+  expect(lastWeek.total).toMatch(/^[\d,.]+\sh$/);
+  expect(lastWeek.table).toContain("Total, h");
+  expect(lastWeek.table).not.toMatch(/\d\sh\b/);
 
   // The same dates with a filter: the rows stay everyone's until its own come, every word as
   // strong as it was, and what says that they wait comes after a moment, beside them.
@@ -2001,6 +2170,94 @@ test("Hours: other dates show at once with no figure under them, and a filter ke
   await expect(main.getByText(lastWeek.dates)).toHaveCount(0);
 });
 
+test("Hours: the arrows beside the dates go one week, never past this one, and leave with dates that are no week", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours");
+  await page.waitForLoadState("networkidle");
+  const main = page.getByRole("main");
+  const back = main.getByRole("button", { name: "Previous week", exact: true });
+  const on = main.getByRole("button", { name: "Next week", exact: true });
+  const thisWeek = main.getByRole("button", { name: "This week", exact: true });
+  const from = page.locator("#hours-from");
+  const monday = (weeks: number) => companyDay(lastMonday() + 7 * weeks).iso;
+  // This week: nothing is recorded after it.
+  await expect(from).toHaveValue(monday(1));
+  await expect(on).toHaveCount(0);
+  await back.click();
+  await expect(from).toHaveValue(monday(0));
+  await expect(page).toHaveURL(/range=last/);
+  await back.click();
+  await expect(from).toHaveValue(monday(-1));
+  await page.reload();
+  await expect(from).toHaveValue(monday(-1));
+  await on.click();
+  await expect(from).toHaveValue(monday(0));
+  // The step onto this week takes its own arrow away: the focus is kept, beside the dates.
+  await on.press("Enter");
+  await expect(from).toHaveValue(monday(1));
+  await expect(on).toHaveCount(0);
+  await expect(thisWeek).toBeFocused();
+
+  // Eight days are no week: no arrow, and This week leads back.
+  await page.goto(
+    `/hours?range=dates&from=${companyDay(lastMonday()).iso}&to=${companyDay(lastMonday() + 7).iso}`,
+  );
+  await expect(main.getByRole("table")).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await expect(on).toHaveCount(0);
+  await thisWeek.click();
+  await expect(from).toHaveValue(monday(1));
+  await expect(back).toBeVisible();
+});
+
+test("Hours at 1,023: Other dates opens the two dates in place, and what is typed there is kept while they are out of sight", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1023, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours");
+  await page.waitForLoadState("networkidle");
+  const other = page.getByRole("button", { name: "Other dates" });
+  const from = page.locator("#hours-from");
+  const through = page.locator("#hours-to");
+  await expect(from).toBeHidden();
+  await expect(other).toHaveAttribute("aria-expanded", "false");
+  await other.click();
+  await expect(other).toHaveAttribute("aria-expanded", "true");
+  await from.fill("2026-01-05");
+  await through.fill("2026-01-11");
+  await other.click();
+  await expect(from).toBeHidden();
+  // Export takes them unseen, and they stand there still.
+  await page.getByRole("button", { name: "Export for payroll" }).click();
+  await expect(page.getByRole("dialog").getByText("Jan 5 – 11, 2026")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await other.click();
+  await expect(from).toHaveValue("2026-01-05");
+  await expect(through).toHaveValue("2026-01-11");
+  // Dates the rule refuses come into sight with the reason.
+  await through.fill("2026-03-11");
+  await other.click();
+  await expect(from).toBeVisible();
+  await expect(page.locator("#hours-dates").getByRole("alert")).toBeVisible();
+  // From 1,024 px the row has the room, and the button is gone.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(other).toBeHidden();
+  await expect(from).toBeVisible();
+  // The row is one line there, in both languages.
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    await page.goto("/hours");
+    await expect(from).toBeVisible();
+    const row = await page.locator("main > [data-strip]").boundingBox();
+    expect(row!.height, lang).toBe(60);
+  }
+});
+
 test("a quick answer shows no bar, and answers in the wrong order leave the dates asked for last", async ({
   page,
 }) => {
@@ -2009,7 +2266,7 @@ test("a quick answer shows no bar, and answers in the wrong order leave the date
   // Each read is answered from the page before, 100 ms after it is asked.
   const answers = new Map<string, { status: number; body: string }>();
   for (const [path, read, press] of [
-    ["/hours", "labor.hours", "Last week"],
+    ["/hours", "labor.hours", "Previous week"],
     ["/schedule", "shift.week", "Next week"],
   ] as const) {
     await page.route(`**/api/trpc/**${read}**`, async (route) => {
@@ -2053,17 +2310,17 @@ test("a quick answer shows no bar, and answers in the wrong order leave the date
   const table = main.getByRole("table");
   await expect(table).toBeVisible();
   const letGo = await holdReads(page, "labor.hours");
-  await page.getByRole("button", { name: "Last week" }).click();
+  await page.getByRole("button", { name: "Previous week" }).click();
   await expect(table).toHaveAttribute("aria-busy", "true");
   await page.getByRole("button", { name: "This week" }).click();
   const range = main.locator("p[aria-live]").first();
-  const asked = await range.locator("span").first().textContent();
+  const asked = await range.textContent();
   await letGo(1);
   await expect(table).not.toHaveAttribute("aria-busy", "true");
   const words = await table.innerText();
   await letGo(0);
   await page.waitForTimeout(300);
-  expect(await range.locator("span").first().textContent()).toBe(asked);
+  expect(await range.textContent()).toBe(asked);
   expect(await table.innerText()).toBe(words);
 });
 
@@ -2371,7 +2628,7 @@ test("Hours: Export takes the typed dates, a day line is a full target, a correc
     });
   expect(look).toEqual(["15px", "pointer", true]);
   await page.getByRole("button", { name: "Export for payroll" }).click();
-  await expect(page.getByRole("dialog").getByText("Jan 5, 2026")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Jan 5 – 11, 2026")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // At phone width each day of a week is a line the height of a target.
@@ -2450,11 +2707,12 @@ test("Hours: a blank past day opens on the person's shift, and what is added the
   expect(html).toContain("Sam Carter");
   await page.goto("/hours?range=last");
   const row = page.getByRole("main").getByRole("row").filter({ hasText: "Sam Carter" });
+  const day = (iso: string) => row.locator(`td[data-key="${iso}"]`).getByRole("button");
   await expect(row.getByRole("button")).toHaveCount(7);
-  await expect(row).toContainText("0.00 h");
+  await expect(row).toContainText("0.00");
 
   // By keyboard: the day opens, and its form stands on that day's shift.
-  const cell = row.getByRole("button").nth(2);
+  const cell = day(wednesday.iso);
   await expect(cell).toHaveAccessibleName(
     `Sam Carter, ${wednesday.weekDay}: no hours, open the day`,
   );
@@ -2493,9 +2751,9 @@ test("Hours: a blank past day opens on the person's shift, and what is added the
   // The week behind the panel holds both, and the focus is back on the day.
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(cell).toBeFocused();
-  await expect(cell).toContainText("4.00 h");
-  await expect(row.getByRole("button").nth(1)).toContainText("1.50 h");
-  await expect(row.getByRole("cell").last()).toHaveText("5.50 h");
+  await expect(cell).toContainText("4.00");
+  await expect(day(tuesday.iso)).toContainText("1.50");
+  await expect(row.getByRole("cell").last()).toHaveText("5.50");
 
   // One person asked for, with nothing recorded on the dates: named, with a row, and a day
   // opens up to today and no further. At phone width each of those is a full target.
@@ -2505,11 +2763,11 @@ test("Hours: a blank past day opens on the person's shift, and what is added the
   );
   await expect(page.getByText("Only Sam Carter.")).toBeVisible();
   await expect(row.getByRole("button")).toHaveCount(4);
-  await expect(row.getByRole("button").last()).toHaveAccessibleName(
+  await expect(day(companyDay(0).iso)).toHaveAccessibleName(
     `Sam Carter, ${companyDay(0).weekDay}: no hours, open the day`,
   );
   await page.setViewportSize({ width: 390, height: 800 });
-  const box = await row.getByRole("button").last().boundingBox();
+  const box = await day(companyDay(0).iso).boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
   await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -2595,7 +2853,7 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
   await expect(said).toHaveText(
     `${who(3)}: We could not tell whether that went through. Look at the day's hours before you try again.`,
   );
-  await expect(day(3)).toContainText("3.00 h");
+  await expect(day(3)).toContainText("3.00");
 
   // Saved: the figure changes with no further press. What another day still has to say stands.
   await hold((route) => route.continue());
@@ -2604,7 +2862,7 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
   await close.click();
   await expect(panel).toBeHidden();
   answer();
-  await expect(day(4)).toContainText("2.50 h");
+  await expect(day(4)).toContainText("2.50");
   await expect(said).toHaveCount(1);
   await expect(said).toContainText(who(3));
 
@@ -2619,7 +2877,7 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
       exact: true,
     }),
   ).toBeVisible();
-  await expect(day(0)).toContainText("1.00 h");
+  await expect(day(0)).toContainText("1.00");
 
   // Export opened before the answer: its file is asked for once the correction is in, and
   // holds it.
@@ -2627,7 +2885,9 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
   page.on("request", (request) => {
     if (request.url().includes("labor.export")) files += 1;
   });
-  const sum = main.getByText(/^[\d,.]+\sh on these days$/);
+  const sum = main
+    .getByText("Recorded", { exact: true })
+    .locator("xpath=following-sibling::*");
   const were = parseFloat((await sum.innerText()).replaceAll(",", ""));
   const file = panel.getByRole("listitem");
   const download = panel.getByRole("button", { name: "Download CSV" });
@@ -2672,7 +2932,7 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
   const before = sent;
   await panel.getByRole("button", { name: "Save correction" }).click();
   await expect.poll(() => sent).toBe(before + 1);
-  await correct.click();
+  await panel.getByRole("button", { name: "Cancel" }).click();
   await expect(panel.getByRole("button", { name: /^Save correction/ })).toHaveCount(0);
   answer();
   await expect(
@@ -2700,8 +2960,8 @@ test("Hours: a stretch past twelve hours and a clock-out on a break are marked o
   const entry = (name: string) => panel.getByRole("listitem").filter({ hasText: name });
   const correct = panel.getByRole("button", { name: /^Correct / });
   const save = panel.getByRole("button", { name: "Save correction" });
-  const long = "Over 12 hours on the clock";
-  const onBreak = "Clocked out on a break";
+  const long = /over 12 hours on the clock/i;
+  const onBreak = /clocked out on a break/i;
 
   // In at 7:00 AM and out at 8:30 PM: the clock-out says so, and the clock-in does not. On a
   // job no other test bills: these hours stay.
@@ -2729,9 +2989,9 @@ test("Hours: a stretch past twelve hours and a clock-out on a break are marked o
 
   // The day in the week counts them by name, beside the hours the entries give.
   await panel.getByRole("button", { name: "Close" }).click();
-  await expect(cell).toContainText("5.00 h");
+  await expect(cell).toContainText("5.00");
   await expect(cell.getByRole("img")).toHaveAccessibleName(
-    `4 flags: Corrected, Entered by hand, ${onBreak}, ${long}`,
+    "4 flags: Corrected, Entered by hand, Clocked out on a break, Over 12 hours on the clock",
   );
 
   // On dates that are not a week the day's line says both, and it opens the same day.
@@ -2754,7 +3014,7 @@ test("Hours: a stretch past twelve hours and a clock-out on a break are marked o
   await expect(panel.getByText(onBreak)).toHaveCount(0);
   await expect(panel.getByText(long)).toHaveCount(0);
   await panel.getByRole("button", { name: "Close" }).click();
-  await expect(line).toContainText("9.50 h");
+  await expect(line).toContainText("9.50");
   await expect(line).toContainText("Corrected");
   await expect(line).not.toContainText(onBreak);
   await expect(line).not.toContainText(long);
@@ -2775,7 +3035,7 @@ test("Hours: a day that was only sent later has no mark, is counted under the we
     .getByRole("row")
     .filter({ hasText: "Tom Nguyen" })
     .locator(`td[data-key="${companyDay(lastMonday() + 1).iso}"]`);
-  await expect(cell).toContainText("8.00 h");
+  await expect(cell).toContainText("8.00");
   await expect(cell).not.toContainText("Sent later");
   await expect(cell.getByRole("img")).toHaveCount(0);
   await expect(
@@ -2786,7 +3046,7 @@ test("Hours: a day that was only sent later has no mark, is counted under the we
   const mark = cell.getByRole("img", { name: "Sent later", exact: true });
   await expect(mark).toBeVisible();
   await expect(mark).toHaveText("");
-  await expect(cell).toContainText("8.00 h");
+  await expect(cell).toContainText("8.00");
 
   // The day says it of each entry.
   await cell.getByRole("button").click();
@@ -2833,8 +3093,8 @@ test("Hours: a line of Still on the clock opens that person's day, on dates whos
     });
   await expect(main.getByRole("row").filter({ hasText: sunday.weekDay })).toHaveCount(0);
   await line.press("Enter");
-  const title = panel.getByRole("heading", { name: `Sam Carter, ${sunday.weekDay}` });
-  await expect(title).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Sam Carter" })).toBeVisible();
+  await expect(headOf(panel)).toContainText(sunday.weekDay);
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(line).toBeFocused();
 
@@ -2856,8 +3116,447 @@ test("Hours: a line of Still on the clock opens that person's day, on dates whos
   await expect(line).toHaveCount(0);
   await expect(
     main.getByRole("row").filter({ hasText: sunday.weekDay }).first(),
-  ).toContainText("2.00 h");
+  ).toContainText("2.00");
   expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+// The days of last week that ask for a look, as the table marks them: by date, and on one
+// date by row.
+const askingCells = (page: Page) =>
+  page
+    .getByRole("main")
+    .locator("tbody tr[data-row]")
+    .evaluateAll((rows) =>
+      rows
+        .flatMap((row, index) =>
+          [...row.querySelectorAll("td[data-key]")]
+            .filter((cell) =>
+              /^\d/.test(cell.querySelector("[role=img]")?.textContent ?? ""),
+            )
+            .map((cell) => ({
+              name: row.querySelector("td")!.textContent!.trim(),
+              day: cell.getAttribute("data-key")!,
+              open: cell.querySelector("[data-open]")!.getAttribute("data-open")!,
+              index,
+            })),
+        )
+        .sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index),
+    );
+
+test("Hours: two arrows go through the days that ask for a look, stop at the first and the last, and keep the focus", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  await expect(main.locator("tbody [role=img]").first()).toBeVisible();
+  const days = await askingCells(page);
+  expect(days.length).toBeGreaterThan(2);
+  const panel = page.getByRole("dialog");
+  const back = panel.getByRole("button", { name: "Previous flagged day" });
+  const on = panel.getByRole("button", { name: "Next flagged day" });
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST") writes.push(r.url());
+  });
+  await main.locator(`[data-open="${days[0]!.open}"]`).click();
+  const said = async (n: number) => {
+    await expect(panel).toHaveAccessibleName(days[n]!.name);
+    await expect(headOf(panel)).toContainText(`flagged day ${n + 1} of ${days.length}`);
+    await expect(panel.getByRole("listitem").first()).toBeVisible();
+  };
+  await said(0);
+  // At the first the arrow back is there, says that it goes nowhere, and does nothing.
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await back.press("Enter");
+  await said(0);
+  await expect(back).toBeFocused();
+  for (let n = 1; n < days.length; n++) {
+    await on.press("Enter");
+    await said(n);
+    await expect(on).toBeFocused();
+  }
+  await expect(on).toHaveAttribute("aria-disabled", "true");
+  await on.press("Enter");
+  await said(days.length - 1);
+  await back.click();
+  await said(days.length - 2);
+  // They leave with a form, and what is typed there is asked about before a link leaves it.
+  await panel
+    .getByRole("button", { name: /^Correct / })
+    .first()
+    .click();
+  await expect(on).toHaveCount(0);
+  await expect(headOf(panel)).toContainText("Correct from ");
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await expect(on).toBeVisible();
+  // One Close from any of them, and the focus is on the day shown last.
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toBeHidden();
+  await expect(
+    main.locator(`[data-open="${days[days.length - 2]!.open}"]`),
+  ).toBeFocused();
+  expect(writes, "an arrow stores nothing").toEqual([]);
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("Hours: a day says what was planned and leads to its week, day and person on Schedule", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const monday = companyDay(lastMonday());
+  await main
+    .getByRole("row")
+    .filter({ hasText: "Tom Nguyen" })
+    .locator(`td[data-key="${monday.iso}"]`)
+    .getByRole("button")
+    .click();
+  await expect(panel.getByText(/^Planned: /).first()).toBeVisible();
+  await expect(panel.getByText(/^Worker · Total, .*: [\d.]+\sh$/)).toBeVisible();
+  const link = panel.getByRole("link", { name: "See the schedule" });
+  // It leaves while a form is open.
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await expect(link).toHaveCount(0);
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await link.click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/schedule" &&
+      url.searchParams.get("week") === monday.iso &&
+      url.searchParams.get("day") === monday.iso,
+  );
+  const table = main.getByRole("table");
+  await expect(table).toContainText("Tom Nguyen");
+  await expect(table).not.toContainText("Sam Carter");
+});
+
+test("Today's Correct opens the week, the day and one empty clock out; neither a reload nor Back opens the form again", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  // Luis clocked in on last week's Sunday and never out.
+  const sunday = companyDay(lastMonday() + 6);
+  await page.goto("/hours?range=last");
+  const cell = main
+    .getByRole("row")
+    .filter({ hasText: "Luis Herrera" })
+    .locator(`td[data-key="${sunday.iso}"]`);
+  await cell.getByRole("button").click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await panel.locator("#missing-job").selectOption({ label: "Harbor View unit 4B" });
+  await panel.locator("#missing-start").fill(`${sunday.iso}T08:00`);
+  await panel.locator("#missing-end").fill("");
+  await panel.getByRole("button", { name: "Add hours" }).click();
+  await expect(panel.getByText("Still on the clock", { exact: true })).toBeVisible();
+
+  const correct = main.getByRole("link", {
+    name: "Correct Luis Herrera's time in Hours",
+  });
+  await page.goto("/today");
+  await correct.click();
+  const out = panel.getByLabel("Clock out", { exact: true });
+  await expect(out).toBeFocused();
+  // No time is proposed.
+  await expect(out).toHaveValue("");
+  await expect(
+    panel.getByText("Type when they stopped. Nothing is filled in for you."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("from") === companyDay(lastMonday()).iso &&
+      url.searchParams.get("to") === sunday.iso &&
+      !url.searchParams.has("open"),
+  );
+  // Reloaded, the day alone; and so it is when Back comes to it from another page.
+  await page.reload();
+  await expect(panel.getByRole("button", { name: /^Correct / })).toBeVisible();
+  await expect(panel.locator("form")).toHaveCount(0);
+  await panel.getByRole("link", { name: "See the schedule" }).click();
+  await page.waitForURL((url) => url.pathname === "/schedule");
+  await page.goBack();
+  await expect(panel.getByRole("button", { name: /^Correct / })).toBeVisible();
+  await expect(panel.locator("form")).toHaveCount(0);
+
+  // Again from Today, and written.
+  await page.goto("/today");
+  await correct.click();
+  await expect(out).toBeFocused();
+  await out.fill(`${sunday.iso}T09:30`);
+  await expect(panel.getByText("These times give 1 h 30 min worked.")).toBeVisible();
+  await panel.getByRole("button", { name: "Save correction" }).click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Correct / })).toBeFocused();
+  await expect(panel.getByText("Still on the clock", { exact: true })).toHaveCount(0);
+
+  // The same address once the time has its end: the day, and no form.
+  await page.goto(`${new URL(page.url()).pathname}${new URL(page.url()).search}&open=1`);
+  await expect(panel.getByRole("button", { name: /^Correct / })).toBeVisible();
+  await expect(page).toHaveURL((url) => !url.searchParams.has("open"));
+  await expect(panel.locator("form")).toHaveCount(0);
+
+  // Left as it was found: the time is voided.
+  await panel.getByRole("button", { name: /^Correct / }).click();
+  await panel.getByRole("button", { name: "Void this time" }).click();
+  await panel
+    .getByRole("group", { name: "Void this time" })
+    .getByRole("button", { name: "Void this time" })
+    .click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  // The record keeps it: who, when, and what it said.
+  await expect(
+    panel.getByRole("listitem").filter({ hasText: "Clock out" }),
+  ).toContainText("Recorded by ");
+  await expect(panel.getByRole("listitem").last()).toContainText("Voids this time");
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("Hours: at rest its second column lists the days that ask for a look; a row opens its day, three follow each other without a close, and Close gives the row back", async ({
+  page,
+}) => {
+  const wrong = watch(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  await expect(main.locator("tbody [role=img]").first()).toBeVisible();
+  const days = await askingCells(page);
+  const list = main.getByRole("region", { name: "Asks for a look" });
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(days.length);
+  await expect(list).toContainText(`${days.length} days, `);
+  await expect(list).toContainText(
+    /\d+ more days were only sent later, from the phone\./,
+  );
+  for (const [n, day] of days.entries())
+    await expect(rows.nth(n)).toContainText(day.name);
+
+  const panel = page.getByRole("dialog");
+  const cell = (n: number) => main.locator(`td [data-open="${days[n]!.open}"]`);
+  const start = await place(page);
+  const row = rows.first().getByRole("button");
+  const where = (await list.locator("xpath=..").boundingBox())!;
+  await row.click();
+  await expect(panel).toHaveAccessibleName(days[0]!.name);
+  // In the list's own place, level with the table, with the focus on the day's cell.
+  expect(where.y).toBe((await main.locator("[data-keys]").boundingBox())!.y);
+  expect(await panel.boundingBox()).toEqual(where);
+  expect(Math.round(where.y + where.height)).toBe(776);
+  await expect(page.locator("dialog:modal")).toHaveCount(0);
+  await expect(list).toHaveCount(0);
+  await expect(cell(0)).toBeFocused();
+  await expect(cell(0)).toHaveAttribute("aria-current", "true");
+  // Escape gives the row back.
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(row).toBeFocused();
+
+  // Three in a row by the mouse, then by the keyboard, in one step of the browser's.
+  for (const by of ["mouse", "keyboard"]) {
+    for (const n of [0, 1, 2]) {
+      if (by === "mouse") await cell(n).click();
+      else await cell(n).press("Enter");
+      await expect(panel, by).toHaveAccessibleName(days[n]!.name);
+      await expect(headOf(panel)).toContainText(`flagged day ${n + 1} of `);
+      await expect(cell(n)).toBeFocused();
+      expect(await place(page)).toBe(start + 1);
+    }
+    // Tab goes in, Shift and Tab back to the cell.
+    await page.keyboard.press("Tab");
+    await expect(
+      panel.getByRole("button", { name: "Previous flagged day" }),
+    ).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(cell(2)).toBeFocused();
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(cell(2)).toBeFocused();
+  }
+
+  // One red button in view: an open form has it. Typed there, another day asks first.
+  const exports = main.getByRole("button", { name: "Export for payroll" });
+  const red = "rgb(188, 12, 12)";
+  await expect(exports).toHaveCSS("background-color", red);
+  await cell(0).click();
+  await panel.getByRole("button", { name: "Add missing hours" }).click();
+  await expect(exports).not.toHaveCSS("background-color", red);
+  await panel.locator("#missing-start").fill(`${days[0]!.day}T05:00`);
+  await cell(1).click();
+  await expect(panel.getByText(/is not saved/)).toBeVisible();
+  await expect(panel).toHaveAccessibleName(days[0]!.name);
+  await panel.getByRole("button", { name: "Discard" }).click();
+  await expect(panel).toHaveAccessibleName(days[1]!.name);
+  await expect(exports).toHaveCSS("background-color", red);
+  await panel.getByRole("button", { name: "Close" }).click();
+
+  // One person's hours narrow both; with no flag there, it says so.
+  const person = await main
+    .getByRole("row")
+    .filter({ hasText: days[0]!.name })
+    .getAttribute("data-row");
+  await page.goto(`/hours?range=last&person=${person}`);
+  await expect(rows).toHaveCount(days.filter((d) => d.name === days[0]!.name).length);
+  await page.goto("/hours?range=dates&from=2031-03-03&to=2031-03-09");
+  await expect(list).toContainText("0 days, ");
+  await expect(list).toContainText("Nothing is flagged on these days.");
+  expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("Hours: one address is a column at 1,200 px and a panel at 1,199, and what is typed in it outlives every width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const monday = companyDay(lastMonday());
+  await main
+    .getByRole("row")
+    .filter({ hasText: "Tom Nguyen" })
+    .locator(`td[data-key="${monday.iso}"]`)
+    .getByRole("button")
+    .click();
+  await page.waitForURL(/day=/);
+  const box = async () => {
+    const { x, width } = (await panel.boundingBox())!;
+    return [x, width];
+  };
+  for (const [width, at] of [
+    [1200, [768, 400]],
+    [1199, [687, 512]],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.reload();
+    await expect(panel).toBeVisible();
+    await expect(page.locator("dialog:modal")).toHaveCount(0);
+    await expect.poll(box).toEqual(at);
+  }
+  await panel.getByRole("button", { name: /^Correct / }).click();
+  const time = panel.locator('input[type="datetime-local"]').first();
+  const typed = `${monday.iso}T06:15`;
+  await time.fill(typed);
+  for (const width of [1200, 1280, 1199, 1023, 1199, 1200, 390, 1280]) {
+    await resized(page, width, 800);
+    await expect(time, `at ${width}`).toHaveValue(typed);
+    await expect(time, `at ${width}`).toBeFocused();
+    await expect(page.locator("dialog:modal")).toHaveCount(width < 1024 ? 1 : 0);
+  }
+  await page.keyboard.press("Escape");
+  await expect(panel.getByText(/is not saved/)).toBeVisible();
+  await panel.getByRole("button", { name: "Discard" }).click();
+  await expect(panel).toBeHidden();
+});
+
+test("Hours at 1,100 px: each day of the week opens whole beside the names, with the focus, and the order in the page is the order seen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/hours?range=last");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const table = main.getByRole("table");
+  const row = main.getByRole("row").filter({ hasText: "Tom Nguyen" });
+  await expect(row).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // Each column's day, where it stands and whether it is seen, in the order of the page; in
+  // the names, in a person's row and in Everyone's.
+  const columns = () =>
+    table.evaluate((t) =>
+      ["thead tr", "tbody tr", "tfoot tr"].map((at) =>
+        [...t.querySelector(at)!.children].map((cell) => ({
+          day: cell.getAttribute("data-key") ?? cell.getAttribute("data-label"),
+          x: Math.round(cell.getBoundingClientRect().x),
+          end: cell.getBoundingClientRect().right,
+          seen: getComputedStyle(cell).visibility === "visible",
+        })),
+      ),
+    );
+  const stands = async () => {
+    const box = (await row.boundingBox())!;
+    return [box.x, box.y, box.height, await page.evaluate(() => window.scrollY)];
+  };
+  const [was, were] = [await stands(), await columns()];
+  for (let n = 0; n < 7; n++) {
+    const day = companyDay(lastMonday() + n);
+    const cell = row.locator(`td[data-key="${day.iso}"]`);
+    await cell.getByRole("button").click();
+    await expect(headOf(panel)).toContainText(day.weekDay);
+    const over = (await panel.boundingBox())!.x;
+    const box = (await cell.boundingBox())!;
+    expect(box.x + box.width, `${day.weekDay} is beside the panel`).toBeLessThanOrEqual(
+      over,
+    );
+    await expect(cell.getByRole("button"), day.weekDay).toBeFocused();
+    expect(await stands(), "the names stay").toEqual(was);
+    const [names, person, everyone] = await columns();
+    expect(names!.map((c) => c.x)).toEqual(
+      [...names!.map((c) => c.x)].sort((a, b) => a - b),
+    );
+    expect(person!.map((c) => c.day)).toEqual(names!.map((c) => c.day));
+    expect(everyone!.map((c) => c.x)).toEqual(names!.map((c) => c.x));
+    for (const c of names!) expect(c.seen, `${c.day}`).toBe(c.end <= over);
+    // Reloaded, it stands the same.
+    if (n === 6) {
+      await page.reload();
+      await expect.poll(async () => (await columns())[0]).toEqual(names);
+    }
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(panel).toBeHidden();
+    await expect(cell.getByRole("button"), day.weekDay).toBeFocused();
+    expect(await columns(), "the week as it was").toEqual(were);
+  }
+});
+
+test("axe finds nothing on Hours: its week, a day, both forms and the export, in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(400_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  const found: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [1280, 1100]) {
+      await page.setViewportSize({ width, height: 800 });
+      const look = async (what: string) => {
+        await page.waitForLoadState("networkidle");
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        for (const v of violations)
+          if (v.impact === "serious" || v.impact === "critical")
+            found.push(`${lang} ${what} at ${width}: ${v.id} ${v.nodes[0]?.target}`);
+      };
+      await page.goto("/hours?range=last");
+      await expect(main.locator("tbody [data-open]").first()).toBeVisible();
+      await look("the week");
+      await main.locator("tbody [data-open]").first().click();
+      await expect(panel.getByRole("listitem").first()).toBeVisible();
+      await look("a day");
+      await bodyOf(panel).locator('[id^="correct-toggle-"]').first().click();
+      await expect(panel.locator("form")).toBeVisible();
+      await look("a correction");
+      await panel.getByRole("button", { name: /^(Cancel|Cancelar)$/ }).click();
+      await footOf(panel).getByRole("button").first().click();
+      await expect(panel.locator("#missing-job")).toBeVisible();
+      await look("missing hours");
+      await page.goto("/hours?range=last&do=export");
+      await expect(panel.getByRole("listitem").first()).toBeVisible();
+      await look("the export");
+    }
+  }
+  expect(found).toEqual([]);
 });
 
 test("Hours at phone width: a refusal that comes as its panel closes is still in sight", async ({
@@ -3828,8 +4527,8 @@ test("Schedule: Correct in Hours, on a started shift of last week, opens that pe
   );
   await dialog.getByRole("link", { name: "Correct in Hours" }).click();
   await expect(page).toHaveURL(/\/hours\?range=dates&from=.+&to=.+&who=.+&day=.+/);
-  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toContainText(
-    `${name}, `,
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toHaveText(
+    name,
   );
   // The week behind the panel is the shift's own.
   const asked = new URL(page.url()).searchParams;
@@ -4574,13 +5273,12 @@ test("a panel opened by its address gives the focus back to its row when it clos
   ).toBeVisible();
 });
 
-test("a panel that closes with nothing to go back to puts the keyboard on the page's heading", async ({
+test("a day that closes gives the keyboard back to its own cell, wherever it was opened from, and to the row that took its place once it is gone", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await signIn(page, ADMIN);
   const main = page.getByRole("main");
-  const heading = main.getByRole("heading", { level: 1 });
   const panel = page.getByRole("dialog");
   const close = panel.getByRole("button", { name: "Close" });
   // Elena clocked in on last week's Saturday and never out, which Today asks about.
@@ -4606,15 +5304,20 @@ test("a panel that closes with nothing to go back to puts the keyboard on the pa
   await main
     .getByRole("link", { name: "Correct Elena Petrov's time in Hours" })
     .press("Enter");
-  await expect(
-    panel.getByRole("heading", { name: `Elena Petrov, ${saturday.weekDay}` }),
-  ).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Elena Petrov" })).toBeVisible();
+  await expect(headOf(panel)).toContainText(saturday.weekDay);
+  await expect(panel.getByLabel("Clock out", { exact: true })).toBeFocused();
   await close.press("Enter");
-  await expect(heading).toHaveText("Hours");
-  await expect(heading).toBeFocused();
+  await expect(
+    main
+      .getByRole("row")
+      .filter({ hasText: "Elena Petrov" })
+      .locator(`td[data-key="${saturday.iso}"]`)
+      .getByRole("button"),
+  ).toBeFocused();
 
-  // The line that opened the day goes when its clock-out is written. The heading is no
-  // control, so J starts the list from there as it does from the page.
+  // The line that opened the day goes when its clock-out is written: the day has a row of
+  // its own by then.
   await page.goto(
     `/hours?range=dates&from=${companyDay(lastMonday()).iso}&to=${companyDay(lastMonday() + 13).iso}`,
   );
@@ -4628,16 +5331,13 @@ test("a panel that closes with nothing to go back to puts the keyboard on the pa
   await panel.getByRole("button", { name: "Save correction" }).click();
   await expect(line).toHaveCount(0);
   await close.press("Enter");
-  await expect(heading).toBeFocused();
-  await expect(heading).toBeInViewport();
-  await page.keyboard.press("j");
-  const stops = main.getByRole("table").locator("tbody :is(a, button)");
-  await expect(stops.first()).toBeFocused();
+  const row = main.getByRole("row").filter({ hasText: saturday.weekDay });
+  const held = row.filter({ hasText: "1.00" });
+  await expect(held.getByRole("button")).toBeFocused();
+  await expect(held).toBeInViewport();
 
   // With the mouse, far down the list: the row goes with the time it held, and the page
   // stays where it is.
-  const row = main.getByRole("row").filter({ hasText: saturday.weekDay });
-  const held = row.filter({ hasText: "1.00 h" });
   await held.getByRole("button").click();
   await panel.getByRole("button", { name: /^Correct / }).click();
   await panel.getByRole("button", { name: "Void this time" }).click();
@@ -4650,7 +5350,7 @@ test("a panel that closes with nothing to go back to puts the keyboard on the pa
   const before = await at();
   expect(before).toBeGreaterThan(200);
   await close.click();
-  await expect(heading).toBeFocused();
+  await expect(main.locator("tbody tr[data-row] :focus")).toHaveCount(1);
   expect(await at()).toBe(before);
 });
 
@@ -4705,6 +5405,11 @@ test("Hours: what holds the focus and goes with the figures leaves it on the pag
   answer();
   await expect(line).toHaveCount(0);
   await expect(heading).toBeFocused();
+  // The heading is no control, so J starts the table from there as it does from the page.
+  await page.keyboard.press("j");
+  await expect(
+    main.getByRole("table").locator("tbody :is(a, button)").first(),
+  ).toBeFocused();
 
   // One person's hours, then everyone's: the button that asked for them goes.
   await page.goto(`/hours?range=last&person=${id}`);
@@ -4754,13 +5459,16 @@ test("at phone width: Correct brings its form into view, Settings holds its room
   expect((await name.innerText()).trim()).not.toContain(" ");
   expect((await name.boundingBox())?.width ?? 0).toBeGreaterThan(40);
 
-  // A name's target is its whole line; a row's Edit is its own line, a target tall.
+  // A name's target is its whole line, up to its status; a row's Edit is under it, a target
+  // tall.
   await page.goto("/customers");
   const row = page.getByRole("main").locator("tbody tr").first();
   const open = row.locator("td").first().getByRole("button");
   const rowBox = (await row.boundingBox())!;
   const openBox = (await open.boundingBox())!;
-  expect(openBox.width).toBeGreaterThan(rowBox.width - 48);
+  const status = (await row.locator('td[data-key="status"]').boundingBox())!;
+  expect(openBox.x - rowBox.x).toBe(16);
+  expect(status.x - openBox.x - openBox.width).toBe(8);
   expect(openBox.height).toBeGreaterThanOrEqual(48);
   await page.goto("/jobs");
   const job = page.getByRole("main").locator("tbody tr").first();
@@ -5181,7 +5889,7 @@ test("over a long list the header, the filters and the columns' names stay, one 
       }
     }
   }
-  // Schedule's days stand under its two buttons, and Hours' under the header: its dates go.
+  // Schedule's days stand under its two buttons, and Hours' under its row of controls.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/schedule");
   await page.waitForLoadState("networkidle");
@@ -5195,8 +5903,8 @@ test("over a long list the header, the filters and the columns' names stay, one 
   await page.evaluate(() => window.scrollTo(0, 500));
   expect(await stand()).toEqual({
     header: [0, 57],
-    strip: null,
-    names: ["57 to 97"],
+    strip: [57, 117],
+    names: ["117 to 157"],
     through: [],
   });
 });
@@ -5229,7 +5937,238 @@ test("no page of the office scrolls sideways at any width, in both languages", a
   expect(over).toEqual([]);
 });
 
-test("a list is a table from 768 px, no wider than its column, and cards at 390; eleven of its rows are in view at 1280 by 800, and nine of Hours' week", async ({
+// A phone's width in this engine and in Safari's, each signed in as the admin. Safari's is
+// asked only where it is installed; where it is not, the test says so of itself.
+async function onPhones(
+  browser: Browser,
+  baseURL: string,
+  look: (page: Page, engine: string) => Promise<void>,
+): Promise<void> {
+  const engines: [string, () => Promise<Browser>][] = [
+    ["Chromium", () => Promise.resolve(browser)],
+  ];
+  if (existsSync(webkit.executablePath()))
+    engines.push(["WebKit", () => webkit.launch()]);
+  else
+    test.info().annotations.push({
+      type: "not run",
+      description: "WebKit is not installed here",
+    });
+  for (const [engine, open] of engines) {
+    const opened = await open();
+    const page = await signedIn(opened, baseURL, "admin", "en", {
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    try {
+      await look(page, engine);
+    } finally {
+      await page.context().close();
+      if (opened !== browser) await opened.close();
+    }
+  }
+}
+// The bar at the window's foot, and the page's main button in it.
+const FOOT = "[data-foot]";
+
+test("below 768 px the main button stands once, in a bar at the window's foot, at the page's top and at a long list's end, and no row the keyboard is on is under it", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(600_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    if (engine === "Chromium") {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await everyPage(page);
+    }
+    for (const [width, lang] of [
+      [390, "en"],
+      [320, "es"],
+    ] as const) {
+      await inLanguage(page, lang);
+      for (const path of ["/schedule", ...LISTS]) {
+        await resized(page, width, 844);
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        const at = `${engine} ${lang} ${path} at ${width}`;
+        const bar = page.locator(FOOT);
+        // Schedule's other, Copy week, is a quiet one of the page's own.
+        const button = page
+          .getByRole("main")
+          .locator('button[data-opens]:not([data-opens="copy"])');
+        await expect(button, at).toHaveCount(1);
+        await expect(bar.locator("button"), at).toHaveCount(1);
+        const stands = async (when: string) => {
+          const seen = await bar.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const own = el.querySelector("button")!.getBoundingClientRect();
+            const main = document.querySelector("main")!;
+            const over = document.elementFromPoint(
+              own.x + own.width / 2,
+              own.y + own.height / 2,
+            );
+            return {
+              bar: [box.left, Math.round(box.top), box.width, Math.round(box.bottom)],
+              button: [own.left, Math.round(own.top), own.width, own.height],
+              pressed: el.contains(over),
+              last: main.lastElementChild === el,
+            };
+          });
+          expect([at, when, seen]).toEqual([
+            at,
+            when,
+            {
+              bar: [0, 844 - 81, width, 844],
+              button: [16, 844 - 68, width - 32, 56],
+              pressed: true,
+              last: true,
+            },
+          ]);
+        };
+        await stands("at its top");
+        if (path !== "/schedule") {
+          const table = await forty(page);
+          await stands("over a long list");
+          // The keyboard on the last row, on its last control, then back up on its name.
+          const row = table.locator("tbody tr").last();
+          for (const stop of [
+            row.locator("a, button").filter({ visible: true }).last(),
+            row.locator("td:first-child :is(a, button)"),
+          ]) {
+            // The focus on nothing first: a row without an Edit has one control for both.
+            await page.evaluate(() => {
+              (document.activeElement as HTMLElement).blur();
+              window.scrollTo(0, 0);
+            });
+            await page.keyboard.press("Shift");
+            await stop.focus();
+            const [name, foot] = [
+              (await stop.boundingBox())!,
+              (await bar.boundingBox())!,
+            ];
+            expect(name.y + name.height, `${at}: the last row`).toBeLessThanOrEqual(
+              foot.y,
+            );
+          }
+        }
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await stands("at its end");
+        // The page's last line stands clear of the bar and of what fades over it.
+        const clear = await bar.evaluate((el) => {
+          const before = [...el.parentElement!.children].filter(
+            (c) => c !== el && c.getClientRects().length > 0,
+          );
+          const ends = Math.max(...before.map((c) => c.getBoundingClientRect().bottom));
+          return el.getBoundingClientRect().top - ends;
+        });
+        expect(clear, `${at}: the page's end`).toBeGreaterThanOrEqual(20);
+      }
+    }
+  });
+});
+
+test("the bar at a phone's foot: a message stands over it, a low window pins nothing, and the main button keeps the focus as the window crosses 768 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const day = freeDay(17);
+  await page.goto(`/schedule?week=${day.iso}`);
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Person").selectOption({ index: 1 });
+  await form.getByLabel("Job", { exact: true }).selectOption({ index: 1 });
+  await form.getByRole("checkbox", { name: day.weekDay, exact: true }).check();
+  await form.getByRole("button", { name: "Add 1 shift" }).click();
+  const bar = page.locator(FOOT);
+  const undo = page.locator("[data-toast]").getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+  await expect(form).toBeHidden();
+  const said = (await page.locator("[data-toast]").boundingBox())!;
+  expect(said.y + said.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  expect(await uncovered(undo)).toBe(true);
+
+  // Focused in the bar, it is the same button in the row of filters, and the same again.
+  await page.goto("/jobs?status=all");
+  await page.waitForLoadState("networkidle");
+  const add = page.getByRole("button", { name: "Add job", exact: true });
+  await add.focus();
+  await expect(bar.getByRole("button", { name: "Add job" })).toBeFocused();
+  await resized(page, 1280, 844);
+  await expect(page.locator("main > [data-strip]").getByText("Add job")).toBeFocused();
+  await expect(bar).toBeHidden();
+  await resized(page, 390, 844);
+  await expect(bar.getByRole("button", { name: "Add job" })).toBeFocused();
+
+  // 400 px high: the header, the filters and the bar all go with the page.
+  await resized(page, 390, 400);
+  await page.goto("/jobs?status=all");
+  await page.waitForLoadState("networkidle");
+  await forty(page);
+  expect((await bar.boundingBox())!.y).toBeGreaterThan(400);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const pinned = await page.evaluate(() =>
+    ["header", "main > [data-strip]", "[data-foot]"].filter((at) => {
+      const { top, bottom } = document.querySelector(at)!.getBoundingClientRect();
+      return bottom > 0 && top < innerHeight;
+    }),
+  );
+  expect(pinned).toEqual([]);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(add).toBeInViewport({ ratio: 1 });
+});
+
+test("the bar at a phone's foot holds two buttons with a total and a refusal over them, whole, under 245 px at 320 px in Spanish", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await signIn(page, ADMIN);
+  await inSpanish(page);
+  await page.goto("/customers");
+  await page.waitForLoadState("networkidle");
+  // What an invoice's page puts there: its total, why it was refused, and two acts.
+  const measured = (words: [string, string]) =>
+    page.locator(FOOT).evaluate(async (foot, [first, second]) => {
+      const held = foot.firstElementChild!;
+      const button = held.querySelector("button")!;
+      button.textContent = first;
+      held.querySelectorAll("p, button + button").forEach((el) => el.remove());
+      const other = button.cloneNode() as HTMLButtonElement;
+      other.textContent = second;
+      button.after(other);
+      for (const said of [
+        "Total $1,527.50",
+        "Esta factura no se emitió. Agrega una línea con un monto antes de emitirla.",
+      ]) {
+        const line = document.createElement("p");
+        line.className = "secondary";
+        line.textContent = said;
+        button.before(line);
+      }
+      // As it is drawn: its new height is told before the frame after it.
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      const box = (el: Element) => el.getBoundingClientRect();
+      return {
+        tall: box(foot).height,
+        foot: Math.round(box(foot).bottom),
+        tops: new Set([...held.querySelectorAll("button")].map((b) => box(b).top)).size,
+        cut: [...held.children].filter(
+          (el) => el.scrollWidth > el.clientWidth + 1 || box(el).right > 304.5,
+        ).length,
+      };
+    }, words);
+  const long = await measured(["Emitir la factura", "Guardar el borrador"]);
+  expect(long.tall).toBeLessThan(245);
+  expect(long).toMatchObject({ foot: 844, tops: 2, cut: 0 });
+  // Two short ones share a row.
+  expect(await measured(["Enviar", "Anotar un pago"])).toMatchObject({
+    foot: 844,
+    tops: 1,
+    cut: 0,
+  });
+});
+
+test("a list is a table from 768 px, no wider than its column, and rows in one card at 390; eleven of its rows are in view at 1280 by 800, and nine of Hours' week", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -5276,7 +6215,7 @@ test("a list is a table from 768 px, no wider than its column, and cards at 390;
       await resized(page, 390, 844);
       expect([at, await shape()]).toEqual([
         at,
-        { table: "block", row: "flex", within: true },
+        { table: "block", row: "grid", within: true },
       ]);
     }
     await resized(page, 1280, 800);
@@ -5285,7 +6224,138 @@ test("a list is a table from 768 px, no wider than its column, and cards at 390;
     const week = await forty(page);
     expect(await whole(week), `${lang} /hours: people in view`).toBeGreaterThanOrEqual(9);
     await resized(page, 1280, 680);
-    expect(await whole(week), `${lang} /hours, 680 high`).toBeGreaterThanOrEqual(6);
+    expect(await whole(week), `${lang} /hours, 680 high`).toBeGreaterThanOrEqual(7);
+  }
+});
+
+test("on a phone a list's rows are one card: nothing to press is under 48 px or over another, the arrow is at the row's middle, and Tab goes down the rows as they are read", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    if (engine === "Chromium") {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await everyPage(page);
+    }
+    await page.goto("/jobs");
+    const job = await page
+      .getByRole("main")
+      .locator("tbody td:first-child a")
+      .first()
+      .getAttribute("href");
+    for (const lang of ["en", "es"] as const) {
+      await inLanguage(page, lang);
+      for (const path of [...LISTS, job!]) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        for (const width of [390, 320]) {
+          await resized(page, width, 844);
+          const faults = await page
+            .getByRole("main")
+            .locator("table")
+            .evaluateAll((tables) => {
+              const root = document.documentElement;
+              const found: string[] = [];
+              if (root.scrollWidth > root.clientWidth)
+                found.push(`runs ${root.scrollWidth - root.clientWidth} px sideways`);
+              for (const table of tables) {
+                const card = table.querySelector("tbody")!;
+                if (getComputedStyle(card).boxShadow === "none")
+                  found.push("its rows are in no card");
+                for (const row of table.querySelectorAll<HTMLTableRowElement>(
+                  "tr[data-row]",
+                )) {
+                  const name = row.cells[0]!.textContent;
+                  const at = row.getBoundingClientRect();
+                  if (row.scrollWidth > row.clientWidth)
+                    found.push(`${name}: a cell runs past its row`);
+                  const presses = [...row.querySelectorAll("a, button")]
+                    .filter((el) => el.getClientRects().length > 0)
+                    .map((el) => ({
+                      said: el.textContent,
+                      box: el.getBoundingClientRect(),
+                    }));
+                  presses.forEach(({ said, box }, i) => {
+                    if (box.width < 48 || box.height < 48)
+                      found.push(`${said}: ${box.width} by ${box.height}`);
+                    if (box.top < at.top - 0.5 || box.bottom > at.bottom + 0.5)
+                      found.push(`${said}: out of its row`);
+                    for (const { said: other, box: b } of presses.slice(i + 1))
+                      if (
+                        box.left < b.right &&
+                        b.left < box.right &&
+                        box.top < b.bottom - 0.5 &&
+                        b.top < box.bottom - 0.5
+                      )
+                        found.push(`${said} and ${other} overlap`);
+                  });
+                  // The arrow: of a row whose name opens it, clear of every cell.
+                  if (row.cells[0]!.querySelector("a, button") === null) continue;
+                  const arrow = getComputedStyle(row, "::after");
+                  if (Math.abs(parseFloat(arrow.top) - at.height / 2) > 1)
+                    found.push(`${name}: its arrow is at ${arrow.top} of ${at.height}`);
+                  const free = at.right - parseFloat(arrow.right) - 7;
+                  for (const cell of row.cells)
+                    if (cell.getBoundingClientRect().right > free)
+                      found.push(`${name}: ${cell.dataset.key} is under the arrow`);
+                }
+              }
+              return [...new Set(found)];
+            });
+          expect(faults, `${engine} ${lang} ${path} at ${width}`).toEqual([]);
+        }
+        await resized(page, 390, 844);
+      }
+    }
+
+    // Down the rows: a job's name, then its Edit under it, then the next job's name.
+    await inLanguage(page, "en");
+    await page.goto("/jobs");
+    await page.waitForLoadState("networkidle");
+    const rows = page.getByRole("main").locator("tbody tr[data-row]");
+    await rows.first().locator("td:first-child a").focus();
+    for (const at of [0, 1]) {
+      await expect(rows.nth(at).locator("td:first-child a"), engine).toBeFocused();
+      // Safari's Tab passes links by unless Option is held.
+      const tab = engine === "WebKit" ? "Alt+Tab" : "Tab";
+      await page.keyboard.press(tab);
+      await expect(rows.nth(at).locator("[data-open]"), engine).toBeFocused();
+      await page.keyboard.press(tab);
+    }
+  });
+});
+
+test("a list on a phone is still a table to a screen reader: its rows, its columns' names, a name for each row and a cell for each fact", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const reader = await page.context().newCDPSession(page);
+  for (const path of ["/jobs", "/customers", "/invoices", "/people", "/hours"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const drawn = await page
+      .getByRole("main")
+      .locator("table")
+      .evaluate((table: HTMLTableElement) => ({
+        table: 1,
+        columnheader: table.tHead!.rows[0]!.cells.length,
+        rowheader: table.querySelectorAll("tr[data-row], tfoot tr, tbody tr > th").length,
+        row: table.rows.length,
+        cell: [...table.querySelectorAll("td:not(:first-child)")].filter(
+          (cell) => getComputedStyle(cell).display !== "none",
+        ).length,
+      }));
+    const { nodes } = (await reader.send("Accessibility.getFullAXTree")) as {
+      nodes: { ignored: boolean; role?: { value: string } }[];
+    };
+    const count = (role: string) =>
+      nodes.filter((node) => !node.ignored && node.role?.value === role).length;
+    const read = Object.fromEntries(
+      Object.keys(drawn).map((role) => [role, count(role)]),
+    );
+    expect([path, read]).toEqual([path, drawn]);
   }
 });
 
@@ -5421,6 +6491,91 @@ test("the skip link and the header's menus lie over what stays in view", async (
   expect(await onTop(screens)).toEqual(Array(await screens.count()).fill(true));
 });
 
+test("on a phone the header's menus: a choice opens its page at the top, and Tab past the end, a press outside and Escape close them, the focus left where it can go on", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(240_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    await page.goto("/customers");
+    await page.waitForLoadState("networkidle");
+    const toggle = page.locator('nav button[aria-controls="office-nav"]');
+    const screens = page.locator("#office-nav a");
+    const name = page.locator("header summary");
+    const person = page.locator("header details");
+    // Safari's Tab passes links by unless Option is held.
+    const tab = engine === "WebKit" ? "Alt+Tab" : "Tab";
+
+    // A choice, from far down a list: the next page stands at its top, title and all.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await toggle.click();
+    await screens.filter({ hasText: "Schedule" }).click();
+    await expect(page, engine).toHaveURL(/\/schedule$/);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("main"), engine).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY), engine).toBe(0);
+    await expect(screens.first(), engine).toBeHidden();
+
+    // Pressed, each has the focus, and Tab goes into it and out at its end.
+    await toggle.click();
+    await expect(toggle, engine).toBeFocused();
+    await page.keyboard.press(tab);
+    await expect(screens.first(), engine).toBeFocused();
+    await screens.last().focus();
+    await page.keyboard.press(tab);
+    await expect(toggle, engine).toHaveAttribute("aria-expanded", "false");
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+      engine,
+    ).toBe(false);
+    await name.click();
+    await expect(name, engine).toBeFocused();
+    await page.keyboard.press(tab);
+    await expect(person.getByRole("link").first(), engine).toBeFocused();
+
+    // Escape is heard with the focus on nothing too, and gives it back.
+    await page.keyboard.press("Escape");
+    await expect(name, engine).toBeFocused();
+    await toggle.click();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(screens.first(), engine).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(screens.first(), engine).toBeHidden();
+    await expect(toggle, engine).toBeFocused();
+
+    // The search's hint is the short one from its first frame.
+    for (const [lang, hint] of [
+      ["en", "A person, a job, a customer…"],
+      ["es", "Una persona, una obra, un cliente…"],
+    ] as const) {
+      await inLanguage(page, lang);
+      await page.goto("/customers");
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => {
+        const seen = new Set<string>();
+        (window as unknown as { hints: Set<string> }).hints = seen;
+        new MutationObserver(() => {
+          const field = document.querySelector<HTMLInputElement>("[data-command] input");
+          if (field !== null) seen.add(field.placeholder);
+        }).observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+        });
+      });
+      await page.locator('header button[aria-haspopup="dialog"]').click();
+      await expect(page.locator("[data-command] input"), engine).toBeFocused();
+      expect(
+        await page.evaluate(() => [
+          ...(window as unknown as { hints: Set<string> }).hints,
+        ]),
+        engine,
+      ).toEqual([hint]);
+      await page.keyboard.press("Escape");
+    }
+  });
+});
+
 test("the chosen filter has a box and the others none, and choosing another moves none of them", async ({
   page,
 }) => {
@@ -5429,7 +6584,6 @@ test("the chosen filter has a box and the others none, and choosing another move
     ["/jobs", 1280],
     ["/invoices", 1280],
     ["/invoices", 768],
-    ["/hours", 768],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(path);
@@ -5768,15 +6922,17 @@ test("Export's file and a job's hours that cannot be read say so, and Try again 
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   const reads = /labor\.export|invoice\.suggest/;
-  // Last week, which has hours whenever this runs.
+  // The week before, which has hours whenever this runs.
   await page.goto("/hours");
-  await page.getByRole("button", { name: "Last week", exact: true }).click();
+  await page.getByRole("button", { name: "Previous week", exact: true }).click();
   await page.waitForLoadState("networkidle");
   await page.route(reads, (route) => route.abort());
   await page.getByRole("button", { name: "Export for payroll" }).click();
   const panel = page.getByRole("dialog");
   const download = panel.getByRole("button", { name: "Download CSV" });
-  await expect(panel.getByRole("alert")).toContainText("This page did not load.");
+  await expect(panel.getByRole("alert")).toContainText(
+    "The file could not be made. Check the connection and try again.",
+  );
   await expect(download).toBeDisabled();
   await page.unroute(reads);
   await panel.getByRole("button", { name: "Try again" }).click();
@@ -6601,9 +7757,9 @@ test("two filters changed in one breath both stand, on the screen and in the add
   await page.goto("/hours");
   await page.waitForLoadState("networkidle");
   const flagged = page.getByLabel("Flagged only");
-  const last = page.getByRole("button", { name: "Last week", exact: true });
+  const before = page.getByRole("button", { name: "Previous week", exact: true });
   const first = await flagged.elementHandle();
-  const second = await last.elementHandle();
+  const second = await before.elementHandle();
   await page.evaluate(
     ([a, b]) => {
       (a as HTMLElement).click();
@@ -6618,7 +7774,10 @@ test("two filters changed in one breath both stand, on the screen and in the add
   await expect(flagged).toBeChecked();
   await page.reload();
   await expect(flagged).toBeChecked();
-  await expect(last).toHaveAttribute("aria-pressed", "true");
+  // The week before this one: there is a week to go on to.
+  await expect(
+    page.getByRole("button", { name: "Next week", exact: true }),
+  ).toBeVisible();
 });
 
 test("Schedule: Add shift knows a person's last job from the week before the one opened", async ({

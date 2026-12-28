@@ -466,17 +466,17 @@ a.secondary {
 .strip .presets {
   margin: 0 auto 0 0;
 }
-/* Narrow, a view's actions share one row and fill it, each as wide as its words ask; one
-   that does not fit goes under the other, whole. The one primary comes first, the row's
-   whole width, then the filters. From 768 up each keeps its own width. */
+/* Narrow, a view's filters and its other buttons share one row and fill it, each as wide as
+   its words ask; one that does not fit goes under the other, whole. The main button is not
+   among them: it stands at the window's foot (foot-bar.module.css), and a row that held it
+   alone takes no room. From 768 up each keeps its own width. */
 .strip > * {
   flex: 1 1 auto;
   width: auto;
 }
 @media (width < 768px) {
-  .strip > .primary {
-    order: -1;
-    flex-basis: 100%;
+  .strip:has(> [data-foot-home]:only-child) {
+    margin-bottom: 0;
   }
 }
 /* From 768 up the row is a strip: it stays under the header while the list scrolls, on the
@@ -505,7 +505,8 @@ a.secondary {
       0 -100vmax 0 100vmax var(--canvas),
       0 calc(var(--hairline) - 100vmax) 0 100vmax var(--border);
   }
-  .strip > * {
+  .strip > *,
+  .strip > [data-foot-home] > * > * {
     flex: none;
   }
   /* Always in view: taking the focus, a control here scrolls nothing. */

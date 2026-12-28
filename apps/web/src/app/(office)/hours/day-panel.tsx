@@ -6,6 +6,11 @@
 // stands beside the entry it replaced, both values shown: nothing here is erased. Times are
 // in the zone the work dates were judged in, never the browser's.
 //
+// Its head has the person, the day and, where the day asks for a look, its place among those
+// that do; two arrows go to the one before and the one after. An arrow approves nothing and
+// stores nothing. A form takes the day's place, one at a time, and the arrows are gone while
+// one is open.
+//
 // It is also where the office fixes a mistake, and the action is named Correct, never
 // Edit: nothing is edited. The hours shown while times are typed are a preview only
 // (correction-set.ts). Each save is one `labor.correct` set, written all or nothing; what
@@ -15,14 +20,15 @@
 //
 // Which person and day is the address's to say (hours-view.ts, DAY_FILTERS), so a panel
 // can be linked.
-import { dayIn, mondayOf } from "@trader/api/contract";
+import { mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import {
-  useContext,
   useEffect,
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 
@@ -30,18 +36,19 @@ import type { AppRouter } from "@trader/api";
 import type { inferRouterOutputs } from "@trpc/server";
 
 import controls from "../../controls.module.css";
-import { jobOption, zoneName } from "../../format";
+import { hours as figure, jobOption, zoneName } from "../../format";
 import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../failure";
 import { LoadingRows } from "../../loading-rows";
 import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
-import { PanelContext, PanelFoot } from "../../panel-foot";
-import { DestructiveAction, EditorSection } from "../../row-editor";
+import { PanelFoot } from "../../panel-foot";
+import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { useInstant } from "../../now";
 import { SidePanel } from "../../side-panel";
-import { FlagWords, StatusBadge, ToneIcon } from "../../status-badge";
+import { FlagWords, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { usePane } from "../../use-wide";
 import { WriteButton } from "../../write-button";
 import styles from "./day-panel.module.css";
 import {
@@ -62,7 +69,20 @@ import {
   type SessionDraft,
   type Unminted,
 } from "./correction-set";
-import { missingDraft, missingForm, openTone } from "./hours-view";
+import { Arrow } from "./arrow";
+import {
+  aroundDay,
+  askingDays,
+  dayInSchedule,
+  dayKey,
+  missingDraft,
+  missingForm,
+  plannedFor,
+  visitHundredths,
+  type AskingDay,
+  type Hours,
+  type Range,
+} from "./hours-view";
 
 type Lookup = { workerId: string; from: string; to: string };
 
@@ -110,8 +130,9 @@ type Outcome =
   | { result: "saved"; day: string | null }
   | { result: "changed" }
   | { result: "failed"; text: string };
-// What came of a correction whose panel was closed first: the page says it.
-export type Told = { text: string; tone: "saved" | "error" };
+// What came of a correction whose day was left first: the page says it, a line for each day
+// (hours-view.ts, dayKey).
+export type Told = { key: string; text: string; tone: "saved" | "error" };
 
 // Whether the piece that asked is still on screen when an answer comes.
 function useOnScreen(): () => boolean {
@@ -128,35 +149,112 @@ function useOnScreen(): () => boolean {
 export function DayPanel({
   workerId,
   day,
+  answer,
+  range,
+  editor,
+  onEdit,
+  starts,
+  onStarted,
+  opensFrom,
   signInHref,
   keys,
   onClose,
   onTold,
+  onOpen,
 }: {
   workerId: string;
   day: string;
+  // What the page shows, for the person's name and figures and the days that ask for a look;
+  // undefined until it is read.
+  answer: Hours | undefined;
+  range: Range;
+  // The form open in the day's place: a visit's, by its root entry, or the missing hours'.
+  editor: string | null;
+  onEdit: (editor: string | null) => void;
+  // The open visit's form opens with the day, once.
+  starts: boolean;
+  onStarted: () => void;
+  opensFrom?: string;
   signInHref: string;
   keys: readonly string[];
   onClose: () => void;
   onTold: (told: Told) => void;
+  onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f } = useStrings();
   const trpc = useTRPC();
   const asked: Lookup = { workerId, from: day, to: day };
-  // The same read the ledger below makes: here only for the person's name in the title.
+  // The same read the ledger below makes: here only for what the head says.
   const ledger = useQuery(
     trpc.labor.ledger.queryOptions(asked, {
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
     }),
   );
-  const title =
-    ledger.data === undefined
-      ? f.weekDay(day)
-      : t.dayOf(ledger.data.worker.name, f.weekDay(day));
+  // Known from the page it was opened on, so the title stands from the start.
+  const name =
+    answer?.people.find((p) => p.id === workerId)?.name ?? ledger.data?.worker.name;
+  const asking = answer === undefined ? [] : askingDays(answer);
+  const around = answer === undefined ? null : aroundDay(answer, asking, workerId, day);
+  const corrected = ledger.data?.sessions.find((s) => s.rootEventId === editor);
+  const about =
+    editor === MISSING
+      ? t.addMissingHours
+      : ledger.data !== undefined && corrected !== undefined
+        ? t.week.correctFrom(f.clock(corrected.startedAt, ledger.data.timezone))
+        : around === null || around.at === null
+          ? null
+          : t.week.flaggedDay(around.at + 1, asking.length);
+  // At the first and the last an arrow stays, and says that it goes nowhere: the focus on it
+  // is never lost.
+  const arrow = (to: AskingDay | null, which: "before" | "after") => (
+    <button
+      type="button"
+      className={`${controls.secondary} ${styles.arrow}`}
+      aria-label={which === "before" ? t.week.previousFlagged : t.week.nextFlagged}
+      aria-disabled={to === null || undefined}
+      onClick={() => {
+        if (to !== null) onOpen(to.worker.id, to.day.workDate);
+      }}
+    >
+      <Arrow to={which} />
+    </button>
+  );
+  const weekDay = f.weekDay(day);
   return (
-    <SidePanel title={title} keys={keys} onClose={onClose}>
-      <Ledger asked={asked} signInHref={signInHref} onTold={onTold} />
+    <SidePanel
+      title={name ?? weekDay}
+      says={name === undefined ? weekDay : t.dayOf(name, weekDay)}
+      sub={about === null ? weekDay : `${weekDay} · ${about}`}
+      tools={
+        around !== null && editor === null && asking.length > 0 ? (
+          <>
+            {arrow(around.before, "before")}
+            {arrow(around.after, "after")}
+          </>
+        ) : undefined
+      }
+      keys={keys}
+      returnTo={dayKey(workerId, day)}
+      opensFrom={opensFrom}
+      onClose={onClose}
+      opensAt="top"
+      pane
+    >
+      <Ledger
+        // Another person or day is another body, with its own answers on their way.
+        key={dayKey(workerId, day)}
+        asked={asked}
+        answer={answer}
+        range={range}
+        open={editor}
+        setOpen={onEdit}
+        starts={starts}
+        onStarted={onStarted}
+        signInHref={signInHref}
+        onTold={onTold}
+        onOpen={onOpen}
+      />
     </SidePanel>
   );
 }
@@ -187,9 +285,10 @@ function EntryFlags({
   );
 }
 
-// A session's entries: one line per entry in effect, in the order they happened, and
-// under each the entries a correction replaced, with what they said. The session's marks are
-// on its clock-out, the entry to correct. A void is a line of its own, last.
+// A session's entries down a line of points: one per entry in effect, in the order they
+// happened, its time at the right; under it who recorded it and when it came in, its flags,
+// and the entries a correction replaced, with what they said. The session's marks are on its
+// clock-out, the entry to correct. A void is a point of its own, last.
 function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
   const { t, f } = useStrings();
   const byRoot = new Map<string, LedgerEvent[]>();
@@ -216,16 +315,16 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
           <p className={styles.entry}>
             <span className="body-strong">{t.entryTypes[now.type]}</span>
             <span className={styles.time}>{f.stamp(now.clientTimestamp, zone)}</span>
-            <EntryFlags
-              entry={now}
-              marks={now.type === "ended" ? session.marks : []}
-              counts={session.accounting === "eligible"}
-            />
           </p>
           {/* Who recorded the value that stands, directly under it; then each value it
               replaced, newest first, with who recorded that one in the same sentence, so
               no recorder is read against another's time. */}
           <p className="secondary">{by(now)}</p>
+          <EntryFlags
+            entry={now}
+            marks={now.type === "ended" ? session.marks : []}
+            counts={session.accounting === "eligible"}
+          />
           {[...before]
             .sort((a, b) => b.serverTimestamp.getTime() - a.serverTimestamp.getTime())
             .map((was) => (
@@ -253,31 +352,102 @@ function Entries({ session, zone }: { session: LedgerSession; zone: string }) {
   );
 }
 
-// The hours a draft would give, said beneath its times as they are typed.
-function PreviewLine({ preview }: { preview: Preview }) {
+// The hours a draft would give, said beneath its times as they are typed. `more`: what those
+// hours leave out.
+function PreviewLine({ preview, more }: { preview: Preview; more?: string }) {
   const { t, f } = useStrings();
   return (
-    <p className={`secondary ${styles.preview}`} role="status">
-      {preview === null
-        ? t.previewNone
-        : preview.open
-          ? t.previewOpen(f.duration(preview.workedMs))
-          : t.previewWorked(f.duration(preview.workedMs))}
+    <p className={styles.preview} role="status">
+      <strong className="body-strong">
+        {preview === null
+          ? t.previewNone
+          : preview.open
+            ? t.previewOpen(f.duration(preview.workedMs))
+            : t.previewWorked(f.duration(preview.workedMs))}
+      </strong>
+      {more !== undefined && ` ${more}`}
     </p>
+  );
+}
+
+// One visit of the day: its job and the server's hours for it, when, what of it was worked
+// and what was break, whether it counts, what was planned, and its entries.
+function Visit({
+  session: s,
+  hundredths,
+  planned,
+  zone,
+  correct,
+}: {
+  session: LedgerSession;
+  hundredths: number | null;
+  planned: ReactNode;
+  zone: string;
+  // The way into its form, and what came of the last one; none beside another's form.
+  correct?: ReactNode;
+}) {
+  const { t, f } = useStrings();
+  return (
+    <div className={styles.session}>
+      <div className={styles.job}>
+        <h3 className="name">{s.job.name}</h3>
+        {hundredths !== null && (
+          <span className="name">{t.hoursValue(figure(hundredths))}</span>
+        )}
+      </div>
+      <div className={styles.facts}>
+        <div>
+          <p className="secondary">
+            {[
+              s.endedAt === null
+                ? `${f.clock(s.startedAt, zone)} · ${t.stillOpen}`
+                : f.stretch(s.startedAt, s.endedAt, zone),
+              `${t.worked} ${f.duration(s.structuralWorkedMs)}`,
+            ].join(" · ")}
+          </p>
+          <p className="secondary">
+            {[
+              s.breakMs === 0 ? null : `${t.breaks} ${f.duration(s.breakMs)}`,
+              s.job.status === "archived" ? t.jobStatus.archived : null,
+              t.sessionCounts[s.accounting],
+            ]
+              .filter((part) => part !== null)
+              .join(" · ")}
+          </p>
+          {planned}
+        </div>
+        {correct}
+      </div>
+      <Entries session={s} zone={zone} />
+    </div>
   );
 }
 
 function Ledger({
   asked,
+  answer,
+  range,
+  open,
+  setOpen,
+  starts,
+  onStarted,
   signInHref,
   onTold,
+  onOpen,
 }: {
   asked: Lookup;
+  answer: Hours | undefined;
+  range: Range;
+  open: string | null;
+  setOpen: (editor: string | null) => void;
+  starts: boolean;
+  onStarted: () => void;
   signInHref: string;
   onTold: (told: Told) => void;
+  onOpen: (workerId: string, day: string) => void;
 }) {
   const { t, f, language } = useStrings();
-  const { at: now } = useInstant();
+  const { day: today } = useInstant();
   const trpc = useTRPC();
   // Not refetched behind an open editor, on focus or on reconnect: an answer with other
   // entries would remount the editor and lose what is typed, and a correction is built from
@@ -294,8 +464,7 @@ function Ledger({
     trpc.shift.week.queryOptions({ weekStart: mondayOf(asked.from) }),
   );
   const queryClient = useQueryClient();
-  const panel = useContext(PanelContext);
-  const [open, setOpen] = useState<string | null>(null);
+  const key = dayKey(asked.workerId, asked.from);
   const [notice, setNotice] = useState<Notice | null>(null);
   const panelOpen = useOnScreen();
   // An editor that closes hands the focus back to what opened it, once that is drawn: Add
@@ -304,15 +473,39 @@ function Ledger({
   useEffect(() => {
     if (open === null && back !== null) document.getElementById(toggleId(back))?.focus();
   }, [open, back]);
+  // The form of the visit left open, as Today's Correct asks: once the day is read as it
+  // is, and with it one clock out to type. Ended meanwhile, the day alone.
+  const [stopping, setStopping] = useState<string | null>(null);
+  const start = useRef({ setOpen, onStarted });
+  useEffect(() => {
+    start.current = { setOpen, onStarted };
+  });
+  const running = ledger.data?.sessions.find((s) => !s.complete)?.rootEventId;
+  const ready = starts && ledger.data !== undefined && !ledger.isFetching;
+  useEffect(() => {
+    if (!ready) return;
+    start.current.onStarted();
+    if (running !== undefined) start.current.setOpen(running);
+  }, [ready, running]);
+  if (ready && running !== undefined && stopping !== running) setStopping(running);
+  const schedule = (
+    <Link
+      className={controls.linkTarget}
+      href={dayInSchedule(asked.workerId, asked.from, today)}
+    >
+      {t.todayScreen.seeSchedule}
+    </Link>
+  );
   if (ledger.isPending)
     return (
       <>
         <LoadingRows rows={3} />
-        {/* The foot's button stands from the first frame, and waits for the day. */}
+        {/* The foot stands from the first frame, and its button waits for the day. */}
         <PanelFoot onCancel={null}>
           <button type="button" className={controls.secondary} disabled>
             {t.addMissingHours}
           </button>
+          {schedule}
         </PanelFoot>
       </>
     );
@@ -327,14 +520,17 @@ function Ledger({
   }
   const r = ledger.data;
   const zone = r.timezone;
-  // The company's day: a clock running since a day before it asks for a correction.
-  const today = dayIn(new Date(now), zone);
-  // The day a clock of theirs is running since, when that is not one of this day's sessions.
-  const openElsewhere =
+  // A clock of theirs still running: since this day, or since another, which a press opens.
+  const runningHere =
     r.openSession !== null &&
-    !r.sessions.some((s) => s.rootEventId === r.openSession?.rootEventId)
-      ? { day: r.openSession.workDate, tone: openTone(r.openSession.workDate, today) }
-      : null;
+    r.sessions.some((s) => s.rootEventId === r.openSession?.rootEventId);
+  const since = r.openSession?.workDate ?? asked.from;
+  const [beforeDay, afterDay] = t.hoursOpenSince("\n").split("\n");
+  // The person's sum for the dates on the page, the server's.
+  const total =
+    answer === undefined
+      ? null
+      : (answer.workers.find((w) => w.worker.id === r.worker.id)?.hundredths ?? 0);
   const jobOptions: JobOption[] = (jobs.data ?? []).map((j) => ({
     id: j.id,
     name: j.name,
@@ -345,12 +541,13 @@ function Ledger({
   // opened it.
   const close = (key: string) => {
     setBack(key);
+    setStopping(null);
     setOpen(null);
   };
-  const toggle = (key: string) => {
+  const edit = (key: string) => {
     setNotice(null);
-    if (open === key) close(key);
-    else setOpen(key);
+    setStopping(null);
+    setOpen(key);
   };
   // A correction that was written closes its editor and hands focus back to what opened it; one
   // the ledger had moved under stays open on the ledger as it is now. Either way the ledger
@@ -361,7 +558,7 @@ function Ledger({
   // With its editor closed before the answer, nothing is moved or closed: it is said under
   // the control that opened the editor. With the panel closed too, the page says it, but for
   // a plain save, which the week shows by itself.
-  const settle = (key: string) => (outcome: Outcome, inEditor: boolean) => {
+  const settle = (form: string) => (outcome: Outcome, inEditor: boolean) => {
     const saved = outcome.result === "saved";
     const elsewhere = saved && outcome.day !== asked.from ? outcome.day : null;
     const text =
@@ -376,123 +573,165 @@ function Ledger({
     if (!panelOpen()) {
       if (saved && elsewhere === null) return;
       onTold({
+        key,
         text: `${t.dayOf(r.worker.name, f.weekDay(asked.from))}: ${text}`,
         tone: saved ? "saved" : "error",
       });
       return;
     }
-    const at = elsewhere === null ? key : MISSING;
+    const at = elsewhere === null ? form : MISSING;
     setNotice({ key: at, text, ok: saved });
     if (!saved || !inEditor) return;
     close(at);
   };
-  const noteFor = (key: string) => (
+  const noteFor = (form: string) => (
     <Note
-      text={notice?.key === key ? notice.text : null}
+      text={notice?.key === form ? notice.text : null}
       tone={notice?.ok === true ? "saved" : "error"}
     />
   );
+  // What the ledger moved under is said beside Save, over the entries as they are now.
+  const moved = notice !== null && notice.key === open && !notice.ok ? notice.text : null;
+  // What the schedule held for a visit, or for a day without one: read a moment after the
+  // day, so its line is there before its words.
+  const plan = (jobId: string | null) => {
+    const shifts = plannedFor(planned.data, r.worker.id, asked.from, jobId);
+    return (
+      <p className="secondary">
+        {shifts === null
+          ? "\u00a0"
+          : shifts.length === 0
+            ? t.week.plannedNone
+            : t.week.planned(
+                shifts
+                  .map((s) => {
+                    const hours = f.span(s.expectedStart, s.expectedEnd);
+                    return s.job.id === jobId ? hours : `${hours}, ${s.job.name}`;
+                  })
+                  .join(" · "),
+              )}
+      </p>
+    );
+  };
+  const visits = (corrects: boolean) =>
+    r.sessions.length === 0 ? (
+      <>
+        <EmptyState text={t.emptyHours} />
+        {plan(null)}
+      </>
+    ) : (
+      r.sessions.map((s) => (
+        <Visit
+          key={s.rootEventId}
+          session={s}
+          hundredths={
+            answer === undefined
+              ? null
+              : visitHundredths(answer, r.worker.id, asked.from, s, r.sessions)
+          }
+          planned={plan(s.job.id)}
+          zone={zone}
+          correct={
+            corrects ? (
+              <div className={styles.actions}>
+                <button
+                  id={toggleId(s.rootEventId)}
+                  type="button"
+                  className={controls.secondary}
+                  onClick={() => edit(s.rootEventId)}
+                >
+                  {t.correct}
+                  <span className="visually-hidden">{`: ${s.job.name}, ${f.stamp(s.startedAt, zone)}`}</span>
+                </button>
+                {noteFor(s.rootEventId)}
+              </div>
+            ) : undefined
+          }
+        />
+      ))
+    );
+  const corrected = r.sessions.find((s) => s.rootEventId === open);
 
   return (
     <section aria-label={r.worker.name}>
       <RefreshFailed reads={[ledger]} />
       <p className={`secondary ${styles.line}`}>
-        {[
-          t.roles[r.worker.role],
-          r.worker.active ? null : t.deactivated,
-          t.timesIn(zoneName(zone, language)),
-        ]
-          .filter((part) => part !== null)
-          .join(" · ")}
+        <span>
+          {[t.roles[r.worker.role], r.worker.active ? null : t.deactivated]
+            .filter((part) => part !== null)
+            .join(" · ")}
+          {total !== null && (
+            <span className={styles.sum}>
+              {` · ${t.week.totalOn(f.range(range.from, range.to, false))} `}
+              <strong className="body-strong">{t.hoursValue(figure(total))}</strong>
+            </span>
+          )}
+        </span>
+        <span>{t.timesIn(zoneName(zone, language))}</span>
       </p>
-      {openElsewhere !== null && (
-        <div className={`${styles.running} ${styles[openElsewhere.tone]}`} role="status">
-          <ToneIcon tone={openElsewhere.tone} />
-          <p className="body-strong">{t.hoursOpenSince(f.day(openElsewhere.day))}</p>
-        </div>
+      {r.openSession !== null && (
+        <p className={`secondary ${styles.running}`} role="status">
+          <ToneIcon tone="attention" />
+          <span>
+            {runningHere ? (
+              <>
+                <strong className="body-strong">{t.stillOpen}</strong>
+                {`. ${t.hoursOpenHere}`}
+              </>
+            ) : (
+              <>
+                {beforeDay}
+                <button type="button" onClick={() => onOpen(r.worker.id, since)}>
+                  {f.weekDay(since)}
+                </button>
+                {afterDay}
+              </>
+            )}
+          </span>
+        </p>
       )}
-      {/* While an editor has the foot, what is said of missing hours stands here. */}
-      {open === null ? (
-        <PanelFoot onCancel={null} note={noteFor(MISSING)}>
-          <button
-            id={toggleId(MISSING)}
-            type="button"
-            className={controls.secondary}
-            onClick={() => toggle(MISSING)}
-          >
-            {t.addMissingHours}
-          </button>
-        </PanelFoot>
-      ) : (
-        noteFor(MISSING)
-      )}
-      {open === MISSING && (
-        <MissingHours
+      {corrected !== undefined ? (
+        <SessionCorrection
+          // Entries written since are a new draft: the ones in effect may differ. The ledger
+          // read again as it was keeps what is typed.
+          key={[zone, ...corrected.events.map((e) => e.id)].join(" ")}
+          session={corrected}
           workerId={r.worker.id}
           zone={zone}
           jobs={jobOptions}
-          from={missingDraft(planned.data, r.worker.id, asked.from, jobOptions)}
-          onDone={settle(MISSING)}
-          onCancel={() => toggle(MISSING)}
+          stopping={!corrected.complete && stopping === corrected.rootEventId}
+          moved={moved}
+          onDone={settle(corrected.rootEventId)}
+          onCancel={() => close(corrected.rootEventId)}
         />
-      )}
-      {r.sessions.length === 0 ? (
-        <EmptyState text={t.emptyHours} />
+      ) : open === MISSING ? (
+        <>
+          <MissingHours
+            workerId={r.worker.id}
+            zone={zone}
+            jobs={jobOptions}
+            from={missingDraft(planned.data, r.worker.id, asked.from, jobOptions)}
+            moved={moved}
+            onDone={settle(MISSING)}
+            onCancel={() => close(MISSING)}
+          />
+          <div className={styles.after}>{visits(false)}</div>
+        </>
       ) : (
-        r.sessions.map((s) => (
-          <div key={s.rootEventId} className={styles.session}>
-            <h3 className="body-strong">
-              {s.job.name} ·{" "}
-              {s.endedAt === null
-                ? `${f.clock(s.startedAt, zone)}–`
-                : f.stretch(s.startedAt, s.endedAt, zone)}
-            </h3>
-            <p className={`secondary ${styles.line} ${styles.flags}`}>
-              <span>
-                {[
-                  `${t.worked} ${f.duration(s.structuralWorkedMs)}`,
-                  s.breakMs === 0 ? null : `${t.breaks} ${f.duration(s.breakMs)}`,
-                  s.job.status === "archived" ? t.jobStatus.archived : null,
-                  s.corrected ? t.timeCorrected : null,
-                  t.sessionCounts[s.accounting],
-                ]
-                  .filter((part) => part !== null)
-                  .join(" · ")}
-              </span>
-              {!s.complete && (
-                <StatusBadge tone={openTone(asked.from, today)} label={t.stillOpen} />
-              )}
-            </p>
-            <Entries session={s} zone={zone} />
-            <div className={styles.actions}>
-              <button
-                id={toggleId(s.rootEventId)}
-                type="button"
-                className={controls.textAction}
-                aria-expanded={open === s.rootEventId}
-                aria-controls={`correct-${s.rootEventId}`}
-                onClick={() => panel?.leave(() => toggle(s.rootEventId))}
-              >
-                {t.correct}
-                <span className="visually-hidden">{`: ${s.job.name}, ${f.stamp(s.startedAt, zone)}`}</span>
-              </button>
-              {noteFor(s.rootEventId)}
-            </div>
-            {open === s.rootEventId && (
-              <SessionCorrection
-                // Entries written since are a new draft: the ones in effect may differ. The
-                // ledger read again as it was keeps what is typed.
-                key={[zone, ...s.events.map((e) => e.id)].join(" ")}
-                session={s}
-                workerId={r.worker.id}
-                zone={zone}
-                jobs={jobOptions}
-                onDone={settle(s.rootEventId)}
-                onCancel={() => toggle(s.rootEventId)}
-              />
-            )}
-          </div>
-        ))
+        <>
+          {visits(true)}
+          <PanelFoot onCancel={null} note={noteFor(MISSING)}>
+            <button
+              id={toggleId(MISSING)}
+              type="button"
+              className={controls.secondary}
+              onClick={() => edit(MISSING)}
+            >
+              {t.addMissingHours}
+            </button>
+            {schedule}
+          </PanelFoot>
+        </>
       )}
     </section>
   );
@@ -577,9 +816,10 @@ function useRevealed() {
     const form = ref.current;
     if (form === null) return;
     form.scrollIntoView({ block: "nearest" });
-    form
-      .querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")
-      ?.focus({ preventScroll: true });
+    const first =
+      form.querySelector<HTMLElement>("[data-autofocus]") ??
+      form.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea");
+    first?.focus({ preventScroll: true });
   }, []);
   return ref;
 }
@@ -592,6 +832,7 @@ function TimeField({
   value,
   required,
   bad,
+  first = false,
   refused = null,
   onChange,
 }: {
@@ -600,6 +841,8 @@ function TimeField({
   value: string;
   required: boolean;
   bad: boolean;
+  // The one its form was opened for: it takes the focus.
+  first?: boolean;
   // The server's refusal of this time.
   refused?: string | null;
   onChange: (value: string) => void;
@@ -613,6 +856,7 @@ function TimeField({
         type="datetime-local"
         required={required}
         value={value}
+        data-autofocus={first || undefined}
         onChange={(e) => onChange(e.target.value)}
       />
     </Field>
@@ -665,6 +909,8 @@ function SessionCorrection({
   workerId,
   zone,
   jobs,
+  stopping,
+  moved,
   onDone,
   onCancel,
 }: {
@@ -672,12 +918,20 @@ function SessionCorrection({
   workerId: string;
   zone: string;
   jobs: JobOption[];
+  // Opened to say when they stopped: a clock out stands among the times, empty.
+  stopping: boolean;
+  // What was sent was refused because the ledger had moved: said until something is changed.
+  moved: string | null;
   onDone: (outcome: Outcome, inEditor: boolean) => void;
   onCancel: () => void;
 }) {
   const { t, f } = useStrings();
   const id = session.rootEventId;
-  const [draft, setDraft] = useState<SessionDraft>(() => draftOf(session, zone));
+  const [draft, setDraft] = useState<SessionDraft>(() => {
+    const as = draftOf(session, zone);
+    return stopping ? { ...as, added: [{ type: "ended", at: "" }] } : as;
+  });
+  const [changed, setChanged] = useState(false);
   const [badField, setBadField] = useState<string | null>(null);
   const revealed = useRevealed();
   const { send, sending, refusal, refusalOf, setRefusal } = useCorrection(
@@ -688,6 +942,17 @@ function SessionCorrection({
     onDone,
   );
   const voided = session.events.some((e) => e.effect === "void");
+  // The act that removes: at the foot's end, or, in the pane's narrower one, last in the form.
+  const narrow = usePane();
+  const act = voided ? undefined : (
+    <DestructiveAction
+      quiet
+      label={t.voidSession}
+      effect={t.voidSessionEffect}
+      disabled={sending}
+      onConfirm={() => send(voidOperation(session))}
+    />
+  );
   // The session's own job is always offered, listed or not.
   const options = jobs.some((j) => j.id === session.job.id)
     ? jobs
@@ -702,8 +967,19 @@ function SessionCorrection({
   const change = (next: SessionDraft) => {
     setBadField(null);
     setRefusal(null);
+    setChanged(true);
     setDraft(next);
   };
+  const setAdded = (i: number, patch: Partial<SessionDraft["added"][number]>) =>
+    change({
+      ...draft,
+      added: draft.added.map((a, n) => (n === i ? { ...a, ...patch } : a)),
+    });
+  // With the clock out still to type, the hours are the ones so far.
+  const typed =
+    stopping && draft.added[0]?.at === ""
+      ? { ...draft, added: draft.added.slice(1) }
+      : draft;
   const save = (e: FormEvent) => {
     e.preventDefault();
     setBadField(null);
@@ -724,107 +1000,103 @@ function SessionCorrection({
     <form
       ref={revealed}
       id={`correct-${id}`}
-      className={`${controls.card} ${styles.editor}`}
+      className={styles.editor}
       aria-label={t.correctionOf(session.job.name, f.stamp(session.startedAt, zone))}
       noValidate
       onSubmit={save}
     >
+      <JobSelect
+        id={`correct-${id}-job`}
+        value={draft.jobId}
+        jobs={options}
+        refused={refusalOf("job")}
+        onChange={(jobId) => change({ ...draft, jobId })}
+      />
+      {inEffect(session).map((e) => (
+        <TimeField
+          key={e.id}
+          id={`correct-${id}-${e.id}`}
+          label={t.entryTypes[e.type]}
+          value={draft.times[e.id] ?? ""}
+          required
+          bad={badField === e.id}
+          refused={refusalOf(e.id)}
+          onChange={(at) => change({ ...draft, times: { ...draft.times, [e.id]: at } })}
+        />
+      ))}
+      {stopping && (
+        <TimeField
+          id={`correct-${id}-added-0`}
+          label={t.entryTypes.ended}
+          value={draft.added[0]?.at ?? ""}
+          required
+          first
+          bad={badField === "added-0"}
+          refused={refusalOf("added-0")}
+          onChange={(at) => setAdded(0, { at })}
+        />
+      )}
+      <PreviewLine preview={sessionPreview(session, typed, zone)} />
+      {stopping && <p className="secondary">{t.correctionStop}</p>}
       <p className="secondary">{t.correctionExplain}</p>
-      <EditorSection heading={t.correctionTimes}>
-        <div className={styles.fields}>
-          {inEffect(session).map((e) => (
-            <TimeField
-              key={e.id}
-              id={`correct-${id}-${e.id}`}
-              label={t.entryTypes[e.type]}
-              value={draft.times[e.id] ?? ""}
-              required
-              bad={badField === e.id}
-              refused={refusalOf(e.id)}
-              onChange={(at) =>
-                change({ ...draft, times: { ...draft.times, [e.id]: at } })
-              }
-            />
-          ))}
-          <JobSelect
-            id={`correct-${id}-job`}
-            value={draft.jobId}
-            jobs={options}
-            refused={refusalOf("job")}
-            onChange={(jobId) => change({ ...draft, jobId })}
-          />
-        </div>
-      </EditorSection>
-      <PreviewLine preview={sessionPreview(session, draft, zone)} />
-      <EditorSection heading={t.correctionAdded}>
-        {draft.added.map((added, i) => {
-          const set = (patch: Partial<SessionDraft["added"][number]>) =>
-            change({
-              ...draft,
-              added: draft.added.map((a, n) => (n === i ? { ...a, ...patch } : a)),
-            });
-          return (
-            // By position: the rows have no identity of their own until they are saved.
-            <div key={i} className={styles.added}>
-              <Field id={`correct-${id}-added-${i}-type`} label={t.addedEntryType(i + 1)}>
-                <select
-                  id={`correct-${id}-added-${i}-type`}
-                  className={controls.select}
-                  value={added.type}
-                  onChange={(e) => set({ type: e.target.value as AddedType })}
-                >
-                  {ADDED_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {t.entryTypes[type]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <TimeField
-                id={`correct-${id}-added-${i}`}
-                label={t.addedEntryTime(i + 1)}
-                value={added.at}
-                required
-                bad={badField === `added-${i}`}
-                refused={refusalOf(`added-${i}`)}
-                onChange={(at) => set({ at })}
-              />
-              <button
-                type="button"
-                className={controls.quiet}
-                onClick={() =>
-                  change({ ...draft, added: draft.added.filter((_, n) => n !== i) })
-                }
+      {draft.added.map((added, i) => {
+        if (stopping && i === 0) return null;
+        const n = stopping ? i : i + 1;
+        return (
+          // By position: the rows have no identity of their own until they are saved.
+          <div key={i} className={styles.added}>
+            <Field id={`correct-${id}-added-${i}-type`} label={t.addedEntryType(n)}>
+              <select
+                id={`correct-${id}-added-${i}-type`}
+                className={controls.select}
+                value={added.type}
+                onChange={(e) => setAdded(i, { type: e.target.value as AddedType })}
               >
-                {t.remove}
-              </button>
-            </div>
-          );
-        })}
-        <button
-          type="button"
-          className={controls.secondary}
-          onClick={() =>
-            change({ ...draft, added: [...draft.added, { type: "ended", at: "" }] })
-          }
-        >
-          {t.addEntry}
-        </button>
-      </EditorSection>
+                {ADDED_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {t.entryTypes[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <TimeField
+              id={`correct-${id}-added-${i}`}
+              label={t.addedEntryTime(n)}
+              value={added.at}
+              required
+              bad={badField === `added-${i}`}
+              refused={refusalOf(`added-${i}`)}
+              onChange={(at) => setAdded(i, { at })}
+            />
+            <button
+              type="button"
+              className={controls.quiet}
+              onClick={() =>
+                change({ ...draft, added: draft.added.filter((_, at) => at !== i) })
+              }
+            >
+              {t.remove}
+            </button>
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        className={controls.textAction}
+        onClick={() =>
+          change({ ...draft, added: [...draft.added, { type: "ended", at: "" }] })
+        }
+      >
+        {t.addEntry}
+      </button>
+      <div className={styles.after}>
+        <Entries session={session} zone={zone} />
+      </div>
+      {narrow && act !== undefined && <div className={styles.after}>{act}</div>}
       <PanelFoot
         onCancel={onCancel}
-        note={<Refusal text={refusal} />}
-        end={
-          voided ? undefined : (
-            <DestructiveAction
-              quiet
-              label={t.voidSession}
-              effect={t.voidSessionEffect}
-              disabled={sending}
-              onConfirm={() => send(voidOperation(session))}
-            />
-          )
-        }
+        note={<Refusal text={refusal ?? (changed ? null : moved)} />}
+        end={narrow ? undefined : act}
       >
         <WriteButton
           type="submit"
@@ -848,6 +1120,7 @@ function MissingHours({
   zone,
   jobs,
   from,
+  moved,
   onDone,
   onCancel,
 }: {
@@ -857,6 +1130,7 @@ function MissingHours({
   // The shift the form starts from (hours-view.ts, missingDraft), or null: none that day,
   // or the schedule not read yet.
   from: { jobId: string; start: string; end: string } | null;
+  moved: string | null;
   onDone: (outcome: Outcome, inEditor: boolean) => void;
   onCancel: () => void;
 }) {
@@ -896,41 +1170,39 @@ function MissingHours({
     <form
       ref={revealed}
       id={`correct-${MISSING}`}
-      className={`${controls.card} ${styles.editor}`}
+      className={styles.editor}
       aria-label={t.addMissingHours}
       noValidate
       onSubmit={save}
     >
-      <p className="secondary">{t.missingHoursExplain}</p>
+      <p className="body">{t.missingHoursExplain}</p>
+      <JobSelect
+        id="missing-job"
+        value={draft.jobId}
+        jobs={jobs}
+        onChange={(jobId) => change({ jobId })}
+      />
+      <TimeField
+        id="missing-start"
+        label={t.missingClockIn}
+        value={draft.start}
+        required
+        bad={badField === "start"}
+        refused={refusalOf("start")}
+        onChange={(start) => change({ start })}
+      />
+      <TimeField
+        id="missing-end"
+        label={t.missingClockOut}
+        value={draft.end}
+        required={false}
+        bad={badField === "end"}
+        refused={refusalOf("end")}
+        onChange={(end) => change({ end })}
+      />
+      <PreviewLine preview={missingPreview(draft, zone)} more={t.missingNoBreak} />
       {filled && <p className="secondary">{t.missingFromShift}</p>}
-      <div className={styles.fields}>
-        <JobSelect
-          id="missing-job"
-          value={draft.jobId}
-          jobs={jobs}
-          onChange={(jobId) => change({ jobId })}
-        />
-        <TimeField
-          id="missing-start"
-          label={t.missingClockIn}
-          value={draft.start}
-          required
-          bad={badField === "start"}
-          refused={refusalOf("start")}
-          onChange={(start) => change({ start })}
-        />
-        <TimeField
-          id="missing-end"
-          label={t.missingClockOut}
-          value={draft.end}
-          required={false}
-          bad={badField === "end"}
-          refused={refusalOf("end")}
-          onChange={(end) => change({ end })}
-        />
-      </div>
-      <PreviewLine preview={missingPreview(draft, zone)} />
-      <PanelFoot onCancel={onCancel} note={<Refusal text={refusal} />}>
+      <PanelFoot onCancel={onCancel} note={<Refusal text={refusal ?? moved} />}>
         <WriteButton
           type="submit"
           form={`correct-${MISSING}`}

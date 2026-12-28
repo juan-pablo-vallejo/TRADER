@@ -154,25 +154,23 @@ describe("a stacked row", () => {
     const name = rule(css, "  .table tr td:first-child .cellOpen", NARROW);
     expect(name).toContain("display: flex");
     expect(name).toContain("width: 100%");
-    // Set as Jobs' names are: a link's color.
-    expect(name).toContain("color: var(--action)");
   });
 
-  it("puts a row's Edit on a line of its own, a full target tall", () => {
+  it("puts a row's Edit at the end of its last line, a full target tall", () => {
     expect(read("data-table.tsx")).toContain("table.action");
     expect(read("(office)/jobs/jobs-screen.tsx")).toMatch(
       /key: "edit",[\s\S]{0,300}?action: true/,
     );
-    const line = rule(css, "  .table tr td.action", NARROW);
-    expect(line).toContain("display: block");
+    const line = rule(css, "  .table:not(.lines) tbody td.action", NARROW);
+    expect(line).toContain("order: 5");
+    expect(line).toContain("grid-column: 3");
     const button = rule(css, "  .table tr td.action .cellOpen", NARROW);
     expect(button).toContain("min-height: var(--target)");
   });
 
-  it("wraps its cells whole, with a gap and no separator left at a line's end", () => {
+  it("lays its cells out in lines, with no separator left at a line's end", () => {
     const row = rule(css, "  .table:not(.lines) tbody tr:not(.group)", NARROW);
-    expect(row).toContain("flex-wrap: wrap");
-    expect(row).toContain("gap:");
+    expect(row).toContain("display: grid");
     for (const file of ["table.module.css", "(office)/people/people.module.css"]) {
       expect(read(file), file).not.toContain("·");
     }

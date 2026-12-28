@@ -160,6 +160,8 @@ test("every catalogue entry, pictured and read", async ({ browser }, info) => {
                 (l) =>
                   !/due to access control checks|Failed to fetch RSC payload/.test(l),
               )
+              // And its line for the one call the entry cuts (network.ts).
+              .filter((l) => entry.cut === undefined || !l.includes(entry.cut))
               .map((l) => `logged: ${l.slice(0, 600)}`),
           );
       } catch (error) {

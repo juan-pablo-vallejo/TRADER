@@ -19,7 +19,9 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: "list",
-  timeout: 3_600_000,
+  // Every entry at three widths in two languages takes about forty minutes, and a step that
+  // cannot be taken waits its thirty seconds on top; the sheet is written at the end.
+  timeout: 10_800_000,
   expect: { timeout: 30_000 },
   use: {
     baseURL: ORIGIN,
@@ -46,6 +48,9 @@ export default defineConfig({
       // No mail service: what an entry sends reaches nobody.
       RESEND_API_KEY: "",
       MAIL_FROM: "",
+      // One store's link set and the other's not, as in the gates (local.config.ts).
+      TRADER_GET_IOS_URL: "https://testflight.apple.com/join/example",
+      TRADER_GET_ANDROID_URL: "",
       TRADER_DEV_IDENTITY: frame ? "" : "enabled",
       ...(frame ? { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "", CLERK_SECRET_KEY: "" } : {}),
     },

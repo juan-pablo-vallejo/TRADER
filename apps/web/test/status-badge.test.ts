@@ -114,11 +114,21 @@ describe("a day's flags in words", () => {
   it("are one line after one mark, however many ask for a look", () => {
     const html = drawn(["corrected", "location"], { location: en.offSite });
     expect(marks(html)).toBe(1);
-    expect(text(html)).toBe("Corrected, Off-site");
+    expect(text(html)).toBe("Corrected, off-site");
+  });
+
+  it("follow a clock still running, which is a sentence of its own", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(FlagWords, {
+        flags: ["corrected", "user_timed"],
+        lead: en.stillOpen,
+      }),
+    );
+    expect(text(html)).toBe("Still on the clock. Corrected, entered by hand");
   });
 
   it("say what was only sent later last, and never mark it", () => {
-    expect(text(drawn(["offline", "user_timed"]))).toBe("Entered by hand, Sent later");
+    expect(text(drawn(["offline", "user_timed"]))).toBe("Entered by hand, sent later");
     expect(marks(drawn(["offline"]))).toBe(0);
     expect(text(drawn(["offline"]))).toBe("Sent later");
     expect(drawn([])).toBe("");
@@ -127,6 +137,6 @@ describe("a day's flags in words", () => {
   it("say every one in its order, with no mark, on an entry that no longer counts", () => {
     const html = drawn(["offline", "location"], { location: en.offSite }, false);
     expect(marks(html)).toBe(0);
-    expect(text(html)).toBe("Sent later, Off-site");
+    expect(text(html)).toBe("Sent later, off-site");
   });
 });

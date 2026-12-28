@@ -1,8 +1,9 @@
-/* The toast: above everything, at the foot of the screen, clear of the phone's home bar. */
+/* The toast: above everything, at the foot of the screen, clear of the phone's home bar
+   and of what a narrow window has at its foot (theme.css, `--at-foot`). */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0));
+  bottom: calc(var(--space-4) + max(var(--at-foot), env(safe-area-inset-bottom, 0px)));
   transform: translateX(-50%);
   z-index: var(--z-toast);
   display: flex;

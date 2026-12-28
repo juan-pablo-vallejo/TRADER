@@ -76,7 +76,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
         : signedOutFrom(`${pathname}${search}`, lost.current),
     );
   }, [left]);
-  const answered = me.data !== undefined || (me.isError && !isNobody(me.error));
+  // Once answered it stays so: the office asks again as it is drawn, and a failed read is
+  // pending meanwhile. Closed for that, the gate would take away what asks, and never settle.
+  const answered = me.data !== undefined || (me.isFetched && !isNobody(me.error));
   return (
     <>
       {refused && (clerk ? <ClerkRefusal leave={leave} /> : <Refusal leave={leave} />)}

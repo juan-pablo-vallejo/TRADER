@@ -115,7 +115,7 @@ function Shown({ data, now }: { data: PullOutput; now: number }) {
         {weeks.map((week) => (
           <div key={week.to} className={styles.week}>
             <div className={styles.apart}>
-              <h3 className="body-strong">{f.daySpan(week.from, week.to)}</h3>
+              <h3 className="body-strong">{f.range(week.from, week.to, false)}</h3>
               {week.workedMs === null ? (
                 <p className={`secondary ${styles.quiet}`}>{s.partOfWeek}</p>
               ) : (

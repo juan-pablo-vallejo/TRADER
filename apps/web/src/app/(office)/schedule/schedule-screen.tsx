@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
+import { FootBar } from "../../foot-bar";
 import { PageHeader } from "../../page-header";
 import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
@@ -622,15 +623,18 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           >
             {s.copyLastWeek}
           </button>
-          <button
-            type="button"
-            className={controls.primary}
-            data-opens="shift"
-            disabled={stale}
-            onClick={() => adding.show()}
-          >
-            {s.addShift}
-          </button>
+          <FootBar>
+            <button
+              type="button"
+              className={controls.primary}
+              data-opens="shift"
+              inert={unread}
+              disabled={stale}
+              onClick={() => adding.show()}
+            >
+              {s.addShift}
+            </button>
+          </FootBar>
         </div>
       }
     />

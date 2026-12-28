@@ -162,22 +162,35 @@ describe("a time of day and a day", () => {
     expect(plain(english.weekColumn("2026-11-16"))).toBe("Mon 16");
   });
 
-  it("writes the days of a week with the month once, and both where they differ", () => {
-    const weeks = [
-      ["2026-12-14", "2026-12-20"],
-      ["2026-11-30", "2026-12-06"],
-      ["2026-12-28", "2027-01-03"],
-    ] as const;
-    expect(weeks.map(([from, to]) => plain(english.daySpan(from, to)))).toEqual([
-      "Dec 14 – 20",
-      "Nov 30 – Dec 6",
-      "Dec 28 – Jan 3",
+  it("writes once what two dates share, and leaves the year out where it is asked to", () => {
+    const said = (from: string, to: string, year?: boolean) => [
+      plain(english.range(from, to, year)),
+      plain(spanish.range(from, to, year)),
+    ];
+    expect(said("2026-12-14", "2026-12-20")).toEqual([
+      "Dec 14 – 20, 2026",
+      "14–20 dic 2026",
     ]);
-    expect(weeks.map(([from, to]) => plain(spanish.daySpan(from, to)))).toEqual([
-      "14–20 dic",
+    expect(said("2026-12-14", "2026-12-20", false)).toEqual(["Dec 14 – 20", "14–20 dic"]);
+    expect(said("2026-11-30", "2026-12-06")).toEqual([
+      "Nov 30 – Dec 6, 2026",
+      "30 nov – 6 dic 2026",
+    ]);
+    expect(said("2026-11-30", "2026-12-06", false)).toEqual([
+      "Nov 30 – Dec 6",
       "30 nov – 6 dic",
+    ]);
+    // Two years: each day with its own.
+    expect(said("2026-12-28", "2027-01-03")).toEqual([
+      "Dec 28, 2026 – Jan 3, 2027",
+      "28 dic 2026 – 3 ene 2027",
+    ]);
+    expect(said("2026-12-28", "2027-01-03", false)).toEqual([
+      "Dec 28 – Jan 3",
       "28 dic – 3 ene",
     ]);
+    // One day is that day.
+    expect(said("2026-12-14", "2026-12-14")).toEqual(["Dec 14, 2026", "14 dic 2026"]);
   });
 
   it("has no space a line can break at, whatever it says, in both languages", () => {
@@ -187,12 +200,12 @@ describe("a time of day and a day", () => {
         f.dayOf(at, "America/New_York"),
         f.weekDay("2026-11-16"),
         f.weekColumn("2026-11-16"),
-        f.daySpan("2026-11-16", "2026-11-22"),
-        f.daySpan("2026-11-30", "2026-12-06"),
         f.stamp(at, "America/New_York"),
         f.clock(at, "America/New_York"),
         f.wall("14:30"),
         f.span("07:00", "15:30"),
+        f.range("2026-11-16", "2026-11-22"),
+        f.range("2026-11-16", "2026-11-22", false),
       ]) {
         expect(said).not.toContain(" ");
       }

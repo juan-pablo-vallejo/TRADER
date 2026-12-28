@@ -28,6 +28,10 @@
 .skip:focus {
   top: var(--space-2);
 }
+/* A panel that is the whole window has the page's main part out of sight: nothing to skip to. */
+html:has(dialog[data-whole]) .skip {
+  visibility: hidden;
+}
 .main:focus {
   outline: none;
 }
@@ -62,6 +66,14 @@
 @media (max-height: 479px) {
   .main:has(> [data-strip]) {
     --pinned-strip: 0px;
+  }
+}
+/* A page with a bar at the window's foot (foot-bar.tsx) ends in it, and is as tall as the
+   window, so the bar has its foot to stand at however short the page is. */
+@media (width < 768px) {
+  .main:has(> [data-foot]:not(:empty)) {
+    min-height: calc(100dvh - var(--head));
+    padding-bottom: 0;
   }
 }
 

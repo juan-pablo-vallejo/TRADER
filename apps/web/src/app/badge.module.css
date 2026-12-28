@@ -46,15 +46,21 @@
   color: var(--on-action);
 }
 /* Flags in one line of words, in quiet grey: those that ask for a look in attention's ink,
-   after its mark. It wraps as a sentence does. */
+   after its mark. It wraps as a sentence does, from the left and clear of the mark, on its
+   own lines' height whatever it stands in. */
 .words {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
   color: var(--ink-secondary);
   font-size: var(--text-badge);
   line-height: var(--text-badge-line);
+  text-align: left;
 }
-.words svg {
-  margin-right: var(--space-1);
-  vertical-align: middle;
+.words > svg {
+  flex: none;
+  height: var(--text-badge-line);
+  color: var(--attention-ink);
 }
 .asking {
   color: var(--attention-ink);

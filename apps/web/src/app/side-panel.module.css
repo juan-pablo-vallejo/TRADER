@@ -1,6 +1,7 @@
-/* The side panel: a native modal dialog. Wide, a panel on the right; narrow, the whole
-   screen. Its backdrop covers the page behind it, the navigation included, so nothing of
-   the page's stands over what is in it. The dialog is what scrolls; its head and its foot
+/* The side panel: a native dialog. Wide, a panel on the right, modal: its backdrop covers the
+   page behind it, the navigation included, so nothing of the page's stands over what is in
+   it. Narrow, the whole window under the header, as a page of its own is (below, `width <
+   768px`). The dialog is what scrolls; its head and its foot
    stay at its two ends, and what is brought into view, a field that takes the focus above
    all, stops between them, as tall as they stand now (side-panel.tsx, `--pinned`,
    `--foot`). */
@@ -34,12 +35,12 @@
   display: flex;
   flex-direction: column;
 }
-.panel[data-enter="open"] > .head > div,
+.panel[data-enter="open"] > .head > div:first-child,
 .panel[data-enter="open"] > .body,
 .panel[data-enter="open"] > .foot > .slot {
   animation: written var(--open) var(--open-ease);
 }
-.panel[data-enter="swap"] > .head > div,
+.panel[data-enter="swap"] > .head > div:first-child,
 .panel[data-enter="swap"] > .body,
 .panel[data-enter="swap"] > .foot > .slot {
   animation: rewritten var(--swap) ease-out;
@@ -116,6 +117,18 @@
   height: auto;
   max-height: none;
 }
+/* In the page's second column (use-wide.ts, `paneNow`): from the first column's top down to a
+   step over the window's foot, lifted off the page as a card is, its picture too. */
+@media (min-width: 1200px) {
+  .pane[open]:not(:modal),
+  .pane[data-leaving=""] {
+    inset: var(--list-top) var(--pane-side) var(--space-6) auto;
+    width: var(--pane);
+    border: 0;
+    border-radius: var(--radius-card);
+    box-shadow: var(--lift);
+  }
+}
 /* The panel's title and Close stay in view while its body scrolls under them: a long
    panel (a person, a day) never scrolls Close out of reach. */
 .head {
@@ -141,6 +154,14 @@
 .head p {
   margin-top: var(--space-1);
   color: var(--ink-secondary);
+}
+/* The panel's own controls, in line with its Close at the title's right. */
+.head > .tools {
+  flex: none;
+  display: flex;
+  gap: var(--space-1);
+  align-self: flex-start;
+  margin-left: auto;
 }
 /* A target's square, its cross in line with the body's right edge. */
 .close {
@@ -244,12 +265,105 @@
   margin: 0 calc(-1 * var(--space-2)) 0 auto;
 }
 @media (width < 768px) {
+  /* The whole window under the header, on a page's own ground. It fades in and out in its
+     place, and the page behind it is out of sight (theme.css). */
   .panel {
+    --open: var(--swap);
+    --open-from: 0px;
+    --canvas: var(--brand-navy-tint);
     width: 100vw;
     border-left: 0;
+    background: var(--canvas);
+  }
+  .panel[data-whole][open],
+  .panel[data-leaving="whole"] {
+    position: fixed;
+    inset: var(--under-head) 0 0;
+    z-index: var(--z-sticky);
+    height: auto;
+    max-height: none;
+    overscroll-behavior: contain;
+  }
+  .panel[data-leaving="whole"] {
+    animation: emptied var(--swap) ease-out both;
+  }
+  .panel[data-leaving="whole"] > .head > *,
+  .panel[data-leaving="whole"] > .body,
+  .panel[data-leaving="whole"] > .foot > .slot {
+    animation: none;
+  }
+  /* Its head is a page's: the way back, then the title in their display face and its line,
+     white on their navy. */
+  .head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0 var(--gutter) var(--space-4);
+    color: var(--on-action);
+    background: var(--brand-navy);
+    border-bottom: 0;
+  }
+  .head h2 {
+    font-family: var(--font-display);
+    font-optical-sizing: none;
+    font-size: var(--text-band);
+    line-height: var(--text-band-line);
+    text-wrap: balance;
+  }
+  .head p {
+    color: var(--on-brand-navy-soft);
+  }
+  .head > .close {
+    order: -1;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    width: auto;
+    max-width: 100%;
+    min-width: var(--target);
+    margin: 0;
+    font: inherit;
+    font-size: var(--text-small);
+    line-height: var(--text-small-line);
+    color: var(--on-action);
+  }
+  .close > svg {
+    flex: none;
+  }
+  .close > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .head > .close:active {
+    background: var(--on-navy-press);
+  }
+  .head :focus-visible {
+    outline-color: var(--on-action);
+    outline-offset: calc(-1 * var(--rule));
+  }
+  /* Its buttons are in the bar a page's main button has (foot-bar.module.css): what goes
+     under it fades out over its edge, and nothing ends there. */
+  .body {
+    padding-bottom: var(--space-6);
+  }
+  .foot {
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  }
+  .foot::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 100%;
+    height: var(--foot-fade);
+    margin-bottom: var(--hairline);
+    background: linear-gradient(to top, var(--canvas), transparent);
+    pointer-events: none;
   }
   .row > button:first-of-type {
     flex: 1 1 auto;
+  }
+  /* The region with no words in it yet takes no room beside the buttons. */
+  .note:not(:has(p)) {
+    margin-left: calc(-1 * var(--space-3));
   }
   .note:has(p) {
     order: -1;
@@ -258,6 +372,11 @@
   .note p {
     justify-content: flex-start;
     text-align: left;
+  }
+}
+@media (width < 768px) and (hover: hover) and (pointer: fine) {
+  .head > .close:hover {
+    background: var(--on-navy-wash);
   }
 }
 /* Pinned themselves, and always in view: taking the focus, what stands in them scrolls
@@ -285,5 +404,12 @@
   .head button,
   .foot * {
     scroll-margin-block: 0;
+  }
+  .foot::before {
+    content: none;
+  }
+  /* The header goes with the page there: over it too. */
+  .panel[data-whole][open] {
+    z-index: var(--z-menu);
   }
 }

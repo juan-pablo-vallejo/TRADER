@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { FirstRead, signedInRole } from "../../server/first-read";
+import { FootPlace } from "../foot-bar";
 import { Header } from "../header";
 import { requestStrings } from "../i18n/server";
 import { MAIN_ID } from "../main-id";
@@ -37,6 +38,7 @@ export default async function OfficeLayout({ children }: { children: ReactNode }
           <div className={styles.shell}>
             <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
               <RoleHome>{children}</RoleHome>
+              <FootPlace />
             </main>
           </div>
           <KeyboardRows />

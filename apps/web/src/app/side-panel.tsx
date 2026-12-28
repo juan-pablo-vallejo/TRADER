@@ -3,7 +3,12 @@
 // The side panel: one thing's details, or one form, over the screen that asked. A native
 // `<dialog>` opened modal, so the page behind is inert, Tab stays inside, and Escape
 // closes it. A record's, in a window with the room (use-wide.ts), is not modal: it stands
-// beside its list, which stays in use, with the focus on the record's row (beside.ts).
+// beside its list, which stays in use, with the focus on the record's row (beside.ts). On a
+// page with a second column that is where it stands (`pane`), the same panel all along: what
+// is typed in it outlives a window made wider or narrower. In a narrow window (below 768 px)
+// every panel is the whole window under the header, whose menu stays in use: not modal
+// either, and the page behind it is out of sight and out of reach (theme.css, `data-whole`).
+// Its Close is then a way back that says where to.
 //
 // Its head (the title, a line under it, Close) and its foot (the open form's buttons,
 // panel-foot.tsx) stay in view while the body scrolls between them. Focus goes back
@@ -23,7 +28,9 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import controls from "./controls.module.css";
@@ -35,7 +42,7 @@ import { inFront, type Panel, PanelContext, useSecondPress } from "./panel-foot"
 import styles from "./side-panel.module.css";
 import { ToneIcon } from "./status-badge";
 import { toHeading } from "./toast";
-import { useWide, wideNow } from "./use-wide";
+import { narrowNow, paneNow, useNarrow, useWide, wideNow } from "./use-wide";
 
 // The head and the foot stay pinned over the panel's body: how tall each stands now, for what
 // is brought into view to stop between them (side-panel.module.css, `--pinned`, `--foot`).
@@ -61,20 +68,59 @@ const PASSING = ["Tab", "Escape", "Enter", "Shift", "Control", "Alt", "Meta"];
 // A refusal standing in the panel: what was sent is still there, not saved. A list that did
 // not load (failure.tsx, a block of its own) holds nothing of the person's.
 const REFUSED = '[aria-invalid="true"], [role="alert"]:not(div)';
+// The page a panel was opened from, by its own title.
+const pageTitle = () => document.querySelector("main h1")?.textContent ?? "";
+const untitled = () => "";
+const never = () => () => undefined;
+
+// What stands beside a list starts where the list does, wherever the page is scrolled to
+// (`--list-top`): under the strip of controls once the list has gone under it.
+export function useListTop(
+  ref: RefObject<HTMLElement | null>,
+  on: boolean,
+  pane = true,
+): void {
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!on || box === null) return;
+    const place = () =>
+      box.style.setProperty("--list-top", `${listTop(pane && paneNow())}px`);
+    place();
+    const sized = new ResizeObserver(place);
+    const page = box.closest("main");
+    if (page !== null) sized.observe(page);
+    window.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      sized.disconnect();
+      window.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+    };
+  }, [ref, on, pane]);
+}
 
 export function SidePanel({
   title,
+  says = title,
   sub,
+  tools,
   onClose,
   keys,
   returnTo,
   opensFrom,
   opensAt = "field",
+  pane = false,
+  place: named,
   children,
 }: {
   title: string;
+  // What a screen reader is told as a record comes, where its title alone does not name it (a
+  // person's day).
+  says?: string;
   // One line under the title: what the panel holds, or what its form does.
   sub?: string;
+  // Controls of the panel's own beside its Close (the arrows to the flagged days).
+  tools?: ReactNode;
   onClose: () => void;
   // The names it stands under in the address (use-url-filters.ts, usePanel): an address that
   // changes one of them leaves this panel. None for a list of keys, which holds nothing.
@@ -88,11 +134,19 @@ export function SidePanel({
   // Where the focus lands as it opens modal: a form's first field, or the top (its Close) for a
   // record read before it is changed, so its title and what it says come first.
   opensAt?: "field" | "top";
+  // The page has a second column for it in a window with the room.
+  pane?: boolean;
+  // What the way back names in a narrow window, where the page's own title says too little
+  // ("Hours, Dec 14–20").
+  place?: string;
   children: ReactNode;
 }) {
   const { t } = useStrings();
   const wide = useWide();
   const beside = returnTo !== undefined && wide;
+  const whole = useNarrow();
+  const page = useSyncExternalStore(never, pageTitle, untitled);
+  const leadsTo = named ?? page;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // What had the focus when the panel opened, kept across a development double mount.
@@ -132,6 +186,20 @@ export function SidePanel({
     resized.observe(foot.current);
     return () => resized.disconnect();
   }, []);
+  // The whole window: a message stands over its buttons (theme.css, `--at-foot`).
+  useEffect(() => {
+    const buttons = foot.current;
+    if (!whole || buttons === null) return;
+    const root = document.documentElement;
+    const tell = () => root.style.setProperty("--panel-now", `${buttons.offsetHeight}px`);
+    tell();
+    const sized = new ResizeObserver(tell);
+    sized.observe(buttons);
+    return () => {
+      sized.disconnect();
+      root.style.removeProperty("--panel-now");
+    };
+  }, [whole]);
   // The question takes the focus, on the answer that loses nothing: at once, and again two
   // frames later, when what asked (the command menu) has closed and given it back.
   useEffect(() => {
@@ -155,9 +223,11 @@ export function SidePanel({
     return () => goes("panel", { box: dialog, text });
   }, []);
   useLayoutEffect(() => {
-    if (beside && ref.current !== null && body.current !== null)
+    // Read before the page behind goes out of sight, and what opened the panel with it.
+    if (whole) opener.current ??= document.activeElement;
+    if ((beside || whole) && ref.current !== null && body.current !== null)
       comes("panel", { box: ref.current, text: body.current });
-  }, [beside]);
+  }, [beside, whole]);
   const written = useRef(returnTo);
   useLayoutEffect(() => {
     if (written.current === returnTo) return;
@@ -171,42 +241,52 @@ export function SidePanel({
   useEffect(() => {
     const dialog = ref.current;
     // The page's first draw does not know the window: the next one does.
-    if (dialog === null || (returnTo !== undefined && wideNow() !== wide)) return;
+    if (
+      dialog === null ||
+      narrowNow() !== whole ||
+      (returnTo !== undefined && wideNow() !== wide)
+    )
+      return;
     const active = document.activeElement;
+    const inside = active instanceof HTMLElement && dialog.contains(active);
     // What had the focus is what opened the panel: it gets the focus back.
-    if (!opened.current) opener.current = active;
-    if (beside) {
-      if (dialog.matches(":modal")) {
+    if (!opened.current && !whole) opener.current = active;
+    const modal = dialog.matches(":modal");
+    if (beside || whole) {
+      if (modal) {
         dialog.close();
         dialog.open = true;
-        if (active instanceof HTMLElement && dialog.contains(active)) active.focus();
+        if (inside) active.focus();
       }
-    } else if (!dialog.matches(":modal")) {
+    } else if (!modal) {
       // Not closed in the cleanup: closing would fire `close` and report a dismissal nobody
       // made when React mounts an effect twice in development. Unmounting removes the dialog.
       dialog.showModal();
       if (body.current !== null) comes("panel", { box: dialog, text: body.current });
+    }
+    if (!beside && (!modal || !opened.current)) {
       // The focus goes to what the panel is for: the field a form marks `data-autofocus`,
-      // else its first field, else the browser's choice, its Close.
+      // else its first field, else the top, its Close.
+      const top = dialog.querySelector<HTMLElement>("[data-close]");
       const field =
         opensAt === "top"
-          ? dialog.querySelector<HTMLElement>("[data-close]")
+          ? top
           : (dialog.querySelector<HTMLElement>("[data-autofocus]") ??
             dialog.querySelector<HTMLElement>(
               "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])",
-            ));
-      if (opened.current && active instanceof HTMLElement && dialog.contains(active))
-        active.focus();
+            ) ??
+            top);
+      if (opened.current && inside) active.focus();
       else field?.focus();
     }
     opened.current = true;
     // As it opens, and as the window crosses: what it opens at is fixed then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beside, wide]);
+  }, [beside, whole, wide]);
   // Opened again on a change that was refused: that is not saved either. Read once the foot is
   // drawn, where the refusal stands.
   useEffect(() => {
-    if (row !== null && ref.current?.matches(":modal") === true)
+    if (row !== null && ref.current?.matches(":modal, [data-whole]") === true)
       touched.current ||= ref.current.querySelector(REFUSED) !== null;
   }, [row]);
   // Another record in its place: nothing of the one before is left, and it starts at its top.
@@ -222,41 +302,32 @@ export function SidePanel({
     ref.current?.scrollTo(0, 0);
   }, [returnTo]);
   // Beside its list, a record leaves the focus on its row, and gives it there where the row's
-  // own opener is covered or nothing has it. Its title is said once.
+  // own opener is covered or nothing has it; a control of the panel's head that led to it
+  // keeps it. It is said once, and so is one that takes another's place over the page.
   const said = useRef<HTMLParagraphElement>(null);
   const shown = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (returnTo === undefined || shown.current === returnTo) return;
+    // The page's first draw does not know the window: the next one does.
+    if (wideNow() !== wide) return;
+    const another = shown.current !== undefined;
     shown.current = returnTo;
-    if (!beside) return;
+    if (!beside && !another) return;
     const active = document.activeElement;
+    const led = another && head.current?.contains(active) === true;
     if (
-      active === document.body ||
-      !isShown(active) ||
-      ref.current?.contains(active) === true
+      beside &&
+      !led &&
+      (active === document.body ||
+        !isShown(active) ||
+        ref.current?.contains(active) === true)
     )
       rowControl(returnTo)?.focus({ preventScroll: true });
-    if (said.current !== null) said.current.textContent = title;
+    if (said.current !== null) said.current.textContent = says;
     // Once a record: a title that changes under it is not another.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beside, returnTo]);
-  // Beside its list it starts where the list does, wherever the page is scrolled to.
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (!beside || dialog === null) return;
-    const place = () => dialog.style.setProperty("--list-top", `${listTop()}px`);
-    place();
-    const sized = new ResizeObserver(place);
-    const page = dialog.closest("main");
-    if (page !== null) sized.observe(page);
-    window.addEventListener("scroll", place, { passive: true });
-    window.addEventListener("resize", place);
-    return () => {
-      sized.disconnect();
-      window.removeEventListener("scroll", place);
-      window.removeEventListener("resize", place);
-    };
-  }, [beside]);
+  }, [beside, wide, returnTo]);
+  useListTop(ref, beside, pane);
   // Tab goes from the record's row into the panel and from its end on to the next row.
   useEffect(() => {
     if (!beside || returnTo === undefined) return;
@@ -282,7 +353,9 @@ export function SidePanel({
   // Where the record's row stands, for the focus once the row has left the list.
   const place = useRef(-1);
   const record = useRef(returnTo);
+  const button = useRef(opensFrom);
   useEffect(() => {
+    button.current = opensFrom;
     if (returnTo === undefined) return;
     record.current = returnTo;
     const at = rowIndex(returnTo);
@@ -297,10 +370,15 @@ export function SidePanel({
         // the page may have put the focus anywhere as it loaded. What a button opened goes
         // back to that button, and to the page's main one where the address opened it. A
         // record that left the list goes back to the row that took its place.
+        const pressed =
+          button.current === undefined
+            ? null
+            : document.querySelector<HTMLElement>(`[data-opens="${button.current}"]`);
         const named =
-          record.current !== undefined
-            ? (rowControl(record.current) ?? controlAt(place.current))
-            : document.querySelector<HTMLElement>(`[data-opens="${opensFrom}"]`);
+          (isShown(pressed) ? pressed : null) ??
+          (record.current === undefined
+            ? null
+            : (rowControl(record.current) ?? controlAt(place.current)));
         const was = opener.current;
         const from =
           was instanceof HTMLElement && was.isConnected && was !== document.body
@@ -320,13 +398,13 @@ export function SidePanel({
           // On the record's own row, it goes from the control that stood in for its opener
           // to the opener, in sight again.
           const row = now?.closest<HTMLElement>("tr[data-row]")?.dataset.row;
-          if (now === null || now === document.body || row === (record.current ?? null))
-            back();
+          const opens = now instanceof HTMLElement ? now.dataset.open : undefined;
+          const own =
+            record.current !== undefined && [row, opens].includes(record.current);
+          if (now === null || now === document.body || own) back();
         }),
       );
     };
-    // Once, as the panel opens: the button it returns to is fixed then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // The question an act of the panel asks now (row-editor.tsx), one at a time.
   const standing = useRef<((back: boolean) => void) | null>(null);
@@ -443,10 +521,12 @@ export function SidePanel({
   return (
     <dialog
       ref={ref}
-      className={styles.panel}
+      className={`${styles.panel} ${pane ? styles.pane : ""}`.trim()}
       aria-labelledby={titleId}
-      // Drawn open only beside its list: a modal one is opened by the effect above.
-      open={beside}
+      // Drawn open beside its list and as the whole window: a modal one is opened by the
+      // effect above.
+      open={beside || whole}
+      data-whole={whole ? "" : undefined}
       // Closed by the browser itself: the screen forgets the panel. Not where it was only
       // turned from one kind into the other.
       onClose={(e) => {
@@ -489,10 +569,13 @@ export function SidePanel({
           </h2>
           {sub !== undefined && <p className="secondary">{sub}</p>}
         </div>
+        {tools !== undefined && <div className={styles.tools}>{tools}</div>}
         <button
           type="button"
           className={styles.close}
-          aria-label={t.close}
+          // Close at every width, by name too: as a way back it says so before the words
+          // seen ("Close, People").
+          aria-label={whole && leadsTo !== "" ? `${t.close}, ${leadsTo}` : t.close}
           onClick={() => leave(onClose)}
           data-close
         >
@@ -503,8 +586,13 @@ export function SidePanel({
             aria-hidden="true"
             focusable="false"
           >
-            <path d="m1 1 10 10M11 1 1 11" fill="none" stroke="currentColor" />
+            <path
+              d={whole ? "M8 1 3 6l5 5" : "m1 1 10 10M11 1 1 11"}
+              fill="none"
+              stroke="currentColor"
+            />
           </svg>
+          {whole && <span>{leadsTo === "" ? t.close : leadsTo}</span>}
         </button>
       </div>
       <PanelContext.Provider value={panel}>

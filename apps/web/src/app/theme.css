@@ -76,6 +76,16 @@
   --pinned-head: var(--head);
   --pinned-strip: 0px;
   --pinned-names: 0px;
+  /* Where a narrow window's record starts: right under the header, or at the window's top
+     where the header goes with the page (side-panel.module.css). */
+  --under-head: var(--pinned-head);
+  /* What a narrow window has at its foot, for whatever comes into view, and a message, to stop
+     over it: the page's bar with its main button (foot-bar.tsx), or the buttons of a record
+     that is the whole window (side-panel.tsx), as tall as it stands (below). `--foot-bar` is
+     that bar with one row of buttons, `--foot-fade` how far over it the page fades out. */
+  --at-foot: 0px;
+  --foot-bar: 81px;
+  --foot-fade: 20px;
   /* A table's row, and one that holds two lines. */
   --row: 48px;
   --row-two: 64px;
@@ -168,13 +178,20 @@
   --text-row-name-line: 24px;
   --column: 720px;
   --panel: 32rem;
+  /* The second column a wide window has (Hours): its width; its right edge, the page's; and
+     where it starts before the page has measured it, under the header, the title row and the
+     strip of controls. */
+  --pane: 25rem;
+  --pane-side: max(var(--gutter), calc((100% - var(--wide)) / 2 + var(--gutter)));
+  --pane-top: calc(var(--head) + var(--title-row) + var(--strip) + var(--space-2));
   --menu-min: 180px;
   --menu: 232px;
   --dialog: 36rem;
   --dialog-height: 32rem;
   --toast: 28rem;
   --toast-min: 14rem;
-  --action-column: 6rem;
+  --total-column: 4.75rem;
+  --date-field: 9rem;
   --keys-column: 7rem;
   --status-column: 640px;
   --label-column: 8rem;
@@ -245,7 +262,7 @@
    office is narrow, one column with its navigation in a menu; from it wide, a laptop, so
    15 px text and 36 px controls. 1,024 px: from it each fact of a list has a column of its
    own, and Hours' dates share one row with their controls; under it a second fact stands
-   under the first. 1,200 px: from it the week of Hours has a table's full edges. A list's own
+   under the first. 1,200 px: from it Hours has a second column. A list's own
    column is asked one width, 700 px: a table from it, cards under it. A query cannot read a
    custom property, so each module writes the number; the sizes themselves change here and
    nowhere else. */
@@ -275,12 +292,19 @@
     --filter: 12px;
   }
 }
+@media (width < 768px) {
+  :root {
+    --at-foot: var(--panel-now, var(--bar-now, 0px));
+    scroll-padding-bottom: var(--at-foot);
+  }
+}
 /* A window under 480 px high (a phone on its side, a laptop at a large zoom) has no room for
    strips: nothing is pinned in it, and the page scrolls whole. */
 @media (max-height: 479px) {
   :root {
     --pinned-head: 0px;
     --pinned-names: 0px;
+    --at-foot: 0px;
   }
 }
 
@@ -403,6 +427,18 @@ html {
    office's Inter and fetches all 352 KB of it a second after the page has drawn. */
 html:has([data-brand]) {
   font-family: system-ui, sans-serif;
+}
+/* A record or a form that is the whole of a narrow window (side-panel.tsx): the page behind it
+   stays as it was, where it was scrolled to, out of sight and out of the keyboard's and a
+   screen reader's way. The panel stands in that page, and is seen. */
+html:has(dialog[data-whole]) {
+  overflow: hidden;
+}
+html:has(dialog[data-whole]) main {
+  visibility: hidden;
+}
+main dialog[data-whole] {
+  visibility: visible;
 }
 
 body {
@@ -559,6 +595,12 @@ tbody tr {
 :where(input[type="date"], input[type="datetime-local"], input[type="time"]):focus {
   outline: 2px solid var(--action);
   outline-offset: 2px;
+}
+/* The calendar inside one, which Chrome gives a square ring of its own. */
+::-webkit-calendar-picker-indicator:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+  border-radius: var(--radius-small);
 }
 
 /* A link is navy, never the red: the red is the one main button's. */
