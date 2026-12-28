@@ -67,7 +67,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
   if (read.isPending) {
     return (
       <>
-        {back}
+        <PageHeader above={back} />
         <LoadingRows />
       </>
     );
@@ -75,7 +75,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
   if (blocking([read]) !== undefined || read.data === undefined) {
     return (
       <>
-        {back}
+        <PageHeader above={back} />
         {codeOf(read.error) === "FORBIDDEN" ? (
           <EmptyState text={s.gone} />
         ) : (
@@ -105,6 +105,8 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
     {
       key: "state",
       header: t.status,
+      // Under the name it needs no name of its own.
+      under: { column: "name", named: t.name },
       empty: (p) => !p.onItNow && !p.scheduledThisWeek,
       cell: (p) => (
         <span className={styles.badges}>
@@ -137,7 +139,12 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         whatsAppLink(p.person.phone) === null ? (
           ""
         ) : (
-          <a href={whatsAppLink(p.person.phone)!} target="_blank" rel="noreferrer">
+          <a
+            className={table.whole}
+            href={whatsAppLink(p.person.phone)!}
+            target="_blank"
+            rel="noreferrer"
+          >
             {signInPhone(p.person.phone ?? "")}
             <span className="visually-hidden">{`, ${t.todayScreen.whatsAppOf(p.person.name)}`}</span>
           </a>
@@ -157,7 +164,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       header: t.invoices.number,
       cell: (i) => (
         // The row's name, a whole row tall, as the Invoices list draws it.
-        <Link className={table.rowLink} href={`/invoices/${i.id}`}>
+        <Link className={`${table.rowLink} ${table.whole}`} href={`/invoices/${i.id}`}>
           {i.number === null ? t.invoices.states.draft : t.invoices.invoiceNo(i.number)}
         </Link>
       ),

@@ -6,8 +6,7 @@
 //   and `inherit` are not a colour of the brand's and stay);
 // - writes a length into a declaration: no px, rem, em, ch or pt number but 0;
 // - puts an inline `style` on an element;
-// - asks a media query of any width but 768 px, the one breakpoint, or a container query
-//   of any but 720 px, the column a table needs beside it (table.module.css).
+// - asks a query of any length but the named ones (ASKED, below).
 //
 // No file is excused: the list of those not yet moved emptied, and went.
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -39,17 +38,42 @@ const LENGTH = /(?<![\w.-])-?(\d+(?:\.\d+)?)(px|rem|em|ch|pt)\b/g;
 
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 
+// The lengths a query may name, by what it asks (theme.css says what changes at each). A
+// window: 768 px, 1,024 px and 1,200 px of width, and one under 480 px high. A column: the
+// 700 px a table needs, written as the last pixel under it or as the first that holds one.
+const ASKED = {
+  "media width": ["768px", "1024px", "1200px"],
+  "media height": ["479px"],
+  "container width": ["699px", "700px"],
+} as const;
+// Schedule's seven days need a wider column than a table does: its own, and no other file's.
+const SCHEDULE = "app/(office)/schedule/schedule.module.css";
+const SCHEDULE_COLUMN = "719px";
+
+// The lengths a stylesheet's queries name that are not on the list, each with its question.
+function unnamed(file: string, css: string): string[] {
+  const out: string[] = [];
+  for (const query of css.matchAll(/@(media|container)[^{]*/g)) {
+    for (const [question] of query[0].matchAll(/\([^()]*\)/g)) {
+      const asks = `${query[1]} ${/\bheight\b/.test(question) ? "height" : "width"}`;
+      const named: readonly string[] = [
+        ...(ASKED[asks as keyof typeof ASKED] ?? []),
+        ...(file === SCHEDULE && asks === "container width" ? [SCHEDULE_COLUMN] : []),
+      ];
+      for (const [length] of question.matchAll(LENGTH)) {
+        if (!named.includes(length)) out.push(`${query[1]} ${question}`);
+      }
+    }
+  }
+  return out;
+}
+
 // A file's offences, by rule, each as the text that offends.
 function offences(file: string, source: string): Record<Rule, string[]> {
   const out: Record<Rule, string[]> = { colour: [], length: [], inline: [], media: [] };
   if (file.endsWith(".css")) {
     const css = stripComments(source);
-    for (const m of css.matchAll(/@(media|container)[^{]*/g)) {
-      const allowed = m[1] === "media" ? ["768"] : ["719", "720"];
-      for (const [whole, value, unit] of m[0].matchAll(LENGTH)) {
-        if (!(allowed.includes(value!) && unit === "px")) out.media.push(whole);
-      }
-    }
+    out.media.push(...unnamed(file, css));
     const body = css.replace(/@(media|container)[^{]*/g, "");
     for (const m of body.matchAll(/([-a-z]+)\s*:\s*([^;{}]+)(?=[;}])/g)) {
       const value = m[2]!;
@@ -74,12 +98,44 @@ function offences(file: string, source: string): Record<Rule, string[]> {
 const RULES: Rule[] = ["colour", "length", "inline", "media"];
 
 describe("the office's styles", () => {
-  it("name no colour, length, inline style or second breakpoint outside the theme", () => {
+  it("name no colour, length, inline style or width of their own outside the theme", () => {
     for (const [file, source] of sources) {
       const found = offences(file, source);
       for (const rule of RULES) {
         expect([file, rule, found[rule]]).toEqual([file, rule, []]);
       }
     }
+  });
+
+  it("ask a query of the named widths and the one height alone", () => {
+    const rule = (query: string) => `${query} { .a { color: inherit; } }`;
+    const any = "app/table.module.css";
+    for (const query of [
+      "@media (min-width: 768px)",
+      "@media (width < 768px)",
+      "@media (width < 1024px)",
+      "@media (min-width: 1200px)",
+      "@media (max-height: 479px)",
+      "@media (min-width: 768px) and (max-height: 479px)",
+      "@media (hover: hover) and (pointer: fine)",
+      "@container (max-width: 699px)",
+      "@container (min-width: 700px)",
+    ]) {
+      expect([query, unnamed(any, rule(query))]).toEqual([query, []]);
+    }
+    for (const query of [
+      "@media (min-width: 900px)",
+      "@media (min-width: 48rem)",
+      "@media (max-height: 768px)",
+      "@media (min-width: 700px)",
+      "@container (min-width: 768px)",
+      "@container (max-width: 720px)",
+      "@container (max-width: 719px)",
+    ]) {
+      expect([query, unnamed(any, rule(query)).length]).toEqual([query, 1]);
+    }
+    // Schedule's column is Schedule's alone.
+    expect(unnamed(SCHEDULE, rule("@container (max-width: 719px)"))).toEqual([]);
+    expect(unnamed(SCHEDULE, rule("@media (max-width: 719px)"))).toHaveLength(1);
   });
 });

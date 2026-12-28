@@ -885,8 +885,8 @@ export const es: Catalog = {
     added: (name) => `Se agregó ${name}.`,
     newCustomer: "+ Un cliente nuevo",
     newCustomerName: "Nombre del cliente nuevo",
-    hoursWeek: "Horas esta semana",
-    hoursToDate: "Horas hasta hoy",
+    hoursWeek: "Horas esta\u00a0semana",
+    hoursToDate: "Horas hasta\u00a0hoy",
     notes: "Notas para el equipo",
     notesHint: "El equipo las ve en su teléfono, en la tarjeta de la obra.",
     location: "Ubicación (opcional)",
@@ -932,7 +932,8 @@ export const es: Catalog = {
       "Las horas aparecen aquí cuando el equipo marca entrada en esta obra.",
     waitingForPayment: "Un pago se anota en la factura misma.",
     people: "Personal",
-    hoursLine: (week, toDate) => `${week} h esta semana, ${toDate} h hasta hoy.`,
+    hoursLine: (week, toDate) =>
+      `${week}\u00a0h esta semana, ${toDate}\u00a0h hasta hoy.`,
     onItNow: "Aquí ahora",
     scheduledThisWeek: "Con turno esta semana",
     noPeople: "Nadie tiene turno en esta obra esta semana, y nadie tiene horas en ella.",
@@ -963,6 +964,14 @@ export const es: Catalog = {
   show: "Mostrar",
   allJobs: "Todas",
   jobStatus: { open: "Abierta", complete: "Terminada", archived: "Archivada" },
+  both: {
+    jobAddress: "Obra, dirección",
+    nameAddress: "Nombre, dirección",
+    phoneEmail: "Teléfono, correo",
+    nameEmail: "Nombre, correo",
+    customerJob: "Cliente, obra",
+    numberDue: "Número, vence",
+  },
   saveDetails: "Guardar datos",
   setStatus: "Cambiar estado",
   archiveJobEffect:
@@ -1024,8 +1033,8 @@ export const es: Catalog = {
     "Todos los registros cuentan; un aviso dice por qué quizá quieras revisarlo.",
   workDatesIn: (zone) => `Fechas de trabajo en ${zone}.`,
   noHoursYet: "Todavía no ha terminado ninguna hora en estos días.",
-  reconTotal: (hours) => `${hours} h en estos días`,
-  hoursValue: (hours) => `${hours} h`,
+  reconTotal: (hours) => `${hours}\u00a0h en estos días`,
+  hoursValue: (hours) => `${hours}\u00a0h`,
   emptyReconciliation:
     "No hay horas registradas en estos días. Elige La semana pasada, u otras fechas, arriba.",
 
@@ -1126,7 +1135,7 @@ export const es: Catalog = {
       "No hay personal activo, así que no hay horas que mostrar. Agrega a las personas que trabajan contigo.",
     export: "Exportar para nómina",
     exportTitle: "Exportar horas para nómina",
-    exportTotal: (hours) => `${hours} h en total`,
+    exportTotal: (hours) => `${hours}\u00a0h en total`,
     exportFlagged: (n) =>
       n === 0
         ? "Ningún registro pide revisión."
@@ -1153,7 +1162,7 @@ export const es: Catalog = {
   breaks: "Descansos",
   stillOpen: "Sigue trabajando",
   timeCorrected: "Corregido",
-  duration: (h, m) => `${h} h ${String(m).padStart(2, "0")} min`,
+  duration: (h, m) => `${h}\u00a0h ${String(m).padStart(2, "0")}\u00a0min`,
 
   managedBySignIn: "La oficina lo cambia.",
   adminAddressesCaption: "Pide al soporte de TRADER que lo cambie: support@jpteq.app",

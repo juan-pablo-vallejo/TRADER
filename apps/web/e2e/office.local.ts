@@ -526,7 +526,7 @@ test("Hours: the figures keep their own dates and totals until the dates asked f
   const main = page.getByRole("main");
   const table = main.getByRole("table");
   await expect(table).toBeVisible();
-  const band = main.getByText(/^\w{3} \d+, \d{4} – \w{3} \d+, \d{4}$/);
+  const band = main.getByText(/^\w{3}\s\d+,\s\d{4} – \w{3}\s\d+,\s\d{4}$/);
   // The dates and the total on the band, and every word of the table.
   const shown = async () => ({
     dates: await band.innerText(),
@@ -725,7 +725,7 @@ test("a job's second Create invoice opens the same draft, and each act ends with
     if (asked.url().includes("invoice.recordPayment")) sent += 1;
   });
   const record = page.getByRole("dialog").getByRole("button", { name: "Record payment" });
-  const ahead = /^That day has not come yet\. Today is [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/;
+  const ahead = /^That day has not come yet\. Today is [A-Z][a-z]{2}\s\d{1,2},\s\d{4}\.$/;
   await amount.fill("100.00");
   await paidOn.fill("2099-01-01");
   await record.click();
@@ -830,7 +830,7 @@ test("Hours: Export takes the typed dates, a day line is a full target, a correc
     });
   expect(look).toEqual(["15px", "pointer", true]);
   await page.getByRole("button", { name: "Export for payroll" }).click();
-  await expect(page.getByRole("dialog").getByText(/Jan 5, 2026/)).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Jan 5, 2026")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // At phone width each day of a week is a line the height of a target.
@@ -1086,7 +1086,7 @@ test("Hours: what came of a correction is seen after its panel was closed: refus
   page.on("request", (request) => {
     if (request.url().includes("labor.export")) files += 1;
   });
-  const sum = main.getByText(/^[\d,.]+ h on these days$/);
+  const sum = main.getByText(/^[\d,.]+\sh on these days$/);
   const were = parseFloat((await sum.innerText()).replaceAll(",", ""));
   const file = panel.getByRole("listitem");
   const download = panel.getByRole("button", { name: "Download CSV" });
@@ -2576,9 +2576,9 @@ test("the header's search does not move when the person's name arrives", async (
 });
 
 // The header's row from 768 up (header-row.tsx): the six tabs on one line whole, nothing
-// past the row's edge, and what gives way in its order: the search to its icon, then the
+// past the page's own edge, and what gives way in its order: the search to its icon, then the
 // company's name, then the person's name.
-test("the header's tabs keep one row at 768, 900, 1024 and 1280, in both languages", async ({
+test("the header's tabs keep one row at 768, 860, 900, 1024 and 1280, in both languages", async ({
   page,
 }) => {
   await signIn(page, ADMIN);
@@ -2591,7 +2591,7 @@ test("the header's tabs keep one row at 768, 900, 1024 and 1280, in both languag
         { name: "trader_lang", value: lang, url: new URL(page.url()).origin },
       ]);
     let before = 0;
-    for (const width of [1280, 1024, 900, 768]) {
+    for (const width of [1280, 1024, 900, 860, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/people");
       await expect(page.locator("header summary")).toBeVisible();
@@ -2601,8 +2601,10 @@ test("the header's tabs keep one row at 768, 900, 1024 and 1280, in both languag
           const box = li.getBoundingClientRect();
           return { top: Math.round(box.top), height: Math.round(box.height) };
         });
+        const ends = [...r.children].map((held) => held.getBoundingClientRect().right);
+        const list = document.querySelector("main table")!.getBoundingClientRect();
         return {
-          over: r.scrollWidth - r.clientWidth,
+          over: Math.round(Math.max(...ends) - list.right),
           tops: new Set(tabs.map((t) => t.top)).size,
           count: tabs.length,
           fold: r.hasAttribute("data-person")
@@ -2619,7 +2621,7 @@ test("the header's tabs keep one row at 768, 900, 1024 and 1280, in both languag
       expect(row.tops, `${lang} ${width}: the tabs on one line`).toBe(1);
       expect(
         row.over,
-        `${lang} ${width}: nothing past the row's edge`,
+        `${lang} ${width}: nothing past the page's edge`,
       ).toBeLessThanOrEqual(0);
       // Narrower gives way at least as much.
       expect(order.indexOf(row.fold), `${lang} ${width}`).toBeGreaterThanOrEqual(before);
@@ -2693,12 +2695,13 @@ test("the command menu reaches every screen and every new action by keyboard, in
   await expect(keys.locator("kbd", { hasText: cap.replace("K", "Z") })).toHaveCount(1);
 });
 
-// The office in Spanish: the language's cookie, set before the next page is drawn.
-async function inSpanish(page: Page): Promise<void> {
+// The office in a language: its cookie, set before the next page is drawn.
+async function inLanguage(page: Page, lang: "en" | "es"): Promise<void> {
   await page
     .context()
-    .addCookies([{ name: "trader_lang", value: "es", url: new URL(page.url()).origin }]);
+    .addCookies([{ name: "trader_lang", value: lang, url: new URL(page.url()).origin }]);
 }
+const inSpanish = (page: Page) => inLanguage(page, "es");
 
 test("a required field is refused under it in the office's language, not the browser's bubble", async ({
   page,
@@ -3049,49 +3052,82 @@ test("at 1280 every row of the office's lists is one row high, in both languages
         .evaluateAll((rows) =>
           rows.map((r) => Math.round(r.getBoundingClientRect().height)),
         );
-      // The density's 40 px row and its hairline.
+      // A row of one line, its hairline counted.
       heights.forEach((h, i) => {
-        if (h > 41) tall.push(`${lang} ${path}: row ${i + 1} is ${h} px`);
+        if (h > 48) tall.push(`${lang} ${path}: row ${i + 1} is ${h} px`);
       });
     }
   }
   expect(tall).toEqual([]);
 });
 
+// Forty rows in the page's list: its own, copied on the page alone.
+async function forty(page: Page): Promise<Locator> {
+  const table = page.getByRole("main").getByRole("table").first();
+  await table.evaluate((t) => {
+    const body = t.querySelector("tbody")!;
+    const own = [...body.children];
+    for (let n = own.length; n < 40; n++)
+      body.append(own[n % own.length]!.cloneNode(true));
+  });
+  return table;
+}
+
 test("in a long list the columns' names lie over the rows, and never over the one the keyboard is on", async ({
   page,
 }) => {
+  test.setTimeout(300_000);
   await signIn(page, ADMIN);
   const table = page.getByRole("main").getByRole("table").first();
   const openers = table.locator("tbody tr td:first-child :is(a, button)");
-  // At 900 Jobs' names stand on three lines; People's are one row high.
-  for (const [path, width] of [
-    ["/jobs?status=all", 900],
-    ["/people", 1280],
+  // What has the focus stands in a row, whole: clear of the names over it, and above the
+  // window's foot.
+  const clear = () =>
+    table.evaluate((t) => {
+      const row = document.activeElement!.closest("tbody tr");
+      if (row === null) return "the focus is in no row";
+      const { top, bottom } = row.getBoundingClientRect();
+      const names = t.querySelector("thead th")!.getBoundingClientRect().bottom;
+      const hidden = Math.max(names - top, bottom - innerHeight);
+      return hidden > 0.5 ? `${Math.round(hidden)} px of the row are out of sight` : "";
+    });
+  for (const [path, width, height] of [
+    ["/jobs?status=all", 768, 1024],
+    ["/jobs?status=all", 1280, 800],
+    ["/customers", 768, 1024],
+    ["/people", 1280, 800],
   ] as const) {
-    await page.setViewportSize({ width, height: 700 });
+    await page.setViewportSize({ width, height });
     await page.goto(path);
     await page.waitForLoadState("networkidle");
-    // Forty rows: the list's own, copied on the page alone.
-    await table.evaluate((t) => {
-      const body = t.querySelector("tbody")!;
-      const own = [...body.children];
-      for (let n = own.length; n < 40; n++)
-        body.append(own[n % own.length]!.cloneNode(true));
-    });
+    await forty(page);
+    const at = `${path} at ${width}`;
+    const hidden: string[] = [];
+    const press = async (key: string, times: number) => {
+      for (let n = 1; n <= times; n++) {
+        await page.keyboard.press(key);
+        const fault = await clear();
+        if (fault !== "") hidden.push(`${key}, press ${n}: ${fault}`);
+      }
+    };
+    // Up from the last row and down again, a row at a time; then a stop at a time, both ways.
     await openers.last().focus();
-    const under: number[] = [];
-    for (let row = 38; row >= 0; row--) {
-      await page.keyboard.press("k");
-      const clear = await table.evaluate(
-        (t) =>
-          document.activeElement!.getBoundingClientRect().top -
-          t.querySelector("thead th")!.getBoundingClientRect().bottom,
-      );
-      if (clear < -1) under.push(row);
-    }
+    await press("k", 39);
     await expect(openers.first()).toBeFocused();
-    expect([path, under]).toEqual([path, []]);
+    // The ring is the row's: the link has the focus, and its whole row the edge.
+    expect(
+      await openers.first().evaluate((a) => {
+        const of = (e: Element) => getComputedStyle(e);
+        const row = of(a.closest("tr")!);
+        return [of(a).outlineStyle, row.outlineStyle, row.outlineWidth];
+      }),
+    ).toEqual(["none", "solid", "2px"]);
+    await press("j", 39);
+    await expect(openers.last()).toBeFocused();
+    await press("Shift+Tab", 30);
+    await openers.first().focus();
+    await press("Tab", 30);
+    expect([at, hidden]).toEqual([at, []]);
   }
 
   // People's rows on their way under the names: at the last one's place it is what shows.
@@ -3108,6 +3144,485 @@ test("in a long list the columns' names lie over the rows, and never over the on
     );
   }
   expect(shows).toEqual([true, true, true]);
+});
+
+// The page's own lists, and every page of the office: its menu's screens, then a job's own
+// page, a draft's and an issued invoice's.
+const LISTS = ["/jobs?status=all", "/customers", "/invoices", "/people"] as const;
+async function everyPage(page: Page): Promise<string[]> {
+  await newDraft(page);
+  await addLine(page, "Trim");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await page.getByRole("button", { name: "Issue invoice" }).last().click();
+  await expect(page.getByText(/^Issued as invoice \d+\.$/)).toBeVisible();
+  const issued = new URL(page.url()).pathname;
+  const draft = new URL(await newDraft(page)).pathname;
+  await addLine(page, "Exterior walls, two coats of paint");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.goto("/jobs?status=all");
+  const job = page.getByRole("main").locator('a[href^="/jobs/"]').first();
+  return [
+    ...SCREENS.map((path) => (path === "/jobs" ? "/jobs?status=all" : path)),
+    (await job.getAttribute("href"))!,
+    draft,
+    issued,
+  ];
+}
+
+// A window made another size, and the page drawn for it.
+async function resized(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+}
+
+test("the navy band has two heights from 768 px up, and nothing under it moves when what it waits for comes", async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const [job, , issued] = (await everyPage(page)).slice(-3);
+  // Each page, the page it is reached from within the office, the link there, and its height:
+  // one more line where a way back or two tabs stand over the title.
+  const nav = (path: string) => `nav a[href="${path}"]`;
+  const pages: [path: string, from: string, link: string, height: number][] = [
+    ["/today", "/settings", nav("/today"), 133],
+    ["/schedule", "/settings", nav("/schedule"), 133],
+    ["/hours", "/settings", nav("/hours"), 133],
+    ["/invoices", "/settings", nav("/invoices"), 133],
+    ["/people", "/settings", nav("/people"), 133],
+    ["/settings", "/today", 'header details a[href="/settings"]', 133],
+    ["/jobs", "/settings", nav("/jobs"), 161],
+    ["/customers", "/jobs", 'main a[href="/customers"]', 161],
+    [job!, "/jobs?status=all", `main a[href="${job}"]`, 161],
+    [issued!, "/invoices", `main a[href="${issued}"]`, 161],
+  ];
+  // The band's foot, the strip's place, and where the list starts: its placeholder, then
+  // the list.
+  const drawn = async () => {
+    const seen: Record<number, (number | null)[]> = {};
+    for (const width of [768, 1024, 1280]) {
+      await resized(page, width, 900);
+      seen[width] = await page.evaluate(() => {
+        const top = (e: Element | null) =>
+          e === null ? null : Math.round(e.getBoundingClientRect().top + scrollY);
+        const band = document.querySelector("main [data-navy]")!;
+        const strip = document.querySelector("main > [data-strip]");
+        // The placeholder is told from a note by its name. Today's cards and a record's
+        // parts are no list under the head.
+        const listed = strip !== null || location.pathname === "/hours";
+        const list = document.querySelector(
+          'main [role="status"][aria-label], main table',
+        );
+        return [
+          Math.round(band.getBoundingClientRect().bottom + scrollY),
+          top(strip),
+          top(listed ? list : null),
+        ];
+      });
+    }
+    return seen;
+  };
+  const wrong: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const [path, from, link, height] of pages) {
+      await page.goto(from);
+      await page.waitForLoadState("networkidle");
+      const way = page.locator(link).first();
+      await way.waitFor({ state: "attached" });
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((done) => (answer = done));
+      await page.route("**/api/trpc/**", async (route) => {
+        await answered;
+        // What is behind the invoices' figure, as long as a busy month's words are.
+        const response = await route.fetch();
+        const body = (await response.text())
+          .replace('"overdue":[]', '"overdue":[{"currency":"USD","cents":1234567}]')
+          .replace(
+            '"paidThisMonth":[]',
+            '"paidThisMonth":[{"currency":"USD","cents":1234567}]',
+          );
+        await route.fulfill({ response, body });
+      });
+      await way.dispatchEvent("click");
+      await page.waitForURL((url) => url.pathname === path);
+      await page.waitForTimeout(300);
+      const before = await drawn();
+      answer();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      if (path === "/invoices")
+        await expect(page.locator("main [data-navy] [data-figures]")).toContainText(
+          /\$12,345\.67 .* \$12,345\.67 /,
+        );
+      const after = await drawn();
+      for (const [width, [foot]] of [
+        ...Object.entries(before),
+        ...Object.entries(after),
+      ]) {
+        if (foot !== height)
+          wrong.push(`${lang} ${path} at ${width}: the band is ${foot} px high`);
+      }
+      // What stood there stands there still; a job's own buttons come with the job.
+      for (const [width, places] of Object.entries(before)) {
+        const then = after[Number(width)]!;
+        if (places.some((place, i) => place !== null && place !== then[i]))
+          wrong.push(`${lang} ${path} at ${width}: ${places} became ${then}`);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+test("over a long list the header, the filters and the columns' names stay, one right under the other, and in a low window none does", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await everyPage(page);
+  // Where the three stand, and whether a row shows between them or through them.
+  const stand = () =>
+    page.evaluate(() => {
+      const box = (e: Element | null) => e?.getBoundingClientRect();
+      const header = box(document.querySelector("header"))!;
+      const strip = box(document.querySelector("main > [data-strip]"));
+      const names = [...document.querySelectorAll("main thead th")]
+        .map((th) => th.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      const foot = names[0]!.bottom;
+      const through: string[] = [];
+      for (let y = 0; y < foot; y++)
+        for (const part of [0.05, 0.2, 0.4, 0.6, 0.8, 0.95]) {
+          const x = Math.round(innerWidth * part);
+          if (document.elementFromPoint(x, y)?.closest("tbody"))
+            through.push(`${x},${y}`);
+        }
+      return {
+        header: [header.top, header.bottom],
+        strip: strip === undefined ? null : [strip.top, strip.bottom],
+        names: [...new Set(names.map((r) => `${r.top} to ${r.bottom}`))],
+        through,
+      };
+    });
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const [width, height] of [
+      [1280, 800],
+      [768, 1024],
+    ] as const) {
+      for (const path of LISTS) {
+        await resized(page, width, height);
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await forty(page);
+        await page.evaluate(() => window.scrollTo(0, 300));
+        const at = `${lang} ${path} at ${width}`;
+        expect([at, await stand()]).toEqual([
+          at,
+          { header: [0, 57], strip: [57, 117], names: ["117 to 157"], through: [] },
+        ]);
+        // A low window: every one of them has gone up with the page.
+        await resized(page, width, 479);
+        await page.evaluate(() => window.scrollTo(0, 400));
+        const low = await stand();
+        expect([at, low.header[1]! <= 0, low.strip![1]! <= 0]).toEqual([at, true, true]);
+        expect(
+          await page.evaluate(
+            () =>
+              document.querySelector("main thead th")!.getBoundingClientRect().bottom <=
+              0,
+          ),
+          `${at}, 479 high: the names went with the page`,
+        ).toBe(true);
+      }
+    }
+  }
+  // Schedule's days stand under its two buttons, and Hours' under the header: its dates go.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/schedule");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const week = await stand();
+  expect([week.header, week.strip, week.through]).toEqual([[0, 57], [57, 117], []]);
+  expect(week.names[0]).toMatch(/^117 to /);
+  await page.goto("/hours?range=last");
+  await page.waitForLoadState("networkidle");
+  await forty(page);
+  await page.evaluate(() => window.scrollTo(0, 500));
+  expect(await stand()).toEqual({
+    header: [0, 57],
+    strip: null,
+    names: ["57 to 97"],
+    through: [],
+  });
+});
+
+test("no page of the office scrolls sideways at any width, in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const paths = [...(await everyPage(page)), "/hours?range=last"];
+  const over: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const path of paths) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      for (const width of [
+        320, 390, 600, 700, 768, 784, 820, 860, 900, 940, 1024, 1200, 1280,
+      ]) {
+        await resized(page, width, 900);
+        const by = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        if (by > 0) over.push(`${lang} ${path} at ${width}: ${by} px`);
+      }
+    }
+  }
+  expect(over).toEqual([]);
+});
+
+test("a list is a table from 768 px, no wider than its column, and cards at 390; eleven of its rows are in view at 1280 by 800, and nine of Hours' week", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await everyPage(page);
+  // How many rows stand whole over the window's foot, the page at its top.
+  const whole = (table: Locator) =>
+    table
+      .locator("tbody tr")
+      .evaluateAll(
+        (rows) =>
+          rows.filter((r) => r.getBoundingClientRect().bottom <= innerHeight).length,
+      );
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const path of LISTS) {
+      await resized(page, 1280, 800);
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      const table = await forty(page);
+      const at = `${lang} ${path}`;
+      expect(await whole(table), `${at}: rows in view`).toBeGreaterThanOrEqual(11);
+      await resized(page, 1280, 680);
+      expect(await whole(table), `${at}, 680 high`).toBeGreaterThanOrEqual(8);
+      const shape = () =>
+        table.evaluate((t) => {
+          const page = getComputedStyle(t.closest("main")!);
+          const room =
+            t.closest("main")!.clientWidth -
+            parseFloat(page.paddingLeft) -
+            parseFloat(page.paddingRight);
+          return {
+            table: getComputedStyle(t).display,
+            row: getComputedStyle(t.querySelector("tbody tr")!).display,
+            within: t.getBoundingClientRect().width <= room + 0.5,
+          };
+        });
+      await resized(page, 768, 1024);
+      expect([at, await shape()]).toEqual([
+        at,
+        { table: "table", row: "table-row", within: true },
+      ]);
+      await resized(page, 390, 844);
+      expect([at, await shape()]).toEqual([
+        at,
+        { table: "block", row: "flex", within: true },
+      ]);
+    }
+    await resized(page, 1280, 800);
+    await page.goto("/hours");
+    await page.waitForLoadState("networkidle");
+    const week = await forty(page);
+    expect(await whole(week), `${lang} /hours: people in view`).toBeGreaterThanOrEqual(9);
+    await resized(page, 1280, 680);
+    expect(await whole(week), `${lang} /hours, 680 high`).toBeGreaterThanOrEqual(6);
+  }
+});
+
+// Names, addresses and emails are the company's to choose: as long as a real one's, they take
+// another line in their own column. An email of a usual length keeps to one beside them.
+test("a long name and a long email take another line: no list grows past its column, and no word touches its row's edge", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await everyPage(page);
+  const JOB = "Repintado de pasillos y escaleras, Escuela Primaria Greenfield";
+  const CUSTOMER = "Asociación de Propietarios Harbor View Condominiums";
+  const PERSON = "María Guadalupe Hernández Rodríguez";
+  const names = [
+    ["Greenfield hallway repaint", JOB],
+    ["Greenfield Elementary", CUSTOMER],
+    ["55 School St", "1455 Old Post Road, Suite 204"],
+    ["Ana Ruiz", PERSON],
+  ] as const;
+  const emails = [
+    [
+      "facilities@greenfield.invalid",
+      "mantenimiento.instalaciones@greenfieldelementary.invalid",
+    ],
+    ["ana.ruiz@demo.invalid", "maria.guadalupe.hernandez.rodriguez@demo.invalid"],
+  ] as const;
+  let longer: readonly (readonly [string, string])[] = [...names, ...emails];
+  await page.route("**/api/trpc/**", async (route) => {
+    const response = await route.fetch();
+    let body = await response.text();
+    for (const [short, long] of longer) body = body.replaceAll(short, long);
+    await route.fulfill({ response, body });
+  });
+  const faults: string[] = [];
+  const look = async (path: string, said: string) => {
+    await resized(page, 1280, 900);
+    await page.locator(`a[href="${path}"]`).first().click();
+    await expect(page).toHaveURL(path);
+    const list = page.getByRole("main").getByRole("table");
+    await expect(list.getByText(said).filter({ visible: true }).first()).toBeVisible();
+    for (const width of [390, 768, 860, 1024, 1280]) {
+      await resized(page, width, 900);
+      const seen = await list.evaluate((table) => {
+        const page = document.documentElement;
+        const by = page.scrollWidth - page.clientWidth;
+        const found = by > 0 ? [`the page runs ${by} px sideways`] : [];
+        if (getComputedStyle(table).display !== "table") return found;
+        for (const row of table.querySelectorAll("tbody tr")) {
+          const { top, bottom } = row.getBoundingClientRect();
+          const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+          while (words.nextNode() !== null) {
+            const text = words.currentNode;
+            if (text.parentElement!.closest(".visually-hidden") !== null) continue;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            for (const line of range.getClientRects()) {
+              if (line.width > 0 && Math.min(line.top - top, bottom - line.bottom) < 4)
+                found.push(`"${text.textContent}" touches its row's edge`);
+            }
+          }
+          const email = row.querySelector('td[data-key="email"]');
+          if (email === null || email.textContent!.length > 32) continue;
+          const drawn = document.createRange();
+          drawn.selectNodeContents(email);
+          const lines = new Set([...drawn.getClientRects()].map((line) => line.top));
+          if (lines.size > 1)
+            found.push(`${email.textContent} is on ${lines.size} lines`);
+        }
+        return found;
+      });
+      faults.push(...new Set(seen.map((fault) => `${path} at ${width}: ${fault}`)));
+    }
+  };
+  // A page opened in the browser comes with its first read: these are moves within the
+  // office, from Settings on.
+  await page.goto("/settings");
+  await look("/people", PERSON);
+  await look("/jobs", JOB);
+  await look("/customers", CUSTOMER);
+  await look("/invoices", JOB);
+  await look("/hours", PERSON);
+  longer = names;
+  await page.goto("/settings");
+  await look("/people", PERSON);
+  await look("/jobs", JOB);
+  await look("/customers", CUSTOMER);
+  expect(faults).toEqual([]);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("the skip link and the header's menus lie over what stays in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  // Whether each of these is what shows at its own middle.
+  const onTop = (all: Locator) =>
+    all.evaluateAll((links) =>
+      links.map((a) => {
+        const { left, right, top, bottom } = a.getBoundingClientRect();
+        const shown = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        return a.contains(shown);
+      }),
+    );
+  await page.goto("/jobs?status=all");
+  await page.waitForLoadState("networkidle");
+  await forty(page);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  expect(await onTop(skip)).toEqual([true]);
+  // The person's menu reaches over the filters and the names.
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.locator("header summary").click();
+  const theirs = page.locator("header details").locator("a, button");
+  await expect(theirs.first()).toBeVisible();
+  const lies = await onTop(theirs);
+  expect(lies.length).toBeGreaterThan(1);
+  expect(lies).not.toContain(false);
+  const strip = page.locator("main > [data-strip]");
+  const last = (await theirs.last().boundingBox())!;
+  expect(last.y + last.height).toBeGreaterThan((await strip.boundingBox())!.y);
+  // On a phone, the menu of the office's screens over the list.
+  await page.keyboard.press("Escape");
+  await resized(page, 390, 844);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.locator('nav button[aria-controls="office-nav"]').click();
+  const screens = page.locator("#office-nav a");
+  await expect(screens.first()).toBeVisible();
+  expect(await onTop(screens)).toEqual(Array(await screens.count()).fill(true));
+});
+
+test("the chosen filter has a box and the others none, and choosing another moves none of them", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  for (const [path, width] of [
+    ["/jobs", 1280],
+    ["/invoices", 1280],
+    ["/invoices", 768],
+    ["/hours", 768],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const filters = page.getByRole("main").locator('[role="group"] button[aria-pressed]');
+    const read = () =>
+      filters.evaluateAll(async (all) => {
+        // Its colours go over in a moment: read at rest.
+        await Promise.all(document.getAnimations().map((a) => a.finished));
+        return all.map((b) => {
+          const { left, width } = b.getBoundingClientRect();
+          const { borderTopColor, boxShadow } = getComputedStyle(b);
+          return {
+            chosen: b.getAttribute("aria-pressed") === "true",
+            // An edge drawn, and drawn twice as strong as a hairline.
+            boxed: borderTopColor !== "rgba(0, 0, 0, 0)" && boxShadow !== "none",
+            place: `${Math.round(left * 10)} ${Math.round(width * 10)}`,
+          };
+        });
+      });
+    const before = await read();
+    expect(before.filter((b) => b.chosen)).toHaveLength(1);
+    expect(before.map((b) => b.boxed)).toEqual(before.map((b) => b.chosen));
+    await filters.last().click();
+    await expect(filters.last()).toHaveAttribute("aria-pressed", "true");
+    const after = await read();
+    expect(after.map((b) => b.boxed)).toEqual(after.map((b) => b.chosen));
+    expect(after.map((b) => b.place)).toEqual(before.map((b) => b.place));
+  }
 });
 
 test("at 768: Hours' day lines are a target tall, and a Spanish draft line's fields sit level", async ({

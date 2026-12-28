@@ -2,9 +2,13 @@
    The mark and the company's name at the left, the role's tabs, then the search and the
    signed-in person at the right. One row at every width, its content held to the page's
    1280 and its side padding, so it lines up with the title row and the page under it. A
-   hairline of white at low opacity parts it from the title row. */
+   hairline of white at low opacity parts it from the title row. It stays in view while the
+   page scrolls, over the page's own strips and under nothing but its menus, and its chosen
+   tab then names the screen; in a low window it goes with the page. */
 .header {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
   background: var(--brand-navy);
   color: var(--on-action);
   border-bottom: var(--hairline) solid var(--on-navy-line);
@@ -61,5 +65,10 @@
 @media (width < 768px) {
   .wordmark {
     display: none;
+  }
+}
+@media (max-height: 479px) {
+  .header {
+    position: relative;
   }
 }

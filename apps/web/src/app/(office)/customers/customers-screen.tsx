@@ -10,6 +10,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
+import { Email } from "../../email";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
 import { shownPhone, streetOf } from "../../format";
@@ -97,7 +98,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
       <Note text={added} tone="saved" />
       <RefreshFailed reads={[list]} />
       {list.isPending ? (
-        <LoadingRows />
+        <LoadingRows names two />
       ) : blocking([list]) !== undefined || list.data === undefined ? (
         <Failure
           error={list.error}
@@ -266,30 +267,30 @@ function CustomersTable({
     {
       key: "name",
       header: t.name,
-      // One line, as every row's name is.
-      cell: (row) => <span className={table.oneLine}>{row.name}</span>,
+      cell: (row) => row.name,
       open: (row) => ({ label: t.jobForm.open(row.name), onOpen: () => onOpen(row.id) }),
     },
     {
       key: "address",
       header: t.address,
+      under: { column: "name", named: t.both.nameAddress },
       empty: (row) => row.address === null,
-      // Its street, on one line: the whole address is in the customer's panel.
-      cell: (row) => <span className={table.oneLine}>{streetOf(row.address ?? "")}</span>,
+      // Its street: the whole address is in the customer's panel.
+      cell: (row) => streetOf(row.address ?? ""),
     },
     {
       key: "phone",
       header: t.phone,
       empty: (row) => row.phone === null,
-      // A phone number is read whole: never broken at its hyphen in a narrow column.
       // Written as People writes a number, "(401) 555-0120", whatever way it was typed.
-      cell: (row) => <span className={styles.phone}>{shownPhone(row.phone ?? "")}</span>,
+      cell: (row) => <span className={table.whole}>{shownPhone(row.phone ?? "")}</span>,
     },
     {
       key: "email",
       header: t.email,
+      under: { column: "phone", named: t.both.phoneEmail },
       empty: (row) => row.email === null,
-      cell: (row) => row.email ?? "",
+      cell: (row) => <Email address={row.email ?? ""} />,
     },
     { key: "jobs", header: t.jobs, number: true, cell: (row) => row.unarchivedJobs },
     {

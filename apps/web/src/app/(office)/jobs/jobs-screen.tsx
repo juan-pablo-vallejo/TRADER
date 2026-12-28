@@ -185,6 +185,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
                 key={s}
                 type="button"
                 className={controls.secondary}
+                data-word={s === "all" ? t.allJobs : t.jobStatus[s]}
                 aria-pressed={shown === s}
                 onClick={() => setFilters({ status: s })}
               >
@@ -219,7 +220,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       <Note text={note} tone="saved" />
       <LookupResult lookup={added} />
       {list.isPending || customers.isPending ? (
-        <LoadingRows />
+        <LoadingRows names two />
       ) : failed !== undefined ? (
         <Failure
           error={failed.error}
@@ -230,6 +231,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
         <>
           <JobsTable
             rows={rows}
+            every={shown === "all"}
             onOpen={(id) => setFilters({ job: id })}
             // Nothing at all yet: the way on is the first job. A filter that leaves
             // nothing: the way out is every job.
@@ -283,11 +285,14 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
 
 function JobsTable({
   rows,
+  every,
   onOpen,
   empty,
   emptyAction,
 }: {
   rows: Rows;
+  // Jobs of every status: only then does the status say more than the filter chosen above.
+  every: boolean;
   onOpen: (jobId: string) => void;
   empty: string;
   emptyAction: React.ReactNode;
@@ -300,7 +305,7 @@ function JobsTable({
       // A job's name, anywhere in the office, goes to its own page.
       cell: (row) => (
         <Link
-          className={`${table.rowLink} ${table.oneLine}`}
+          className={table.rowLink}
           href={`/jobs/${row.id}`}
           aria-label={t.jobPage.openJob(row.name)}
         >
@@ -311,11 +316,12 @@ function JobsTable({
     {
       key: "customer",
       header: t.customer,
-      cell: (row) => <span className={table.oneLine}>{row.customer.name}</span>,
+      cell: (row) => row.customer.name,
     },
     {
       key: "status",
       header: t.status,
+      wideOnly: !every,
       cell: (row) => (
         <StatusBadge {...JOB_LOOK[row.status]} label={t.jobStatus[row.status]} />
       ),
@@ -335,12 +341,13 @@ function JobsTable({
     {
       key: "address",
       header: t.address,
+      under: { column: "job", named: t.both.jobAddress },
       empty: (row) => row.address === null && row.location !== null,
-      // Its street, on one line: the whole address is in the job's panel and on its page.
-      // A job with no location is marked: the clock cannot find it.
+      // Its street: the whole address is in the job's panel and on its page. A job with no
+      // location is marked: the clock cannot find it.
       cell: (row) => (
         <span className={styles.address}>
-          <span className={table.oneLine}>{streetOf(row.address ?? "")}</span>
+          {row.address !== null && <span>{streetOf(row.address)}</span>}
           {row.location === null && <StatusBadge tone="attention" label={t.noLocation} />}
         </span>
       ),
@@ -357,6 +364,7 @@ function JobsTable({
   ];
   return (
     <DataTable
+      className={styles.jobs}
       caption={t.jobs}
       columns={columns}
       rows={rows}

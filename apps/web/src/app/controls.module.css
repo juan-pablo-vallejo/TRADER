@@ -121,7 +121,7 @@ a.secondary {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 /* A field's refusal and its hint sit close under the control, the field's own gap apart:
    a paragraph's margin would set them a line away from what they are about. */
@@ -179,7 +179,7 @@ a.secondary {
   align-items: flex-start;
   gap: var(--space-3);
   min-height: var(--target);
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-4);
   color: var(--ink);
   cursor: pointer;
 }
@@ -196,14 +196,22 @@ a.secondary {
 }
 
 /* Card: surface, lifted off the page by their navy's faint shadow, as the phone's cards are;
-   16 padding; sections 24 apart. */
+   its words 24 from its edge, 16 below 768, as a table's are; sections 32 apart. */
 .card {
   background: var(--surface);
   border: var(--hairline) solid transparent;
   box-shadow: var(--lift);
   border-radius: var(--radius-card);
-  padding: var(--space-4);
-  margin-bottom: var(--space-6);
+  padding: calc(var(--inside) - var(--hairline));
+  margin-bottom: var(--space-8);
+}
+/* What begins and what ends a card stands at its inside: the room a field or a paragraph
+   keeps to the next one is not added there. */
+.card > :first-child {
+  margin-top: 0;
+}
+.card > :last-child {
+  margin-bottom: 0;
 }
 
 /* Empty state: one sentence and one action. */
@@ -243,31 +251,37 @@ a.secondary {
   align-items: center;
 }
 
-/* The page header: the title row on the navy, then the screen's filters and its one action
-   on one row off it. It takes back the page's own padding (shell.module.css, .main), so
-   the title row meets the header's tabs and runs to the screen's edges. */
+/* The page header: the title row on the navy, then the sentence that explains the screen, on
+   the page. It takes back the page's own padding (shell.module.css, .main), so the title row
+   meets the header's tabs and runs to the screen's edges. The screen's filters follow it
+   (.strip, below). */
 .pageHeader {
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--gutter)) var(--space-4);
+  margin: calc(-1 * var(--space-4)) 0 var(--space-4);
 }
-/* The title row: what leads to the screen (a whole line), then the title, what sits beside
-   it and the figures at the right, then the lead (a whole line). What does not fit goes
-   under, whole: below 768 the figures always do. The navy runs past the page's 1280 to the
-   screen's edges, drawn by a shadow the row clips to its own height. */
+/* The title row: what leads to the screen on a line of its own, then the title, what sits
+   beside it and the figures at the right. From 768 up it is one height, or that and the way
+   back's line, on every screen and whatever has been read (below). Below 768 what does not
+   fit goes under, whole, and the figures always do. The navy runs past the page's 1280 to
+   the screen's edges, drawn by a shadow the row clips to its own height. */
 .band {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-6);
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
   min-height: var(--title-row);
   box-sizing: border-box;
+  margin: 0 calc(-1 * var(--gutter));
   padding: var(--space-3) var(--gutter);
   background: var(--brand-navy);
   color: var(--on-action);
   box-shadow: 0 0 0 100vmax var(--brand-navy);
   clip-path: inset(0 -100vmax);
 }
-.whole {
-  flex: 1 0 100%;
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
 }
 /* Never wider than the row: on a narrow screen its buttons wrap rather than push the page
    sideways (Schedule's three steps, Hours' weeks in Spanish). */
@@ -313,6 +327,52 @@ a.secondary {
   min-width: 0;
   flex: 0 1 auto;
 }
+@media (min-width: 768px) {
+  .pageHeader {
+    margin: calc(-1 * var(--space-6)) 0 var(--space-6);
+  }
+  /* The sentence belongs to what stands under it. */
+  .pageHeader:has(> .lead) {
+    margin-bottom: var(--space-4);
+  }
+  /* One line, in the middle of the row's height. A long title takes a second line, which the
+     height holds, and its status stays beside it. */
+  .band {
+    gap: 0;
+    padding: 0 var(--gutter);
+  }
+  .line {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+  .titleRow,
+  .facts,
+  .beside .presets {
+    flex-wrap: nowrap;
+  }
+  .facts {
+    flex: none;
+  }
+  /* Words beside the title take another line before the title does. */
+  .beside {
+    flex: 0 999 auto;
+  }
+  /* The way back is a target of the density's height whose words stand clear of the header;
+     its foot reaches into the title's line, so the row keeps its height and the title stands
+     close under it. */
+  .band:has(> .way) {
+    min-height: calc(var(--title-row) + var(--way-row));
+    padding-top: var(--space-2);
+  }
+  .way {
+    margin-bottom: calc(-1 * var(--space-3));
+  }
+  /* Steps beside a title (Schedule's) keep a filter's sides, so title, steps and the week's
+     two dates share the line. */
+  .band .presets > * {
+    padding: 0 calc(var(--filter) - var(--hairline));
+  }
+}
 /* What holds a control's room while the screen's first read is on its way. */
 .held {
   visibility: hidden;
@@ -328,17 +388,17 @@ a.secondary {
   line-height: var(--text-band-line);
   font-weight: 600;
   overflow-wrap: break-word;
+  text-wrap: balance;
 }
+/* Right under the title row, on the page: the sentence, then what stands with it, each on a
+   line of its own. They scroll away with the page. */
 .lead {
-  margin: 0;
-  max-width: var(--measure);
-  color: var(--on-brand-navy-soft);
-  font-size: var(--text-small);
-  line-height: var(--text-small-line);
+  margin: var(--space-2) 0 0;
+  color: var(--ink-secondary);
 }
-/* A filter group among the header's actions keeps to the left, the buttons to the right. */
-.headerActions .presets {
-  margin: 0 auto 0 0;
+.lead > * {
+  margin: 0;
+  text-wrap: pretty;
 }
 .fact {
   display: flex;
@@ -355,41 +415,87 @@ a.secondary {
   line-height: var(--text-fact-line);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+/* A figure made of words (Schedule's week, two whole dates) is set as a name is while the
+   window is under 1024: at a figure's size it would not share the line with the steps. On
+   the narrowest screens it takes a line for each date. */
+@media (min-width: 768px) and (width < 1024px) {
+  .words {
+    font-size: var(--text-name);
+    line-height: var(--text-name-line);
+  }
+}
+@media (width < 768px) {
+  .words {
+    white-space: normal;
+  }
+}
+
 /* The filters and the actions, off the navy, on one row: the filters at its start, the one
    primary at its end. The primary is red, and red never sits on navy. */
-.headerActions {
+.strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
-  padding: var(--space-4) var(--gutter) 0;
+  margin-bottom: var(--space-4);
+}
+/* A group of filters keeps to the left, the buttons to the right. */
+.strip .presets {
+  margin: 0 auto 0 0;
 }
 /* Narrow, a view's actions share one row and fill it, each as wide as its words ask; one
    that does not fit goes under the other, whole. The one primary comes first, the row's
    whole width, then the filters. From 768 up each keeps its own width. */
-.headerActions > * {
+.strip > * {
   flex: 1 1 auto;
   width: auto;
 }
 @media (width < 768px) {
-  .headerActions > .primary {
+  .strip > .primary {
     order: -1;
     flex-basis: 100%;
   }
 }
-/* A checkbox among a view's actions (Hours' Flagged only) sits in the middle of their row:
-   it has no foot of its own there. */
-.headerActions .check {
-  margin: 0;
-}
+/* From 768 up the row is a strip: it stays under the header while the list scrolls, on the
+   page's own ground from edge to edge of the window, so the main button is always in reach.
+   The ground past the page's 1280, and a pixel over the strip so nothing shows between it
+   and the header at any zoom, is a shadow; a second one is the hairline that parts it from
+   the list, there only while the list goes under it (page-header.tsx). */
 @media (min-width: 768px) {
-  .headerActions > * {
+  .pageHeader:has(+ .strip) {
+    margin-bottom: 0;
+  }
+  .strip {
+    position: sticky;
+    top: var(--pinned-head);
+    z-index: var(--z-strip);
+    min-height: var(--strip);
+    box-sizing: border-box;
+    margin: var(--space-1) calc(-1 * var(--gutter));
+    padding: var(--space-3) var(--gutter);
+    background: var(--canvas);
+    box-shadow: 0 -100vmax 0 100vmax var(--canvas);
+    clip-path: inset(calc(-1 * var(--hairline)) -100vmax calc(-1 * var(--hairline)));
+  }
+  .strip[data-pinned] {
+    box-shadow:
+      0 -100vmax 0 100vmax var(--canvas),
+      0 calc(var(--hairline) - 100vmax) 0 100vmax var(--border);
+  }
+  .strip > * {
     flex: none;
   }
-  .pageHeader {
-    margin: calc(-1 * var(--space-6)) calc(-1 * var(--gutter)) var(--space-6);
+  /* Always in view: taking the focus, a control here scrolls nothing. */
+  .strip :focus-visible {
+    scroll-margin: 0;
+  }
+}
+@media (max-height: 479px) {
+  .strip {
+    position: static;
   }
 }
 
@@ -410,24 +516,44 @@ a.secondary {
   color: var(--ink-secondary);
 }
 
-/* Placeholder rows for a first load (loading-rows.tsx): the list's shape, in the hairline's
-   tone, each a row's height. */
+/* Placeholder rows for a first load (loading-rows.tsx): the list's shape, lifted off the page
+   as the list is, each a row's height, under the names' line where the list will be a
+   table. */
 .loadingRows {
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  box-shadow: var(--lift);
   border-radius: var(--radius-card);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-8);
+}
+.loadingNames {
+  display: none;
+  height: var(--names);
+  box-sizing: border-box;
+  border-bottom: var(--hairline) solid var(--border);
+}
+@container (min-width: 700px) {
+  .loadingNames {
+    display: block;
+  }
 }
 .loadingRow {
   display: flex;
   align-items: center;
   gap: var(--space-4);
   min-height: var(--row);
-  padding: 0 var(--space-4);
+  box-sizing: border-box;
+  padding: 0 var(--inside);
   border-bottom: var(--hairline) solid var(--border);
 }
 .loadingRow:last-child {
   border-bottom: 0;
+}
+@media (width < 1024px) {
+  @container (min-width: 700px) {
+    .loadingTwo .loadingRow {
+      min-height: var(--row-two);
+    }
+  }
 }
 .loadingRow span {
   height: var(--placeholder-bar);
@@ -439,16 +565,53 @@ a.secondary {
   flex-basis: 18%;
 }
 
-/* A group of filters, one of them chosen (Jobs, Invoices, Hours, and Schedule's day tabs):
-   the chosen one in their navy's tint, edged twice in navy, its words in navy and bold, so
-   it is told apart by more than its colour and never looks like the red main button. */
+/* A group of filters, one of them chosen (Jobs, Invoices, Hours, Schedule's view): words, and
+   a box round the chosen one alone. The chosen one's words are wider, being bold: their room
+   is kept in each (`data-word`), so choosing one moves none of the others. A group that
+   chooses nothing (Schedule's steps) keeps its buttons as they are. */
 .presets {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: 0 0 var(--space-4);
 }
+.presets [aria-pressed] {
+  padding: 0 calc(var(--filter) - var(--hairline));
+}
+.presets [aria-pressed]::after {
+  content: attr(data-word);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+.presets [aria-pressed="false"] {
+  background: none;
+  border-color: transparent;
+}
+/* On the navy band (Hours' two weeks) the words are white. */
+.band .presets [aria-pressed="false"] {
+  color: var(--on-action);
+}
+@media (hover: hover) and (pointer: fine) {
+  .presets [aria-pressed="false"]:hover {
+    background: color-mix(in srgb, var(--action-tint) 50%, transparent);
+  }
+  .band .presets [aria-pressed="false"]:hover {
+    background: var(--on-navy-wash);
+  }
+}
+.presets [aria-pressed="false"]:active {
+  background: var(--action-tint);
+}
+.band .presets [aria-pressed="false"]:active {
+  background: var(--on-navy-line);
+}
+/* The chosen one, and Schedule's chosen day: their navy's tint, edged twice in navy, its
+   words in navy and bold, so it is told apart by more than its colour and never looks like
+   the red main button. */
 .pressed[aria-pressed="true"],
 .presets [aria-pressed="true"] {
   background: var(--action-tint);

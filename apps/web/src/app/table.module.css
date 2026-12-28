@@ -1,38 +1,61 @@
-/* The office data table: sticky header, 44 px rows, numbers right aligned, no zebra
-   striping; status words in ink-secondary. A row's record opens in a side panel. Narrow: each
-   row a card — its name on a line of its own, then the other cells as items that wrap
-   whole, an empty one omitted — every stretching control full width, the destructive
-   button never. */
+/* The office data table: rows of one height with a hairline between them and none around,
+   figures right aligned, no zebra striping; status words in ink-secondary. A row's record
+   opens in a side panel. Narrow: each row a card — its name on a line of its own, then the
+   other cells as items that wrap whole, an empty one omitted — every stretching control full
+   width, the destructive button never. */
 .table {
   width: 100%;
-  border-collapse: collapse;
+  /* Each cell keeps its own edge, so the hairline under the names goes with them. */
+  border-collapse: separate;
+  border-spacing: 0;
   background: var(--surface);
   border-radius: var(--radius-card);
   /* Lifted off the page as a card is (controls.module.css). */
   box-shadow: var(--lift);
-  /* A cell's room above and below its words: with the row's hairline it leaves a 24 px
-     badge exactly the row's 40. */
-  --cell-pad: calc(var(--space-2) - var(--hairline));
+  /* A cell's room above and below its words: what makes two lines and the hairline exactly a
+     row of two lines. One line stands in the middle of the lower row. */
+  --cell-pad: calc((var(--row-two) - var(--hairline) - 2 * var(--text-line)) / 2);
 }
-/* A cell that wraps keeps a one-line row's room above and below its words: the padding
-   and a line make the row's 40, and what fills a cell (a link, a button) reaches back into
-   the padding, so a one-line row stays 40. */
+/* The columns stand 12 px from each other's words on either side, and the table's two edges
+   as far from them as a card's do. What fills a cell (a link, a button) reaches back into the
+   room above and below, so a one-line row keeps its height. A cell that takes a second line
+   breaks into two even ones. */
 .table th,
 .table td {
+  --from: var(--space-3);
+  --to: var(--space-3);
   text-align: left;
-  padding: var(--cell-pad) var(--space-3);
+  text-wrap: balance;
+  padding: var(--cell-pad) var(--to) var(--cell-pad) var(--from);
   height: var(--row);
   box-sizing: border-box;
   border-bottom: var(--hairline) solid var(--border);
   vertical-align: middle;
 }
+.table :is(th, td):first-child {
+  --from: var(--inside);
+}
+.table :is(th, td):last-child {
+  --to: var(--inside);
+}
+/* Between rows only: the last one ends the table, in its two lower corners. */
+.table > :last-child > tr:last-child > * {
+  border-bottom: 0;
+}
+.table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: var(--radius-card);
+}
+.table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: var(--radius-card);
+}
 /* A column's name is set as a field's label is, under the size of what it names, and stays
-   on one line: the cells under it wrap instead. The names stay in view, and the rows go
-   under them. */
+   on one line: the cells under it wrap instead. */
 .table thead th {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: var(--z-sticky);
+  height: var(--names);
+  padding-top: 0;
+  padding-bottom: 0;
   background: var(--surface);
   color: var(--ink-secondary);
   font-size: var(--text-label);
@@ -40,24 +63,82 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* The table's two upper corners, drawn over the page's own ground: a row that goes under the
+   names does not show in them. */
+.table thead th:is(:first-child, :last-child) {
+  background: var(--canvas);
+}
+.table thead th:is(:first-child, :last-child)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--surface);
+}
+.table thead th:first-child::before {
+  border-top-left-radius: var(--radius-card);
+}
+.table thead th:last-child::before {
+  border-top-right-radius: var(--radius-card);
+}
+/* Under the strip while the list scrolls (page-header.tsx, `data-pinned`) they are no corner:
+   the table goes on over them. */
+[data-pinned] ~ .table thead th::before {
+  border-radius: 0;
+}
 /* Except over a column of figures, whose cells are a few digits wide: its name takes a
-   second line when the table is short of room (Jobs' two hours columns in Spanish), so the
-   table keeps to its column and the rows to one line. */
+   second line when the table is short of room (Jobs' two hours columns), which the names'
+   height holds, so the table keeps to its column and the rows to one line. */
 .table thead th.number {
   white-space: normal;
 }
-/* A row the keyboard scrolls to stops clear of the names, its ring too, also where they
-   stand on three lines (those two columns at their narrowest). Under a pointer the list
-   stays where it is. */
-.table tbody :is(a, button):focus-visible {
-  scroll-margin-top: calc(2 * var(--row) + var(--space-2));
+/* In a list such a column is as narrow as its figures and the longest part of its name: the
+   room is the names' and the addresses'. */
+.two thead th.number {
+  width: var(--hairline);
 }
+/* The names stay in view under the header and the strip of filters (theme.css), and the rows
+   go under them; not in a low window. */
+@media (min-width: 768px) {
+  .table thead th {
+    position: sticky;
+    top: calc(var(--pinned-head) + var(--pinned-strip));
+  }
+}
+@media (max-height: 479px) {
+  .table thead th {
+    position: relative;
+    top: 0;
+  }
+}
+/* A row the keyboard scrolls to stops clear of all that stays in view over it, and shows
+   whole at the window's foot, one of three or four lines too: what the focus is on may stand
+   in its middle or at its top. Under a pointer the list stays where it is. */
+.table tbody :is(a, button):focus-visible {
+  scroll-margin: calc(
+      var(--pinned-head) + var(--pinned-strip) + var(--pinned-names) + var(--space-8)
+    )
+    0 calc(var(--row-two) + var(--space-4));
+}
+/* A figure, a date, a telephone number and an invoice's number are read whole: they never
+   break. */
 .number {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .table .number {
   text-align: right;
+}
+.table td.number,
+.whole {
+  white-space: nowrap;
+}
+/* So is an email of a usual length in a column of its own: its places to break at are not
+   there (email.tsx). */
+@media (min-width: 1024px) {
+  .email wbr {
+    display: none;
+  }
 }
 .status {
   color: var(--ink-secondary);
@@ -71,13 +152,12 @@
   display: flex;
   width: fit-content;
   align-items: center;
-  /* The row less its hairline, reaching back into the cell's padding: the row stays 40. */
+  box-sizing: border-box;
+  /* The row less its hairline, reaching back into the cell's padding: the row keeps its
+     height, and a name on two lines makes a row of two lines. */
   min-height: calc(var(--row) - var(--hairline));
+  padding: var(--cell-pad) 0;
   margin: calc(-1 * var(--cell-pad)) 0;
-}
-/* Words a column keeps on one line (Jobs' names and customers). */
-.oneLine {
-  white-space: nowrap;
 }
 
 /* A heading over a group of rows, the closing row of totals, and a cell that opens
@@ -91,6 +171,8 @@
 }
 .totals td {
   border-top: var(--rule) solid var(--border);
+}
+.table:has(> tfoot) > tbody:last-of-type > tr:last-child > * {
   border-bottom: 0;
 }
 .cellOpen {
@@ -104,7 +186,7 @@
   min-width: var(--target);
   width: 100%;
   margin: calc(-1 * var(--cell-pad)) 0;
-  padding: var(--space-1) 0;
+  padding: var(--cell-pad) 0;
   border: 0;
   background: none;
   color: inherit;
@@ -116,12 +198,14 @@
   justify-content: flex-end;
 }
 /* A link in a cell other than the row's name (the job an invoice is for) is a full target
-   tall, at every width: the density's 36 in a 40 row, 48 on a stacked row's second line. */
+   tall, at every width: the density's 36 in a row, 48 on a stacked row's second line. */
 .table tr td:not(:first-child) a {
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
   min-height: var(--target);
-  /* Reaching back into the cell's padding, so a 36 px link leaves the row its 40. */
+  /* Reaching back into the cell's padding, as the row's name does. */
+  padding: var(--cell-pad) 0;
   margin: calc(-1 * var(--cell-pad)) 0;
 }
 /* What opens something is drawn so at every width, as a narrow row draws it: underlined,
@@ -130,6 +214,16 @@
 .cellOpen > :first-child {
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
+}
+/* But an act on the row (its Edit) is a word that does something, not one that goes
+   somewhere: navy and semibold, underlined under the pointer alone, as every text action is
+   (controls.module.css). */
+.action .cellOpen {
+  color: var(--action);
+  font-weight: 600;
+}
+.action .cellOpen:not(:hover) > :first-child {
+  text-decoration: none;
 }
 /* A cell with nothing in it that opens all the same (a day nobody recorded): the plus of
    Schedule's empty days, where the figure would stand. */
@@ -141,8 +235,8 @@
 }
 /* A row's name is a link or a button that opens the row, but it is read as the row's name:
    ink and not underlined at rest, navy and underlined under the pointer and with the
-   focus, which also shows its ring. What it opens is told by the row's own hover and the
-   chevron at the row's end (below). */
+   focus. What it opens is told by the row's own hover, by the ring round the whole row and
+   by the chevron at the row's end (below). */
 .table tr td:first-child .cellOpen,
 .table tr td:first-child .rowLink {
   color: var(--ink);
@@ -157,17 +251,32 @@
   text-decoration: underline;
   text-underline-offset: var(--underline-offset);
 }
+/* The focus is the name's, and its ring goes round what it opens, the whole row, inside the
+   row's own edges: nothing beside it is covered and nothing cuts it. A cell that opens its
+   own thing (Edit, a day of the week) keeps a ring of its own. */
+.table tbody tr:has(> td:first-child :is(.cellOpen, .rowLink):focus-visible) {
+  outline: var(--rule) solid var(--action);
+  outline-offset: calc(-1 * var(--rule));
+  border-radius: var(--radius-card);
+}
+.table tr td:first-child :is(.cellOpen, .rowLink):focus-visible {
+  outline: none;
+}
 /* A row that opens something: the palest tint under the pointer, and a chevron at its end
-   that points the way in. Not a table of figures, whose cells each open their own. */
+   that points the way in, clear of the cell's words and of the column's name. Not a table of
+   figures, whose cells each open their own. */
 .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
   background: var(--brand-navy-tint);
+}
+.table:not(.lines):has(tbody td:first-child :is(.cellOpen, .rowLink))
+  :is(th, td):last-child {
+  --to: calc(var(--inside) + var(--chevron) + var(--space-3));
 }
 .table:not(.lines)
   tbody
   tr:has(> td:first-child :is(.cellOpen, .rowLink))
   > td:last-child {
   position: relative;
-  padding-right: calc(var(--space-6) + var(--chevron));
 }
 .table:not(.lines)
   tbody
@@ -175,7 +284,7 @@
   > td:last-child::after {
   content: "";
   position: absolute;
-  right: var(--space-4);
+  right: var(--inside);
   top: 50%;
   width: var(--chevron);
   height: var(--chevron);
@@ -183,28 +292,99 @@
   border-bottom: var(--rule) solid var(--ink-secondary);
   transform: translateY(-50%) rotate(-45deg);
 }
-.scroll {
-  overflow-x: auto;
+/* That last cell lies over the row, ring and all: in the row the keyboard is on, no cell
+   draws a ground or a hairline. */
+.table:not(.lines)
+  tbody
+  tr:has(> td:first-child :is(.cellOpen, .rowLink):focus-visible)
+  > td {
+  border-color: transparent;
+  background: none;
 }
-/* A table of figures by column carries a mark or two in each cell: tighter cells. */
+/* A second fact under the first, small and grey (data-table.tsx, `under`): only while the
+   window is under 1024 px and the rows are a table's. The column of its own is left out
+   then, and so is one whose fact the list can go without; the first's column is named for
+   both. Every row of such a table is a row of two lines, also one with a single fact. */
+.second,
+.forBoth {
+  display: none;
+}
+.second {
+  color: var(--ink-secondary);
+  font-size: var(--text-small);
+  line-height: var(--text-small-line);
+  font-weight: 400;
+}
+/* Where the first fact is missing, the second stands in its place. */
+.second.alone {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+@media (width < 1024px) {
+  @container (min-width: 700px) {
+    .second {
+      display: block;
+    }
+    .forBoth {
+      display: inline;
+    }
+    .forOne,
+    .table :is(th, td).leaves {
+      display: none;
+    }
+    /* A name, and under it a line with a status in it, is as tall as two lines of text. */
+    .two tbody td {
+      --cell-pad: calc(
+        (var(--row-two) - var(--hairline) - var(--text-line) - var(--badge)) / 2
+      );
+      height: var(--row-two);
+    }
+    /* The name's target stops short of the fact under it: the density's height, from the
+       row's upper edge. */
+    .two tr td:first-child :is(.rowLink, .cellOpen) {
+      --foot: calc(var(--target) - var(--text-line) - var(--cell-pad));
+      min-height: 0;
+      padding: var(--cell-pad) 0 var(--foot);
+      margin: calc(-1 * var(--cell-pad)) 0 calc(-1 * var(--foot));
+    }
+    /* A link on the second line (an invoice's job) is a full target, as far over its words
+       as under them, whether they take one line or two. */
+    .table tr td .second a {
+      --reach: calc((var(--target) - var(--text-small-line)) / 2);
+      padding: var(--reach) 0;
+      margin: calc(-1 * var(--reach)) 0;
+    }
+  }
+}
+
+/* A table of figures by column carries a mark or two in each cell: tighter cells, and
+   edges a step nearer until the window is 1200 px wide. */
 .lines th,
 .lines td {
-  padding: 0 var(--space-2);
+  --from: var(--space-2);
+  --to: var(--space-2);
 }
-/* Its cells have no padding above and below to reach back into. */
+/* Its figures have no padding above and below to reach back into; the names keep theirs. */
+.lines td:not(:first-child) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .lines .cellOpen,
 .lines .rowLink,
 .lines tr td:not(:first-child) a {
+  padding: var(--space-1) 0;
   margin: 0;
 }
-/* The week's columns. The name keeps room for its own; each day and the total start from one
-   width, so what marks a day holds hardly moves a column. Where the page is too narrow for
-   that, each is as wide as its head and its widest cell. */
+/* The week's columns. The names keep a share of the table, so a long one has more room the
+   wider the window is; each day and the total start from one width, so what marks a day holds
+   hardly moves a column. Where the page is too narrow for that, each is as wide as its head
+   and its widest cell. */
 .lines {
   table-layout: auto;
 }
 .lines thead th:first-child {
-  width: var(--figure-column);
+  width: 22%;
 }
 .lines thead th:not(:first-child) {
   width: var(--action-column);
@@ -214,7 +394,22 @@
    its day, and a figure is never parted from its unit. */
 .lines th:not(:first-child),
 .lines td:not(:first-child) {
-  padding: 0 var(--space-1);
+  --from: var(--space-1);
+  --to: var(--space-1);
+}
+.lines :is(th, td):first-child {
+  --from: var(--space-4);
+}
+.lines :is(th, td):last-child {
+  --to: var(--space-4);
+}
+@media (min-width: 1200px) {
+  .lines :is(th, td):first-child {
+    --from: var(--inside);
+  }
+  .lines :is(th, td):last-child {
+    --to: var(--inside);
+  }
 }
 .lines thead th,
 .lines td:not(:first-child) {
@@ -222,25 +417,56 @@
 }
 /* One line, the row's height: the figure at the cell's right edge, first in the markup and
    last on the line, and the day's marks before it, so figures line up down a column
-   whatever a day carries. */
+   whatever a day carries. Only where the week has no more room does a mark go under its
+   figure, at the same edge. */
 .lines .cellOpen {
-  flex-direction: row-reverse;
-  flex-wrap: nowrap;
+  flex-flow: row-reverse wrap;
   justify-content: flex-start;
   align-items: center;
   gap: var(--space-1);
+}
+/* The box a week stands in, which is what is lifted off the page. A week that fits has its
+   names in view as every table has. One whose days outgrow the column all the same (a very
+   long name, large type) scrolls sideways in its box (data-table.tsx, `data-over`): its people
+   stay at the left, and the days' names go with the box. */
+@container (min-width: 700px) {
+  .scroll {
+    overflow-x: clip;
+    border-radius: var(--radius-card);
+    box-shadow: var(--lift);
+  }
+  .scroll .table {
+    box-shadow: none;
+  }
+  .scroll[data-over] {
+    --pinned-names: 0px;
+    overflow-x: auto;
+  }
+  .scroll[data-over] .table thead th {
+    top: 0;
+  }
+  .scroll[data-over] .table tr > :first-child {
+    position: sticky;
+    left: 0;
+  }
+  .scroll[data-over] .table tr > td:first-child {
+    background: var(--surface);
+  }
+  .scroll[data-over] .table thead th:first-child {
+    z-index: calc(var(--z-sticky) + 1);
+  }
 }
 .cellOpen:hover {
   color: var(--action);
 }
 
-/* Inside an editor: sections 24 apart, and the footer where a destructive button stands last
+/* Inside an editor: sections 32 apart, and the footer where a destructive button stands last
    and alone, one hairline above it. */
 .section h3 {
   margin: 0 0 var(--space-3);
 }
 .section + .section {
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
 }
 .footer {
   margin-top: var(--space-4);
@@ -260,11 +486,10 @@
   display: none;
 }
 
-/* Rows the narrow way whenever the content column is under 720 px: every
-   narrow viewport, and a wide one whose table would not fit beside the navigation. A container
-   query cannot read a custom property either, so 720 is written here and nowhere else. The
-   cells flow as one line of text after the row's name. */
-@container (max-width: 719px) {
+/* Rows the narrow way whenever the table's own column is under 700 px: a phone, a small
+   window, and a 768 px one whose scrollbar takes room of its own. The cells flow as one line
+   of text after the row's name. */
+@container (max-width: 699px) {
   .table,
   .table thead,
   .table tbody,
@@ -346,9 +571,9 @@
     display: block;
   }
   .table tfoot tr {
+    margin-top: var(--space-4);
     background: var(--surface);
-    border: var(--hairline) solid var(--border);
-    border-top: var(--rule) solid var(--border);
+    box-shadow: var(--lift);
     border-radius: var(--radius-card);
     padding: var(--space-3) var(--space-4);
   }
@@ -361,6 +586,7 @@
     padding: var(--space-3) 0;
   }
   .table tr td:not(:first-child) a {
+    padding: 0;
     margin: 0;
   }
   /* A row's name that opens its record is set as Jobs' name link is: the link's color, and
@@ -393,7 +619,6 @@
     tr:has(> td:first-child :is(.cellOpen, .rowLink))
     > td:last-child {
     position: static;
-    padding-right: 0;
   }
   /* The name above a second line's link stops at its own line, so the two never overlap. */
   .table tr td:first-child .rowLink,

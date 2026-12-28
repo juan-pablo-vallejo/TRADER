@@ -1,6 +1,7 @@
 // A Tab walk over a page, for the gates (screens.local.ts) and the sweep (sweep.shots.ts):
 // each stop until the walk leaves the page or comes round again, and whether it draws a
-// ring and comes after the stop before it in the document.
+// ring, its own or round the table row it names, and comes after the stop before it in the
+// document.
 import type { Page } from "@playwright/test";
 
 // Each Tab stop until the walk leaves the page: whether it draws a ring, and whether it
@@ -24,10 +25,15 @@ export async function tabWalk(page: Page): Promise<string[]> {
         last === undefined ||
         (last.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       w.__stops.push(el);
-      const style = getComputedStyle(el);
+      const outlined = (drawn: Element | null) => {
+        if (drawn === null) return false;
+        const { outlineStyle, outlineWidth } = getComputedStyle(drawn);
+        return outlineStyle !== "none" && parseFloat(outlineWidth) > 0;
+      };
       const ring =
-        (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) ||
-        style.boxShadow !== "none";
+        outlined(el) ||
+        outlined(el.closest("tr")) ||
+        getComputedStyle(el).boxShadow !== "none";
       const name =
         el.getAttribute("aria-label") ??
         (el.textContent ?? "").trim().slice(0, 40) ??

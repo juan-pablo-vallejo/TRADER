@@ -57,11 +57,28 @@
   --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
+  --space-8: 32px;
   --radius-card: 8px;
   --radius-primary: 12px;
   --hairline: 1px;
   --wide: 1280px;
   --header: 56px;
+  /* What stays in view while a list scrolls, three strips one under the other: the header
+     with the hairline under it; the page's filters and its one main button; the names of the
+     list's columns. */
+  --head: calc(var(--header) + var(--hairline));
+  --strip: 60px;
+  --names: 40px;
+  /* How much of each stands over the page: the header alone in a narrow window, all
+     three from 768 px up, none in a low one (below). The second is counted by the page that
+     has such a strip (shell.module.css). What the keyboard brings into view stops under
+     their sum. */
+  --pinned-head: var(--head);
+  --pinned-strip: 0px;
+  --pinned-names: 0px;
+  /* A table's row, and one that holds two lines. */
+  --row: 48px;
+  --row-two: 64px;
   /* A change of state eases in this long, and not at all under reduced motion; what a press
      turns on is there at once (both below). */
   --move: 90ms;
@@ -86,11 +103,12 @@
      shadow. */
   --lift: 0 4px 12px rgb(20 0 100 / 8%);
   /* The office's navy block: the header's row of tabs (--header), then the screen's title
-     row under a hairline of white at low opacity, its figures at the right; the search
-     drawn as a field on the navy, a white wash over it; the most the company's name takes
-     beside the tabs before it shortens; and the page's side padding (16 narrow, 32 wide,
-     below). */
+     row under a hairline of white at low opacity, its figures at the right, taller by one
+     line where a way back or two tabs stand over the title; the search drawn as a field on
+     the navy, a white wash over it; the most the company's name takes beside the tabs before
+     it shortens; and the page's side padding (16 narrow, 32 wide, below). */
   --title-row: 76px;
+  --way-row: 28px;
   --on-navy-line: color-mix(in srgb, var(--on-action) 16%, transparent);
   --on-navy-wash: color-mix(in srgb, var(--on-action) 10%, transparent);
   --search-field: 15rem;
@@ -104,17 +122,16 @@
   --text-fact-line: 30px;
   --text-band: 30px;
   --text-band-line: 36px;
-  /* The longest line a sentence runs to before it wraps. */
-  --measure: 72ch;
-  /* The narrowest a line of words takes before its neighbour wraps under it (Today), and
-     Schedule's column of names. */
+  /* The narrowest a line of words takes before its neighbour wraps under it (Today),
+     Schedule's column of names, and the least a customer's name keeps beside a job's. */
   --line-min: 12rem;
   --name-column: 9.5rem;
+  --customer-min: 7rem;
   /* The office's fixed measures: a rule or an outline two hairlines strong, a link's
      underline set off from its words, the place a thing out of sight is put, a
      disclosure's chevron, a checkbox's box, a placeholder bar, a status badge's height and
      type, a stacked row's type, and the widths of the logo, a side panel, a menu, a dialog,
-     the toast and the columns of figures, actions and keys. */
+     the toast and the columns of actions and keys. */
   --rule: 2px;
   --underline-offset: 3px;
   --away: -9999px;
@@ -143,7 +160,6 @@
   --kind-min: 5.5rem;
   --toast: 28rem;
   --toast-min: 14rem;
-  --figure-column: 8.5rem;
   --action-column: 6rem;
   --keys-column: 7rem;
   --status-column: 32rem;
@@ -163,16 +179,22 @@
   --reading-target: 48px;
   --totals: 24rem;
   --form-width: 44rem;
-  /* Stacking, lowest first: a sticky heading, a menu, the toast. A modal dialog is above
-     them all, in the browser's top layer. */
+  /* Stacking, lowest first: a sticky heading, the filters' strip, the header, a menu, the
+     toast. A modal dialog is above them all, in the browser's top layer. */
   --z-sticky: 1;
+  --z-strip: 2;
+  --z-header: 3;
   --z-menu: 10;
   --z-toast: 60;
 
   /* Density, narrow: a phone in a hand. 17 px text, 48 px targets. */
   --target: 48px;
-  --row: 48px;
   --primary-size: 56px;
+  /* A card's inside, a filter's two sides, and a line of Schedule's grid: a day's name, a
+     shift's card, the plus of a day. */
+  --inside: var(--space-4);
+  --filter: 5px;
+  --day-line: 48px;
   --text: 17px;
   --text-line: 24px;
   --text-small: 15px;
@@ -189,16 +211,23 @@
   --text-name-line: 26px;
 }
 
-/* The one breakpoint: 768 px. Below it the office is narrow: one column, navigation in a
-   menu, table rows stacked. At or above it, wide: a laptop, so 15 px text, 40 px table
-   rows and 36 px controls. A media query cannot read a custom property, so each module
-   writes `(min-width: 768px)`; the sizes themselves change here and nowhere else. */
+/* The widths a window is asked, and no others (test/styles.test.ts). 768 px: below it the
+   office is narrow, one column with its navigation in a menu; from it wide, a laptop, so
+   15 px text and 36 px controls. 1,024 px: from it each fact of a list has a column of its
+   own, and Hours' dates share one row with their controls; under it a second fact stands
+   under the first. 1,200 px: from it the week of Hours has a table's full edges. A list's own
+   column is asked one width, 700 px: a table from it, cards under it. A query cannot read a
+   custom property, so each module writes the number; the sizes themselves change here and
+   nowhere else. */
 @media (min-width: 768px) {
   :root {
     --gutter: 32px;
+    --pinned-names: var(--names);
     --target: 36px;
-    --row: 40px;
     --primary-size: 36px;
+    --inside: var(--space-6);
+    --filter: 10px;
+    --day-line: 40px;
     --text: 15px;
     --text-line: 22px;
     --text-small: 13px;
@@ -207,6 +236,19 @@
     --text-label-line: 18px;
     --text-name: 17px;
     --text-name-line: 24px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --filter: 12px;
+  }
+}
+/* A window under 480 px high (a phone on its side, a laptop at a large zoom) has no room for
+   strips: nothing is pinned in it, and the page scrolls whole. */
+@media (max-height: 479px) {
+  :root {
+    --pinned-head: 0px;
+    --pinned-names: 0px;
   }
 }
 

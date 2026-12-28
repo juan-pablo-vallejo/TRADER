@@ -2,10 +2,11 @@
 
 // The header's one row, and what gives way in it when it is short of room (header-view.ts).
 // From 768 px up the row is measured as it stands: each fold is put on it in turn, and the
-// first under which nothing runs past its edge stays. It is measured again when the window
-// changes width, when the fonts arrive, and when what the row holds changes (the person's
-// name arriving, the other language). Below 768 the row is the narrow one (the menu, the
-// logo, the search's icon, the first name) and nothing is measured.
+// first under which nothing runs into its side padding stays, so the row ends where the page
+// under it does. It is measured again when the window changes width, when the fonts arrive,
+// and when what the row holds changes (the person's name arriving, the other language).
+// Below 768 the row is the narrow one (the menu, the logo, the search's icon, the first
+// name) and nothing is measured.
 //
 // Until the page is the browser's nothing is measured: the company's and the person's
 // names shorten with an ellipsis instead, and the row clips what it cannot hold, so the
@@ -35,9 +36,11 @@ export function HeaderRow({ children }: { children: ReactNode }) {
         mark(row, FOLDS[0]);
         return;
       }
+      const end = (of: Element) => of.getBoundingClientRect().right;
+      const edge = end(row) - parseFloat(getComputedStyle(row).paddingRight);
       const chosen = foldFor((fold) => {
         mark(row, fold);
-        return row.scrollWidth <= row.clientWidth;
+        return [...row.children].every((held) => end(held) <= edge + 0.5);
       });
       mark(row, chosen);
     };

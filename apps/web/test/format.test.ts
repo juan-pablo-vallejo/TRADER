@@ -157,9 +157,29 @@ describe("a time of day and a day", () => {
   });
 
   it("reads a day by kind: worked, due, a column", () => {
-    expect(english.weekDay("2026-11-16")).toBe("Mon, Nov 16");
-    expect(english.day("2026-11-16")).toBe("Nov 16, 2026");
-    expect(english.weekColumn("2026-11-16")).toBe("Mon 16");
+    expect(plain(english.weekDay("2026-11-16"))).toBe("Mon, Nov 16");
+    expect(plain(english.day("2026-11-16"))).toBe("Nov 16, 2026");
+    expect(plain(english.weekColumn("2026-11-16"))).toBe("Mon 16");
+  });
+
+  it("has no space a line can break at, whatever it says, in both languages", () => {
+    for (const f of [english, spanish]) {
+      for (const said of [
+        f.day("2026-11-16"),
+        f.dayOf(at, "America/New_York"),
+        f.weekDay("2026-11-16"),
+        f.weekColumn("2026-11-16"),
+        f.stamp(at, "America/New_York"),
+        f.clock(at, "America/New_York"),
+        f.wall("14:30"),
+        f.span("07:00", "15:30"),
+      ]) {
+        expect(said).not.toContain(" ");
+      }
+    }
+    for (const t of [en, es]) {
+      expect(t.hoursValue("40.00")).not.toContain(" ");
+    }
   });
 });
 
@@ -181,8 +201,8 @@ describe("the day of an instant", () => {
     // 8:30 in the evening of the 13th in New York, already the 14th in UTC.
     const at = new Date(Date.UTC(2026, 11, 14, 1, 30));
     const english = formatters("en", en);
-    expect(english.dayOf(at, "America/New_York")).toBe("Dec 13, 2026");
-    expect(english.dayOf(at, "UTC")).toBe("Dec 14, 2026");
+    expect(plain(english.dayOf(at, "America/New_York"))).toBe("Dec 13, 2026");
+    expect(plain(english.dayOf(at, "UTC"))).toBe("Dec 14, 2026");
   });
 });
 

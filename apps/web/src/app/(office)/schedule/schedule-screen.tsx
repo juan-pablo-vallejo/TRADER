@@ -453,6 +453,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
         label: s.week,
         value: s.weekOf(f.day(shownFrom), f.day(addDays(shownFrom, 6))),
         live: true,
+        words: true,
       }}
       beside={
         <div className={controls.presets}>
@@ -540,6 +541,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
                 key={v}
                 type="button"
                 className={controls.secondary}
+                data-word={v === "employee" ? s.byPerson : s.byJobsite}
                 aria-pressed={view === v}
                 onClick={() => setFilters({ view: v })}
               >

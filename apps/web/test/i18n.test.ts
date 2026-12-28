@@ -235,10 +235,10 @@ describe("dates and money in each language", () => {
   const inEnglish = formatters("en", en);
   const inSpanish = formatters("es", es);
 
-  it("write a day in the language", () => {
-    expect(inEnglish.day("2026-11-16")).toBe("Nov 16, 2026");
-    expect(inSpanish.day("2026-11-16")).toMatch(/16 .*nov.* 2026/);
-    expect(inEnglish.weekDay("2026-11-16")).toBe("Mon, Nov 16");
+  it("write a day in the language, its parts on one line", () => {
+    expect(inEnglish.day("2026-11-16")).toBe("Nov\u00a016,\u00a02026");
+    expect(inSpanish.day("2026-11-16")).toMatch(/16\s.*nov.*\s2026/);
+    expect(inEnglish.weekDay("2026-11-16")).toBe("Mon,\u00a0Nov\u00a016");
     expect(inSpanish.weekDay("2026-11-16")).toMatch(/^lun/);
   });
 
@@ -249,7 +249,8 @@ describe("dates and money in each language", () => {
   });
 
   it("write a length of time from the catalog", () => {
-    expect(inEnglish.duration(7 * 3_600_000 + 5 * 60_000)).toBe("7 h 05 min");
-    expect(inSpanish.duration(7 * 3_600_000 + 5 * 60_000)).toBe("7 h 05 min");
+    const length = "7\u00a0h 05\u00a0min";
+    expect(inEnglish.duration(7 * 3_600_000 + 5 * 60_000)).toBe(length);
+    expect(inSpanish.duration(7 * 3_600_000 + 5 * 60_000)).toBe(length);
   });
 });

@@ -3,9 +3,11 @@
 // heading, a closing row may hold totals, and a cell may open something. Still a native
 // `<table>`, so a screen reader reads rows and columns, and still table.module.css, whose
 // container query stacks a row into a card when the column is narrow: a cell's
-// `data-label` is what names it there.
+// `data-label` is what names it there. Between the two, in a window under 1,024 px, a second
+// fact may stand under a first (`under`): it is drawn in both places, and the styles show
+// one, so nothing here waits to learn how wide the window is.
 // A row the person's own write just added fades in (use-fresh-rows.ts).
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { EmptyState } from "./empty-state";
 import { LoadingRows } from "./loading-rows";
@@ -31,6 +33,13 @@ export type Column<Row> = {
   // nothing for this row. A cell with no words in it (`cell` gives "") that opens all the same
   // is drawn as a plus.
   open?: (row: Row) => { label: string; onOpen: () => void } | null;
+  // Where this fact stands in a window under 1,024 px, which has no room for a column of its
+  // own: under another column's, which is then named for both. `cell` is what is drawn there,
+  // where it must say more than under its own name ("Due Dec 24, 2026").
+  under?: { column: string; named: string; cell?: (row: Row) => ReactNode };
+  // A fact the table does without in such a window (the day an invoice was issued, the
+  // status of jobs that all have the one asked for).
+  wideOnly?: boolean;
   // A row's act (its Edit): on a line of its own, a full target tall, in a narrow row.
   action?: boolean;
   // Named by its column in a narrow row, as a figure is: "WhatsApp (401) 555-0104".
@@ -84,7 +93,7 @@ export function DataTable<Row>({
   // The empty state is a drawn list with no rows: the first row added to it is new.
   useFreshRows(list, failed !== undefined || loading || busy ? null : rows.map(rowKey));
   if (failed !== undefined) return <>{failed}</>;
-  if (loading) return <LoadingRows />;
+  if (loading) return <LoadingRows names />;
   if (rows.length === 0) return <EmptyState text={empty} action={emptyAction} />;
 
   const groups: { key: string; heading: ReactNode | null; rows: Row[] }[] = [];
@@ -100,12 +109,22 @@ export function DataTable<Row>({
       });
   }
   const hasTotals = columns.some((c) => c.total !== undefined);
+  const twoFacts = columns.some((c) => c.under !== undefined);
+  // The column whose fact stands under this one's.
+  const secondOf = (key: string) => columns.find((c) => c.under?.column === key);
+  const leaves = (c: Column<Row>) =>
+    c.under !== undefined || c.wideOnly === true ? table.leaves : "";
 
   const drawn = (
     // `data-keys`: the arrow keys and J and K move through these rows (keyboard-rows.tsx).
     <table
       ref={list}
-      className={[table.table, lines ? table.lines : "", className ?? ""]
+      className={[
+        table.table,
+        lines ? table.lines : "",
+        twoFacts ? table.two : "",
+        className ?? "",
+      ]
         .join(" ")
         .trim()}
       aria-busy={busy || undefined}
@@ -114,15 +133,28 @@ export function DataTable<Row>({
       <caption className="visually-hidden">{caption}</caption>
       <thead>
         <tr>
-          {columns.map((c) => (
-            <th key={c.key} scope="col" className={c.number ? table.number : undefined}>
-              {c.hiddenHeader ? (
-                <span className="visually-hidden">{c.header}</span>
-              ) : (
-                c.header
-              )}
-            </th>
-          ))}
+          {columns.map((c) => {
+            const both = secondOf(c.key)?.under?.named;
+            return (
+              <th
+                key={c.key}
+                scope="col"
+                data-key={c.key}
+                className={[c.number ? table.number : "", leaves(c)].join(" ").trim()}
+              >
+                {c.hiddenHeader ? (
+                  <span className="visually-hidden">{c.header}</span>
+                ) : both === undefined ? (
+                  c.header
+                ) : (
+                  <>
+                    <span className={table.forOne}>{c.header}</span>
+                    <span className={table.forBoth}>{both}</span>
+                  </>
+                )}
+              </th>
+            );
+          })}
         </tr>
       </thead>
       {groups.map((group) => (
@@ -139,6 +171,7 @@ export function DataTable<Row>({
               {columns.map((c, index) => {
                 const opens = c.open?.(row) ?? null;
                 const content = c.cell(row);
+                const second = secondOf(c.key);
                 return (
                   <td
                     key={c.key}
@@ -152,6 +185,7 @@ export function DataTable<Row>({
                       c.number ? table.number : "",
                       c.action ? table.action : "",
                       c.labeled ? table.labeled : "",
+                      leaves(c),
                       index === 0 ? "body-strong" : "",
                     ]
                       .join(" ")
@@ -197,6 +231,14 @@ export function DataTable<Row>({
                         )}
                       </button>
                     )}
+                    {/* Beside what opens the row, never in it: its name stays the row's. */}
+                    {second !== undefined && second.empty?.(row) !== true && (
+                      <div
+                        className={`${table.second} ${c.empty?.(row) ? table.alone : ""}`}
+                      >
+                        {(second.under?.cell ?? second.cell)(row)}
+                      </div>
+                    )}
                   </td>
                 );
               })}
@@ -223,14 +265,29 @@ export function DataTable<Row>({
       )}
     </table>
   );
-  // Many columns of figures can be wider than the column they stand in before the row
-  // stacks: then the table scrolls inside its own box, reachable by keyboard, and the page
-  // itself never scrolls sideways.
-  return lines ? (
-    <div className={table.scroll} role="region" aria-label={caption} tabIndex={0}>
-      {drawn}
+  return lines ? <Box label={caption}>{drawn}</Box> : drawn;
+}
+
+// Many columns of figures can be wider than the column they stand in before the row stacks:
+// then the table scrolls inside its own box, reachable by keyboard, and the page itself never
+// scrolls sideways. `data-over` says that it is wider: only then is it a box that scrolls,
+// and its columns' names go with it (table.module.css, .scroll).
+function Box({ label, children }: { label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const room = box.current;
+    const held = room?.querySelector("table");
+    if (room === null || held === null || held === undefined) return;
+    const sized = new ResizeObserver(() =>
+      room.toggleAttribute("data-over", held.offsetWidth > room.clientWidth),
+    );
+    sized.observe(room);
+    sized.observe(held);
+    return () => sized.disconnect();
+  }, []);
+  return (
+    <div ref={box} className={table.scroll} role="region" aria-label={label} tabIndex={0}>
+      {children}
     </div>
-  ) : (
-    drawn
   );
 }

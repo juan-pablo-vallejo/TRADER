@@ -154,7 +154,7 @@
 .headChat {
   display: none;
   align-items: center;
-  min-height: var(--row);
+  min-height: var(--home-call);
   padding: 0 var(--space-2);
   font-weight: 600;
   text-decoration: none;

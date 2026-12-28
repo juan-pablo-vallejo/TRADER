@@ -88,6 +88,9 @@ export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void>
       .catch(() => undefined);
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  // From its top: the header stays in view wherever the page was scrolled to, and a picture
+  // of the whole page would show it there, over what it lies on.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await noBadge(page);
 }
 

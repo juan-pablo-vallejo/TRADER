@@ -41,6 +41,7 @@ import { FlagCount, FlagWords, StatusBadge, ToneIcon } from "../../status-badge"
 import { toHeading } from "../../toast";
 import { useTRPC } from "../../trpc";
 import { useInstant } from "../../now";
+import { useCompanyZone } from "../../use-company-zone";
 import { useAsked, useUrlFilters } from "../../use-url-filters";
 import { DayPanel, type Told } from "./day-panel";
 import {
@@ -204,6 +205,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             <button
               type="button"
               className={controls.secondary}
+              data-word={t.week.thisWeek}
               aria-pressed={preset === "this"}
               onClick={() => choose("this")}
             >
@@ -212,6 +214,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             <button
               type="button"
               className={controls.secondary}
+              data-word={t.week.lastWeek}
               aria-pressed={preset === "last"}
               onClick={() => choose("last")}
             >
@@ -243,9 +246,9 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
       {[...drawn, null].map((line, place) => (
         <Note key={place} text={line?.text ?? null} tone={line?.tone} />
       ))}
-      {/* One row from 768 up: the dates, Show, Flagged only, and the screen's main button,
-          Export for payroll, at its end. What stands beside a field starts a label's
-          height down, so every control is on the inputs' line. */}
+      {/* One row from 1,024 px up, two from 768: the dates, Show, Flagged only, and the
+          screen's main button, Export for payroll, at its end. What stands beside a field
+          starts a label's height down, so every control is on the inputs' line. */}
       <form
         aria-label={t.week.dates}
         className={`${controls.card} ${styles.lookup}`}
@@ -369,6 +372,8 @@ function Shown({
 }) {
   const { t, f, language } = useStrings();
   const { at } = useInstant();
+  // Known before the hours are, so the sentence over them is whole from the first draw.
+  const zone = useCompanyZone();
   const answer = read.data;
   const busy = read.isPlaceholderData;
   const inTable = failed ? <></> : undefined;
@@ -458,6 +463,10 @@ function Shown({
   const sumOf = (answer: Hours, id: string) =>
     answer.workers.find((w) => w.worker.id === id)?.hundredths ?? 0;
   const named = answer?.people.find((p) => p.id === person);
+  const sum =
+    answer === undefined || answer.cells.length === 0
+      ? null
+      : t.reconTotal(hours(answer.totals.hundredths));
 
   // What has the focus here may go with the figures it was about: the line of a clock-out
   // that has come, the row of a voided time, Show everyone once everyone shows. The page's
@@ -479,14 +488,22 @@ function Shown({
         focused.current = null;
       }}
     >
-      <p className={`secondary ${styles.line}`}>
-        {said}
-        {" · "}
-        {/* The zone as a person says it, its id beside it (format.ts, zoneName). */}
-        {answer !== undefined && `${t.workDatesIn(zoneName(answer.timezone, language))} `}
-        {!isWeek(range) && `${t.reconFlags} `}
-        {t.reconRules}
-      </p>
+      <div className={styles.over}>
+        <p className={`secondary ${styles.line}`}>
+          {said}
+          {" · "}
+          {/* The zone as a person says it, its id beside it (format.ts, zoneName). */}
+          {t.workDatesIn(zoneName(answer?.timezone ?? zone, language))}{" "}
+          {!isWeek(range) && `${t.reconFlags} `}
+          {t.reconRules}
+        </p>
+        <p
+          className={`body-strong ${styles.total}`}
+          aria-hidden={sum === null || undefined}
+        >
+          {sum ?? "\u00a0"}
+        </p>
+      </div>
       {person !== null && (
         <p className={`body ${styles.only}`}>
           {named !== undefined && <span>{t.onlyPerson(named.name)}</span>}
@@ -498,11 +515,6 @@ function Shown({
       <RefreshFailed reads={[read]} />
       {answer !== undefined && (
         <OpenStrip cells={stillOpen(answer)} today={today} onOpen={onOpen} />
-      )}
-      {answer !== undefined && answer.cells.length > 0 && (
-        <p className={`body-strong ${styles.total}`}>
-          {t.reconTotal(hours(answer.totals.hundredths))}
-        </p>
       )}
       {isWeek(range) ? (
         <DataTable

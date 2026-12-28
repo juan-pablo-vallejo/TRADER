@@ -2,7 +2,7 @@
    The data table itself is table.module.css. */
 .formGrid {
   display: grid;
-  gap: 0 var(--space-3);
+  gap: 0 var(--space-4);
 }
 .notes {
   min-height: calc(2 * var(--target));
@@ -17,9 +17,4 @@
   .formGrid .wide {
     grid-column: 1 / -1;
   }
-}
-
-/* A phone number never breaks at its hyphen. */
-.phone {
-  white-space: nowrap;
 }

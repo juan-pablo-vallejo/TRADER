@@ -602,7 +602,8 @@ function DraftEditor({
                       aria-describedby={marks}
                       onClick={() =>
                         add({
-                          description: label,
+                          // As a typed line is stored: with plain spaces.
+                          description: label.replaceAll(HELD, " "),
                           quantity: l.quantity,
                           unit: "h",
                           workDate: l.workDate,
@@ -1508,7 +1509,7 @@ export function InvoiceScreen({
   if (read.isPending) {
     return (
       <>
-        {back}
+        <PageHeader above={back} />
         <LoadingRows rows={6} />
       </>
     );
@@ -1516,7 +1517,7 @@ export function InvoiceScreen({
   if (blocking([read]) !== undefined || read.data === undefined) {
     return (
       <>
-        {back}
+        <PageHeader above={back} />
         {codeOf(read.error) === "FORBIDDEN" ? (
           <EmptyState text={s.gone} />
         ) : (
@@ -1574,18 +1575,18 @@ export function InvoiceScreen({
             )}
           </>
         }
+        beneath={
+          <>
+            {invoice.issuedAt !== null && invoice.issuedBy !== null && (
+              <p>{s.issuedBy(invoice.issuedBy, f.stamp(invoice.issuedAt, zone))}</p>
+            )}
+            {invoice.voidedAt !== null && invoice.voidedBy !== null && (
+              <p>{s.voidedBy(invoice.voidedBy, f.stamp(invoice.voidedAt, zone))}</p>
+            )}
+          </>
+        }
       />
       <RefreshFailed reads={[read]} />
-      {invoice.issuedAt !== null && invoice.issuedBy !== null && (
-        <p className={`secondary ${styles.meta}`}>
-          {s.issuedBy(invoice.issuedBy, f.stamp(invoice.issuedAt, zone))}
-        </p>
-      )}
-      {invoice.voidedAt !== null && invoice.voidedBy !== null && (
-        <p className={`secondary ${styles.meta}`}>
-          {s.voidedBy(invoice.voidedBy, f.stamp(invoice.voidedAt, zone))}
-        </p>
-      )}
       <div ref={saidAt} tabIndex={-1} className={styles.said}>
         <Note text={said} tone="saved" />
       </div>

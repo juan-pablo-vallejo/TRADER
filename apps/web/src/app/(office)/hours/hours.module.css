@@ -1,8 +1,12 @@
 /* The Hours screen's own layout: the range form, the lines above the hours, and
    the gaps between one person and the next. The tables themselves are table.module.css. */
+/* The dates' card is the page's row of controls: 16 inside at every width, and as far over
+   what it shows as a strip of filters is, so the week starts as high as it can. */
 .lookup {
+  --inside: var(--space-4);
   display: grid;
-  gap: 0 var(--space-3);
+  gap: 0 var(--space-4);
+  margin-bottom: var(--space-4);
 }
 /* What shares the dates' row: a button or the check, under a spacer the height of a
    field's label from 768 up, so it stands on the inputs' line. */
@@ -10,7 +14,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 .beside > label {
   margin-bottom: 0;
@@ -18,9 +22,20 @@
 .spacer {
   display: none;
 }
+/* What the hours are of, and what they come to: beside each other from 768 up, where the
+   figure's place is kept before it comes and over days that have none, so the table under
+   it never moves. */
+.over {
+  display: grid;
+  gap: var(--space-2) var(--space-6);
+  margin-bottom: var(--space-4);
+}
+.over > p {
+  margin: 0;
+}
 .line {
-  margin: 0 0 var(--space-4);
   color: var(--ink-secondary);
+  text-wrap: pretty;
 }
 /* The line under the week: what its marks say. */
 .under {
@@ -29,8 +44,12 @@
 }
 
 .total {
-  margin: 0 0 var(--space-4);
   font-variant-numeric: tabular-nums;
+}
+@media (width < 768px) {
+  .total[aria-hidden] {
+    display: none;
+  }
 }
 .person {
   margin: var(--space-4) 0 0;
@@ -49,11 +68,39 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto auto;
     align-items: start;
   }
+  /* One row: the card's own inside is all that stands under it. */
+  .lookup > div {
+    margin-bottom: 0;
+  }
   .spacer {
     display: block;
   }
   .beside > button {
     width: auto;
+  }
+  .over {
+    grid-template-columns: minmax(0, 1fr) minmax(var(--line-min), max-content);
+    align-items: baseline;
+    margin-bottom: var(--space-2);
+  }
+  .total {
+    line-height: var(--text-small-line);
+    text-align: right;
+  }
+}
+/* Under 1024 one row cannot hold two dates read whole and three controls: the dates and
+   their Show, then the check and the main button at the two ends of a second row. */
+@media (min-width: 768px) and (width < 1024px) {
+  .lookup {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    row-gap: var(--space-4);
+  }
+  .lookup > .beside:nth-last-child(-n + 2) > .spacer {
+    display: none;
+  }
+  .lookup > .beside:last-child {
+    grid-column: 2 / -1;
+    justify-self: end;
   }
 }
 

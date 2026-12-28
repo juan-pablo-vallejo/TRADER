@@ -21,7 +21,7 @@ function rule(css: string, selector: string, from = ""): string {
   if (at === -1) return "";
   return css.slice(at, css.indexOf("}", at));
 }
-const NARROW = "@container (max-width: 719px)";
+const NARROW = "@container (max-width: 699px)";
 
 const valid = {
   valueMissing: false,

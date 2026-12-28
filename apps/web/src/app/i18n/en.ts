@@ -974,8 +974,8 @@ export const en = {
     added: (name: string) => `${name} added.`,
     newCustomer: "+ A new customer",
     newCustomerName: "New customer's name",
-    hoursWeek: "Hours this week",
-    hoursToDate: "Hours to date",
+    hoursWeek: "Hours this\u00a0week",
+    hoursToDate: "Hours to\u00a0date",
     notes: "Notes for the crew",
     notesHint: "The crew sees these on their phones, on the job's card.",
     location: "Location (optional)",
@@ -1024,7 +1024,7 @@ export const en = {
     waitingForPayment: "A payment is noted on the invoice itself.",
     people: "People",
     hoursLine: (week: string, toDate: string) =>
-      `${week} h this week, ${toDate} h to date.`,
+      `${week}\u00a0h this week, ${toDate}\u00a0h to date.`,
     onItNow: "On it now",
     scheduledThisWeek: "Scheduled this week",
     noPeople: "Nobody is scheduled on this job this week, and nobody has hours on it.",
@@ -1057,6 +1057,17 @@ export const en = {
   show: "Show",
   allJobs: "All",
   jobStatus: { open: "Open", complete: "Complete", archived: "Archived" },
+
+  // The name of a table's column that holds two facts, the second under the first: a list in
+  // a window under 1024 px.
+  both: {
+    jobAddress: "Job, address",
+    nameAddress: "Name, address",
+    phoneEmail: "Phone, email",
+    nameEmail: "Name, email",
+    customerJob: "Customer, job",
+    numberDue: "Number, due",
+  },
   saveDetails: "Save details",
   setStatus: "Set status",
   archiveJobEffect:
@@ -1126,8 +1137,8 @@ export const en = {
   reconFlags: "Every entry counts; a flag says why you may want to look at it.",
   workDatesIn: (zone: string) => `Work dates in ${zone}.`,
   noHoursYet: "No hours have ended on these days yet.",
-  reconTotal: (hours: string) => `${hours} h on these days`,
-  hoursValue: (hours: string) => `${hours} h`,
+  reconTotal: (hours: string) => `${hours}\u00a0h on these days`,
+  hoursValue: (hours: string) => `${hours}\u00a0h`,
   emptyReconciliation:
     "No hours are recorded on these days. Choose Last week, or other dates, above.",
 
@@ -1240,7 +1251,7 @@ export const en = {
       "There is no active crew, so there are no hours to show. Add the people who work for you.",
     export: "Export for payroll",
     exportTitle: "Export hours for payroll",
-    exportTotal: (hours: string) => `${hours} h in all`,
+    exportTotal: (hours: string) => `${hours}\u00a0h in all`,
     exportFlagged: (n: number) =>
       n === 0
         ? "No entries ask for a look."
@@ -1267,7 +1278,8 @@ export const en = {
   breaks: "Breaks",
   stillOpen: "Still on the clock",
   timeCorrected: "Corrected",
-  duration: (h: number, m: number) => `${h} h ${String(m).padStart(2, "0")} min`,
+  duration: (h: number, m: number) =>
+    `${h}\u00a0h ${String(m).padStart(2, "0")}\u00a0min`,
 
   // Me
   managedBySignIn: "The office changes it.",

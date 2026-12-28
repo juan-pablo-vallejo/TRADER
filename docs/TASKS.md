@@ -220,9 +220,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-3. The office's measures and the page's head: rows of 48 px, gaps of 32, 24 and 16, one
-   height for the navy head, tables from 700 px of their own column. Beside 768 px, the
-   widths 1,024 and 1,200 px and a height of 480.
 4. The office's side panel: one of 512 px for every record and every Add, its buttons in a
    foot that stays; from 1,024 px the list beside it stays in use; Back closes it first, and
    typed text is asked about before it is lost.

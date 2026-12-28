@@ -269,18 +269,21 @@ describe("a refusal in words", () => {
 });
 
 describe("a day as a note says it", () => {
-  const shown = (from: string) => ({
+  const week = (from: string) => ({
     days: Array.from({ length: 7 }, (_, i) => addDays(from, i)),
   });
+  // A day's spaces are ones a line does not break at; read here as plain spaces.
+  const said = (day: string, from: string) =>
+    dayText(day, week(from), F).replace(/\s/g, " ");
 
   it("has its weekday, and its year where no day on screen is of that year", () => {
-    expect(dayText("2026-12-22", shown("2026-12-21"), F)).toBe("Tue, Dec 22");
-    expect(dayText("2026-12-29", shown("2026-12-21"), F)).toBe("Tue, Dec 29");
-    expect(dayText("2027-01-05", shown("2026-12-21"), F)).toBe("Jan 5, 2027");
+    expect(said("2026-12-22", "2026-12-21")).toBe("Tue, Dec 22");
+    expect(said("2026-12-29", "2026-12-21")).toBe("Tue, Dec 29");
+    expect(said("2027-01-05", "2026-12-21")).toBe("Jan 5, 2027");
     // A slip in the year shows.
-    expect(dayText("2062-12-29", shown("2026-12-21"), F)).toBe("Dec 29, 2062");
+    expect(said("2062-12-29", "2026-12-21")).toBe("Dec 29, 2062");
     // The week the year turns in shows days of both.
-    expect(dayText("2027-01-01", shown("2026-12-28"), F)).toBe("Fri, Jan 1");
+    expect(said("2027-01-01", "2026-12-28")).toBe("Fri, Jan 1");
   });
 });
 

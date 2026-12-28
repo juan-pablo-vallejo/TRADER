@@ -14,10 +14,14 @@
   color: var(--ink-secondary);
 }
 .part {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-8);
 }
 .part h2 {
   margin: 0 0 var(--space-2);
+}
+/* A part with nothing in it yet ends with its sentence. */
+.part > :last-child > p:last-child {
+  margin-bottom: 0;
 }
 .action {
   margin: 0 0 var(--space-2);
@@ -39,7 +43,7 @@
   grid-template-columns: minmax(var(--label-column), max-content) 1fr;
   gap: var(--space-2) var(--space-4);
   margin: 0 0 var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: calc(var(--inside) - var(--hairline));
   background: var(--surface);
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-card);
@@ -58,7 +62,7 @@
 /* A person's stacked row in fixed lines: the name, the badges, the two figures, then the
    number named WhatsApp and their week, each link whole on a line of its own (the two side
    by side outgrow a phone's card). */
-@container (max-width: 719px) {
+@container (max-width: 699px) {
   .people td[data-key="state"],
   .people td[data-key="whatsapp"],
   .people td[data-key="week-link"] {
@@ -70,7 +74,7 @@
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .details dd {
+  .details dd:not(:last-child) {
     margin-bottom: var(--space-2);
   }
 }

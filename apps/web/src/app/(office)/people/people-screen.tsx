@@ -25,6 +25,7 @@ import { looksLikeSignInPhone, signInPhone } from "../../format";
 import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
 import { DataTable, type Column } from "../../data-table";
+import { Email } from "../../email";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { PageHeader, CREATE_FORM_ID } from "../../page-header";
 import { LoadingRows } from "../../loading-rows";
@@ -110,7 +111,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
       />
       <RefreshFailed reads={[list]} />
       {list.isPending ? (
-        <LoadingRows />
+        <LoadingRows names two />
       ) : blocking([list]) !== undefined || list.data === undefined ? (
         <Failure
           error={list.error}
@@ -370,8 +371,8 @@ function PeopleTable({
       }),
     },
     {
-      // The two addresses a person signs in with, each in its own column: a row is one
-      // line whichever they have.
+      // The two addresses a person signs in with, each in its own column where the window has
+      // the room.
       key: "phone",
       header: t.mobileNumber,
       empty: (row) => row.signInPhone === null,
@@ -379,14 +380,15 @@ function PeopleTable({
         row.signInPhone === null ? (
           ""
         ) : (
-          <span className={table.oneLine}>{signInPhone(row.signInPhone)}</span>
+          <span className={table.whole}>{signInPhone(row.signInPhone)}</span>
         ),
     },
     {
       key: "email",
       header: t.email,
+      under: { column: "name", named: t.both.nameEmail },
       empty: (row) => row.email === null,
-      cell: (row) => row.email ?? "",
+      cell: (row) => <Email address={row.email ?? ""} />,
     },
     { key: "role", header: t.role, cell: (row) => t.roles[row.role] },
     {

@@ -67,10 +67,11 @@ export function formatters(language: Language, t: Catalog) {
   const locale = localeOf(language);
   // Days and times are written in plain `es`, the vocabulary's Spanish ("lun, 16 nov",
   // "2:30 p. m."), which es-US does not write; money keeps es-US. A time of day reads on a
-  // 12-hour clock in both languages, its parts kept on one line.
+  // 12-hour clock in both languages. A day and a time are read whole: their parts are kept
+  // on one line.
   const timeLocale = language === "es" ? "es" : locale;
   const timeOfDay = { hour: "numeric", minute: "2-digit", hourCycle: "h12" } as const;
-  const whole = (time: string) => time.replace(/ /g, "\u00a0");
+  const whole = (said: string) => said.replace(/ /g, "\u00a0");
   // Anything but a whole `HH:MM` (a field still being typed) is shown as it is.
   const wall = (hhmm: string): string =>
     !/^\d{2}:\d{2}$/.test(hhmm)
@@ -94,32 +95,38 @@ export function formatters(language: Language, t: Catalog) {
     day(iso: string): string {
       const [y, m, d] = iso.split("-").map(Number);
       if (y === undefined || m === undefined || d === undefined) return iso;
-      return new Intl.DateTimeFormat(timeLocale, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      }).format(new Date(y, m - 1, d));
+      return whole(
+        new Intl.DateTimeFormat(timeLocale, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        }).format(new Date(y, m - 1, d)),
+      );
     },
 
     // The calendar day of an instant, in a named zone: the day an invoice was issued.
     dayOf(at: Date, timeZone: string): string {
-      return new Intl.DateTimeFormat(timeLocale, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        timeZone,
-      }).format(at);
+      return whole(
+        new Intl.DateTimeFormat(timeLocale, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          timeZone,
+        }).format(at),
+      );
     },
 
     // A work date with its weekday, as a plan is read: "Mon, Nov 16". From its parts.
     weekDay(iso: string): string {
       const [y, m, d] = iso.split("-").map(Number);
       if (y === undefined || m === undefined || d === undefined) return iso;
-      return new Intl.DateTimeFormat(timeLocale, {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      }).format(new Date(y, m - 1, d));
+      return whole(
+        new Intl.DateTimeFormat(timeLocale, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        }).format(new Date(y, m - 1, d)),
+      );
     },
 
     // A work date as a column of a week is headed: "Mon 16". From its parts.
@@ -129,7 +136,7 @@ export function formatters(language: Language, t: Catalog) {
       const weekday = new Intl.DateTimeFormat(timeLocale, { weekday: "short" }).format(
         new Date(y, m - 1, d),
       );
-      return `${weekday.replace(/\.$/, "")} ${d}`;
+      return whole(`${weekday.replace(/\.$/, "")} ${d}`);
     },
 
     // An instant with its day, in a named zone: an entry is often received or corrected

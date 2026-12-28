@@ -5,11 +5,11 @@
 // it), a badge until the invoice is paid or void (status-look.ts), with Not sent beside it
 // in plain words where something is owed and no email has gone (invoices-view.ts). Drafts,
 // Outstanding, Overdue and Paid are presets in the address.
-// The band says what is outstanding, and a line under it what is overdue and what was paid
-// this month, the server's figures. Drafts come first, then the issued by number, newest
-// first, each one a link to its invoice. The header's action starts a draft for a jobsite —
-// its customer is the jobsite's — under an id minted here for that jobsite, so a start sent
-// again is the same draft, and opens it.
+// The band says what is outstanding, what is overdue and what was paid this month, the
+// server's figures. Drafts come first, then the issued by number, newest first, each one a
+// link to its invoice. The header's action starts a draft for a jobsite — its customer is the
+// jobsite's — under an id minted here for that jobsite, so a start sent again is the same
+// draft, and opens it.
 import { OUTSTANDING } from "@trader/api/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -135,34 +135,35 @@ const shows = (preset: Preset, row: Row): boolean =>
         ? OUTSTANDING.includes(row.status)
         : row.status === preset;
 
-// The line above the list, each figure the server's (`invoice.totals`): the overdue part of
-// what is outstanding, and what was paid this month. A currency is never added to
-// another, so each figure is one amount per currency.
-function Figures() {
+// What is behind the band's fact, each figure the server's (`invoice.totals`): the overdue
+// part of what is outstanding, and what was paid this month. A currency is never added to
+// another, so each figure is one amount per currency. It is drawn in both its places and the
+// styles show one: in the band, whose height holds it whatever it says, and in a narrow
+// window under the list's sentence.
+function Figures({ className }: { className: string | undefined }) {
   const { t, f } = useStrings();
   const s = t.invoices.figures;
   const trpc = useTRPC();
   const totals = useQuery(trpc.invoice.totals.queryOptions());
-  // The line's room is held while the figures are on their way, and the line always has
-  // something to say once they come: the filters and the rows under it never move.
-  if (totals.isPending) {
+  // Their line's room is held while they are on their way, and the line always has something
+  // to say once they come.
+  const drawn = `${styles.figures} ${className}`;
+  if (!totals.isSuccess) {
     return (
-      <p className={`body-strong ${styles.figures}`} aria-hidden="true">
+      <p className={drawn} data-figures aria-hidden="true">
         &nbsp;
       </p>
     );
   }
-  if (!totals.isSuccess) return null;
   const said = (rows: { currency: string; cents: number }[]) =>
     rows.map((r) => f.money(r.cents, r.currency)).join(" + ");
   const { outstanding, overdue, paidThisMonth } = totals.data;
-  // What is outstanding is the band's fact (the screen's header): here, what is behind it.
   const parts = [
     overdue.length > 0 ? s.overdue(said(overdue)) : null,
     paidThisMonth.length > 0 ? s.paidThisMonth(said(paidThisMonth)) : null,
   ].filter((part) => part !== null);
   return (
-    <p className={`body-strong ${styles.figures}`} data-figures>
+    <p className={drawn} data-figures>
       {parts.length > 0
         ? parts.join(" · ")
         : outstanding.length > 0
@@ -204,7 +205,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       key: "number",
       header: s.number,
       cell: (i) => (
-        <Link className={table.rowLink} href={`/invoices/${i.id}`}>
+        <Link className={`${table.rowLink} ${table.whole}`} href={`/invoices/${i.id}`}>
           {i.number === null ? s.states.draft : s.invoiceNo(i.number)}
         </Link>
       ),
@@ -213,11 +214,13 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     {
       key: "job",
       header: s.job,
+      under: { column: "customer", named: t.both.customerJob },
       cell: (i) => <Link href={`/jobs/${i.job.id}`}>{i.job.name}</Link>,
     },
     {
       key: "issued",
       header: s.issuedOn,
+      wideOnly: true,
       // As a number: stacked on a phone, a day is then read with its column's name.
       number: true,
       empty: (i) => i.issuedAt === null,
@@ -226,6 +229,11 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     {
       key: "due",
       header: s.due,
+      under: {
+        column: "number",
+        named: t.both.numberDue,
+        cell: (i) => (i.dueOn === null ? "" : s.dueOn(f.day(i.dueOn))),
+      },
       number: true,
       empty: (i) => i.dueOn === null,
       cell: (i) => (i.dueOn === null ? "" : f.day(i.dueOn)),
@@ -252,6 +260,9 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={s.title}
+        beside={<Figures className={styles.inBand} />}
+        lead={s.explain}
+        beneath={<Figures className={styles.underLead} />}
         // The band's fact, as Hours' total is: the money outstanding, one amount per
         // currency, and the office's zero when there is none.
         factPending={totals.isPending}
@@ -277,6 +288,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
                 key={p}
                 type="button"
                 className={controls.secondary}
+                data-word={s.presets[p]}
                 aria-pressed={preset === p}
                 onClick={() => setFilters({ show: p })}
               >
@@ -294,12 +306,9 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       />
       <Note text={done} tone="saved" />
       <RefreshFailed reads={[list, jobs]} />
-      {/* The sentence stands from the first load on: the list comes in under it. */}
-      <p className={`secondary ${styles.explain}`}>{s.explain}</p>
       {adding && ready && jobs.data !== undefined && <NewDraft jobs={jobs.data} />}
-      <Figures />
       {list.isPending || jobs.isPending ? (
-        <LoadingRows />
+        <LoadingRows names two />
       ) : failed !== undefined || !ready ? (
         <Failure
           error={failed?.error}

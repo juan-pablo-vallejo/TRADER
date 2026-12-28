@@ -1,6 +1,6 @@
 /* A worker's Today and Week: short lists on the surface, as Today's bands are. */
 .part {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-8);
 }
 .part h2 {
   margin: 0 0 var(--space-2);
@@ -66,8 +66,8 @@
   margin: 0 0 var(--space-3);
   padding: 0;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
+  box-shadow: var(--lift);
 }
 .list > li {
   display: flex;
@@ -75,7 +75,8 @@
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
   min-height: var(--row);
-  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--inside);
 }
 .list > li + li {
   border-top: var(--hairline) solid var(--border);

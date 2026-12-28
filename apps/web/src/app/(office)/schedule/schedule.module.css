@@ -5,7 +5,6 @@
 .bar {
   display: grid;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
 }
 .choices {
   display: flex;
@@ -38,7 +37,7 @@
   display: grid;
   gap: var(--space-1);
   /* The field's own foot (controls.module.css, .field), so the pair and the select sit level. */
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 .viewPair {
   margin: 0;
@@ -52,12 +51,29 @@
   display: none;
 }
 
+/* Lifted off the page as every table is, with a hairline between its rows and its days and
+   none around them. */
 .grid {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
+  /* The room at each side of a day and of a card in it: half as much while seven days share a
+     window under 1024 px, so a time stays whole. */
+  --side: var(--space-2);
+}
+@media (width < 1024px) {
+  .grid {
+    --side: var(--space-1);
+  }
+}
+@container (max-width: 719px) {
+  .grid {
+    --side: var(--space-2);
+  }
 }
 .grid th,
 .grid td {
@@ -67,31 +83,85 @@
   border-bottom: var(--hairline) solid var(--border);
   border-left: var(--hairline) solid var(--border);
 }
+.grid td {
+  padding: var(--space-2) var(--side);
+}
 .grid th:first-child {
   border-left: 0;
   width: var(--name-column);
   overflow-wrap: anywhere;
 }
-/* Day headings stay in view while the employees scroll beneath. */
+.grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
 .grid thead th {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: var(--z-sticky);
   background: var(--surface);
   color: var(--ink-secondary);
   vertical-align: middle;
-  height: var(--row);
-  box-shadow: 0 var(--hairline) 0 var(--border);
+  height: var(--day-line);
+  box-sizing: border-box;
+}
+/* Its two upper corners, over the page's own ground, as a table's are (table.module.css);
+   the one day a narrow column shows is its row's last. */
+.grid thead th:is(:first-child, :last-child, [data-selected]) {
+  background: var(--canvas);
+}
+.grid thead th:is(:first-child, :last-child, [data-selected])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--surface);
+}
+.grid thead th:first-child::before {
+  border-top-left-radius: var(--radius-card);
+}
+.grid thead th:last-child::before {
+  border-top-right-radius: var(--radius-card);
+}
+@container (max-width: 719px) {
+  .grid thead th[data-selected]::before {
+    border-top-right-radius: var(--radius-card);
+  }
+}
+[data-pinned] ~ .grid thead th::before {
+  border-radius: 0;
+}
+/* The days stay in view under the header and the strip, and the employees go beneath them;
+   not in a low window. */
+@media (min-width: 768px) {
+  .grid thead th {
+    position: sticky;
+    top: calc(var(--pinned-head) + var(--pinned-strip));
+  }
+}
+@media (max-height: 479px) {
+  .grid thead th {
+    position: relative;
+    top: 0;
+  }
+}
+/* What the keyboard reaches in the week stops clear of all three. */
+.grid tbody :focus-visible {
+  scroll-margin: calc(
+      var(--pinned-head) + var(--pinned-strip) + var(--pinned-names) + var(--space-3)
+    )
+    0 var(--space-8);
 }
 
 /* The card's edge meets 3:1 against its cell by a 1 pt border, whatever the fill. */
 .card {
   display: grid;
+  /* No wider than its day, and a status in it as wide as its word. */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   gap: calc(2 * var(--hairline));
   width: 100%;
-  min-height: var(--row);
+  min-height: var(--day-line);
   margin-bottom: var(--space-2);
-  padding: var(--space-2);
+  padding: var(--space-2) var(--side);
   text-align: left;
   font: inherit;
   color: var(--ink);
@@ -111,10 +181,11 @@
 /* Up to three lines, never cut with an ellipsis. */
 .cardName {
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
+/* A span of time breaks after its dash alone. */
 .hours {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 
 .count {
@@ -123,7 +194,7 @@
 }
 .addCell {
   width: 100%;
-  min-height: var(--row);
+  min-height: var(--day-line);
   font: inherit;
   font-size: var(--text-name);
   line-height: 1;
@@ -139,6 +210,7 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-2);
+    margin-bottom: var(--space-3);
   }
   .dayTab {
     min-height: var(--target);
@@ -155,7 +227,7 @@
     display: none;
   }
   .grid th:first-child {
-    width: 40%;
+    width: 46%;
   }
   .card,
   .addCell {
@@ -170,11 +242,11 @@
 .times {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 var(--space-3);
+  gap: 0 var(--space-4);
   font-variant-numeric: tabular-nums;
 }
 .days {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 .overlaps {
   display: grid;

@@ -5,11 +5,12 @@
   /* The page under the title row is their navy's palest tint, as the phone's is. */
   --canvas: var(--brand-navy-tint);
   background: var(--canvas);
-  min-height: calc(100dvh - var(--header));
+  min-height: calc(100dvh - var(--head));
 }
-/* The skip link: out of sight until it has the focus, then above the header's left edge. */
+/* The skip link: out of sight until it has the focus, then above the header's left edge,
+   wherever the page was scrolled to. */
 .skip {
-  position: absolute;
+  position: fixed;
   left: var(--space-2);
   top: var(--away);
   z-index: var(--z-menu);
@@ -39,10 +40,28 @@
   /* The data table and Today's board read this column's width, not the viewport's
      (table.module.css, today.module.css). */
   container-type: inline-size;
+  scroll-margin-top: var(--pinned-head);
 }
+/* What the keyboard brings into view stops clear of what stays in view over it, its ring
+   too. Under a pointer the page stays where it is. At no weight of its own: a table's row
+   and a panel's field say where they stop themselves. */
+:where(.main) :focus-visible {
+  scroll-margin: calc(var(--pinned-head) + var(--pinned-strip) + var(--space-2)) 0
+    var(--space-2);
+}
+/* A page with a strip of filters and a main button counts it, as tall as it stands
+   (page-header.tsx). */
 @media (min-width: 768px) {
   .main {
     padding: var(--space-6) var(--gutter);
+  }
+  .main:has(> [data-strip]) {
+    --pinned-strip: var(--strip-now, var(--strip));
+  }
+}
+@media (max-height: 479px) {
+  .main:has(> [data-strip]) {
+    --pinned-strip: 0px;
   }
 }
 

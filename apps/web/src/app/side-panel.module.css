@@ -1,6 +1,10 @@
 /* The side panel: a native modal dialog. Wide, a panel on the right; narrow, the whole
-   screen. Its backdrop covers the page behind it, the navigation included. */
+   screen. Its backdrop covers the page behind it, the navigation included, so nothing of
+   the page's stands over what is in it. */
 .panel {
+  --pinned-head: 0px;
+  --pinned-strip: 0px;
+  --pinned-names: 0px;
   box-sizing: border-box;
   width: min(var(--panel), 100vw);
   max-width: 100vw;
@@ -80,5 +84,18 @@
   .wide {
     width: 100vw;
     border-left: 0;
+  }
+}
+/* In a low window the title and Close scroll with the rest: pinned, they would leave a form
+   no room. */
+@media (max-height: 479px) {
+  .panel {
+    scroll-padding-top: 0;
+  }
+  .head {
+    position: static;
+  }
+  .head button {
+    scroll-margin-top: 0;
   }
 }
