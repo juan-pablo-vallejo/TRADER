@@ -51,7 +51,31 @@
   margin: 0;
   color: var(--ink-secondary);
 }
+/* What a job with no hours waits for is said under that step below 768 px, and at the card's
+   end from there up. */
+.waiting {
+  color: var(--ink-secondary);
+}
+@media (width < 768px) {
+  /* Its act in the bar at the window's foot, or its words under their step, the card has no
+     end to part from the steps. */
+  .end:has(> :is([data-foot-home], .waited)) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .waited {
+    display: none;
+  }
+}
 @media (min-width: 768px) {
+  .steps li > .waiting {
+    display: none;
+  }
+  /* The act beside the invoices, whole: the bar's place round it is no box. */
+  .partHead [data-foot-home] :is(a, button) {
+    flex: none;
+  }
   .steps ol {
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
@@ -143,15 +167,6 @@
 .quiet {
   display: block;
   color: var(--ink-secondary);
-}
-/* A person's stacked row in fixed lines: the name, the two figures, then the number named
-   WhatsApp and their week, each link whole on a line of its own (the two side by side outgrow
-   a phone's card). */
-@container (max-width: 699px) {
-  .people td[data-key="whatsapp"],
-  .people td[data-key="week-link"] {
-    flex: 0 0 100%;
-  }
 }
 
 .details {

@@ -13,9 +13,10 @@
 // A day opens beside its week. In a wide window it has a column of its own, which holds the
 // days that ask for a look while none is open (day-pane.tsx). Narrower, its panel covers the
 // table's right part, and the days change place at once so that the opened one stands beside
-// the panel (column-order.ts). The server knows no width: the second column's room and ground
-// are the styles', there from the first draw, and where the days are to change place no figure
-// is drawn until the page has measured how many fit (`data-unsettled`).
+// the panel (column-order.ts); on a phone it is the whole window. The server knows no width: the
+// second column's room and ground are the styles', there from the first draw, and where the days
+// are to change place no figure is drawn until the page has measured how many fit
+// (`data-unsettled`).
 //
 // Other dates show with the press, in the band and in the columns' names, and the figures of
 // the dates before go with it: a figure never stands under dates it is not of.
@@ -51,6 +52,7 @@ import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
+import { FootBar } from "../../foot-bar";
 import { hours, zoneName } from "../../format";
 import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
@@ -244,6 +246,13 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
     apply();
   };
   const said = (r: Range) => f.range(r.from, r.to);
+  // This year, where the dates end with it: a narrow band has no room to say it.
+  const yearOf = (r: Range) => {
+    const bare = f.range(r.from, r.to, false);
+    return r.to.slice(0, 4) === today().slice(0, 4) && said(r).startsWith(bare)
+      ? said(r).slice(bare.length)
+      : "";
+  };
 
   return (
     <>
@@ -267,7 +276,12 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             )}
             {/* On the page before its words change, and said when they do. */}
             <p className={`name ${styles.dates}`} aria-live="polite">
-              {range !== null && said(range)}
+              {range !== null && (
+                <span>
+                  {said(range).slice(0, said(range).length - yearOf(range).length)}
+                  <span className={styles.year}>{yearOf(range)}</span>
+                </span>
+              )}
             </p>
             {after !== null && (
               <button
@@ -359,19 +373,21 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
               />
               <span>{t.week.flaggedOnly}</span>
             </label>
-            <button
-              type="button"
-              // One red button in view: an open form has it.
-              className={form === null ? controls.primary : controls.secondary}
-              data-opens="export"
-              disabled={refused}
-              onClick={() => {
-                // Export takes the dates just typed, as Show would.
-                if (draft === null || apply() !== null) asked.show();
-              }}
-            >
-              {t.week.export}
-            </button>
+            <FootBar>
+              <button
+                type="button"
+                // One red button in view: an open form has it.
+                className={form === null ? controls.primary : controls.secondary}
+                data-opens="export"
+                disabled={refused}
+                onClick={() => {
+                  // Export takes the dates just typed, as Show would.
+                  if (draft === null || apply() !== null) asked.show();
+                }}
+              >
+                {t.week.export}
+              </button>
+            </FootBar>
           </>
         }
       />
@@ -527,7 +543,8 @@ function Shown({
         answer === undefined ? null : (weekTotals(answer, days)[index] ?? null);
       return {
         key: day,
-        header: f.weekColumn(day),
+        // A phone's column is as wide as one word of it, and takes the two on two lines.
+        header: f.weekColumn(day).replace("\u00a0", " "),
         number: true,
         empty: (row) => row.days[index] === null,
         cell: (row) => {
@@ -553,6 +570,8 @@ function Shown({
       header: t.week.total,
       number: true,
       cell: (row) => <span className="body-strong">{hours(row.hundredths)}</span>,
+      // Beside the name, where the column's own, with the unit in it, is not seen.
+      narrow: { at: "right", cell: (row) => t.hoursValue(hours(row.hundredths)) },
     },
   ];
 
@@ -573,6 +592,7 @@ function Shown({
         onOpen: () => onOpen(c.worker.id, c.workDate),
         key: dayKey(c.worker.id, c.workDate),
       }),
+      narrow: { at: "right" },
     },
     {
       key: "flags",
@@ -678,8 +698,7 @@ function Shown({
           })}
         />
       )}
-      {/* What the figures are and what a mark asks, under them; over a phone's cards, where
-          the first mark is met. */}
+      {/* What the figures are and what a mark asks, under them. */}
       {!failed && (answer === undefined || rows > 0) && (
         <p className={`secondary ${styles.under}`}>
           {[

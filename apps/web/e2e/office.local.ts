@@ -1294,6 +1294,55 @@ test("from 1,024 px the list beside a record stays in use, and nothing in it mov
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
+// Safari before 18.4, Chrome before 129 and Firefox before 133 hold what is fixed in a size
+// container to that container; `contain: layout` on the page's column does it in any browser.
+test("an older browser, which holds a fixed box to the page's column, shows a panel where today's do", async ({
+  browser,
+}) => {
+  const stands = async (width: number, old: boolean): Promise<string[]> => {
+    const page = await browser.newPage({ viewport: { width, height: 620 } });
+    await signIn(page, ADMIN);
+    await page.waitForLoadState("networkidle");
+    if (old) await page.addStyleTag({ content: "main { contain: layout }" });
+    const box = (of: Locator) =>
+      of.evaluate((el) => {
+        const { x, y, right, bottom } = el.getBoundingClientRect();
+        return [x, y, right, bottom].map(Math.round).join(" ");
+      });
+    const seen: string[] = [];
+    // Within the app, so that the page stays the one the rule was put on.
+    const go = async (name: string) => {
+      if (width < 768) await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("link", { name, exact: true }).first().click();
+      await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    };
+    await go("People");
+    await page.locator("main [data-open]").nth(1).click();
+    const panel = page.locator("dialog[open]");
+    await expect(panel).toBeVisible();
+    seen.push(`a person ${await box(panel)}`);
+    // The panel is placed again in the frame after the scroll.
+    const scrolled = await page.evaluate(async () => {
+      window.scrollTo(0, 60);
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      return window.scrollY;
+    });
+    expect(scrolled, "the page scrolls under it").toBe(60);
+    seen.push(`scrolled ${await box(panel)}`);
+    await panel.locator("[data-close]").click();
+    if (width >= 1200) {
+      await go("Hours");
+      const pane = page.locator("main div:has(> section[aria-labelledby])").first();
+      await expect(pane).toBeVisible();
+      seen.push(`the days that ask ${await box(pane)}`);
+    }
+    await page.close();
+    return seen;
+  };
+  for (const width of [1440, 1100, 390])
+    expect(await stands(width, true), `${width}`).toEqual(await stands(width, false));
+});
+
 test("a window that crosses 1,024 px turns the record's panel, and keeps it, its text and its step", async ({
   page,
 }) => {
@@ -2143,6 +2192,54 @@ test("“Saved.” and the button's own end come together on Settings, whatever 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("Settings on a phone has no bar: each Save stands under its fields, with what came of it beside it and in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-foot]")).toBeHidden();
+  const [company, me] = [
+    page.getByRole("region", { name: "Company" }),
+    page.getByRole("region", { name: "Me", exact: true }),
+  ];
+  for (const [part, field, button] of [
+    [company, "#company-terms", "Save company"],
+    [me, "#profile-name", "Save"],
+  ] as const) {
+    const input = page.locator(field);
+    const save = part.getByRole("button", { name: button, exact: true });
+    // Close under what it saves.
+    const last = part.locator(":is(input, textarea)").last();
+    const under = field === "#company-terms" ? last : input;
+    const gap =
+      (await save.boundingBox())!.y -
+      (await under.boundingBox())!.y -
+      (await under.boundingBox())!.height;
+    expect(gap, button).toBeLessThan(field === "#company-terms" ? 100 : 20);
+    const was = await input.inputValue();
+    const changed = field === "#company-terms" ? String(Number(was) + 1) : `${was} B`;
+    const writes = field === "#company-terms" ? "company.update" : "me.update";
+    // Refused, saved, and put back as it was: each said by the button, in sight.
+    await page.route(`**/api/trpc/**${writes}**`, (route) => route.abort());
+    await input.fill(changed);
+    await save.click();
+    await expect(part.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await page.unrouteAll({ behavior: "wait" });
+    for (const value of [changed, was]) {
+      await input.fill(value);
+      await save.click();
+      const saved = part.getByText("Saved.", { exact: true });
+      await expect(saved).toBeInViewport({ ratio: 1 });
+      const [words, box] = [(await saved.boundingBox())!, (await save.boundingBox())!];
+      expect(words.y - (box.y + box.height), button).toBeLessThan(20);
+      expect(box.y - (words.y + words.height), button).toBeLessThan(20);
+    }
+  }
+});
+
 test("a switch of the time clock says whether it is on, its button the act, and it asks first", async ({
   page,
 }) => {
@@ -2956,7 +3053,7 @@ test("Hours: Export takes the typed dates, a day line is a full target, a correc
   await expect(page.getByRole("dialog").getByText("Jan 5 – 11, 2026")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // At phone width each day of a week is a line the height of a target.
+  // At phone width each day of a week is a target of its own.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/hours?range=last");
   const day = page.getByRole("main").getByRole("table").getByRole("button").first();
@@ -3078,7 +3175,7 @@ test("Hours: a blank past day opens on the person's shift, and what is added the
   await expect(cell).toBeFocused();
   await expect(cell).toContainText("4.00");
   await expect(day(tuesday.iso)).toContainText("1.50");
-  await expect(row.getByRole("cell").last()).toHaveText("5.50");
+  await expect(row.getByRole("cell").last()).toHaveText("5.50", { useInnerText: true });
 
   // One person asked for, with nothing recorded on the dates: named, with a row, and a day
   // opens up to today and no further. At phone width each of those is a full target.
@@ -3773,7 +3870,8 @@ test("Hours: one address is a column at 1,200 px and a panel at 1,199, and what 
     await resized(page, width, 800);
     await expect(time, `at ${width}`).toHaveValue(typed);
     await expect(time, `at ${width}`).toBeFocused();
-    await expect(page.locator("dialog:modal")).toHaveCount(width < 1024 ? 1 : 0);
+    // Under 768 px it is the whole window, and the header stays in use.
+    await expect(page.locator("dialog:modal")).toHaveCount(width === 1023 ? 1 : 0);
   }
   await page.keyboard.press("Escape");
   await expect(panel.getByText(/is not saved/)).toBeVisible();
@@ -3845,7 +3943,7 @@ test("Hours at 1,100 px: each day of the week opens whole beside the names, with
 test("axe finds nothing on Hours: its week, a day, both forms and the export, in both languages", async ({
   page,
 }) => {
-  test.setTimeout(400_000);
+  test.setTimeout(600_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page, ADMIN);
@@ -3854,7 +3952,7 @@ test("axe finds nothing on Hours: its week, a day, both forms and the export, in
   const found: string[] = [];
   for (const lang of ["en", "es"] as const) {
     await inLanguage(page, lang);
-    for (const width of [1280, 1100]) {
+    for (const width of [1280, 1100, 390]) {
       await page.setViewportSize({ width, height: 800 });
       const look = async (what: string) => {
         await page.waitForLoadState("networkidle");
@@ -3925,6 +4023,387 @@ test("Hours at phone width: a refusal that comes as its panel closes is still in
   await expect(day).toBeFocused();
   await expect(main.getByRole("alert")).toContainText("Not saved.");
   await expect(main.getByRole("alert")).toBeInViewport();
+});
+
+test("Hours' week on a phone: a person is a name line and seven days, each a target, four and three at 320; nine people are under two windows, and the days' names stay under the header", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const main = page.getByRole("main");
+    const table = main.getByRole("table");
+    // How the days of each person stand: how many to a row, and what is under a target or
+    // over another.
+    const days = () =>
+      table.evaluate((t) => {
+        const rows = new Set<string>();
+        const faults: string[] = [];
+        for (const row of t.querySelectorAll("tbody tr[data-row]")) {
+          const cells = [...row.querySelectorAll("td:not(:first-child, :last-child)")];
+          const boxes = cells.map((cell) => cell.getBoundingClientRect());
+          const tops = [...new Set(boxes.map((box) => Math.round(box.top)))];
+          rows.add(
+            tops
+              .map((top) => boxes.filter((b) => Math.round(b.top) === top).length)
+              .join(" and "),
+          );
+          const open = [...row.querySelectorAll("button")].map((button) => ({
+            at: button.textContent,
+            box: button.getBoundingClientRect(),
+            wide: button.scrollWidth > button.clientWidth + 1,
+          }));
+          open.forEach(({ at, box, wide }, i) => {
+            if (box.width < 47.9 || box.height < 47.9 || wide)
+              faults.push(`${at}: ${box.width} by ${box.height}`);
+            for (const other of open.slice(i + 1))
+              if (
+                box.left < other.box.right - 0.5 &&
+                other.box.left < box.right - 0.5 &&
+                box.top < other.box.bottom - 0.5 &&
+                other.box.top < box.bottom - 0.5
+              )
+                faults.push(`${at} is over ${other.at}`);
+          });
+        }
+        return { rows: [...rows], faults };
+      });
+    for (const [width, lang, rows] of [
+      [390, "en", "7"],
+      [390, "es", "7"],
+      [360, "es", "4 and 3"],
+      [320, "es", "4 and 3"],
+      [320, "en", "4 and 3"],
+    ] as const) {
+      await resized(page, width, 844);
+      await inLanguage(page, lang);
+      await page.goto("/hours?range=last");
+      await expect(table.locator("[data-open]").first()).toBeVisible();
+      expect([engine, width, lang, await days()]).toEqual([
+        engine,
+        width,
+        lang,
+        { rows: [rows], faults: [] },
+      ]);
+      // Tab goes over the page as it is read: along a line, then down, and to the bar last.
+      const order = await main.evaluate((el) => {
+        const stops = [...el.querySelectorAll<HTMLElement>("a, button, input")].filter(
+          (stop) => stop.getClientRects().length > 0,
+        );
+        const bar = stops.pop()!;
+        const back = stops.filter((stop, i) => {
+          if (i === 0) return false;
+          const [was, is] = [stops[i - 1]!, stop].map((one) =>
+            one.getBoundingClientRect(),
+          );
+          return (
+            is!.bottom <= was!.top + 1 ||
+            (is!.top < was!.bottom - 1 && is!.left < was!.left)
+          );
+        });
+        return {
+          back: back.map((stop) => stop.textContent),
+          last: bar.getAttribute("data-opens"),
+        };
+      });
+      expect([engine, width, lang, order]).toEqual([
+        engine,
+        width,
+        lang,
+        { back: [], last: "export" },
+      ]);
+    }
+
+    // The page with nine people in it, whoever the company has by then.
+    await resized(page, 390, 844);
+    const long = await table.evaluate((t) => {
+      const people = [...t.querySelectorAll("tbody tr[data-row]")];
+      const tall = Math.max(...people.map((row) => row.getBoundingClientRect().height));
+      return document.documentElement.scrollHeight + (9 - people.length) * tall;
+    });
+    expect(long, engine).toBeLessThan(2 * 844);
+
+    // The names over a long list, and the keyboard's own day clear of them.
+    await forty(page);
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    const names = () =>
+      table.evaluate((t) => {
+        const box = t.querySelector("thead")!.getBoundingClientRect();
+        const over = document.elementFromPoint(box.x + box.width / 2, box.y + 20);
+        return { top: Math.round(box.top), seen: over?.closest("thead") !== null };
+      });
+    expect([engine, await names()]).toEqual([engine, { top: 57, seen: true }]);
+    const first = table.locator("tbody [data-open]").first();
+    await page.keyboard.press("Shift");
+    await first.focus();
+    const under = await table.evaluate(
+      (t) => t.querySelector("thead")!.getBoundingClientRect().bottom,
+    );
+    expect((await first.boundingBox())!.y, engine).toBeGreaterThanOrEqual(under - 0.5);
+    const last = table.locator("tbody [data-open]").last();
+    await last.focus();
+    const at = (await last.boundingBox())!;
+    expect(at.y + at.height, engine).toBeLessThanOrEqual(
+      (await page.locator(FOOT).boundingBox())!.y,
+    );
+    // In a low window they go with the page.
+    await resized(page, 390, 400);
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    expect((await names()).top, engine).toBeLessThan(0);
+  });
+});
+
+test("Hours' week on a phone says a day's flags and a clock still running to a screen reader, in a day no larger than a target", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  // Every day with hours has a clock still running too.
+  await page.route("**/api/trpc/**labor.hours**", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll(
+      '"openSessions":0',
+      '"openSessions":1',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/people");
+  await page.goto("/hours?range=last");
+  const week = page.getByRole("main").getByRole("table");
+  // The server's own first draw has none: read again, the answer is the one above.
+  await page.getByLabel("Flagged only").check();
+  const day = week
+    .getByRole("button", { name: /^\d+\.\d\d \d+ flags?: .+, on the clock/ })
+    .first();
+  await expect(day).toBeVisible();
+  const box = (await day.boundingBox())!;
+  expect(Math.round(box.height)).toBe(48);
+  expect(await day.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test("Hours' band on a phone keeps one height while its figures come and with every range, at 360 and 390 px in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const band = page.locator("main [data-navy]");
+  const steps = band.getByRole("group");
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [360, 390]) {
+      await resized(page, width, 844);
+      const seen: [string, number][] = [];
+      const look = async (what: string) =>
+        seen.push([what, (await band.boundingBox())!.height]);
+      for (const query of [
+        "",
+        "?range=last",
+        "?range=dates&from=2025-12-29&to=2026-01-04",
+        "?range=dates&from=2025-12-20&to=2026-01-10",
+        "?range=dates&from=2020-01-06&to=2020-01-19",
+      ]) {
+        await page.goto(`/hours${query}`, { waitUntil: "commit" });
+        await expect(steps).toBeVisible();
+        await look(`${query}, first`);
+        await page.waitForLoadState("networkidle");
+        await look(query);
+      }
+      // A step to another week, while its figure is on its way and once it is here.
+      await page.goto("/hours?range=last");
+      await page.waitForLoadState("networkidle");
+      let go: () => void = () => undefined;
+      const held = new Promise<void>((done) => (go = done));
+      await page.route("**/api/trpc/**labor.hours**", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await steps.getByRole("button").first().click();
+      await expect(band.getByText(/\d\.\d\d/)).toHaveCount(0);
+      await look("a week back, awaited");
+      go();
+      await expect(band.getByText(/\d\.\d\d/)).toBeVisible();
+      await look("a week back");
+      await page.unroute("**/api/trpc/**labor.hours**");
+      const tall = seen[0]![1];
+      expect([lang, width, seen]).toEqual([
+        lang,
+        width,
+        seen.map(([what]) => [what, tall]),
+      ]);
+      // Each step is a target, and none is over another.
+      const boxes = await steps.locator("button").evaluateAll((all) =>
+        all.map((b) => {
+          const { left, right, top, bottom } = b.getBoundingClientRect();
+          return { left, right, top, bottom };
+        }),
+      );
+      for (const [i, box] of boxes.entries()) {
+        expect(box.right - box.left).toBeGreaterThanOrEqual(47.9);
+        expect(box.bottom - box.top).toBeGreaterThanOrEqual(47.9);
+        for (const other of boxes.slice(i + 1))
+          expect(
+            box.right <= other.left ||
+              other.right <= box.left ||
+              box.bottom <= other.top ||
+              other.bottom <= box.top,
+          ).toBe(true);
+      }
+    }
+  }
+});
+
+test("Hours on a phone: Export stands once in the bar, takes the dates just typed and refuses a bad range, and what is typed is kept as the window crosses 768 px", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    for (const [width, lang] of [
+      [390, "en"],
+      [320, "es"],
+    ] as const) {
+      await inLanguage(page, lang);
+      await resized(page, width, 844);
+      await page.goto("/hours?range=last");
+      await page.waitForLoadState("networkidle");
+      const at = `${engine} ${lang} at ${width}`;
+      const bar = page.locator(FOOT);
+      const button = page.getByRole("main").locator('[data-opens="export"]');
+      await expect(button, at).toHaveCount(1);
+      const stands = async (when: string) => {
+        expect([at, when, await button.boundingBox()]).toEqual([
+          at,
+          when,
+          { x: 16, y: 844 - 68, width: width - 32, height: 56 },
+        ]);
+        expect(await uncovered(button), `${at}, ${when}`).toBe(true);
+      };
+      await stands("at its top");
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await stands("at its end");
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      const from = page.locator("#hours-from");
+      const through = page.locator("#hours-to");
+      const others = page.locator('[aria-controls="hours-dates"]');
+      await expect(from, at).toBeHidden();
+      await others.click();
+      await from.fill("2026-01-05");
+      await through.fill("2026-01-11");
+      // The same fields and the same button on both sides of 768.
+      await through.focus();
+      await resized(page, 1280, 844);
+      await expect(through, at).toBeFocused();
+      await expect(from, at).toHaveValue("2026-01-05");
+      await expect(bar, at).toBeHidden();
+      await resized(page, width, 844);
+      await expect(through, at).toHaveValue("2026-01-11");
+      await expect(bar.locator('[data-opens="export"]'), at).toHaveCount(1);
+
+      // Refused, the range is said under its field and nothing is exported.
+      await through.fill("2025-01-11");
+      await expect(page.locator("#hours-dates").getByRole("alert"), at).toBeVisible();
+      await expect(button, at).toBeDisabled();
+      await through.fill("2026-01-11");
+      await button.click();
+      const panel = page.getByRole("dialog");
+      await expect(
+        panel.getByText(lang === "en" ? "Jan 5 – 11, 2026" : "5–11 ene 2026"),
+        at,
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(panel, at).toHaveCount(0);
+      await expect(button, at).toBeFocused();
+    }
+    // 400 px high: the bar goes with the page.
+    await resized(page, 390, 400);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await page.locator(FOOT).boundingBox())!.y, engine).toBeGreaterThan(400);
+  });
+});
+
+test("a day of Hours on a phone is the whole window: its way back names the dates, the arrows stand beside the title, its acts in the foot, and a form half typed is kept as the window crosses 768 px", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const main = page.getByRole("main");
+    const panel = page.getByRole("dialog");
+    for (const [width, lang] of [
+      [390, "en"],
+      [320, "es"],
+    ] as const) {
+      await inLanguage(page, lang);
+      await resized(page, width, 844);
+      await page.goto("/hours?range=last");
+      await expect(main.locator("tbody [role=img]").first()).toBeVisible();
+      const at = `${engine} ${lang} at ${width}`;
+      const days = await askingCells(page);
+      const dates = (await main.getByRole("group").getByRole("paragraph").innerText())
+        .replace(/\s+/g, " ")
+        .trim();
+      await main.locator(`[data-open="${days[1]!.open}"]`).click();
+      await expect(panel.getByRole("listitem").first(), at).toBeVisible();
+      const back = panel.locator("[data-close]");
+      const place = `${lang === "en" ? "Hours" : "Horas"}, ${dates}`;
+      expect((await back.innerText()).replace(/\s+/g, " "), at).toBe(place);
+
+      // The two arrows: a full target each, right of the title and under the way back, white
+      // on the head's navy; and the acts in the foot, in view.
+      const box = async (one: Locator) => (await one.boundingBox())!;
+      const head = headOf(panel);
+      const title = await box(head.locator("h2"));
+      const [before, after] = [
+        head.locator("button").nth(0),
+        head.locator("button").nth(1),
+      ];
+      for (const arrow of [before, after]) {
+        const its = await box(arrow);
+        expect([at, its.width, its.height]).toEqual([at, 48, 48]);
+        expect(its.x, at).toBeGreaterThanOrEqual(title.x + title.width);
+        expect(its.y, at).toBeGreaterThanOrEqual(
+          (await box(back)).y + (await box(back)).height,
+        );
+        expect(await arrow.evaluate((el) => getComputedStyle(el).color), at).toBe(
+          "rgb(255, 255, 255)",
+        );
+      }
+      expect((await box(after)).x, at).toBeGreaterThanOrEqual((await box(before)).x + 48);
+      const add = footOf(panel).getByRole("button").first();
+      await expect(add, at).toBeInViewport({ ratio: 1 });
+      expect((await box(add)).height, at).toBe(56);
+      await expect(footOf(panel).getByRole("link"), at).toBeInViewport({ ratio: 1 });
+      expect(
+        await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+        `${at}: sideways`,
+      ).toBe(0);
+
+      // On to the next flagged day, and the way back to the day shown last.
+      await after.click();
+      await expect(after, at).toBeFocused();
+      await back.click();
+      await expect(panel, at).toHaveCount(0);
+      await expect(main.locator(`[data-open="${days[2]!.open}"]`), at).toBeFocused();
+
+      // A form half typed: the same field, and the same words, on both sides of 768.
+      await main.locator(`[data-open="${days[2]!.open}"]`).click();
+      await footOf(panel).getByRole("button").first().click();
+      const start = panel.locator("#missing-start");
+      await start.fill("2026-01-05T06:15");
+      await resized(page, 1280, 844);
+      await expect(start, at).toBeFocused();
+      await expect(start, at).toHaveValue("2026-01-05T06:15");
+      await resized(page, width, 844);
+      await expect(start, at).toHaveValue("2026-01-05T06:15");
+      await back.click();
+      await panel
+        .getByRole("button", { name: lang === "en" ? "Discard" : "Descartar" })
+        .click();
+      await expect(panel, at).toHaveCount(0);
+    }
+  });
 });
 
 test("the office for a screen reader: titles, names, row headers, quiet regions, the skip link", async ({
@@ -4337,6 +4816,78 @@ test("People: one fact is open at a time, Cancel gives the focus back, and what 
   await expect(emailField).toHaveCount(0);
   await expect(phoneField).toBeFocused();
   await expect(panel.getByText("luis.herrera@demo.invalid")).toBeVisible();
+});
+
+test("a person on a phone: a fact opens with its Save and Cancel whole and in view, the ways to send an invitation share the bar, and what takes something away ends the panel", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const panel = page.getByRole("dialog");
+  const inSight = async (at: Locator, said: string) => {
+    await expect(at, said).toBeInViewport({ ratio: 1 });
+    expect(await uncovered(at), said).toBe(true);
+  };
+  for (const width of [390, 320]) {
+    await resized(page, width, 844);
+    await page.goto("/people");
+    await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Close, People" })).toBeVisible();
+    // Its facts in two cards on the panel's ground, and nothing in the bar.
+    const cards = await panel.locator("section > h3 + div").evaluateAll((all) =>
+      all.map((el) => {
+        const { boxShadow, backgroundColor } = getComputedStyle(el);
+        return [boxShadow !== "none", backgroundColor];
+      }),
+    );
+    expect(cards).toEqual([
+      [true, "rgb(255, 255, 255)"],
+      [true, "rgb(255, 255, 255)"],
+    ]);
+    await expect(footOf(panel)).toBeHidden();
+    for (const change of [
+      "Change the sign-in number",
+      "Change the email",
+      "Change location stamps",
+    ]) {
+      const opener = panel.getByRole("button", { name: change });
+      await opener.click();
+      const at = `${change} at ${width}`;
+      for (const name of ["Save", "Cancel"])
+        await inSight(
+          bodyOf(panel).getByRole("button", { name, exact: true }),
+          `${name}, ${at}`,
+        );
+      await bodyOf(panel).getByRole("button", { name: "Cancel" }).click();
+      await expect(opener, at).toBeFocused();
+    }
+    // The two that take something away are the panel's last, and ask in the bar.
+    const deactivate = bodyOf(panel).getByRole("button", { name: "Deactivate" });
+    await expect(
+      bodyOf(panel).getByRole("button", { name: "Sign out everywhere" }),
+    ).toBeVisible();
+    await deactivate.click();
+    const question = footOf(panel).getByRole("group", { name: "Deactivate" });
+    await inSight(question.getByRole("button", { name: "Deactivate" }), "the question");
+    // The development server's own badge stands over the bar's left end.
+    await noBadge(page);
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(deactivate).toBeFocused();
+    await expect(footOf(panel)).toBeHidden();
+
+    await page.goto("/people");
+    await page.getByRole("button", { name: "Open Sam Carter", exact: true }).click();
+    const ways = footOf(panel).locator("a, button");
+    await expect(ways).toHaveCount(2);
+    const [chat, email] = [
+      (await ways.nth(0).boundingBox())!,
+      (await ways.nth(1).boundingBox())!,
+    ];
+    expect([chat.y, chat.height], `at ${width}`).toEqual([email.y, email.height]);
+    expect(Math.abs(chat.width - email.width), `at ${width}`).toBeLessThanOrEqual(1);
+    await expect(bodyOf(panel).getByRole("button", { name: "Deactivate" })).toBeVisible();
+  }
 });
 
 test("a customer's jobs are in their panel, each with its state, and the list's count opens them there", async ({
@@ -5745,7 +6296,7 @@ test("a panel opened by its address gives the focus back to its row when it clos
   const edit = page.getByRole("main").locator("[data-open]").first();
   await expect(edit).toBeVisible();
   // Named by the word it shows, then the job.
-  await expect(edit).toHaveAccessibleName(/^Edit, /);
+  await expect(edit).toHaveAccessibleName(/^Edit \w/);
   const id = await edit.getAttribute("data-open");
   await page.goto(`/jobs?job=${id}`);
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -6794,7 +7345,8 @@ test("on a phone a list's rows are one card: nothing to press is under 48 px or 
       }
     }
 
-    // Down the rows: a job's name, then its Edit under it, then the next job's name.
+    // Down the rows: a job's name, then its customer and its Edit on the last line, then the
+    // next job's name.
     await inLanguage(page, "en");
     await page.goto("/jobs");
     await page.waitForLoadState("networkidle");
@@ -6805,10 +7357,193 @@ test("on a phone a list's rows are one card: nothing to press is under 48 px or 
       // Safari's Tab passes links by unless Option is held.
       const tab = engine === "WebKit" ? "Alt+Tab" : "Tab";
       await page.keyboard.press(tab);
+      await expect(rows.nth(at).locator('[data-key="customer"] a'), engine).toBeFocused();
+      await page.keyboard.press(tab);
       await expect(rows.nth(at).locator("[data-open]"), engine).toBeFocused();
       await page.keyboard.press(tab);
     }
   });
+});
+
+test("on a phone three jobs and six people are in view, a fact a line, and a list's filters stand on one line or half on each", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const whole = async () => {
+    const foot = (await page.locator(FOOT).boundingBox())!.y;
+    return main
+      .locator("tr[data-row]")
+      .evaluateAll(
+        (rows, foot) =>
+          rows.filter((row) => row.getBoundingClientRect().bottom <= foot).length,
+        foot,
+      );
+  };
+  const middle = async (at: Locator) => {
+    const { y, height } = (await at.boundingBox())!;
+    return y + height / 2;
+  };
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    await resized(page, 390, 844);
+    await page.goto("/people");
+    await page.waitForLoadState("networkidle");
+    expect(await whole(), `${lang}: people in view`).toBeGreaterThanOrEqual(6);
+    // What they are here and their number on one line, and the role on no other.
+    const luis = main.getByRole("row").filter({ hasText: "Luis Herrera" });
+    await expect(luis.locator('td[data-key="phone"]')).toHaveText(
+      lang === "en" ? /Worker · \(401\) 555-0101$/ : /Trabajador · \(401\) 555-0101$/,
+    );
+    await expect(luis.locator('td[data-key="role"]')).toBeHidden();
+    // Whoever has no number is still said to be what they are.
+    await expect(
+      main
+        .getByRole("row")
+        .filter({ hasText: "Dana Ortiz" })
+        .locator('td[data-key="phone"]')
+        .getByText(/^Admin/),
+    ).toBeVisible();
+
+    await page.goto("/customers");
+    await page.waitForLoadState("networkidle");
+    await expect(
+      main.locator('td[data-key="jobs"]').getByText(lang === "en" ? "2 jobs" : "2 obras"),
+    ).not.toHaveCount(0);
+
+    await page.goto("/jobs");
+    await page.waitForLoadState("networkidle");
+    expect(await whole(), `${lang}: jobs in view`).toBeGreaterThanOrEqual(3);
+    const job = main.getByRole("row").filter({ hasText: "Harbor View unit 4B" });
+    const [week, toDate] = [
+      job.getByText(lang === "en" ? /h this week$/ : /h esta semana$/).last(),
+      job.getByText(lang === "en" ? /h to date$/ : /h hasta hoy$/).last(),
+    ];
+    expect(await middle(week), `${lang}: its hours`).toBe(await middle(toDate));
+    expect(
+      Math.abs(
+        (await middle(job.locator('[data-key="customer"] a'))) -
+          (await middle(job.locator("[data-open]"))),
+      ),
+      `${lang}: the last line`,
+    ).toBeLessThanOrEqual(1);
+
+    // Invoices has five, which at 320 px take three lines.
+    for (const [path, width] of [
+      ["/jobs", 390],
+      ["/jobs", 320],
+      ["/invoices", 390],
+    ] as const) {
+      await resized(page, width, 844);
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      const { lines, tight } = await main
+        .locator('[role="group"]:has(> * > [aria-pressed])')
+        .evaluate((group) => {
+          const lines: Record<number, number> = {};
+          let tight = 0;
+          for (const button of group.querySelectorAll("button")) {
+            const { top, left, right } = button.getBoundingClientRect();
+            lines[Math.round(top)] = (lines[Math.round(top)] ?? 0) + 1;
+            const word = button.firstElementChild!.getBoundingClientRect();
+            const last = button.lastElementChild!.getBoundingClientRect();
+            if (word.left - left < 7.5 || right - last.right < 7.5) tight++;
+          }
+          return { lines: Object.values(lines), tight };
+        });
+      const at = `${lang} ${path} at ${width}: ${lines.join(" and ")}`;
+      expect(tight, `${at}: words close to their box`).toBe(0);
+      expect(lines.length, at).toBeLessThanOrEqual(2);
+      if (lines.length === 2)
+        expect(Math.abs(lines[0]! - lines[1]!), at).toBeLessThanOrEqual(1);
+    }
+  }
+  await inLanguage(page, "en");
+});
+
+// The controls of a page or a panel, each under or beside the one before it: read and reached
+// in the order they are seen. The bar at the foot, pinned over what goes under it, is last.
+const outOfOrder = (within: Locator) =>
+  within.evaluate((el) => {
+    const stops = [
+      ...el.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea"),
+    ].filter((at) => at.checkVisibility({ visibilityProperty: true }));
+    return stops.flatMap((at, i) => {
+      const next = stops[i + 1];
+      if (next === undefined || next.closest("[data-foot], dialog > div:nth-of-type(3)"))
+        return [];
+      const [a, b] = [at.getBoundingClientRect(), next.getBoundingClientRect()];
+      return b.bottom <= a.top + 1
+        ? [`${next.textContent || next.id} comes after ${at.textContent || at.id}`]
+        : [];
+    });
+  });
+
+test("on a phone the lists, a job's page, Settings and their panels are read and reached as they are seen, run nowhere sideways, and axe finds nothing in them", async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  const main = page.getByRole("main");
+  const first = main.locator("[data-open]").first();
+  const job = (await first.getAttribute("data-open"))!;
+  await page.goto("/customers");
+  const customer = (await first.getAttribute("data-open"))!;
+  await page.goto("/people");
+  const idOf = async (name: string) =>
+    (await main
+      .getByRole("row")
+      .filter({ hasText: name })
+      .locator("[data-open]")
+      .getAttribute("data-open"))!;
+  const [luis, sam] = [await idOf("Luis Herrera"), await idOf("Sam Carter")];
+  const faults: unknown[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const path of [
+      "/jobs?status=all",
+      "/customers",
+      "/people",
+      "/settings",
+      `/jobs/${job}`,
+      "/jobs?do=job",
+      `/jobs?job=${job}`,
+      "/customers?do=customer",
+      `/customers?customer=${customer}`,
+      "/people?do=invite",
+      `/people?person=${luis}`,
+      `/people?person=${sam}`,
+    ]) {
+      await resized(page, 390, 844);
+      await page.goto(path);
+      const opens = /[?&](do|job|customer|person)=/.test(path);
+      const at = opens ? page.getByRole("dialog") : main;
+      await expect(at).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const order = await outOfOrder(at);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      await resized(page, 320, 844);
+      const by = await at.evaluate(
+        (el) =>
+          Math.max(el.scrollWidth, document.documentElement.scrollWidth) -
+          document.documentElement.clientWidth,
+      );
+      if (order.length + violations.length > 0 || by > 0)
+        faults.push([
+          lang,
+          path,
+          order,
+          violations.map((v) => `${v.id} at ${v.nodes.map((n) => n.target).join(", ")}`),
+          by,
+        ]);
+    }
+  }
+  expect(faults).toEqual([]);
+  await inLanguage(page, "en");
 });
 
 test("a list on a phone is still a table to a screen reader: its rows, its columns' names, a name for each row and a cell for each fact", async ({
@@ -8081,6 +8816,64 @@ test("a job's page: whose it is, what comes next once, its details beside it fro
   await expect(heading).toHaveText("There is no job at this address");
   await expect(heading).toBeFocused();
   await expect(page).toHaveTitle("There is no job at this address · TRADER");
+});
+
+test("on a phone the one thing to do for a job stands in the bar, red where its steps have it and outlined where they have not, and what is refused is said in view", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs?status=all");
+  const main = page.getByRole("main");
+  const names = main.locator("tr[data-row] td:first-child a");
+  await expect(names.first()).toBeVisible();
+  const hrefs = await names.evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+  const steps = page.getByRole("region", { name: "Where this job stands" });
+  const ACTS = /^(Schedule|Create invoice|Open its draft)$/;
+  const looks = new Set<string>();
+  let makes: string | null = null;
+  for (const href of hrefs) {
+    await resized(page, 390, 844);
+    await page.goto(href);
+    await page.waitForLoadState("networkidle");
+    const act = page.locator(FOOT).locator("a, button");
+    await expect(act, href).toHaveCount(1);
+    await expect(act, href).toHaveText(ACTS);
+    expect(await uncovered(act), href).toBe(true);
+    await expect(steps.getByText(ACTS), href).toHaveCount(0);
+    // The card ends with its last step, or with what it has to say.
+    const end = await steps.evaluate((card) => {
+      const last = [...card.children].filter((c) => c.clientHeight > 0).at(-1)!;
+      return card.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+    });
+    expect(end, href).toBeLessThanOrEqual(16);
+    const red = await act.evaluate(
+      (el) => getComputedStyle(el).color === "rgb(255, 255, 255)",
+    );
+    const said = await act.innerText();
+    looks.add(red ? "red" : "outlined");
+    if (said === "Create invoice") makes = href;
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    expect(await uncovered(act), `${href}, at its end`).toBe(true);
+    // The same one stands where the page has it from 768 px: red, with the steps.
+    await resized(page, 1280, 900);
+    await expect(steps.getByText(said, { exact: true }), href).toHaveCount(red ? 1 : 0);
+    await expect(main.getByText(said, { exact: true }), href).toHaveCount(1);
+  }
+  expect([...looks].sort()).toEqual(["outlined", "red"]);
+
+  // Pressed from the page's end, with the answer lost.
+  await resized(page, 390, 844);
+  await page.goto(makes!);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.route("**/api/trpc/**invoice.create**", (route) => route.abort());
+  await page.locator(FOOT).getByRole("button", { name: "Create invoice" }).click();
+  const refusal = main.getByRole("alert");
+  await expect(refusal).toBeInViewport({ ratio: 1 });
+  expect(await uncovered(refusal)).toBe(true);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("a job's page leads back to Jobs as it was left: its filter, its scroll and the job's row", async ({

@@ -56,6 +56,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         title={t.people}
         // The band's fact: how many people the office has now, those deactivated left out.
         factPending={list.isPending}
+        factOnTitle
         fact={
           list.data === undefined
             ? undefined
@@ -333,13 +334,26 @@ function PeopleTable({
       // the room.
       key: "phone",
       header: t.mobileNumber,
-      empty: (row) => row.signInPhone === null,
       cell: (row) =>
         row.signInPhone === null ? (
           ""
         ) : (
           <span className={table.whole}>{signInPhone(row.signInPhone)}</span>
         ),
+      // What they are here and the number they sign in with, on one line.
+      narrow: {
+        cell: (row) => (
+          <span className={styles.roleLine}>
+            {t.roles[row.role]}
+            {row.signInPhone !== null && (
+              <>
+                {" · "}
+                <span className={table.whole}>{signInPhone(row.signInPhone)}</span>
+              </>
+            )}
+          </span>
+        ),
+      },
     },
     {
       key: "email",
@@ -348,7 +362,12 @@ function PeopleTable({
       empty: (row) => row.email === null,
       cell: (row) => <Email address={row.email ?? ""} />,
     },
-    { key: "role", header: t.role, cell: (row) => t.roles[row.role] },
+    {
+      key: "role",
+      header: t.role,
+      cell: (row) => t.roles[row.role],
+      narrow: { at: "none" },
+    },
     {
       key: "status",
       header: t.status,

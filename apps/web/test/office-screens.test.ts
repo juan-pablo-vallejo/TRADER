@@ -133,9 +133,11 @@ describe("Settings", () => {
 
 describe("Jobs and a job's page", () => {
   it("names Edit by the word it shows, then the job", () => {
+    for (const catalog of [en, es])
+      expect(catalog.jobForm.edit("Attic")).toBe(`${catalog.jobForm.editShort} Attic`);
     const jobs = read("(office)/jobs/jobs-screen.tsx");
     expect(jobs).toMatch(
-      /key: "edit",[\s\S]{0,300}?open: \(row\) => \(\{ label: row\.name/,
+      /key: "edit",[\s\S]{0,300}?open: \(row\) => \(\{\s*label: t\.jobForm\.edit\(row\.name\)/,
     );
   });
 
@@ -176,14 +178,19 @@ describe("a stacked row", () => {
     }
   });
 
-  it("makes a week's day line a target tall at every narrow width", () => {
-    const line = rule(
-      css,
-      "  .table.lines tr td:not(:first-child):not([data-empty])",
-      NARROW,
+  it("makes a week's day a target tall at every narrow width: four and three to a row, and seven where seven targets fit", () => {
+    const seven = "@container (min-width: 336px) and (max-width: 699px)";
+    expect(rule(css, "  .table.lines .cellOpen", NARROW)).toContain(
+      "min-height: var(--target)",
     );
-    expect(line).toContain("min-height: var(--target)");
-    expect(line).not.toContain("32px");
+    expect(rule(css, "  .table.lines tr", NARROW)).toContain("repeat(4, minmax(0, 1fr))");
+    // The width is seven of a phone's targets.
+    expect(7 * Number(/--target: (\d+)px/.exec(read("theme.css"))![1])).toBe(336);
+    expect(rule(css, "  .table.lines tr", seven)).toContain("repeat(7, minmax(0, 1fr))");
+    // The days' names stay in view over the rows there.
+    const names = rule(css, "  .table.lines > thead", seven);
+    expect(names).toContain("position: sticky");
+    expect(names).toContain("top: var(--pinned-head)");
   });
 });
 

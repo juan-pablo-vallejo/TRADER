@@ -497,17 +497,9 @@
 .lines td:not(:first-child) {
   white-space: nowrap;
 }
-/* In a card's line the figure stands at the right edge, first in the markup and last on the
-   line, and the day's marks before it. */
-.lines .cellOpen {
-  flex-flow: row-reverse wrap;
-  justify-content: flex-start;
-  align-items: center;
-  gap: var(--space-1);
-}
-/* In the table the marks stand over the figure, at the same edge, the two in a row's height:
-   figures line up down a column whatever a day carries. A figure is no link's words: it is
-   underlined under the pointer and with the focus. */
+/* In the table a day's marks stand over its figure, at the same edge, the two in a row's
+   height: figures line up down a column whatever a day carries. A figure is no link's words:
+   it is underlined under the pointer and with the focus. */
 @container (min-width: 700px) {
   .lines td:not(:first-child) .cellOpen {
     flex-flow: column-reverse nowrap;
@@ -516,9 +508,9 @@
     gap: 0;
     padding: 0;
   }
-  .lines .cellOpen:not(:hover, :focus-visible) > :first-child {
-    text-decoration: none;
-  }
+}
+.lines .cellOpen:not(:hover, :focus-visible) > :first-child {
+  text-decoration: none;
 }
 /* The box a week stands in, which is what is lifted off the page. A week that fits has its
    names in view as every table has. One whose days outgrow the column all the same (a very
@@ -674,8 +666,9 @@
   .forNarrow {
     display: inline;
   }
-  /* A figure on a line is named: "Jobs 1". */
-  .table tr td:is(.number, .labeled):not(.right)::before {
+  /* A figure on a line is named, "Total $500.00", but where it is drawn with words of its own
+     ("2 jobs"). */
+  .table tr td.number:not(.right):not(:has(.forNarrow))::before {
     content: attr(data-label) " ";
   }
 
@@ -739,6 +732,7 @@
      into the row's padding over it and over the first line under it, which opens the same. */
   .rowLink {
     width: auto;
+    min-width: var(--target);
     min-height: 0;
     padding: var(--space-3) 0;
     margin: calc(-1 * var(--space-3)) 0;
@@ -749,7 +743,6 @@
     margin: calc(-1 * var(--space-3)) 0;
   }
   /* With no such line it stops at its own, so it never lies over another thing to press. */
-  .table.lines tr > td:first-child :is(.rowLink, .cellOpen),
   .table
     tr:not(:has(> .inLine:not([data-empty])))
     > td:first-child
@@ -789,6 +782,16 @@
     line-height: var(--text-row-name-line);
     font-weight: 600;
     color: var(--ink);
+  }
+  /* What it opens is a full target, over the row's own padding and the line under it. */
+  .table tbody td.right .cellOpen {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: var(--target);
+    min-height: var(--target);
+    margin: calc(-1 * var(--space-3)) 0;
+    padding: 0;
   }
   .table:not(.lines) tbody tr:has(> .right:not([data-empty])) > td:first-child,
   .table:not(.lines)
@@ -865,42 +868,172 @@
     transition-duration: 0s;
   }
 
-  /* A table of figures by column (a week of days): in a narrow row each cell is a line
-     of its own, its column's name at the left and its figure at the right, where the
-     joined line of a plain table would run seven figures together. A name in it that opens
-     something is drawn so: no chevron tells it. */
-  .table.lines tr td:first-child .rowLink,
-  .table.lines tr td:first-child .cellOpen > :first-child {
-    color: var(--action);
-    text-decoration: underline;
-    text-underline-offset: var(--underline-offset);
+  /* A table of figures by column (a week of days): a row is its name with its sum at the
+     right, and under them its days side by side, each a full target. As many as a row holds
+     share it: all seven where there is room for seven targets (below), else four and the
+     other three, each then under its own day's name. */
+  .table.lines tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .table.lines tr td:not(:first-child):not([data-empty]) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    min-height: var(--target);
-    font-variant-numeric: tabular-nums;
+  .table.lines :is(tbody, tfoot) tr {
+    padding: var(--space-3) var(--space-1) var(--space-2);
   }
-  .table.lines tr td:not(:first-child):not([data-empty])::before {
-    content: attr(data-label);
-    flex: none;
+  .table.lines tr > td:first-child {
+    grid-area: 1 / 1 / 2 / -1;
+    padding: 0 calc(var(--total-column) + var(--space-6)) var(--space-1) var(--space-3);
   }
-  /* A day's line is the target, as tall as the density asks at every width below the
-     stacking one, 768 included: its button takes the room beside the day's name, which
-     stays the cell's own label. */
-  .table.lines .cellOpen {
-    display: inline-flex;
-    flex: 1;
-    flex-wrap: wrap;
-    /* The line runs from the right (row-reverse, above): its start is the cell's right
-       edge, where the figure stands. */
-    justify-content: flex-start;
-    align-self: stretch;
-    min-height: var(--target);
-    padding: var(--space-1) 0;
-    text-decoration: none;
+  .table.lines tr > td:last-child:not(:first-child) {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: end;
+    min-width: var(--total-column);
+    padding-right: var(--space-3);
+    text-align: right;
+  }
+  /* A day with nothing in it to open keeps its place. */
+  .table.lines tr > td:not(:first-child, :last-child) {
+    display: grid;
+    min-height: calc(
+      var(--text-label-line) + var(--text-badge-line) + var(--text-row-line)
+    );
     color: var(--ink);
+    text-align: center;
+    overflow-wrap: normal;
+  }
+  .table.lines tr > td:not(:first-child, :last-child) > * {
+    grid-area: 1 / 1;
+  }
+  .table.lines tr > td:not(:first-child, :last-child) > :not(.cellOpen) {
+    align-self: start;
+    justify-self: center;
+    margin: var(--text-label-line) 0 0;
+  }
+  .table.lines tr > td:not(:first-child, :last-child)::before {
+    content: attr(data-label);
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: center;
+    color: var(--ink-secondary);
+    font-weight: 400;
+    pointer-events: none;
+  }
+  .table.lines tr > td:last-child::before {
+    content: none;
+  }
+  /* The day is the target, its name with it. The marks stand before the figure, or over it
+     where the two do not fit. */
+  .table.lines .cellOpen {
+    display: flex;
+    flex-flow: row-reverse wrap-reverse;
+    place-content: flex-end center;
+    gap: 0 var(--space-1);
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--target);
+    padding: var(--text-label-line) 0 0;
+    color: var(--ink);
+  }
+  /* Its ring stays inside it: the days stand side by side, and the card cuts what goes past
+     its edge. */
+  .table.lines .cellOpen:focus-visible {
+    outline-offset: calc(-1 * var(--rule));
+  }
+  .table.lines .place > div {
+    min-height: calc(
+      var(--text-row-name-line) + 2 *
+        (var(--text-label-line) + var(--text-badge-line) + var(--text-row-line))
+    );
+  }
+}
+/* Room for seven targets side by side: a week's days share one row, and their names, once,
+   the line over the rows, which stays under the header while the list scrolls. The figures
+   of a person stand on one line, a day's marks over its own. */
+@container (min-width: 336px) and (max-width: 699px) {
+  .table.lines {
+    --days: calc(2 * var(--text-label-line) + var(--space-3));
+    --pinned-names: var(--days);
+  }
+  .table.lines tr {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .table.lines :is(thead, tbody, tfoot) tr {
+    padding-inline: min(var(--space-1), (100% - 7 * var(--target)) / 2);
+  }
+  .table.lines > thead {
+    position: sticky;
+    top: var(--pinned-head);
+    left: auto;
+    z-index: var(--z-sticky);
+    background: var(--canvas);
+  }
+  .table.lines thead tr {
+    box-sizing: border-box;
+    height: var(--days);
+    background: var(--surface);
+    border-bottom: var(--hairline) solid var(--border);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+  /* The day of the week over the day of the month. */
+  .table.lines thead th {
+    display: block;
+    place-self: center;
+    width: min-content;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: center;
+    white-space: normal;
+  }
+  /* Whose row it is, and its sum, say so themselves. */
+  .table.lines thead th:is(:first-child, :last-child) {
+    position: absolute;
+    width: var(--hairline);
+    height: var(--hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table.lines thead th::after {
+    content: none;
+  }
+  .table.lines > tbody {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .table.lines tr > td:not(:first-child, :last-child) {
+    min-height: var(--target);
+  }
+  .table.lines tr > td:not(:first-child, :last-child)::before {
+    content: none;
+  }
+  .table.lines tr > td:not(:first-child, :last-child) > :not(.cellOpen) {
+    align-self: center;
+    margin: 0;
+  }
+  /* The figure at one height with a mark over it or without. */
+  .table.lines .cellOpen {
+    flex-flow: column-reverse nowrap;
+    place-content: normal flex-start;
+    align-items: center;
+    gap: 0;
+    padding: 0 0 calc((var(--target) - var(--text-badge-line) - var(--text-row-line)) / 2);
+  }
+  .table.lines .cellOpen:has(> .plus) {
+    justify-content: center;
+    padding: 0;
+  }
+  .table.lines .place > div {
+    min-height: calc(var(--text-row-name-line) + var(--target));
+  }
+  /* A day's sum of everyone is longer than any one person's. */
+  .table.lines tfoot tr > td:not(:first-child, :last-child) {
+    font-size: var(--text-badge);
+  }
+  @media (max-height: 479px) {
+    .table.lines {
+      --pinned-names: 0px;
+    }
+    .table.lines > thead {
+      position: static;
+    }
   }
 }

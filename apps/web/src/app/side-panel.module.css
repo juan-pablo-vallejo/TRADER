@@ -10,6 +10,9 @@
   --pinned-strip: 0px;
   --pinned-names: 0px;
   --list-top: 0px;
+  --out-top: 0px;
+  --out-right: 0px;
+  --out-bottom: 0px;
   box-sizing: border-box;
   width: min(var(--panel), 100vw);
   max-width: 100vw;
@@ -35,12 +38,12 @@
   display: flex;
   flex-direction: column;
 }
-.panel[data-enter="open"] > .head > div:first-child,
+.panel[data-enter="open"] > .head > div:first-of-type,
 .panel[data-enter="open"] > .body,
 .panel[data-enter="open"] > .foot > .slot {
   animation: written var(--open) var(--open-ease);
 }
-.panel[data-enter="swap"] > .head > div:first-child,
+.panel[data-enter="swap"] > .head > div:first-of-type,
 .panel[data-enter="swap"] > .body,
 .panel[data-enter="swap"] > .foot > .slot {
   animation: rewritten var(--swap) ease-out;
@@ -69,7 +72,7 @@
    shadow. */
 .panel[data-leaving] {
   position: fixed;
-  inset: var(--list-top) 0 0 auto;
+  inset: calc(var(--list-top) + var(--out-top)) var(--out-right) var(--out-bottom) auto;
   z-index: var(--z-sticky);
   height: auto;
   max-height: none;
@@ -112,7 +115,7 @@
    over the list. Nothing is dimmed. */
 .panel[open]:not(:modal) {
   position: fixed;
-  inset: var(--list-top) 0 0 auto;
+  inset: calc(var(--list-top) + var(--out-top)) var(--out-right) var(--out-bottom) auto;
   z-index: var(--z-sticky);
   height: auto;
   max-height: none;
@@ -122,7 +125,8 @@
 @media (min-width: 1200px) {
   .pane[open]:not(:modal),
   .pane[data-leaving=""] {
-    inset: var(--list-top) var(--pane-side) var(--space-6) auto;
+    inset: calc(var(--list-top) + var(--out-top)) var(--pane-side)
+      calc(var(--space-6) + var(--out-bottom)) auto;
     width: var(--pane);
     border: 0;
     border-radius: var(--radius-card);
@@ -282,7 +286,7 @@
   .panel[data-whole][open],
   .panel[data-leaving="whole"] {
     position: fixed;
-    inset: var(--under-head) 0 0;
+    inset: calc(var(--under-head) + var(--out-top)) 0 var(--out-bottom);
     z-index: var(--z-sticky);
     height: auto;
     max-height: none;
@@ -317,14 +321,17 @@
   .head p {
     color: var(--on-brand-navy-soft);
   }
+  .head p a {
+    color: var(--on-action);
+  }
   .head > .close {
-    order: -1;
     justify-content: flex-start;
     gap: var(--space-2);
     width: auto;
     max-width: 100%;
     min-width: var(--target);
-    margin: 0;
+    margin: 0 0 0 calc(-1 * var(--space-2));
+    padding: 0 var(--space-2);
     font: inherit;
     font-size: var(--text-small);
     line-height: var(--text-small-line);
@@ -345,6 +352,20 @@
     outline-color: var(--on-action);
     outline-offset: calc(-1 * var(--rule));
   }
+  /* The panel's own controls stand at the title's right, under the way back. */
+  .head:has(> .tools) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--space-3);
+  }
+  .head:has(> .tools) > .close {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .head > .tools {
+    gap: var(--space-2);
+  }
   /* Its buttons are in the bar a page's main button has (foot-bar.module.css): what goes
      under it fades out over its edge, and nothing ends there. */
   .body {
@@ -364,6 +385,17 @@
   }
   .row > button:first-of-type {
     flex: 1 1 auto;
+  }
+  /* A link among them is one of two ways to do the same (WhatsApp, or an email): each takes
+     half the row, and a button before them a row of its own. */
+  .row > a,
+  .row > a + button:nth-of-type(n) {
+    flex: 1 1 0;
+    min-height: var(--primary-size);
+    border-radius: var(--radius-primary);
+  }
+  .row > button:first-of-type:has(+ a) {
+    flex-basis: 100%;
   }
   /* The region with no words in it yet takes no room beside the buttons. */
   .note:not(:has(p)) {

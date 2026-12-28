@@ -65,6 +65,28 @@ export function listTop(second: boolean): number {
   return Math.max(second ? over + 4 : over, list?.top ?? 0);
 }
 
+// What is fixed over a page stands by the window's edges. Safari before 18.4, Chrome before 129
+// and Firefox before 133 hold it to the page's column, a size container (shell.module.css;
+// floating-ui/floating-ui#3570, read 2026-12-26): there it is told how far those edges are from
+// the column's (`--out-top`, `--out-right`, `--out-bottom`). A browser seen not to is not
+// asked again.
+let free = false;
+export function toWindow(box: HTMLElement): void {
+  const page = box.closest("main")?.getBoundingClientRect();
+  if (free || page === undefined) return;
+  // Where the top it is given counts from, in the window.
+  const from =
+    box.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(box).top);
+  if (Math.abs(from) < 1) {
+    free = Math.abs(page.top) >= 1;
+    return;
+  }
+  const { clientWidth } = document.documentElement;
+  box.style.setProperty("--out-top", `${-page.top}px`);
+  box.style.setProperty("--out-right", `${page.right - clientWidth}px`);
+  box.style.setProperty("--out-bottom", `${page.bottom - window.innerHeight}px`);
+}
+
 // Where Tab goes, with a record's panel beside its list: from the record's row into the
 // panel, from the panel's last control on to the next row, and the same way back. Null
 // leaves it to the browser; "past" too, with the panel, which stands after the whole list

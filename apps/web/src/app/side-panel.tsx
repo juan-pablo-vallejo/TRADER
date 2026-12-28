@@ -21,6 +21,7 @@
 // asks first, once, in the foot in place of the buttons (leave-guard.ts).
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -34,7 +35,15 @@ import {
 } from "react";
 
 import controls from "./controls.module.css";
-import { controlAt, isShown, listTop, rowControl, rowIndex, tabFrom } from "./beside";
+import {
+  controlAt,
+  isShown,
+  listTop,
+  rowControl,
+  rowIndex,
+  tabFrom,
+  toWindow,
+} from "./beside";
 import { useStrings } from "./i18n";
 import { askOnLinks, guardLeaving, otherPanel } from "./leave-guard";
 import { comes, goes, placed, swaps } from "./leaving";
@@ -83,12 +92,14 @@ export function useListTop(
   useLayoutEffect(() => {
     const box = ref.current;
     if (!on || box === null) return;
-    const place = () =>
+    const place = () => {
       box.style.setProperty("--list-top", `${listTop(pane && paneNow())}px`);
+      toWindow(box);
+    };
     place();
     const sized = new ResizeObserver(place);
     const page = box.closest("main");
-    if (page !== null) sized.observe(page);
+    if (page !== null) sized.observe(page, { box: "border-box" });
     window.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
     return () => {
@@ -327,7 +338,7 @@ export function SidePanel({
     // Once a record: a title that changes under it is not another.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beside, wide, returnTo]);
-  useListTop(ref, beside, pane);
+  useListTop(ref, beside || whole, pane);
   // Tab goes from the record's row into the panel and from its end on to the next row.
   useEffect(() => {
     if (!beside || returnTo === undefined) return;
@@ -509,6 +520,46 @@ export function SidePanel({
     }),
     [row, question, ask],
   );
+  // The first thing in a whole window, where it is the way back over the title; the last of
+  // the head's row in a panel. Read and reached where it is seen.
+  const close = (
+    <button
+      key="close"
+      type="button"
+      className={styles.close}
+      // Close at every width, by name too: as a way back it says so before the words
+      // seen ("Close, People").
+      aria-label={whole && leadsTo !== "" ? `${t.close}, ${leadsTo}` : t.close}
+      onClick={() => leave(onClose)}
+      data-close
+    >
+      <svg
+        width={12}
+        height={12}
+        viewBox="0 0 12 12"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d={whole ? "M8 1 3 6l5 5" : "m1 1 10 10M11 1 1 11"}
+          fill="none"
+          stroke="currentColor"
+        />
+      </svg>
+      {whole && <span>{leadsTo === "" ? t.close : leadsTo}</span>}
+    </button>
+  );
+  const titled = (
+    <Fragment key="title">
+      <div>
+        <h2 id={titleId} className="title">
+          {title}
+        </h2>
+        {sub !== undefined && <p className="secondary">{sub}</p>}
+      </div>
+      {tools !== undefined && <div className={styles.tools}>{tools}</div>}
+    </Fragment>
+  );
   const typedIn = (target: EventTarget) => {
     if (!isTyped(target)) return;
     typed.current.add(target);
@@ -562,38 +613,9 @@ export function SidePanel({
       {returnTo !== undefined && (
         <p ref={said} className="visually-hidden" aria-live="polite" />
       )}
-      <div ref={head} className={styles.head}>
-        <div>
-          <h2 id={titleId} className="title">
-            {title}
-          </h2>
-          {sub !== undefined && <p className="secondary">{sub}</p>}
-        </div>
-        {tools !== undefined && <div className={styles.tools}>{tools}</div>}
-        <button
-          type="button"
-          className={styles.close}
-          // Close at every width, by name too: as a way back it says so before the words
-          // seen ("Close, People").
-          aria-label={whole && leadsTo !== "" ? `${t.close}, ${leadsTo}` : t.close}
-          onClick={() => leave(onClose)}
-          data-close
-        >
-          <svg
-            width={12}
-            height={12}
-            viewBox="0 0 12 12"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path
-              d={whole ? "M8 1 3 6l5 5" : "m1 1 10 10M11 1 1 11"}
-              fill="none"
-              stroke="currentColor"
-            />
-          </svg>
-          {whole && <span>{leadsTo === "" ? t.close : leadsTo}</span>}
-        </button>
+      {/* A page's band when it is the whole window (`data-navy`, badge.module.css). */}
+      <div ref={head} className={styles.head} data-navy={whole || undefined}>
+        {whole ? [close, titled] : [titled, close]}
       </div>
       <PanelContext.Provider value={panel}>
         <div ref={body} className={styles.body}>

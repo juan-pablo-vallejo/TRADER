@@ -15,22 +15,29 @@ export function Presets<K extends string>({
   onChoose: (key: K) => void;
 }) {
   const { t } = useStrings();
+  const half = Math.ceil(choices.length / 2);
   return (
     <div className={controls.presets} role="group" aria-label={t.show}>
-      {choices.map(({ key, label, count }) => (
-        <button
-          key={key}
-          type="button"
-          className={controls.secondary}
-          aria-label={typeof count === "number" ? `${label}, ${count}` : undefined}
-          aria-pressed={chosen === key}
-          onClick={() => onChoose(key)}
-        >
-          <span data-word={label}>{label}</span>
-          {count !== undefined && (
-            <span className={controls.count} data-count={count ?? "\u2007"} />
-          )}
-        </button>
+      {/* In two halves, each of which goes to the next line whole: a narrow window has them
+          all on one line, or half on each, never one alone. */}
+      {[choices.slice(0, half), choices.slice(half)].map((some, i) => (
+        <span key={i} className={controls.half}>
+          {some.map(({ key, label, count }) => (
+            <button
+              key={key}
+              type="button"
+              className={controls.secondary}
+              aria-label={typeof count === "number" ? `${label}, ${count}` : undefined}
+              aria-pressed={chosen === key}
+              onClick={() => onChoose(key)}
+            >
+              <span data-word={label}>{label}</span>
+              {count !== undefined && (
+                <span className={controls.count} data-count={count ?? "\u2007"} />
+              )}
+            </button>
+          ))}
+        </span>
       ))}
     </div>
   );

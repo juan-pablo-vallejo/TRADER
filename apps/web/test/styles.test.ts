@@ -40,11 +40,12 @@ const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 
 // The lengths a query may name, by what it asks (theme.css says what changes at each). A
 // window: 768 px, 1,024 px and 1,200 px of width, and one under 480 px high. A column: the
-// 700 px a table needs, written as the last pixel under it or as the first that holds one.
+// 700 px a table needs, written as the last pixel under it or as the first that holds one, and
+// the 336 px that seven targets side by side do (Hours' week on a phone).
 const ASKED = {
   "media width": ["768px", "1024px", "1200px"],
   "media height": ["479px"],
-  "container width": ["699px", "700px"],
+  "container width": ["336px", "699px", "700px"],
 } as const;
 // Schedule's seven days need a wider column than a table does: its own, and no other file's.
 const SCHEDULE = "app/(office)/schedule/schedule.module.css";
@@ -120,6 +121,7 @@ describe("the office's styles", () => {
       "@media (hover: hover) and (pointer: fine)",
       "@container (max-width: 699px)",
       "@container (min-width: 700px)",
+      "@container (min-width: 336px) and (max-width: 699px)",
     ]) {
       expect([query, unnamed(any, rule(query))]).toEqual([query, []]);
     }

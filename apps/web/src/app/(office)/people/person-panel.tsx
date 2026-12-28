@@ -41,6 +41,7 @@ import { PERSON_LOOK } from "../../status-look";
 import { useTRPC } from "../../trpc";
 import { useCompanyZone } from "../../use-company-zone";
 import { useRecordForm } from "../../use-record-form";
+import { useNarrow } from "../../use-wide";
 import { uuidv7 } from "../../uuidv7";
 import { WhatsAppMark } from "../../whatsapp-mark";
 import { WriteButton } from "../../write-button";
@@ -165,6 +166,7 @@ function Person({
   const invites = active && row.invited;
   const contact = row.phone !== null && row.phone !== row.signInPhone ? row.phone : null;
   const access = useAccess(row, onStored);
+  const narrow = useNarrow();
   return (
     <>
       {worker && !invites && (
@@ -182,91 +184,96 @@ function Person({
       {invites && <Invitation row={row} access={access} sends={open === null} />}
       <section className={styles.group}>
         <h3 className="body-strong">{p.signingIn}</h3>
-        <Fact
-          label={p.signInNumberField}
-          value={
-            <>
-              {row.signInPhone === null ? (
-                p.noNumber
-              ) : (
-                <WhatsAppNumber number={row.signInPhone}>
-                  {signInPhone(row.signInPhone)}
-                </WhatsAppNumber>
-              )}
-              {/* The one they gave themselves, when it is another. */}
-              {contact !== null && (
-                <WhatsAppNumber number={contact}>
-                  {p.contactNumber(contact)}
-                </WhatsAppNumber>
-              )}
-            </>
-          }
-          act={changes ? p.changeNumber : undefined}
-          {...fact("number")}
-        >
-          <Address
-            row={row}
-            people={people}
-            kind="sign_in_phone"
-            onStored={onStored}
-            onDone={done("number")}
-            onCancel={cancel}
-          />
-        </Fact>
-        <Fact
-          label={t.email}
-          value={row.email ?? p.refused.no_email}
-          hint={
-            changes
-              ? p.addressesExplain
-              : active && row.role === "admin"
-                ? p.adminAddresses
-                : undefined
-          }
-          act={changes ? p.changeEmail : undefined}
-          {...fact("email")}
-        >
-          <Address
-            row={row}
-            people={people}
-            kind="email"
-            onStored={onStored}
-            onDone={done("email")}
-            onCancel={cancel}
-          />
-        </Fact>
-        {!invites && (
+        <div className={styles.facts}>
           <Fact
-            label={p.invitation}
-            value={p.invitedOn(f.dayOf(row.invitedAt, zone))}
-            hint={row.invitation.sends.length === 0 ? undefined : <Sends row={row} />}
-          />
-        )}
-        <AddressChanges row={row} />
+            label={p.signInNumberField}
+            value={
+              <>
+                {row.signInPhone === null ? (
+                  p.noNumber
+                ) : (
+                  <WhatsAppNumber number={row.signInPhone}>
+                    {signInPhone(row.signInPhone)}
+                  </WhatsAppNumber>
+                )}
+                {/* The one they gave themselves, when it is another. */}
+                {contact !== null && (
+                  <WhatsAppNumber number={contact}>
+                    {p.contactNumber(contact)}
+                  </WhatsAppNumber>
+                )}
+              </>
+            }
+            act={changes ? p.changeNumber : undefined}
+            {...fact("number")}
+          >
+            <Address
+              row={row}
+              people={people}
+              kind="sign_in_phone"
+              onStored={onStored}
+              onDone={done("number")}
+              onCancel={cancel}
+            />
+          </Fact>
+          <Fact
+            label={t.email}
+            value={row.email ?? p.refused.no_email}
+            hint={
+              changes
+                ? p.addressesExplain
+                : active && row.role === "admin"
+                  ? p.adminAddresses
+                  : undefined
+            }
+            act={changes ? p.changeEmail : undefined}
+            {...fact("email")}
+          >
+            <Address
+              row={row}
+              people={people}
+              kind="email"
+              onStored={onStored}
+              onDone={done("email")}
+              onCancel={cancel}
+            />
+          </Fact>
+          {!invites && (
+            <Fact
+              label={p.invitation}
+              value={p.invitedOn(f.dayOf(row.invitedAt, zone))}
+              hint={row.invitation.sends.length === 0 ? undefined : <Sends row={row} />}
+            />
+          )}
+          <AddressChanges row={row} />
+        </div>
       </section>
       <section className={styles.group}>
         <h3 className="body-strong">{p.whatTheyCanDo}</h3>
-        <Role row={row} onStored={onStored} say={say("role")} {...shown("role")} />
-        {worker && (
-          <>
-            <Location
-              row={row}
-              changes={changes}
-              onStored={onStored}
-              onDone={done("location")}
-              onCancel={cancel}
-              {...fact("location")}
-            />
-            <Arrival
-              row={row}
-              changes={changes}
-              onStored={onStored}
-              say={say("arrival")}
-              {...shown("arrival")}
-            />
-          </>
-        )}
+        <div className={styles.facts}>
+          <Role row={row} onStored={onStored} say={say("role")} {...shown("role")} />
+          {worker && (
+            <>
+              <Location
+                row={row}
+                changes={changes}
+                onStored={onStored}
+                onDone={done("location")}
+                onCancel={cancel}
+                {...fact("location")}
+              />
+              <Arrival
+                row={row}
+                changes={changes}
+                onStored={onStored}
+                say={say("arrival")}
+                {...shown("arrival")}
+              />
+            </>
+          )}
+        </div>
       </section>
+      {invites && narrow && <div className={styles.last}>{access.button}</div>}
       {/* Nobody is signed in as a person who has never signed in, and an admin is not signed
           out from here. Not while a fact is open: its question stands in the foot, and
           nothing that acts comes to stand under the pointer once it is answered. */}
@@ -401,6 +408,7 @@ function Invitation({
       ? null
       : whatsAppLink(row.signInPhone, text);
   const said = access.note ?? note;
+  const narrow = useNarrow();
   return (
     <section className={styles.invitation}>
       <h3 className="body-strong">{p.invitation}</h3>
@@ -438,7 +446,8 @@ function Invitation({
       <PanelFoot
         onCancel={null}
         note={<Note text={said?.text ?? null} tone={said?.saved ? "saved" : undefined} />}
-        end={access.button}
+        // At the panel's end in a narrow window, as everybody's is.
+        end={narrow ? undefined : access.button}
       >
         {/* Saying that a WhatsApp message went comes first, once one was copied or opened. */}
         {sends && asks && (
@@ -1055,7 +1064,9 @@ function useAccess(row: Row, onStored: (row: Row) => void): Access {
   };
 }
 
-// The foot of somebody who has signed in, or is deactivated. Their phone was lost and its
+// The foot of somebody who has signed in, or is deactivated; in a narrow window the two acts
+// that take something away end the panel, and the bar is left to what it is for: the way back
+// of somebody deactivated, a question. Their phone was lost and its
 // number stays theirs: every sign-in of theirs is ended and no address changes. A press that
 // failed may have ended some of it, and is safe to repeat.
 function AccessFoot({
@@ -1070,6 +1081,7 @@ function AccessFoot({
   const { t } = useStrings();
   const p = t.personPanel;
   const trpc = useTRPC();
+  const narrow = useNarrow();
   const [note, setNote] = useState<Said | null>(null);
   const signOut = useMutation(
     trpc.people.signOutEverywhere.mutationOptions({
@@ -1083,27 +1095,34 @@ function AccessFoot({
     }),
   );
   const said = access.note ?? note;
+  const told = (
+    <Note text={said?.text ?? null} tone={said?.saved ? "saved" : undefined} />
+  );
+  const active = row.deactivatedAt === null;
+  const out = signsOut && (
+    <DestructiveAction
+      quiet
+      label={p.signOutEverywhere}
+      effect={p.signOutEffect(row.name)}
+      disabled={signOut.isPending}
+      onConfirm={() => {
+        access.clear();
+        setNote(null);
+        signOut.mutate({ userId: row.id });
+      }}
+    />
+  );
+  if (narrow && active)
+    return (
+      <div className={styles.last}>
+        {access.button}
+        {out}
+        {told}
+      </div>
+    );
   return (
-    <PanelFoot
-      onCancel={null}
-      note={<Note text={said?.text ?? null} tone={said?.saved ? "saved" : undefined} />}
-      end={row.deactivatedAt === null ? access.button : undefined}
-    >
-      {row.deactivatedAt === null
-        ? signsOut && (
-            <DestructiveAction
-              quiet
-              label={p.signOutEverywhere}
-              effect={p.signOutEffect(row.name)}
-              disabled={signOut.isPending}
-              onConfirm={() => {
-                access.clear();
-                setNote(null);
-                signOut.mutate({ userId: row.id });
-              }}
-            />
-          )
-        : access.button}
+    <PanelFoot onCancel={null} note={told} end={active ? access.button : undefined}>
+      {active ? out : access.button}
     </PanelFoot>
   );
 }

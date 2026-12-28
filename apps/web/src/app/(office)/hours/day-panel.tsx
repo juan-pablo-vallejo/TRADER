@@ -6,6 +6,8 @@
 // stands beside the entry it replaced, both values shown: nothing here is erased. Times are
 // in the zone the work dates were judged in, never the browser's.
 //
+// On a phone it is the whole window, and its way back names the dates it was opened from.
+//
 // Its head has the person, the day and, where the day asks for a look, its place among those
 // that do; two arrows go to the one before and the one after. An arrow approves nothing and
 // stores nothing. A form takes the day's place, one at a time, and the arrows are gone while
@@ -237,6 +239,7 @@ export function DayPanel({
       keys={keys}
       returnTo={dayKey(workerId, day)}
       opensFrom={opensFrom}
+      place={`${t.nav.hours}, ${f.range(range.from, range.to, false)}`}
       onClose={onClose}
       opensAt="top"
       pane
@@ -490,7 +493,7 @@ function Ledger({
   if (ready && running !== undefined && stopping !== running) setStopping(running);
   const schedule = (
     <Link
-      className={controls.linkTarget}
+      className={`${controls.linkTarget} ${styles.schedule}`}
       href={dayInSchedule(asked.workerId, asked.from, today)}
     >
       {t.todayScreen.seeSchedule}
@@ -502,7 +505,11 @@ function Ledger({
         <LoadingRows rows={3} />
         {/* The foot stands from the first frame, and its button waits for the day. */}
         <PanelFoot onCancel={null}>
-          <button type="button" className={controls.secondary} disabled>
+          <button
+            type="button"
+            className={`${controls.secondary} ${styles.missing}`}
+            disabled
+          >
             {t.addMissingHours}
           </button>
           {schedule}
@@ -653,7 +660,10 @@ function Ledger({
   const corrected = r.sessions.find((s) => s.rootEventId === open);
 
   return (
-    <section aria-label={r.worker.name}>
+    <section
+      aria-label={r.worker.name}
+      className={open === null ? styles.day : undefined}
+    >
       <RefreshFailed reads={[ledger]} />
       <p className={`secondary ${styles.line}`}>
         <span>
@@ -724,7 +734,7 @@ function Ledger({
             <button
               id={toggleId(MISSING)}
               type="button"
-              className={controls.secondary}
+              className={`${controls.secondary} ${styles.missing}`}
               onClick={() => edit(MISSING)}
             >
               {t.addMissingHours}

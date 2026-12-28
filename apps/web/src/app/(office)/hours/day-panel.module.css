@@ -11,6 +11,36 @@
   height: var(--target);
   padding: 0;
 }
+/* On a phone the head is navy: there a button is its edge and its words, in white. */
+@media (width < 768px) {
+  button.arrow {
+    color: var(--on-action);
+    background: none;
+    border-color: var(--on-brand-navy-soft);
+  }
+  button.arrow:hover:not([aria-disabled="true"]) {
+    background: var(--on-navy-wash);
+  }
+  button.arrow:active:not([aria-disabled="true"]) {
+    background: var(--on-navy-press);
+  }
+  /* The day is a card on the page's ground; a form stands on the ground itself. */
+  .day {
+    padding: var(--inside);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--lift);
+  }
+  /* What the day is for is as tall as a page's main button, and the way to Schedule stands in
+     the middle of the room beside it, or of the line under it. */
+  button.missing {
+    min-height: var(--primary-size);
+    border-radius: var(--radius-primary);
+  }
+  a.schedule {
+    margin-inline: auto;
+  }
+}
 
 .line {
   margin: 0;

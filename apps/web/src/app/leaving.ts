@@ -1,4 +1,6 @@
 // How a side panel and a message come and go (side-panel.tsx, toast.tsx). Nothing waits for
+import { toWindow } from "./beside";
+
 // the movement: what goes is off the page at once, with its focus and its listeners, and what
 // is seen leaving is a picture of it, put where it stood, that nobody can press or read. The
 // times are in theme.css, the movements in the two stylesheets (`data-enter`,
@@ -125,6 +127,7 @@ export function goes(kind: Kind, { box, text }: Drawn): void {
   );
   drop(kind);
   box.after(picture);
+  toWindow(picture);
   was.forEach((el, i) => {
     if (el.scrollTop !== 0) is[i]!.scrollTop = el.scrollTop;
     // A message drawn in the panel goes on by itself, on the page.

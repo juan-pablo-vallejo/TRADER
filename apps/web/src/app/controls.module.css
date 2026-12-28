@@ -281,7 +281,7 @@ textarea.input {
 /* The title row: what leads to the screen on a line of its own, then the title, what sits
    beside it and the figures at the right. From 768 up it is one height, or that and the way
    back's line, on every screen and whatever has been read (below). Below 768 what does not
-   fit goes under, whole, and the figures always do. The navy runs past the page's 1280 to
+   fit goes under, whole, and the figures do, but a short one. The navy runs past the page's 1280 to
    the screen's edges, drawn by a shadow the row clips to its own height. */
 .band {
   display: flex;
@@ -324,6 +324,37 @@ textarea.input {
   .facts {
     flex: 1 0 100%;
     margin-left: 0;
+  }
+  /* But a short one beside a short title, which keeps the title's line (People's). */
+  .facts.onTitle {
+    flex: none;
+    margin-left: auto;
+  }
+}
+/* Steps through weeks (Hours) take the line under the title there, and the screen's figure
+   stands beside the title, its name before it, in room kept for it before it comes; under
+   the title, from the left, where the two do not fit. */
+@media (width < 768px) {
+  .line:has(> .beside > [role="group"]) {
+    gap: var(--space-2) var(--space-3);
+  }
+  .line:has(> .beside > [role="group"]) > .titleRow {
+    flex-grow: 1;
+  }
+  .line > .beside:has(> [role="group"]) {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .beside:has(> [role="group"]) + .facts {
+    flex: none;
+  }
+  .beside:has(> [role="group"]) + .facts > .fact {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .beside:has(> [role="group"]) + .facts .factValue {
+    min-width: calc(var(--total-column) + var(--space-8));
   }
 }
 /* On the navy the focus ring is white: a navy ring would not be seen. */
@@ -666,6 +697,23 @@ textarea.input {
 }
 .presets [aria-pressed] {
   padding: 0 calc(var(--filter) - var(--hairline));
+}
+/* Half of a list's filters (presets.tsx). Below 768 px each filter's words stand 8 clear of
+   its box, and the boxes side by side. */
+.half {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+@media (width < 768px) {
+  .half {
+    --filter: var(--space-2);
+    column-gap: 0;
+  }
+  .presets:has(> .half) {
+    column-gap: 0;
+  }
 }
 .presets span[data-word] {
   display: inline-grid;

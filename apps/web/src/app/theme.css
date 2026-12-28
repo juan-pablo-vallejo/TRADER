@@ -266,8 +266,9 @@
    15 px text and 36 px controls. 1,024 px: from it each fact of a list has a column of its
    own, and Hours' dates share one row with their controls; under it a second fact stands
    under the first. 1,200 px: from it Hours has a second column. A list's own
-   column is asked one width, 700 px: a table from it, cards under it. A query cannot read a
-   custom property, so each module writes the number; the sizes themselves change here and
+   column is asked one width, 700 px: a table from it, cards under it; and Hours' column a
+   second, 336 px: a week's seven days in one row from it, four and three under it. A query
+   cannot read a custom property, so each module writes the number; the sizes themselves change here and
    nowhere else. */
 @media (min-width: 768px) {
   :root {

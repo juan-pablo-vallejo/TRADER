@@ -936,6 +936,8 @@ export const es: Catalog = {
     newCustomerName: "Nombre del cliente nuevo",
     hoursWeek: "Horas esta\u00a0semana",
     hoursToDate: "Horas hasta\u00a0hoy",
+    weekSoFar: (hours) => `${hours} esta semana`,
+    toDateSoFar: (hours) => `${hours} hasta hoy`,
     notes: "Notas para el equipo",
     notesHint: "El equipo las ve en su teléfono, en la tarjeta de la obra.",
     location: "Ubicación (opcional)",

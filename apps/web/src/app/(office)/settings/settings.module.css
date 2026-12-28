@@ -54,7 +54,7 @@
 }
 
 /* The company: what an invoice would go out without, the fields in two columns from 768 px,
-   and in the card's foot, under a hairline, its Save. */
+   and in the card's foot, under a hairline from there up, its Save. */
 .lacks {
   display: flex;
   align-items: baseline;
@@ -75,6 +75,16 @@
 .foot {
   padding: var(--space-3) calc(var(--inside) - var(--hairline));
   border-top: var(--hairline) solid var(--border);
+}
+@media (width < 768px) {
+  .lacks {
+    padding-top: var(--space-4);
+  }
+  /* One column, its Save the end of it. */
+  .foot {
+    padding-block: 0 var(--space-1);
+    border-top: 0;
+  }
 }
 @media (min-width: 768px) {
   .columns {

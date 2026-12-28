@@ -263,8 +263,10 @@ const shiftPanel = async (page: Page, shiftId: string) => {
   await main(page).locator(`[data-shift="${shiftId}"]`).click();
   await panel(page).waitFor();
 };
-// Hours for the dates typed.
+// Hours for the dates typed: under 1,024 px the two fields stand behind Other dates.
 const dates = async (page: Page, t: Catalog, from: string, to: string) => {
+  const others = page.getByRole("button", { name: t.week.otherDates });
+  if (await others.isVisible()) await others.click();
   await page.locator("#hours-from").fill(from);
   await page.locator("#hours-to").fill(to);
   await page.getByRole("button", { name: t.week.show }).click();
@@ -556,7 +558,8 @@ const dayPanel = async (page: Page, who: string) => {
 };
 // One of its sessions being corrected, by its place in the day.
 const correction = async (page: Page, nth: number) => {
-  const editors = panel(page).locator('[aria-controls^="correct-"]');
+  // In the day itself: the one in the foot adds missing hours.
+  const editors = panel(page).getByRole("region").locator('[id^="correct-toggle-"]');
   await editors.nth(nth).click();
   const form = panel(page).locator('form[id^="correct-"]');
   await form.waitFor();
@@ -607,11 +610,10 @@ const HOURS: Entry[] = [
       await askedOf(panel(page), t.voidSession);
     },
   }),
-  // Marked for it, with who voided it; its form voids nothing.
+  // Marked for it, with who voided it.
   state("hours-day-voided", "/hours", "busy", {
     open: async (page) => {
       await dayPanel(page, PERSON.paul);
-      await correction(page, 2);
       const voided = panel(page).getByRole("heading", { level: 3 }).nth(2);
       await voided.evaluate((element) => element.scrollIntoView());
     },

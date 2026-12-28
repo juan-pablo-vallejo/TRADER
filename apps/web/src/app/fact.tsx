@@ -11,6 +11,7 @@ import controls from "./controls.module.css";
 import styles from "./fact.module.css";
 import { useStrings } from "./i18n";
 import { Note } from "./note";
+import { narrowNow } from "./use-wide";
 
 export function Fact({
   label,
@@ -45,9 +46,11 @@ export function Fact({
   useEffect(() => {
     if (was.current === open) return;
     was.current = open;
-    if (open)
+    if (open) {
       box.current?.querySelector<HTMLElement>(":is(input, select, textarea)")?.focus();
-    else if (document.activeElement === document.body) button.current?.focus();
+      // Its Save and Cancel too, under the field, where the window is a phone's.
+      if (narrowNow()) box.current?.scrollIntoView({ block: "nearest" });
+    } else if (document.activeElement === document.body) button.current?.focus();
   }, [open]);
   return (
     <div ref={box} className={styles.fact}>

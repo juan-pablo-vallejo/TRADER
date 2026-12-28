@@ -268,6 +268,16 @@ function CreateForm({ onDone }: { onDone: (name: string) => void }) {
   );
 }
 
+function JobsCount({ n }: { n: number }) {
+  const { t } = useStrings();
+  return (
+    <>
+      <span className={table.forWide}>{n}</span>
+      <span className={table.forNarrow}>{t.todayScreen.jobsCount(n)}</span>
+    </>
+  );
+}
+
 function CustomersTable({
   loading,
   rows,
@@ -297,8 +307,10 @@ function CustomersTable({
       header: t.address,
       under: { column: "name", named: t.both.nameAddress },
       empty: (row) => row.address === null,
-      // Its street: the whole address is in the customer's panel.
+      // Its street: the whole address is in the customer's panel, and in a narrow row, which
+      // has the line for it.
       cell: (row) => streetOf(row.address ?? ""),
+      narrow: { cell: (row) => row.address },
     },
     {
       key: "phone",
@@ -318,9 +330,10 @@ function CustomersTable({
       key: "jobs",
       header: t.jobs,
       number: true,
+      // A bare count under its column's name; "2 jobs" in a narrow row.
       cell: (row) =>
         row.unarchivedJobs === 0 ? (
-          0
+          <JobsCount n={0} />
         ) : (
           <Link
             href={`/customers?customer=${row.id}&at=jobs`}
@@ -331,7 +344,7 @@ function CustomersTable({
               onJobs(row.id);
             }}
           >
-            {row.unarchivedJobs}
+            <JobsCount n={row.unarchivedJobs} />
           </Link>
         ),
     },

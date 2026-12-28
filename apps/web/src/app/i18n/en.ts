@@ -1038,6 +1038,9 @@ export const en = {
     newCustomerName: "New customer's name",
     hoursWeek: "Hours this\u00a0week",
     hoursToDate: "Hours to\u00a0date",
+    // The same two in a narrow row's one line, each figure with its unit.
+    weekSoFar: (hours: string) => `${hours} this week`,
+    toDateSoFar: (hours: string) => `${hours} to date`,
     notes: "Notes for the crew",
     notesHint: "The crew sees these on their phones, on the job's card.",
     location: "Location (optional)",

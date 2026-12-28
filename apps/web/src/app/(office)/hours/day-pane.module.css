@@ -7,7 +7,8 @@
   .pane {
     display: block;
     position: fixed;
-    inset: var(--list-top, var(--pane-top)) var(--pane-side) var(--space-6) auto;
+    inset: calc(var(--list-top, var(--pane-top)) + var(--out-top, 0px)) var(--pane-side)
+      calc(var(--space-6) + var(--out-bottom, 0px)) auto;
     box-sizing: border-box;
     width: var(--pane);
     overflow-y: auto;

@@ -92,7 +92,8 @@ export type Column<Row> = {
   header: string;
   // What names the cell in a narrow row; the header when not given.
   label?: string;
-  // Figures: right aligned, tabular, and labeled in a narrow row.
+  // Figures: right aligned, tabular, and labeled in a narrow row, but where what is drawn
+  // there has words of its own.
   number?: boolean;
   cell: (row: Row) => ReactNode;
   // A cell with nothing to say is left out of a narrow row, unless it opens something.
@@ -123,10 +124,8 @@ export type Column<Row> = {
   };
   // A row's act (its Edit): at the end of a narrow row's last line, a full target tall.
   action?: boolean;
-  // Named by its column in a narrow row, as a figure on a line is: "WhatsApp (401) 555-0104".
-  labeled?: boolean;
   // A header read by a screen reader only, over cells that name themselves (Jobs' Edit,
-  // "Edit, <job>"): its column is as narrow as its cells.
+  // "Edit <job>"): its column is as narrow as its cells.
   hiddenHeader?: boolean;
   // The closing row's cell for this column.
   total?: ReactNode;
@@ -196,7 +195,7 @@ export function DataTable<Row>({
   groupOf?: (row: Row) => Group;
   // The closing row's name, when any column has a total.
   totalLabel?: string;
-  // A table of figures by column: a narrow row gives each cell its own line.
+  // A table of figures by column: a narrow row sets its cells side by side under its name.
   lines?: boolean;
   // The row whose record stands open beside the list (side-panel.tsx), by its key.
   current?: string;
@@ -363,7 +362,6 @@ export function DataTable<Row>({
                     className={[
                       c.number ? table.number : "",
                       placeIn(c, index, content),
-                      c.labeled ? table.labeled : "",
                       leaves(c),
                       index === 0 ? "body-strong" : "",
                     ]

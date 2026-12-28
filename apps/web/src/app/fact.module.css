@@ -33,3 +33,21 @@
 .choice {
   padding: var(--space-1) 0;
 }
+/* In a narrow window a long word on the button takes a line of its own, before it breaks the
+   value's. */
+@media (width < 768px) {
+  .fact {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .said {
+    flex: 1 1 calc(2 * var(--target));
+  }
+  .fact > :is(button, .end) {
+    margin-left: auto;
+  }
+  .choice,
+  .note {
+    flex: 0 0 100%;
+  }
+}

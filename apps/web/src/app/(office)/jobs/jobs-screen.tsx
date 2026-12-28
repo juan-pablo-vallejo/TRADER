@@ -28,6 +28,7 @@ import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
 import { useWide } from "../../use-wide";
 import { writeFilters } from "../../url-filters";
 import type { Facts } from "./facts";
+import { HoursLine } from "./hours-line";
 import {
   type Customers,
   FactsFields,
@@ -282,12 +283,17 @@ function JobsTable({
       header: t.address,
       under: { column: "job", named: t.both.jobAddress },
       empty: (row) => !row.address && !unplaced(row) && shows(shown, row),
-      // Its street: the whole address is in the job's panel and on its page. An open job with
-      // no location is marked: the clock cannot find it. A job opened by its address from
-      // outside the filter says its status here.
+      // Its street, and the whole address in a narrow row, which has the line for it. An open
+      // job with no location is marked: the clock cannot find it. A job opened by its address
+      // from outside the filter says its status here.
       cell: (row) => (
         <span className={styles.address}>
-          {row.address && <span>{streetOf(row.address)}</span>}
+          {row.address && (
+            <span>
+              <span className={table.forWide}>{streetOf(row.address)}</span>
+              <span className={table.forNarrow}>{row.address}</span>
+            </span>
+          )}
           {unplaced(row) && <StatusBadge tone="attention" label={t.noLocation} />}
           {!shows(shown, row) && status(row)}
         </span>
@@ -298,20 +304,26 @@ function JobsTable({
       header: t.jobForm.hoursWeek,
       number: true,
       cell: (row) => hours(row.hours.week),
+      // Both figures on one line, each with its own words.
+      narrow: { cell: (row) => <HoursLine of={row.hours} /> },
     },
     {
       key: "toDate",
       header: t.jobForm.hoursToDate,
       number: true,
       cell: (row) => hours(row.hours.toDate),
+      narrow: { at: "none" },
     },
     {
       key: "edit",
       header: t.edit,
       hiddenHeader: true,
       cell: () => t.jobForm.editShort,
-      // Named "Edit, <job>": the word it shows, then whose.
-      open: (row) => ({ label: row.name, onOpen: () => onOpen(row.id) }),
+      // Named "Edit <job>": the word it shows, then whose.
+      open: (row) => ({
+        label: t.jobForm.edit(row.name),
+        onOpen: () => onOpen(row.id),
+      }),
       action: true,
     },
   ];

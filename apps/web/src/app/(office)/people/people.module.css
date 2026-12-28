@@ -14,6 +14,11 @@
   }
 }
 
+/* A narrow row's line of what they are here, over their email. */
+.roleLine {
+  color: var(--ink);
+}
+
 /* In a person's panel: where their work is, two links on a line with a full target each. */
 .links {
   display: flex;
@@ -93,4 +98,52 @@
 .taken > button {
   flex: none;
   margin-right: calc(-1 * var(--space-2));
+}
+
+/* In a narrow window a group's name stands on the panel's ground, and its facts in a card of
+   their own, as a page's groups do; so does the message to send. The acts that take something
+   away end the panel. */
+@media (width < 768px) {
+  .group h3 {
+    padding: 0;
+    border: 0;
+  }
+  :is(.group, .invitation) h3 {
+    font-size: var(--text-heading);
+    line-height: var(--text-heading-line);
+  }
+  .group .facts {
+    margin-top: var(--space-3);
+    padding: 0 var(--inside);
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--lift);
+  }
+  .group .facts > * {
+    margin: 0;
+    padding-block: var(--space-3);
+  }
+  .group .facts > :last-child {
+    border-bottom: 0;
+  }
+  .invitation .message,
+  .off {
+    background: var(--surface);
+  }
+  .last {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-6);
+    margin-top: var(--space-6);
+    padding-top: var(--space-2);
+    border-top: var(--hairline) solid var(--border);
+  }
+  /* Words at the panel's two edges, not a word's padding away from them. */
+  .last > :not([role="status"]) {
+    margin: 0 calc(-1 * var(--space-2));
+  }
+  .last > [role="status"] {
+    flex: 0 0 100%;
+  }
 }

@@ -5,7 +5,8 @@
 //
 // The band says whose job it is and its hours. Then its steps, each derived by the server and
 // never stored, with the one thing to do next at their end (steps.ts): Schedule, Create
-// invoice, its draft, or the invoice that is owed. Then the people of the job (scheduled this
+// invoice, its draft, or the invoice that is owed. Below 768 px the act stands in the bar at
+// the window's foot (foot-bar.tsx). Then the people of the job (scheduled this
 // week, on it now, their hours on it, their WhatsApp, a link to their week in Hours) and its
 // invoices, with its details beside them, or under them where the window is narrow. Edit opens
 // the job's panel (job-editor.tsx) over this page.
@@ -18,6 +19,7 @@ import { type ReactNode, useRef, useState } from "react";
 import controls from "../../../controls.module.css";
 import { DataTable, type Column } from "../../../data-table";
 import { blocking, codeOf, EmptyState, Failure, RefreshFailed } from "../../../failure";
+import { FootBar } from "../../../foot-bar";
 import { hours, signInPhone } from "../../../format";
 import { useStrings } from "../../../i18n";
 import { LoadingRows } from "../../../loading-rows";
@@ -28,6 +30,7 @@ import { INVOICE_LOOK, JOB_LOOK } from "../../../status-look";
 import { useTRPC } from "../../../trpc";
 import { usePanel } from "../../../use-url-filters";
 import { uuidv7 } from "../../../uuidv7";
+import { HoursLine } from "../hours-line";
 import { JobPanel, useCustomers } from "../job-editor";
 import { locationText } from "../location";
 import { standingOf } from "../steps";
@@ -123,8 +126,6 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
     {
       key: "whatsapp",
       header: t.todayScreen.whatsApp,
-      // Stacked, the number is named for where it leads: "WhatsApp (401) 555-0104".
-      labeled: true,
       empty: (p) => whatsAppLink(p.person.phone) === null,
       cell: (p) =>
         whatsAppLink(p.person.phone) === null ? (
@@ -136,7 +137,11 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
             target="_blank"
             rel="noreferrer"
           >
-            {signInPhone(p.person.phone ?? "")}
+            <span>
+              {signInPhone(p.person.phone ?? "")}
+              {/* With no column's name over it, the number says where it leads. */}
+              <span className={table.forNarrow}>{` · ${t.todayScreen.whatsApp}`}</span>
+            </span>
             <span className="visually-hidden">{`, ${t.todayScreen.whatsAppOf(p.person.name)}`}</span>
           </a>
         ),
@@ -146,12 +151,14 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       header: t.jobForm.hoursWeek,
       number: true,
       cell: (p) => hours(p.hours.week),
+      narrow: { cell: (p) => <HoursLine of={p.hours} /> },
     },
     {
       key: "toDate",
       header: t.jobForm.hoursToDate,
       number: true,
       cell: (p) => hours(p.hours.toDate),
+      narrow: { at: "none" },
     },
     {
       key: "week-link",
@@ -181,12 +188,22 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       cell: (i) => (
         <StatusBadge {...INVOICE_LOOK[i.status]} label={t.invoices.status[i.status]} />
       ),
+      narrow: { at: "beside" },
     },
     {
       key: "total",
       header: t.invoices.total,
       number: true,
       cell: (i) => f.money(i.totalCents, i.currency),
+      narrow: {
+        at: "right",
+        cell: (i) => (
+          <>
+            {f.money(i.totalCents, i.currency)}
+            <span className={`secondary ${styles.quiet}`}>{t.invoices.total}</span>
+          </>
+        ),
+      },
     },
     {
       key: "owed",
@@ -198,7 +215,8 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
   ];
 
   // Making its invoice, or opening the draft it has: red at the end of the steps, outlined
-  // beside the invoices, and never in both places.
+  // beside the invoices, and never in both places. Below 768 px the bar holds one act: the
+  // steps' where they have one, else this one, outlined still.
   const billing = (act: "create" | "draft" | null, look: string | undefined) =>
     act === null ? null : act === "draft" ? (
       <Link className={look} href={`/invoices/${drafts.all[0]!.id}`}>
@@ -218,6 +236,8 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       </WriteButton>
     );
   const only = owed.on.length === 1 ? owed.on[0]! : null;
+  const main = ["schedule", "create", "draft"].includes(standing.act ?? "");
+  const beside = billing(standing.beside, controls.secondary);
   let end: ReactNode = null;
   if (standing.act === "schedule")
     end = (
@@ -229,7 +249,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
     end = billing(standing.act, controls.primary);
   else if (standing.act === "wait" || standing.act === "over")
     end = (
-      <p className="secondary">
+      <p className={`secondary ${standing.act === "wait" ? styles.waited : ""}`}>
         {standing.act === "wait" ? s.waitingForHours : s.noHoursClosed}
       </p>
     );
@@ -314,13 +334,18 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
                   </span>
                 </>
               )}
+              {step.is === "next" && standing.act === "wait" && (
+                <span className={`secondary ${styles.waiting}`}>{s.waitingForHours}</span>
+              )}
               {under(step) !== null && (
                 <span className={`secondary ${styles.quiet}`}>{under(step)}</span>
               )}
             </li>
           ))}
         </ol>
-        {end !== null && <div className={styles.end}>{end}</div>}
+        {end !== null && (
+          <div className={styles.end}>{main ? <FootBar>{end}</FootBar> : end}</div>
+        )}
       </section>
       <Note text={note} />
 
@@ -334,7 +359,6 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
             </div>
             <DataTable
               caption={s.people}
-              className={styles.people}
               columns={people}
               rows={page.people}
               rowKey={(p) => p.person.id}
@@ -352,7 +376,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
               >
                 {t.invoices.title}
               </h2>
-              {billing(standing.beside, controls.secondary)}
+              {main || beside === null ? beside : <FootBar>{beside}</FootBar>}
             </div>
             <DataTable
               caption={t.invoices.title}
