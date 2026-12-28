@@ -1,8 +1,8 @@
 /* The office data table: rows of one height with a hairline between them and none around,
    figures right aligned, no zebra striping; status words in ink-secondary. A row's record
    opens in a side panel. Narrow: the rows in one card, a hairline between them, each its name
-   first, then its lines, an empty one omitted, a figure or a status at its right — every
-   stretching control full width, the destructive button never. */
+   first, then its lines, an empty one omitted, a figure or a status at its
+   right. */
 .table {
   width: 100%;
   /* Each cell keeps its own edge, so the hairline under the names goes with them. */
@@ -572,18 +572,12 @@
   }
 }
 
-/* Inside an editor: sections 32 apart, and the footer where a destructive button stands last
-   and alone, one hairline above it. */
+/* Inside an editor: sections 32 apart. */
 .section h3 {
   margin: 0 0 var(--space-3);
 }
 .section + .section {
   margin-top: var(--space-8);
-}
-.footer {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: var(--hairline) solid var(--border);
 }
 /* A destructive action asked for and not yet confirmed: its effect, then the two buttons. */
 .confirm p {
@@ -908,10 +902,5 @@
     padding: var(--space-1) 0;
     text-decoration: none;
     color: var(--ink);
-  }
-
-  /* The destructive button is never full width; the others stretch on narrow. */
-  .stretch {
-    width: 100%;
   }
 }

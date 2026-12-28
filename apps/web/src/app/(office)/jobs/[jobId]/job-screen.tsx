@@ -1,21 +1,19 @@
 "use client";
 
-// The job page: one page that says where a job stands, from `job.read` in one call.
+// The job page: one page that says where a job stands, from `job.read` in one call. Every
+// figure is the server's.
 //
-// A row of four steps, each derived by the server and never stored: Scheduled, Hours
-// recorded, Invoiced, Paid. The first step not reached carries the page's one main
-// action, where there is one for the office to take: Schedule, or Create invoice. Hours
-// are the crew's to record and a payment is noted on the invoice itself.
-//
-// Then the people of the job (scheduled this week, on it now, their hours on it, their
-// WhatsApp, a link to their week in Hours), the job's invoices with their state, and
-// the details: customer, address, notes, location, status, with the way to edit them.
-// Every figure is the server's.
+// The band says whose job it is and its hours. Then its steps, each derived by the server and
+// never stored, with the one thing to do next at their end (steps.ts): Schedule, Create
+// invoice, its draft, or the invoice that is owed. Then the people of the job (scheduled this
+// week, on it now, their hours on it, their WhatsApp, a link to their week in Hours) and its
+// invoices, with its details beside them, or under them where the window is narrow. Edit opens
+// the job's panel (job-editor.tsx) over this page.
 import { pinUrl, whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import controls from "../../../controls.module.css";
 import { DataTable, type Column } from "../../../data-table";
@@ -25,18 +23,21 @@ import { useStrings } from "../../../i18n";
 import { LoadingRows } from "../../../loading-rows";
 import { Note } from "../../../note";
 import { PageHeader } from "../../../page-header";
-import { StatusBadge } from "../../../status-badge";
+import { StatusBadge, ToneIcon } from "../../../status-badge";
 import { INVOICE_LOOK, JOB_LOOK } from "../../../status-look";
-import { Steps } from "../../../steps";
 import { useTRPC } from "../../../trpc";
+import { usePanel } from "../../../use-url-filters";
 import { uuidv7 } from "../../../uuidv7";
+import { JobPanel, useCustomers } from "../job-editor";
 import { locationText } from "../location";
+import { standingOf } from "../steps";
+import { BackToJobs } from "../way-back";
 import styles from "./job.module.css";
 import table from "../../../table.module.css";
 import { WriteButton } from "../../../write-button";
 
-const STEPS = ["scheduled", "hoursRecorded", "invoiced", "paid"] as const;
-type Step = (typeof STEPS)[number];
+// The job's panel over its page: opened to edit it, or at its location.
+const EDITING: Record<"do", string> = { do: "" };
 
 export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: string }) {
   const { t, f } = useStrings();
@@ -44,7 +45,10 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
   const trpc = useTRPC();
   const router = useRouter();
   const read = useQuery(trpc.job.read.queryOptions({ jobId }));
+  const customers = useCustomers();
+  const panel = usePanel(EDITING);
   const [note, setNote] = useState<string | null>(null);
+  const invoicesHeading = useRef<HTMLHeadingElement>(null);
   // The draft's id, kept while the page is open: a press sent again is the same draft.
   const [draftId] = useState(uuidv7);
   const draft = useMutation(
@@ -59,25 +63,23 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       onError: () => setNote(t.requestFailed),
     }),
   );
-  const back = (
-    <p className={styles.back}>
-      <Link href="/jobs">{s.back}</Link>
-    </p>
-  );
+  const back = <BackToJobs jobId={jobId} />;
   if (read.isPending) {
     return (
       <>
-        <PageHeader above={back} />
+        <PageHeader above={back} factPending={2} />
         <LoadingRows />
       </>
     );
   }
   if (blocking([read]) !== undefined || read.data === undefined) {
+    const gone = codeOf(read.error) === "FORBIDDEN";
     return (
       <>
-        <PageHeader above={back} />
-        {codeOf(read.error) === "FORBIDDEN" ? (
-          <EmptyState text={s.gone} />
+        {gone && <title>{`${s.gone} · TRADER`}</title>}
+        <PageHeader above={back} title={gone ? s.gone : undefined} focusTitle={gone} />
+        {gone ? (
+          <EmptyState text={t.fallback.notFoundBody} />
         ) : (
           <Failure
             error={read.error}
@@ -90,44 +92,33 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
   }
   const page = read.data;
   const job = page.job;
-  // A job that is no longer open takes no more shifts: its steps start at its hours, and
-  // with none recorded it says so rather than waiting for them.
-  const steps =
-    job.status === "open" ? STEPS : STEPS.filter((step) => step !== "scheduled");
-  const first = steps.find((step) => !page.steps[step]) ?? null;
-  const closedWithoutHours = job.status !== "open" && first === "hoursRecorded";
-  const draftOf = page.invoices.find((i) => i.state === "draft");
+  const standing = standingOf({
+    status: job.status,
+    steps: page.steps,
+    invoices: page.invoices,
+  });
+  const { drafts, owed } = standing;
+  const money = (sums: readonly { currency: string; cents: number }[]) =>
+    sums.map((sum) => f.money(sum.cents, sum.currency)).join(" + ");
   type Person = (typeof page.people)[number];
   type Invoice = (typeof page.invoices)[number];
 
   const people: Column<Person>[] = [
-    { key: "name", header: t.name, cell: (p) => p.person.name },
     {
-      key: "state",
-      header: t.status,
-      // Under the name it needs no name of its own.
-      under: { column: "name", named: t.name },
-      empty: (p) => !p.onItNow && !p.scheduledThisWeek,
+      key: "name",
+      header: t.person,
+      // What holds for the person here: on it now beside the name, their shift under it.
       cell: (p) => (
-        <span className={styles.badges}>
-          {p.onItNow && <StatusBadge tone="active" label={s.onItNow} />}
+        <span className={styles.person}>
+          <span className={styles.named}>
+            {p.person.name}
+            {p.onItNow && <StatusBadge tone="active" label={s.onItNow} />}
+          </span>
           {p.scheduledThisWeek && (
-            <StatusBadge tone="neutral" label={s.scheduledThisWeek} />
+            <span className={`secondary ${styles.quiet}`}>{s.scheduledThisWeek}</span>
           )}
         </span>
       ),
-    },
-    {
-      key: "week",
-      header: t.jobForm.hoursWeek,
-      number: true,
-      cell: (p) => hours(p.hours.week),
-    },
-    {
-      key: "toDate",
-      header: t.jobForm.hoursToDate,
-      number: true,
-      cell: (p) => hours(p.hours.toDate),
     },
     {
       key: "whatsapp",
@@ -151,10 +142,25 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
         ),
     },
     {
+      key: "week",
+      header: t.jobForm.hoursWeek,
+      number: true,
+      cell: (p) => hours(p.hours.week),
+    },
+    {
+      key: "toDate",
+      header: t.jobForm.hoursToDate,
+      number: true,
+      cell: (p) => hours(p.hours.toDate),
+    },
+    {
       key: "week-link",
       header: t.nav.hours,
+      hiddenHeader: true,
       cell: (p) => (
-        <Link href={`/hours?person=${p.person.id}`}>{t.personPanel.theirWeek}</Link>
+        <Link className={table.whole} href={`/hours?person=${p.person.id}`}>
+          {t.personPanel.theirWeek}
+        </Link>
       ),
     },
   ];
@@ -191,21 +197,17 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
     },
   ];
 
-  // The first step not reached carries the page's one main action, in the header's row.
-  const action =
-    first === "scheduled" ? (
-      <Link className={controls.primary} href="/schedule">
-        {s.schedule}
-      </Link>
-    ) : first === "invoiced" && draftOf !== undefined ? (
-      // A job has one draft at a time from here: its own, opened, not another made.
-      <Link className={controls.primary} href={`/invoices/${draftOf.id}`}>
+  // Making its invoice, or opening the draft it has: red at the end of the steps, outlined
+  // beside the invoices, and never in both places.
+  const billing = (act: "create" | "draft" | null, look: string | undefined) =>
+    act === null ? null : act === "draft" ? (
+      <Link className={look} href={`/invoices/${drafts.all[0]!.id}`}>
         {s.openDraft}
       </Link>
-    ) : first === "invoiced" ? (
+    ) : (
       <WriteButton
         type="button"
-        className={controls.primary}
+        className={look}
         pending={draft.isPending}
         onClick={() => {
           setNote(null);
@@ -214,7 +216,47 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       >
         {s.createInvoice}
       </WriteButton>
-    ) : undefined;
+    );
+  const only = owed.on.length === 1 ? owed.on[0]! : null;
+  let end: ReactNode = null;
+  if (standing.act === "schedule")
+    end = (
+      <Link className={controls.primary} href="/schedule">
+        {s.schedule}
+      </Link>
+    );
+  else if (standing.act === "create" || standing.act === "draft")
+    end = billing(standing.act, controls.primary);
+  else if (standing.act === "wait" || standing.act === "over")
+    end = (
+      <p className="secondary">
+        {standing.act === "wait" ? s.waitingForHours : s.noHoursClosed}
+      </p>
+    );
+  else if (standing.act === "owed")
+    end =
+      only !== null ? (
+        <Link className={controls.linkTarget} href={`/invoices/${only.id}`}>
+          {s.owedOne(money(owed.total), t.invoices.invoiceNo(only.number ?? 0))}
+        </Link>
+      ) : (
+        <a
+          className={controls.linkTarget}
+          href="#job-invoices"
+          onClick={(e) => {
+            e.preventDefault();
+            invoicesHeading.current?.focus();
+          }}
+        >
+          {s.owedMany(money(owed.total), owed.on.length)}
+        </a>
+      );
+  const under = (step: (typeof standing.steps)[number]): string | null =>
+    step.step === "hoursRecorded" && step.passed
+      ? s.noHoursYet
+      : step.step === "invoiced" && step.is === "next" && drafts.all.length > 0
+        ? s.drafts(drafts.all.length, money(drafts.total))
+        : null;
 
   return (
     <>
@@ -222,112 +264,183 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
       <PageHeader
         above={back}
         title={job.name}
-        lead={job.customer.name}
         badge={<StatusBadge {...JOB_LOOK[job.status]} label={t.jobStatus[job.status]} />}
-        actions={action}
+        under={
+          <Link href={`/customers?customer=${job.customer.id}`}>{job.customer.name}</Link>
+        }
+        facts={[
+          { label: s.thisWeek, value: t.hoursValue(hours(page.hours.week)) },
+          { label: s.toDate, value: t.hoursValue(hours(page.hours.toDate)) },
+        ]}
       />
       <RefreshFailed reads={[read]} />
 
-      <section aria-labelledby="job-steps" className={styles.part}>
+      <section aria-labelledby="job-steps" className={styles.steps}>
         <h2 id="job-steps" className="visually-hidden">
           {s.steps}
         </h2>
-        <Steps
-          labelledBy="job-steps"
-          notYet={s.notYet}
-          steps={steps.map((step: Step) => ({
-            key: step,
-            label: s.step[step],
-            reached: page.steps[step],
-          }))}
-        />
-        {first === "hoursRecorded" && (
-          <p className="secondary">
-            {closedWithoutHours ? s.noHoursClosed : s.waitingForHours}
-          </p>
-        )}
-        {first === "paid" && <p className="secondary">{s.waitingForPayment}</p>}
-        <Note text={note} />
-      </section>
-
-      <section aria-labelledby="job-people" className={styles.part}>
-        <h2 id="job-people" className="heading">
-          {s.people}
-        </h2>
-        <p className={`secondary ${styles.line}`}>
-          {s.hoursLine(hours(page.hours.week), hours(page.hours.toDate))}
-        </p>
-        <DataTable
-          caption={s.people}
-          className={styles.people}
-          columns={people}
-          rows={page.people}
-          rowKey={(p) => p.person.id}
-          empty={s.noPeople}
-        />
-      </section>
-
-      <section aria-labelledby="job-invoices" className={styles.part}>
-        <h2 id="job-invoices" className="heading">
-          {t.invoices.title}
-        </h2>
-        <DataTable
-          caption={t.invoices.title}
-          columns={invoices}
-          rows={page.invoices}
-          rowKey={(i) => i.id}
-          empty={s.noInvoices}
-        />
-      </section>
-
-      <section aria-labelledby="job-details" className={styles.part}>
-        <h2 id="job-details" className="heading">
-          {t.details}
-        </h2>
-        <dl className={styles.details}>
-          <dt>{t.customer}</dt>
-          <dd>{job.customer.name}</dd>
-          <dt>{t.address}</dt>
-          <dd>{job.address ?? s.none}</dd>
-          <dt>{t.jobForm.notes}</dt>
-          <dd className={styles.notes}>{job.notes ?? s.none}</dd>
-          <dt>{s.location}</dt>
-          <dd>
-            {job.location === null ? (
-              s.none
-            ) : (
-              <>
-                {s.locationIs(locationText(job.location), job.location.radiusM)}
-                {/* Where it came from, and the pin on Google's own map, opened by the
-                    person: the office loads nothing of Google's. */}
-                {job.locationSource !== null && (
-                  <span className={`secondary ${styles.source}`}>
-                    {s.locationFrom[job.locationSource]}
-                  </span>
-                )}
-                <a
-                  className={`${controls.linkTarget} ${styles.source}`}
-                  href={pinUrl(job.location.lat, job.location.lng)}
-                  target="_blank"
-                  rel="noreferrer"
+        <ol aria-labelledby="job-steps">
+          {standing.steps.map((step) => (
+            <li key={step.step} data-step={step.step} data-is={step.is}>
+              {step.is === "done" ? (
+                <ToneIcon tone="done" size={16} />
+              ) : (
+                <svg
+                  width={16}
+                  height={16}
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                  focusable="false"
                 >
-                  {s.checkPin}
-                </a>
-              </>
-            )}
-          </dd>
-          <dt>{t.status}</dt>
-          <dd>{t.jobStatus[job.status]}</dd>
-        </dl>
-        <p className={styles.action}>
-          <Link
-            className={controls.secondary}
-            href={`/jobs?status=all&job=${job.id}&from=page`}
-          >
-            {s.edit}
-          </Link>
-        </p>
+                  <circle
+                    cx={8}
+                    cy={8}
+                    r={4}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  />
+                </svg>
+              )}
+              {step.is === "next" ? (
+                <span>{s.next[step.step]}</span>
+              ) : (
+                <>
+                  <span aria-hidden="true">{s.step[step.step]}</span>
+                  <span className="visually-hidden">
+                    {step.is === "done"
+                      ? s.done(s.step[step.step])
+                      : s.notYet(s.step[step.step])}
+                  </span>
+                </>
+              )}
+              {under(step) !== null && (
+                <span className={`secondary ${styles.quiet}`}>{under(step)}</span>
+              )}
+            </li>
+          ))}
+        </ol>
+        {end !== null && <div className={styles.end}>{end}</div>}
       </section>
+      <Note text={note} />
+
+      <div className={styles.columns}>
+        <div className={styles.column}>
+          <section aria-labelledby="job-people" className={styles.part}>
+            <div className={styles.partHead}>
+              <h2 id="job-people" className="heading">
+                {s.people}
+              </h2>
+            </div>
+            <DataTable
+              caption={s.people}
+              className={styles.people}
+              columns={people}
+              rows={page.people}
+              rowKey={(p) => p.person.id}
+              empty={s.noPeople}
+            />
+          </section>
+
+          <section aria-labelledby="job-invoices" className={styles.part}>
+            <div className={styles.partHead}>
+              <h2
+                ref={invoicesHeading}
+                id="job-invoices"
+                tabIndex={-1}
+                className="heading"
+              >
+                {t.invoices.title}
+              </h2>
+              {billing(standing.beside, controls.secondary)}
+            </div>
+            <DataTable
+              caption={t.invoices.title}
+              columns={invoices}
+              rows={page.invoices}
+              rowKey={(i) => i.id}
+              empty={s.noInvoices}
+            />
+          </section>
+        </div>
+
+        <section aria-labelledby="job-details" className={styles.part}>
+          <div className={styles.partHead}>
+            <h2 id="job-details" className="heading">
+              {t.details}
+            </h2>
+            <button
+              type="button"
+              className={controls.textAction}
+              aria-label={t.jobForm.edit(job.name)}
+              data-opens="edit"
+              onClick={() => panel.show({ do: "edit" })}
+            >
+              {t.edit}
+            </button>
+          </div>
+          <dl className={styles.details}>
+            <div>
+              <dt className="label">{t.address}</dt>
+              <dd>{job.address ?? s.none}</dd>
+            </div>
+            <div>
+              <dt className="label">{s.location}</dt>
+              <dd>
+                {job.location !== null ? (
+                  <>
+                    {s.locationIs(locationText(job.location), job.location.radiusM)}
+                    {/* Where it came from, and the pin on Google's own map, opened by the
+                        person: the office loads nothing of Google's. */}
+                    {job.locationSource !== null && (
+                      <span className={`secondary ${styles.quiet}`}>
+                        {s.locationFrom[job.locationSource]}
+                      </span>
+                    )}
+                    <a
+                      className={controls.linkTarget}
+                      href={pinUrl(job.location.lat, job.location.lng)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {s.checkPin}
+                    </a>
+                  </>
+                ) : job.status !== "open" ? (
+                  s.none
+                ) : (
+                  <>
+                    <StatusBadge plain tone="attention" label={s.noLocationYet} />
+                    <button
+                      type="button"
+                      className={controls.secondary}
+                      onClick={() => panel.show({ do: "location" })}
+                    >
+                      {s.setLocation}
+                    </button>
+                  </>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="label">{t.jobForm.notes}</dt>
+              <dd className={styles.notes}>{job.notes ?? s.none}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      {["edit", "location"].includes(panel.values.do) && (
+        <JobPanel
+          job={job}
+          customers={customers}
+          signInHref={signInHref}
+          startAt={panel.values.do === "location" ? "location" : undefined}
+          opensFrom="edit"
+          keys={panel.keys}
+          onClose={panel.close}
+        />
+      )}
     </>
   );
 }

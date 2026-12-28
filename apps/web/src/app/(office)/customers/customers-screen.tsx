@@ -2,24 +2,28 @@
 
 // The customers screen, on the shared table. The list is one query; every mutation
 // invalidates it. The page header's action opens the create form in the side panel. A
-// customer's name opens them there too, and which customer is in the address: the fields, and
-// in the foot Save, which sends the changed ones and stops where another screen changed one
-// too, and, last, the deactivation. A `rejected` answer reads beside those buttons.
+// customer's name opens them there too, and which customer is in the address: the fields, their
+// jobs with their states, and in the foot Save, which sends the changed fields and stops where
+// another screen changed one too, and, last, the deactivation. How many jobs a customer has,
+// in the list, opens them at those jobs. A `rejected` answer reads beside the buttons.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useRef, useState } from "react";
+import Link from "next/link";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { Email } from "../../email";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field } from "../../field";
-import { shownPhone, streetOf } from "../../format";
+import { hours, shownPhone, streetOf } from "../../format";
+import { useStored } from "../../fact";
+import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { DestructiveAction } from "../../row-editor";
 import { SidePanel } from "../../side-panel";
 import { StatusBadge } from "../../status-badge";
-import { CUSTOMER_LOOK } from "../../status-look";
-import { JobsTabs } from "../../jobs-tabs";
+import { CUSTOMER_LOOK, JOB_LOOK } from "../../status-look";
+import { JobsTitles } from "../../jobs-titles";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
 import { useStrings } from "../../i18n";
@@ -35,6 +39,9 @@ import { uuidv7 } from "../../uuidv7";
 
 type Rows = NonNullable<ReturnType<typeof useCustomers>["data"]>;
 type Row = Rows[number];
+// A customer as a write answers them: without how many jobs they have.
+type Stored = Omit<Row, "unarchivedJobs">;
+const STATUS_ORDER = ["open", "complete", "archived"] as const;
 
 // What the forms hold: every optional field as text, blank meaning none.
 type Fields = {
@@ -45,7 +52,7 @@ type Fields = {
   notes: string;
 };
 const EMPTY: Fields = { name: "", address: "", phone: "", email: "", notes: "" };
-const fieldsOf = (row: Row): Fields => ({
+const fieldsOf = (row: Stored): Fields => ({
   name: row.name,
   address: row.address ?? "",
   phone: row.phone ?? "",
@@ -64,8 +71,12 @@ function useRefresh() {
   return () => queryClient.invalidateQueries(trpc.customer.pathFilter());
 }
 
-// The customer whose panel is open, in the address.
-const CUSTOMER_PANEL = { customer: "" };
+// The customer whose panel is open, in the address, and where it opens: at their `jobs`, or at
+// its top.
+const CUSTOMER_PANEL = { customer: "", at: "" };
+// Another place of one customer's panel is no other panel: what is typed in it stands.
+const CUSTOMER = ["customer"] as const;
+const AT_JOBS = "customer-jobs";
 
 export function CustomersScreen({ signInHref }: { signInHref: string }) {
   const { t } = useStrings();
@@ -85,8 +96,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
   return (
     <>
       <PageHeader
-        above={<JobsTabs />}
-        title={t.customers}
+        titles={<JobsTitles on="customers" />}
         action={{
           label: t.addCustomer,
           opens: "customer",
@@ -125,6 +135,11 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
             rows={list.data ?? []}
             current={wide ? opened?.id : undefined}
             onOpen={(id) => panel.show({ customer: id })}
+            onJobs={(id) => {
+              panel.show({ customer: id, at: "jobs" });
+              // Open at them already, only the focus goes there.
+              if (id === opened?.id) document.getElementById(AT_JOBS)?.focus();
+            }}
             // None yet: the way on is the first one.
             emptyAction={
               <button type="button" className={controls.secondary} onClick={add}>
@@ -133,14 +148,12 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
             }
           />
           {opened !== undefined && (
-            <SidePanel
-              title={opened.name}
+            <CustomerPanel
+              read={opened}
+              atJobs={panel.values.at === "jobs"}
+              signInHref={signInHref}
               onClose={panel.close}
-              keys={panel.keys}
-              returnTo={opened.id}
-            >
-              <Editor key={opened.id} row={opened} />
-            </SidePanel>
+            />
           )}
         </>
       )}
@@ -181,12 +194,13 @@ function CustomerFields({
   );
   return (
     <div className={styles.formGrid}>
-      {field("name", t.name, {
-        type: "text",
-        required: true,
-        maxLength: 200,
-      })}
-      {field("address", t.address, { type: "text", maxLength: 500 })}
+      {field(
+        "name",
+        t.name,
+        { type: "text", required: true, maxLength: 200 },
+        styles.wide,
+      )}
+      {field("address", t.address, { type: "text", maxLength: 500 }, styles.wide)}
       {field("phone", t.phone, { type: "tel", maxLength: 32 })}
       {field("email", t.email, { type: "email", maxLength: 254 })}
       <Field
@@ -230,8 +244,8 @@ function CreateForm({ onDone }: { onDone: (name: string) => void }) {
           // Answered: the next customer takes a new id, and so does a retry after a conflict.
           minted.current = null;
           if (answer.result === "rejected") return setNote(t.requestFailed);
-          setValue(EMPTY);
-          void refresh().then(() => onDone(asked.name));
+          void refresh();
+          onDone(asked.name);
         },
         onError: () => setNote(t.requestFailed),
       },
@@ -259,6 +273,7 @@ function CustomersTable({
   rows,
   current,
   onOpen,
+  onJobs,
   emptyAction,
 }: {
   loading: boolean;
@@ -266,6 +281,7 @@ function CustomersTable({
   // The customer open beside the list.
   current: string | undefined;
   onOpen: (customerId: string) => void;
+  onJobs: (customerId: string) => void;
   emptyAction: React.ReactNode;
 }) {
   const { t } = useStrings();
@@ -298,7 +314,27 @@ function CustomersTable({
       empty: (row) => row.email === null,
       cell: (row) => <Email address={row.email ?? ""} />,
     },
-    { key: "jobs", header: t.jobs, number: true, cell: (row) => row.unarchivedJobs },
+    {
+      key: "jobs",
+      header: t.jobs,
+      number: true,
+      cell: (row) =>
+        row.unarchivedJobs === 0 ? (
+          0
+        ) : (
+          <Link
+            href={`/customers?customer=${row.id}&at=jobs`}
+            aria-label={t.jobsOf(row.unarchivedJobs, row.name)}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onJobs(row.id);
+            }}
+          >
+            {row.unarchivedJobs}
+          </Link>
+        ),
+    },
     {
       key: "status",
       header: t.status,
@@ -324,27 +360,73 @@ function CustomersTable({
   );
 }
 
-function Editor({ row }: { row: Row }) {
+function CustomerPanel({
+  read,
+  atJobs,
+  signInHref,
+  onClose,
+}: {
+  read: Row;
+  atJobs: boolean;
+  signInHref: string;
+  onClose: () => void;
+}) {
+  const { t } = useStrings();
+  const [stored, setStored] = useStored<Stored>(read);
+  return (
+    <SidePanel
+      title={read.name}
+      sub={
+        stored.deactivatedAt === null ? (
+          t.addCustomerPrinted
+        ) : (
+          <>
+            <StatusBadge {...CUSTOMER_LOOK.deactivated} label={t.customerDeactivated} />{" "}
+            {t.addCustomerPrinted}
+          </>
+        )
+      }
+      onClose={onClose}
+      keys={CUSTOMER}
+      returnTo={read.id}
+    >
+      <Editor key={read.id} row={stored} onStored={setStored} />
+      <CustomerJobs
+        key={`${read.id}-jobs`}
+        customerId={read.id}
+        focused={atJobs}
+        signInHref={signInHref}
+      />
+    </SidePanel>
+  );
+}
+
+function Editor({ row, onStored }: { row: Stored; onStored: (stored: Stored) => void }) {
   const { t } = useStrings();
   const trpc = useTRPC();
   const refresh = useRefresh();
   const form = useRecordForm(row, fieldsOf);
   const [note, setNote] = useState<string | null>(null);
   const formId = useId();
+  // What the server answers is shown at once, and the list is read again behind it.
   const save = useMutation(
     trpc.customer.update.mutationOptions({
-      onSuccess: async (answer) => {
+      onSuccess: (answer) => {
         if (answer.result === "rejected") form.answer(answer.customer, answer.fields);
         else {
           form.answer(answer.customer);
           setNote(t.saved);
         }
-        await refresh();
+        void refresh();
       },
       onError: () => setNote(t.requestFailed),
     }),
   );
-  const answered = async (answer: { result: string; unarchivedJobs?: number }) => {
+  const answered = (answer: {
+    result: string;
+    customer?: Stored;
+    unarchivedJobs?: number;
+  }) => {
     setNote(
       answer.result === "rejected"
         ? t.jobsUnarchived(answer.unarchivedJobs ?? 0)
@@ -352,7 +434,13 @@ function Editor({ row }: { row: Row }) {
           ? t.unchanged
           : t.saved,
     );
-    await refresh();
+    if (answer.customer !== undefined) onStored(answer.customer);
+    void refresh();
+    // Deactivate and Reactivate take each other's place: the focus follows to the one now
+    // standing there.
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("[data-access] button")?.focus(),
+    );
   };
   const failed = () => setNote(t.requestFailed);
   const deactivate = useMutation(
@@ -361,7 +449,6 @@ function Editor({ row }: { row: Row }) {
   const reactivate = useMutation(
     trpc.customer.reactivate.mutationOptions({ onSuccess: answered, onError: failed }),
   );
-  const busy = save.isPending || deactivate.isPending || reactivate.isPending;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const changed = form.press(e.currentTarget as HTMLFormElement);
@@ -382,45 +469,109 @@ function Editor({ row }: { row: Row }) {
         onChange={form.type}
         errors={form.errors}
       />
-      {/* The panel's one main button, as the add form's is. */}
+      {/* The panel's one main button, as the add form's is. Each says of itself alone that it
+          waits. */}
       <PanelFoot
         note={<Note text={note ?? form.stopped} />}
         end={
-          row.deactivatedAt === null ? (
-            <DestructiveAction
-              quiet
-              label={t.deactivate}
-              effect={t.deactivateCustomerEffect}
-              disabled={busy}
-              onConfirm={() => {
-                setNote(null);
-                deactivate.mutate({ customerId: row.id });
-              }}
-            />
-          ) : (
-            <WriteButton
-              type="button"
-              className={controls.textAction}
-              pending={busy}
-              onClick={() => {
-                setNote(null);
-                reactivate.mutate({ customerId: row.id });
-              }}
-            >
-              {t.reactivate}
-            </WriteButton>
-          )
+          <div data-access>
+            {row.deactivatedAt === null ? (
+              <DestructiveAction
+                quiet
+                label={t.deactivate}
+                effect={t.deactivateCustomerEffect}
+                disabled={deactivate.isPending}
+                onConfirm={() => {
+                  setNote(null);
+                  deactivate.mutate({ customerId: row.id });
+                }}
+              />
+            ) : (
+              <WriteButton
+                type="button"
+                className={controls.quiet}
+                pending={reactivate.isPending}
+                onClick={() => {
+                  setNote(null);
+                  reactivate.mutate({ customerId: row.id });
+                }}
+              >
+                {t.reactivate}
+              </WriteButton>
+            )}
+          </div>
         }
       >
         <WriteButton
           type="submit"
           form={formId}
           className={controls.primary}
-          pending={busy}
+          pending={save.isPending}
         >
           {t.save}
         </WriteButton>
       </PanelFoot>
     </form>
+  );
+}
+
+// Their jobs, each with its hours and its state and a link to its page: the open ones, then the
+// complete ones, then those archived. `focused` where the panel was opened at them.
+function CustomerJobs({
+  customerId,
+  focused,
+  signInHref,
+}: {
+  customerId: string;
+  focused: boolean;
+  signInHref: string;
+}) {
+  const { t } = useStrings();
+  const trpc = useTRPC();
+  const jobs = useQuery(trpc.job.list.queryOptions());
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Two frames after the panel opens: beside its list it gives the focus to the row first
+  // (side-panel.tsx).
+  useEffect(() => {
+    if (!focused) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => heading.current?.focus());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focused]);
+  const theirs = STATUS_ORDER.flatMap((status) =>
+    (jobs.data ?? []).filter((j) => j.customer.id === customerId && j.status === status),
+  );
+  return (
+    <section className={styles.jobs} aria-labelledby={AT_JOBS}>
+      <h3 id={AT_JOBS} ref={heading} tabIndex={-1} className="body-strong">
+        {t.jobs}
+      </h3>
+      {jobs.data === undefined ? (
+        jobs.isError ? (
+          <Failure
+            error={jobs.error}
+            signInHref={signInHref}
+            onRetry={() => void jobs.refetch()}
+          />
+        ) : (
+          <LoadingRows />
+        )
+      ) : theirs.length === 0 ? (
+        <p className="secondary">{t.noJobsYet}</p>
+      ) : (
+        <ul>
+          {theirs.map((job) => (
+            <li key={job.id}>
+              <Link href={`/jobs/${job.id}`}>{job.name}</Link>
+              <span className="secondary">
+                {t.jobPage.toDate}: {t.hoursValue(hours(job.hours.toDate))}
+              </span>
+              <StatusBadge {...JOB_LOOK[job.status]} label={t.jobStatus[job.status]} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

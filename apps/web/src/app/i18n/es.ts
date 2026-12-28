@@ -379,6 +379,13 @@ export const es: Catalog = {
     terms: "Plazo de pago, en días",
     termsHint:
       "Días desde que se emite una factura hasta que vence. 0 es pago al recibirla.",
+    missing: (address, phone, email) =>
+      `Falta ${new Intl.ListFormat("es", { type: "conjunction" }).format([
+        ...(address ? ["la dirección"] : []),
+        ...(phone ? ["el teléfono"] : []),
+        ...(email ? ["el correo"] : []),
+      ])}.`,
+    missingPay: "Todavía no hay nada en «Cómo pagar».",
     badTerms: "Escribe un número entero de días, de 0 a 365.",
     badPhone: "Escribe un número que WhatsApp pueda abrir, con su código de país.",
     timezone: "Zona horaria",
@@ -386,8 +393,6 @@ export const es: Catalog = {
       "Se muestra, no se cambia aquí: las horas ya registradas se ponen en sus días según ella. Pide al soporte de TRADER que la cambie: support@jpteq.app",
     saveCompany: "Guardar empresa",
     clock: "Reloj de horas",
-    on: "Activado",
-    off: "Desactivado",
     enforcement: "Exigir el horario",
     enforcementIs: {
       on: `Activado: una persona marca entrada solo en un turno suyo, desde ${EARLY_MINUTES} minutos antes de que empiece.`,
@@ -722,8 +727,8 @@ export const es: Catalog = {
   mobileNumber: "Número de celular",
   addressNeeded: "Escribe un número de celular o un correo.",
   mobileNumberInvalid: "Escribe un número de diez dígitos de Estados Unidos o Canadá.",
-  inviteAddressHint:
-    "Da un número de celular, un correo, o ambos. Inician sesión con un código enviado al que escriban.",
+  inviteAddressHint: "Da un número de celular, un correo, o ambos.",
+  inviteCodeHint: "Inician sesión con un código enviado al que escriban.",
   deactivate: "Desactivar",
   reactivate: "Reactivar",
   lastAdmin: "Es el último administrador. Primero haz administrador a alguien más.",
@@ -789,12 +794,15 @@ export const es: Catalog = {
     locationExplain:
       "Si al marcar se anota dónde está el teléfono. “Como la empresa” sigue el ajuste de todos.",
     locationAs: { company: "Como la empresa", on: "Activado", off: "Desactivado" },
-    saveLocation: "Guardar ubicación",
+    asCompany: (on) => `Como la empresa: ${on ? "activado" : "desactivado"}`,
+    changeLocation: "Cambiar la ubicación al marcar",
+    turnOn: "Activar",
+    turnOff: "Desactivar",
     arrival: "Reloj por notificación",
     arrivalExplain:
       "Si su teléfono le ofrece el reloj cuando llega a una obra programada o se va de ella. Su teléfono le pregunta antes de empezar.",
-    numbers: "Números",
-    signInNumber: (number) => `Acceso: ${number}`,
+    signingIn: "Inicio de sesión",
+    whatTheyCanDo: "Qué puede hacer",
     contactNumber: (number) => `Contacto: ${number}`,
     noNumber: "No hay ningún número anotado.",
     whileDeactivated: "Primero vuelve a activar a esta persona para cambiar esto.",
@@ -829,7 +837,6 @@ export const es: Catalog = {
     copied:
       "Copiado. Pégalo en un mensaje de WhatsApp para esa persona y luego pulsa Ya lo envié.",
     opened: "Cuando haya salido en WhatsApp, pulsa Ya lo envié.",
-    addresses: "Direcciones de acceso",
     addressesExplain:
       "Lo que escribe para iniciar sesión. Deja una vacía para quitarla: una de las dos siempre se queda.",
     adminAddresses:
@@ -891,8 +898,6 @@ export const es: Catalog = {
         removed: (from, by, at) => `Número de acceso ${from} quitado por ${by}, ${at}`,
       },
     },
-    invitedNote: (name) =>
-      `${name} ya tiene invitación. Ahora dile dónde obtener la aplicación.`,
   },
   onlyPerson: (name) => `Solo ${name}.`,
   showEveryone: "Mostrar a todos",
@@ -901,6 +906,8 @@ export const es: Catalog = {
   addCustomer: "Agregar cliente",
   addCustomerPrinted: "Sale en sus facturas, menos las notas",
   customerAdded: (name: string) => `Se agregó ${name}.`,
+  jobsOf: (n, customer) =>
+    n === 1 ? `1 obra de ${customer}` : `${n} obras de ${customer}`,
   address: "Dirección",
   phone: "Teléfono",
   companyPhoneHelp:
@@ -916,6 +923,10 @@ export const es: Catalog = {
   jobForm: {
     open: (name) => `Abrir ${name}`,
     editShort: "Editar",
+    edit: (name) => `Editar ${name}`,
+    openPage: "Abrir la página de la obra",
+    changeStatus: "Cambiar el estado de la obra",
+    notLoaded: "Esta obra no cargó.",
     leftList: {
       gone: (shown) => `Ya no está en ${shown}.`,
       show: "Verla en Todas",
@@ -951,16 +962,28 @@ export const es: Catalog = {
       "Google no respondió, así que la ubicación no quedó fijada. Guarda esta obra de nuevo más tarde.",
   },
   jobPage: {
-    back: "Todas las obras",
-    gone: "No hay ninguna obra en esta dirección.",
+    gone: "No hay ninguna obra en esta dirección",
+    thisWeek: "Esta semana",
+    toDate: "Hasta hoy",
     steps: "Cómo va esta obra",
     step: {
-      scheduled: "Con turnos por venir",
-      hoursRecorded: "Con horas registradas",
+      scheduled: "Turnos por venir",
+      hoursRecorded: "Horas registradas",
       invoiced: "Facturada",
       paid: "Pagada",
     },
+    next: {
+      scheduled: "Lo siguiente: un turno",
+      hoursRecorded: "Lo siguiente: las horas del equipo",
+      invoiced: "Lo siguiente: facturarla",
+      paid: "Lo siguiente: el pago",
+    },
+    done: (step) => `Hecho: ${step}`,
     notYet: (step) => `Todavía no: ${step}`,
+    noHoursYet: "Sin horas todavía.",
+    drafts: (n, total) => `${n === 1 ? "1 borrador" : `${n} borradores`}, total ${total}`,
+    owedOne: (amount, invoice) => `Por cobrar: ${amount} en ${invoice}`,
+    owedMany: (amount, n) => `Por cobrar: ${amount} en ${n} facturas`,
     schedule: "Poner turnos",
     createInvoice: "Crear factura",
     openDraft: "Abrir su borrador",
@@ -968,16 +991,14 @@ export const es: Catalog = {
       "No se registraron horas en esta obra, así que no hay nada que facturar.",
     waitingForHours:
       "Las horas aparecen aquí cuando el equipo marca entrada en esta obra.",
-    waitingForPayment: "Un pago se anota en la factura misma.",
     people: "Personal",
-    hoursLine: (week, toDate) =>
-      `${week}\u00a0h esta semana, ${toDate}\u00a0h hasta hoy.`,
     onItNow: "Aquí ahora",
     scheduledThisWeek: "Con turno esta semana",
     noPeople: "Nadie tiene turno en esta obra esta semana, y nadie tiene horas en ella.",
-    noInvoices:
-      "Todavía no hay facturas de esta obra. Su siguiente paso está arriba en esta página.",
+    noInvoices: "Todavía no hay facturas de esta obra.",
     location: "Ubicación",
+    noLocationYet: "Sin ubicación todavía.",
+    setLocation: "Fijar la ubicación",
     locationIs: (pair, radius) => `${pair}, a menos de ${radius} m`,
     locationFrom: {
       google: "Encontrada por Google a partir de la dirección",
@@ -986,7 +1007,6 @@ export const es: Catalog = {
     },
     checkPin: "Revisa el pin en Google Maps",
     none: "Ninguna",
-    edit: "Editar los datos",
     openJob: (name) => `${name}: cómo va la obra`,
   },
   emptyJobs: "No hay obras que mostrar.",
@@ -1220,5 +1240,6 @@ export const es: Catalog = {
   signInNumberCaption:
     "Tu código para iniciar sesión se envía aquí. La oficina lo cambia.",
   save: "Guardar",
+  change: "Cambiar",
   saved: "Guardado.",
 };

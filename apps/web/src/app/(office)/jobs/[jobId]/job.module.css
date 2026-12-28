@@ -1,51 +1,165 @@
-/* The job page's own layout: the head, the row of four steps with its one action, and the
-   details as a list of names and values. Its tables are table.module.css. */
-.back {
+/* The job page's own layout: its steps on one card with the act at their end, its people and
+   its invoices beside its details, and the details themselves. Its tables are
+   table.module.css. */
+.steps {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  margin: 0 0 var(--space-8);
+  padding: var(--space-4) var(--inside);
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
+}
+.steps ol {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.back a,
-.details a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-}
-.line {
-  margin: var(--space-1) 0 var(--space-4);
+/* A step's mark, its words, and under them what else there is to say of it. */
+.steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  column-gap: var(--space-2);
   color: var(--ink-secondary);
 }
+.steps li > svg {
+  height: 1lh;
+}
+.steps li > span:not(:global(.visually-hidden)) {
+  grid-column: 2;
+}
+.steps li[data-is="done"] {
+  color: var(--ink);
+}
+.steps li[data-is="done"] > svg {
+  color: var(--done-ink);
+}
+.steps li[data-is="next"] {
+  color: var(--action);
+  font-weight: 600;
+}
+.end {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--border);
+}
+.end p {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+@media (min-width: 768px) {
+  .steps ol {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+/* On one line: short rules join the steps, and the act stands at the card's end. */
+@media (min-width: 1200px) {
+  .steps {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    min-height: calc(2 * var(--space-8));
+    padding-block: var(--space-2);
+  }
+  .steps ol {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
+  }
+  .steps li {
+    position: relative;
+  }
+  .steps li + li {
+    margin-left: calc(var(--space-8) * 2);
+  }
+  .steps li + li::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: calc(100% + var(--space-4) + var(--space-1));
+    width: var(--space-6);
+    border-top: var(--hairline) solid var(--border);
+  }
+  .end {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    text-align: right;
+  }
+}
+
 .part {
-  margin: 0 0 var(--space-8);
+  margin: 0 0 var(--space-6);
 }
-.part h2 {
-  margin: 0 0 var(--space-2);
-}
-/* A part with nothing in it yet ends with its sentence. */
-.part > :last-child > p:last-child {
-  margin-bottom: 0;
-}
-.action {
-  margin: 0 0 var(--space-2);
-}
-.action a {
-  box-sizing: border-box;
-  display: inline-flex;
+/* A part's name and what can be done in it, on one line as tall with a button as without. */
+.partHead {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  text-decoration: none;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target);
+  margin: 0 0 var(--space-2);
 }
-.badges {
-  display: inline-flex;
+.partHead h2 {
+  margin: 0;
+  scroll-margin-top: calc(var(--pinned-head) + var(--space-4));
+}
+.partHead > :not(h2) {
+  flex: none;
+  width: auto;
+}
+@media (min-width: 1024px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--details-column);
+    gap: 0 var(--space-6);
+    align-items: start;
+  }
+}
+/* Its lists read this column's width, not the page's: too narrow for a row, a row is a card
+   (table.module.css). */
+.column {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* A person: the name with its badge, and under it what holds for them this week. */
+.person {
+  display: inline-block;
+}
+.named {
+  display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  align-items: center;
+  gap: 0 var(--space-2);
 }
+.quiet {
+  display: block;
+  color: var(--ink-secondary);
+}
+/* A person's stacked row in fixed lines: the name, the two figures, then the number named
+   WhatsApp and their week, each link whole on a line of its own (the two side by side outgrow
+   a phone's card). */
+@container (max-width: 699px) {
+  .people td[data-key="whatsapp"],
+  .people td[data-key="week-link"] {
+    flex: 0 0 100%;
+  }
+}
+
 .details {
   display: grid;
-  grid-template-columns: minmax(var(--label-column), max-content) 1fr;
-  gap: var(--space-2) var(--space-4);
-  margin: 0 0 var(--space-3);
-  padding: calc(var(--inside) - var(--hairline));
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+  padding: var(--inside);
   background: var(--surface);
-  border: var(--hairline) solid transparent;
   border-radius: var(--radius-card);
   box-shadow: var(--lift);
 }
@@ -53,33 +167,20 @@
   color: var(--ink-secondary);
 }
 .details dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   margin: 0;
   overflow-wrap: anywhere;
+}
+.details dd > button {
+  margin-top: var(--space-1);
 }
 .notes {
   white-space: pre-wrap;
 }
-/* A person's stacked row in fixed lines: the name, the badges, the two figures, then the
-   number named WhatsApp and their week, each link whole on a line of its own (the two side
-   by side outgrow a phone's card). */
-@container (max-width: 699px) {
-  .people td[data-key="state"],
-  .people td[data-key="whatsapp"],
-  .people td[data-key="week-link"] {
-    flex: 0 0 100%;
-  }
-}
-@media (width < 768px) {
+@media (min-width: 768px) and (width < 1024px) {
   .details {
-    grid-template-columns: 1fr;
-    gap: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .details dd:not(:last-child) {
-    margin-bottom: var(--space-2);
-  }
-}
-
-/* Under the location: where it came from, then the link to its pin, each on its own line. */
-.details .source {
-  display: flex;
 }

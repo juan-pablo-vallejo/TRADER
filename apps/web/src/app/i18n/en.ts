@@ -119,7 +119,7 @@ export const en = {
       help: "This list.",
     },
   },
-  // The two tabs of one place: a job belongs to a customer.
+  // The two titles of one place: a job belongs to a customer.
   jobsTabs: "Jobs and customers",
   // Said to a screen reader while a list's first rows are on their way.
   loadingRows: "Loading",
@@ -423,6 +423,14 @@ export const en = {
     terms: "Payment terms, in days",
     termsHint:
       "Days from the day an invoice is issued to the day it is due. 0 is due on receipt.",
+    // What an invoice prints that the company has not given yet, as it is stored.
+    missing: (address: boolean, phone: boolean, email: boolean) =>
+      `No ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format([
+        ...(address ? ["address"] : []),
+        ...(phone ? ["phone"] : []),
+        ...(email ? ["email"] : []),
+      ])} yet.`,
+    missingPay: "Nothing under “How to pay” yet.",
     badTerms: "Enter a whole number of days from 0 to 365.",
     badPhone: "Enter a phone number WhatsApp can open, with its country code.",
     timezone: "Timezone",
@@ -430,8 +438,6 @@ export const en = {
       "Shown, not changed here: the hours already recorded are placed on their days by it. Ask TRADER support to change it: support@jpteq.app",
     saveCompany: "Save company",
     clock: "Time clock",
-    on: "On",
-    off: "Off",
     enforcement: "Schedule enforcement",
     enforcementIs: {
       on: `On: a person clocks in only on a shift of theirs, from ${EARLY_MINUTES} minutes before it starts.`,
@@ -792,8 +798,8 @@ export const en = {
   mobileNumber: "Mobile number",
   addressNeeded: "Enter a mobile number or an email.",
   mobileNumberInvalid: "Enter a ten-digit United States or Canada number.",
-  inviteAddressHint:
-    "Give a mobile number, an email, or both. They sign in with a code sent to whichever they type.",
+  inviteAddressHint: "Give a mobile number, an email, or both.",
+  inviteCodeHint: "They sign in with a code sent to whichever they type.",
   deactivate: "Deactivate",
   reactivate: "Reactivate",
   lastAdmin: "This is the last admin. Make someone else an admin first.",
@@ -867,15 +873,20 @@ export const en = {
     locationExplain:
       "Whether their clock taps record where the phone is. “As the company” follows the setting for everyone.",
     locationAs: { company: "As the company", on: "On", off: "Off" },
-    saveLocation: "Save location",
+    // Following the company's setting, and what that is.
+    asCompany: (on: boolean) => `As the company: ${on ? "on" : "off"}`,
+    changeLocation: "Change location stamps",
+    turnOn: "Turn on",
+    turnOff: "Turn off",
     // A worker's only: the office turns the clock by notification on and off, and is not
     // told what the phone answered. These words change only with the owner's approval;
     // i18n.test.ts keeps the word rules off `arrivalExplain`.
     arrival: "Clock by notification",
     arrivalExplain:
       "Whether their phone offers the clock when they reach or leave a scheduled jobsite. Their phone asks them before it starts.",
-    numbers: "Numbers",
-    signInNumber: (number: string) => `Sign-in: ${number}`,
+    // The two groups of what is known of a person.
+    signingIn: "Signing in",
+    whatTheyCanDo: "What they can do",
     contactNumber: (number: string) => `Contact: ${number}`,
     noNumber: "No number on record.",
     whileDeactivated: "Reactivate this person first to change this.",
@@ -913,7 +924,6 @@ export const en = {
     opened: "When it has gone in WhatsApp, press I sent it.",
     // The addresses a worker signs in with, changed by the office (people.setEmail,
     // people.setSignInPhone).
-    addresses: "Sign-in addresses",
     addressesExplain:
       "What they type to sign in. Leave one empty to take it away: one of the two always stays.",
     adminAddresses:
@@ -983,8 +993,6 @@ export const en = {
           `Sign-in number ${from} taken away by ${by}, ${at}`,
       },
     },
-    invitedNote: (name: string) =>
-      `${name} is invited. Now tell them where to get the app.`,
   },
   // Hours narrowed to one person, from their panel.
   onlyPerson: (name: string) => `Only ${name}.`,
@@ -995,6 +1003,9 @@ export const en = {
   addCustomer: "Add customer",
   addCustomerPrinted: "Printed on their invoices, except the notes",
   customerAdded: (name: string) => `${name} added.`,
+  // How many jobs a customer has in the list, spoken: a link to them.
+  jobsOf: (n: number, customer: string) =>
+    n === 1 ? `1 job of ${customer}` : `${n} jobs of ${customer}`,
   address: "Address",
   phone: "Phone",
   companyPhoneHelp:
@@ -1011,6 +1022,11 @@ export const en = {
   jobForm: {
     open: (name: string) => `Open ${name}`,
     editShort: "Edit",
+    edit: (name: string) => `Edit ${name}`,
+    openPage: "Open the job page",
+    // Its button shows "Change" alone.
+    changeStatus: "Change the job's status",
+    notLoaded: "This job did not load.",
     // A job set to a status the list does not show: said in its panel, by the words of the
     // statuses themselves.
     leftList: {
@@ -1051,8 +1067,9 @@ export const en = {
   },
   // One job's own page.
   jobPage: {
-    back: "All jobs",
-    gone: "There is no job at this address.",
+    gone: "There is no job at this address",
+    thisWeek: "This week",
+    toDate: "To date",
     steps: "Where this job stands",
     step: {
       // A shift today or later (job.read): a week's past shifts do not count.
@@ -1061,21 +1078,34 @@ export const en = {
       invoiced: "Invoiced",
       paid: "Paid",
     },
+    // The step that comes next, in the step's place.
+    next: {
+      scheduled: "Next: a shift",
+      hoursRecorded: "Next: the crew's hours",
+      invoiced: "Next: invoice it",
+      paid: "Next: the payment",
+    },
+    // A step as a screen reader hears it.
+    done: (step: string) => `Done: ${step}`,
     notYet: (step: string) => `Not yet: ${step}`,
+    noHoursYet: "No hours yet.",
+    drafts: (n: number, total: string) =>
+      `${n === 1 ? "1 draft" : `${n} drafts`}, total ${total}`,
+    owedOne: (amount: string, invoice: string) => `Owed: ${amount} on ${invoice}`,
+    owedMany: (amount: string, n: number) => `Owed: ${amount} on ${n} invoices`,
     schedule: "Schedule",
     createInvoice: "Create invoice",
     openDraft: "Open its draft",
     noHoursClosed: "No hours were recorded on this job, so there is nothing to invoice.",
     waitingForHours: "Hours appear here once the crew clocks in on this job.",
-    waitingForPayment: "A payment is noted on the invoice itself.",
     people: "People",
-    hoursLine: (week: string, toDate: string) =>
-      `${week}\u00a0h this week, ${toDate}\u00a0h to date.`,
     onItNow: "On it now",
     scheduledThisWeek: "Scheduled this week",
     noPeople: "Nobody is scheduled on this job this week, and nobody has hours on it.",
-    noInvoices: "No invoices for this job yet. Its next step is at the top of this page.",
+    noInvoices: "No invoices for this job yet.",
     location: "Location",
+    noLocationYet: "No location yet.",
+    setLocation: "Set the location",
     locationIs: (pair: string, radius: number) => `${pair}, within ${radius} m`,
     // Where the location came from (jobs.location_source).
     locationFrom: {
@@ -1085,7 +1115,6 @@ export const en = {
     },
     checkPin: "Check the pin on Google Maps",
     none: "None",
-    edit: "Edit the details",
     openJob: (name: string) => `${name}: where the job stands`,
   },
   emptyJobs: "No jobs to show.",
@@ -1352,6 +1381,8 @@ export const en = {
   signInNumber: "Sign-in number",
   signInNumberCaption: "Your sign-in code is sent here. The office changes it.",
   save: "Save",
+  // What a fact's own button shows; its name goes on to say of what.
+  change: "Change",
   saved: "Saved.",
 };
 

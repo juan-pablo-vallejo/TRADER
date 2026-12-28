@@ -156,6 +156,10 @@ a.secondary {
   box-sizing: border-box;
   width: 100%;
 }
+/* A box of text: its words as far from its top edge as from its left. */
+textarea.input {
+  padding-block: var(--space-3);
+}
 /* A select is drawn by the office, its mark included (theme.css, --select-mark), so it is
    the field's height and edge in every browser. The mark is a list's alone: a field that is
    typed in has none. */
@@ -326,13 +330,36 @@ a.secondary {
 .band :focus-visible {
   outline-color: var(--on-action);
 }
-/* A link on the band (a tab, the way back) is white, and the current tab is underlined in
-   white: the navy's own link colour would not be seen on it. */
+/* A link on the band (the way back, a job's customer) is white: the navy's own link colour
+   would not be seen on it. */
 .band a {
   color: var(--on-action);
 }
-.band a[aria-current] {
+/* Two titles of one place (jobs-titles.tsx): the open one white over a white rule, the other
+   a link in the band's soft white. */
+.titles {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.titles > * {
+  display: inline-flex;
+  align-items: center;
+  border-bottom: var(--rule) solid transparent;
+}
+.titles > h1 {
   border-bottom-color: var(--on-action);
+}
+.band .titles > a {
+  min-height: var(--target);
+  color: var(--on-brand-navy-soft);
+  text-decoration: none;
+}
+.band .titles > a:hover {
+  color: var(--on-action);
+}
+.titles > a:active {
+  background: var(--on-navy-press);
 }
 /* The title and the record's status after it, on one line while they fit. */
 .titleRow {
@@ -341,7 +368,30 @@ a.secondary {
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-width: 0;
+}
+.titled {
+  min-width: 0;
   flex: 0 1 auto;
+}
+/* Whose record it is, close under its title; the link is reached a target's height round its
+   words. */
+.under {
+  margin: 0;
+}
+.under a {
+  padding-block: calc((var(--target) - var(--text-small-line)) / 2);
+}
+/* The way back: a chevron and the list's name. */
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  font-size: var(--text-small);
+  line-height: var(--text-small-line);
+}
+.band .backLink:not(:hover) {
+  text-decoration: none;
 }
 @media (min-width: 768px) {
   .pageHeader {
@@ -617,13 +667,32 @@ a.secondary {
 .presets [aria-pressed] {
   padding: 0 calc(var(--filter) - var(--hairline));
 }
-.presets [aria-pressed]::after {
+.presets span[data-word] {
+  display: inline-grid;
+}
+.presets [data-word]::after {
   content: attr(data-word);
   display: block;
   height: 0;
   overflow: hidden;
   visibility: hidden;
   font-weight: 600;
+}
+/* How many rows a filter leaves (presets.tsx), after its word and at one weight. The button's
+   own name says it to a screen reader. */
+.count::after {
+  content: attr(data-count);
+}
+.count {
+  margin-left: var(--space-2);
+  color: var(--ink-secondary);
+  font-size: var(--text-badge);
+  line-height: var(--text-badge-line);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+[aria-pressed="true"] > .count {
+  color: inherit;
 }
 .presets [aria-pressed="false"] {
   background: none;

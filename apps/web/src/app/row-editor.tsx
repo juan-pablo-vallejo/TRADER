@@ -1,5 +1,4 @@
-// The two pieces every editor is built from — a section, and the footer where a destructive
-// button stands last and alone — and the destructive action itself, which says what it will do
+// The section every editor is built from, and the destructive action, which says what it will do
 // before it does it.
 import {
   useCallback,
@@ -37,10 +36,6 @@ export function EditorSection({
   );
 }
 
-export function EditorFooter({ children }: { children: ReactNode }) {
-  return <div className={table.footer}>{children}</div>;
-}
-
 // A destructive action: ceremony matches consequence. The first press
 // only shows what will happen, in a sentence, with the action and a way out; the second does
 // it. Never a bare "Are you sure?". The second press of a double click, or of two quick taps,
@@ -56,6 +51,7 @@ export function EditorFooter({ children }: { children: ReactNode }) {
 // question opens.
 export function DestructiveAction({
   label,
+  act = label,
   effect,
   disabled,
   quiet = false,
@@ -66,6 +62,8 @@ export function DestructiveAction({
   onConfirm,
 }: {
   label: string;
+  // What the question's own button is called, where the one that asks says less (Save).
+  act?: string;
   effect: string;
   disabled: boolean;
   quiet?: boolean;
@@ -133,6 +131,7 @@ export function DestructiveAction({
       type="button"
       className={`${quiet ? controls.quiet : look} ${asking ? table.asked : ""}`.trim()}
       disabled={disabled && !held}
+      aria-busy={held || undefined}
       aria-disabled={held || undefined}
       onClick={(e) => {
         if (disabled) return;
@@ -143,11 +142,12 @@ export function DestructiveAction({
       }}
     >
       {label}
+      {held && <span className={controls.dots}>…</span>}
     </button>
   );
   if (!asking) return button;
   const question = (
-    <div ref={group} className={table.confirm} role="group" aria-label={label}>
+    <div ref={group} className={table.confirm} role="group" aria-label={act}>
       <p id={effectId} className={panel === null ? "secondary" : "body"}>
         {effect}
       </p>
@@ -176,7 +176,7 @@ export function DestructiveAction({
             onConfirm();
           }}
         >
-          {label}
+          {act}
         </button>
         <button
           type="button"

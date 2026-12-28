@@ -1,27 +1,30 @@
-/* The jobs screen's own layout: the status presets, and the form's grid with the location
-   and its radius on one row. The data table itself is table.module.css. */
-.formGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0 var(--space-4);
+/* The jobs screen's own layout, and that of a job's form (job-editor.tsx): its location and
+   the radius on one row, with what is said of them close under it. The data table itself is
+   table.module.css. */
+.place {
+  margin-bottom: var(--space-4);
+}
+.place > * {
+  margin-top: var(--space-1);
+}
+.place > p {
+  margin-bottom: 0;
 }
 .locationGrid {
   display: grid;
   gap: 0 var(--space-4);
   grid-template-columns: minmax(0, 3fr) minmax(min-content, 1fr);
 }
+.locationGrid > div {
+  margin-bottom: 0;
+}
+/* A job's status stands over its form, clear of its first field. */
+.status {
+  margin-bottom: var(--space-4);
+}
 /* "Radius (m)" on one line: its column is never narrower than its label. */
 .radius label {
   white-space: nowrap;
-}
-
-@media (min-width: 768px) {
-  .formGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .formGrid .wide {
-    grid-column: 1 / -1;
-  }
 }
 
 /* A job's street and, when it has no location, the mark beside it. */
@@ -46,7 +49,10 @@
   }
 }
 
-/* What a save found for the address: under the form's note. */
+/* What a save found for the address: under the form's note, and over the list. */
+.lookup:has(p) {
+  margin-bottom: var(--space-4);
+}
 .lookup p {
   margin: var(--space-1) 0 0;
 }

@@ -9,57 +9,88 @@
   .inviteGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .inviteGrid .wide {
+    grid-column: 1 / -1;
+  }
 }
 
-/* In a person's panel: a line of facts, their numbers as a list of links with a full
-   target each, and the invitation's words as they will be sent. */
-.line {
+/* In a person's panel: where their work is, two links on a line with a full target each. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
   margin: 0 0 var(--space-4);
 }
-.numbers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.numbers a,
-.line a {
+.links a {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
 }
-.standing {
-  margin: 0 0 var(--space-3);
+/* Said over the facts of somebody deactivated: why none has a button. */
+.off {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--canvas);
 }
-/* When they were invited and each time the invitation went out, one to a line. */
-.sends {
+.off > svg {
+  flex: none;
+  color: var(--ink-secondary);
+}
+/* A group of facts under its heading, a hairline over the first as under each. */
+.group h3 {
+  margin: 0;
+  padding-bottom: var(--space-2);
+  border-bottom: var(--hairline) solid var(--border);
+}
+:is(.group, .invitation) + .group {
+  margin-top: var(--space-6);
+}
+/* A number is one link, whole on its line where the line has the room for it. */
+.number {
+  display: block;
+  width: fit-content;
+}
+/* When the office changed an address and each time the invitation went out, one to a line. */
+.changes {
   margin: var(--space-3) 0 0;
   padding: 0;
   list-style: none;
 }
-.sends li + li {
+.changes li + li {
   margin-top: var(--space-1);
 }
-/* One address and its change: the next one stands clear of this one's buttons. */
-.addressField + .addressField {
-  margin-top: var(--space-4);
+.sent {
+  display: block;
 }
-.message {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-3);
+
+/* The invitation of somebody who has not signed in: the words as they will be sent, then what
+   was done with them and the button that takes them. */
+.invitation :is(h3, p) {
+  margin: 0;
+}
+.invitation h3 + p {
+  margin-top: var(--space-1);
+}
+.invitation .message {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--canvas);
   color: var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* A place to find the panel's Deactivate by, with no box of its own in the footer. */
-.access {
-  display: contents;
+.taken {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
-
-/* A person's email under their name in the panel, on a line of its own. */
-.email {
-  display: block;
-  overflow-wrap: anywhere;
+.taken > button {
+  flex: none;
+  margin-right: calc(-1 * var(--space-2));
 }

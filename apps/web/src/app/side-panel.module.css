@@ -163,6 +163,10 @@
   align-self: flex-start;
   margin-left: auto;
 }
+/* A link in that line (a job's customer) is reached a target's height round its words. */
+.head p a {
+  padding-block: calc((var(--target) - var(--text-small-line)) / 2);
+}
 /* A target's square, its cross in line with the body's right edge. */
 .close {
   flex: none;

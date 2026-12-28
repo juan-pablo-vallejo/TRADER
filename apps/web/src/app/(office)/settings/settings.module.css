@@ -1,29 +1,139 @@
-/* The profile form: one card, its fields stacked, 480 px at most on
-   the wide layout so the inputs stay a hand's width. */
-.card {
-  max-width: var(--form-width);
-}
-/* Settings' parts, one under the other, each under its heading. */
-.part {
+/* Settings in groups: from 1,024 px each has its name at the left and its card at the right,
+   one under the other below that. */
+.group {
   margin: 0 0 var(--space-8);
 }
-.part h2 {
-  margin: 0 0 var(--space-2);
-}
-.explain {
+.names {
   margin: 0 0 var(--space-3);
+}
+.names :is(h2, p) {
+  margin: 0;
+}
+.names h2 + p {
+  margin-top: var(--space-1);
   color: var(--ink-secondary);
 }
-.switch {
-  margin-bottom: var(--space-4);
+.held {
+  min-width: 0;
 }
-.switch h3 {
+@media (min-width: 1024px) {
+  .group {
+    display: grid;
+    grid-template-columns: var(--group-names) minmax(0, var(--group-card));
+    column-gap: var(--space-8);
+    margin-bottom: calc(var(--space-8) + var(--space-2));
+  }
+}
+
+/* A group's card: its rows one under the other, a hairline between them. */
+.card {
+  background: var(--surface);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
+}
+.row {
+  padding: var(--space-4) calc(var(--inside) - var(--hairline));
+  overflow-wrap: anywhere;
+}
+.row + .row {
+  border-top: var(--hairline) solid var(--border);
+}
+.row :is(h3, p) {
+  margin: 0;
+}
+.hint,
+.of {
+  color: var(--ink-secondary);
+}
+.hint {
+  max-width: var(--form-width);
+}
+.value {
+  color: var(--ink);
+}
+
+/* The company: what an invoice would go out without, the fields in two columns from 768 px,
+   and in the card's foot, under a hairline, its Save. */
+.lacks {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-6) calc(var(--inside) - var(--hairline)) 0;
+  color: var(--attention-ink);
+}
+.lacks > svg {
+  flex: none;
+  translate: 0 var(--hairline);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-4) calc(var(--inside) - var(--hairline)) var(--space-2);
+}
+.foot {
+  padding: var(--space-3) calc(var(--inside) - var(--hairline));
+  border-top: var(--hairline) solid var(--border);
+}
+@media (min-width: 768px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-8);
+  }
+}
+
+/* A switch: its words, and its button at the line's end, in the middle of them; under them
+   below 768 px, and for as long as it asks. */
+.switch {
+  display: grid;
+  gap: var(--space-3) var(--space-6);
+  align-items: center;
+}
+.switch > button {
+  justify-self: start;
+}
+@media (min-width: 768px) {
+  .switch:not(:has(> [role="group"])) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* A person's name with its Save beside the field, under its label, from 768 px; and the
+   language. */
+.name {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-2);
+  align-items: flex-start;
+  gap: var(--space-3);
 }
-.switch p {
-  margin: 0 0 var(--space-3);
+.name > :first-child,
+.language > * {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 0;
+}
+.name > [role="status"] {
+  align-self: center;
+}
+@media (min-width: 768px) {
+  .name > :first-child,
+  .language > * {
+    max-width: var(--ways);
+  }
+  .name > button {
+    margin-top: calc(var(--text-small-line) + var(--space-1));
+  }
+}
+
+/* While the company loads: its parts hold their room unseen, under the placeholder rows. */
+.waits {
+  display: grid;
+}
+.waits > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.waits > [inert] {
+  visibility: hidden;
 }

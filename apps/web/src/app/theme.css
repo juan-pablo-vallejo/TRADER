@@ -129,7 +129,7 @@
   --lift: 0 4px 12px rgb(20 0 100 / 8%);
   /* The office's navy block: the header's row of tabs (--header), then the screen's title
      row under a hairline of white at low opacity, its figures at the right, taller by one
-     line where a way back or two tabs stand over the title; the search drawn as a field on
+     line where a way back stands over the title; the search drawn as a field on
      the navy, a white wash over it; the most the company's name takes beside the tabs before
      it shortens; and the page's side padding (16 narrow, 32 wide, below). */
   --title-row: 76px;
@@ -157,7 +157,7 @@
      underline set off from its words, the place a thing out of sight is put, a
      disclosure's chevron, a checkbox's box, a placeholder bar, a status badge's height and
      type, a stacked row's type, and the widths of the logo, a side panel, a menu, a dialog,
-     the toast and the columns of actions and keys. */
+     the toast and the columns of actions, of keys and of a job's details. */
   --rule: 2px;
   --underline-offset: 3px;
   --away: -9999px;
@@ -195,6 +195,9 @@
   --keys-column: 7rem;
   --status-column: 640px;
   --label-column: 8rem;
+  --details-column: 400px;
+  --group-names: 256px;
+  --group-card: 928px;
   /* The public pages read at one size at every width: 17 px text, 15 px small print, a
      line of 624 px, about 75 characters, and a link 48 px tall to press, as below 768
      (shell.module.css's `.public`, (public)/public.module.css). On a phone a button that

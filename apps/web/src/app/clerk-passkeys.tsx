@@ -196,10 +196,10 @@ export function PasskeySection({ className }: { className: string | undefined })
   if (!keys.ready) return null;
   return (
     <section aria-labelledby="settings-passkeys" className={className}>
-      <h2 id="settings-passkeys" className="heading">
+      <h3 id="settings-passkeys" className="body-strong">
         {p.title}
-      </h2>
-      <p className="secondary">{p.explain}</p>
+      </h3>
+      <p className={`secondary ${styles.explain}`}>{p.explain}</p>
       {keys.passkeys.length === 0 ? (
         <p className="body">{p.none}</p>
       ) : (
@@ -208,13 +208,15 @@ export function PasskeySection({ className }: { className: string | undefined })
             const name = passkey.name ?? p.unnamed;
             return (
               <li key={passkey.id}>
-                <span className="body-strong">{name}</span>
-                <span className="secondary">
-                  {p.addedOn(f.dayOf(passkey.createdAt, zone))},{" "}
-                  {passkey.lastUsedAt === null
-                    ? p.neverUsed
-                    : p.lastUsed(f.dayOf(passkey.lastUsedAt, zone))}
-                </span>
+                <div>
+                  <span className="body-strong">{name}</span>
+                  <span className="secondary">
+                    {p.addedOn(f.dayOf(passkey.createdAt, zone))},{" "}
+                    {passkey.lastUsedAt === null
+                      ? p.neverUsed
+                      : p.lastUsed(f.dayOf(passkey.lastUsedAt, zone))}
+                  </span>
+                </div>
                 <DestructiveAction
                   label={p.remove}
                   effect={p.removeEffect(name)}

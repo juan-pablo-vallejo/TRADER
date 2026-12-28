@@ -1,7 +1,9 @@
 "use client";
 
-// Settings, behind the person's name: Company, Time clock and Me. The company's timezone
-// is shown and never edited here: hours already recorded are placed on their days by it.
+// Settings, behind the person's name, in three groups, each its name at the left and a card at
+// the right: Company, Time clock and Me. Over the company's fields stands what an invoice
+// would still go out without, while something is missing. The company's timezone is shown and
+// never edited here: hours already recorded are placed on their days by it.
 // A Time clock switch says what changing it will do before it changes it: it reaches
 // every phone at its next sync, and one of them can stop a person clocking in. Me is the
 // person's own name, sign-in addresses and language (me-form.tsx; a worker's, worker-me.tsx),
@@ -17,6 +19,7 @@ import { useState, type FormEvent } from "react";
 import worker from "../week/worker.module.css";
 import { PasskeySection } from "../../clerk-passkeys";
 import controls from "../../controls.module.css";
+import { useStored } from "../../fact";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { Field, focusFirstRefused } from "../../field";
 import { shownPhone, zoneName } from "../../format";
@@ -24,14 +27,15 @@ import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
-import { useClerkOn } from "../../providers";
 import { changedIn, pick } from "../../record-form";
 import { DestructiveAction } from "../../row-editor";
-import { StatusBadge } from "../../status-badge";
+import { ToneIcon } from "../../status-badge";
+import { useClerkOn } from "../../providers";
 import { useTRPC } from "../../trpc";
 import { useRecordForm } from "../../use-record-form";
 import { useUnsaved } from "../../use-unsaved";
 import { useRole } from "../../use-role";
+import { Group } from "./group";
 import { MeForm } from "./me-form";
 import styles from "./settings.module.css";
 import { WorkerMe } from "./worker-me";
@@ -42,9 +46,6 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
   const trpc = useTRPC();
   const me = useQuery(trpc.me.get.queryOptions());
   const clerkOn = useClerkOn();
-  const passkeys = clerkOn && (
-    <PasskeySection className={`${styles.part} ${controls.card}`} />
-  );
   // A worker's Settings is Me alone, and is called that (role.ts).
   if (useRole() === "worker") {
     return (
@@ -52,7 +53,7 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
         <PageHeader title={t.settings.me} />
         <div className={worker.column}>
           <WorkerMe signInHref={signInHref} />
-          {passkeys}
+          {clerkOn && <PasskeySection className={`${styles.card} ${styles.row}`} />}
         </div>
       </>
     );
@@ -67,7 +68,6 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
         me.data?.role === "admin" && <CompanyParts signInHref={signInHref} />
       )}
       <MeForm signInHref={signInHref} />
-      {passkeys}
     </>
   );
 }
@@ -79,25 +79,39 @@ function useCompany() {
   return useQuery(trpc.company.get.queryOptions());
 }
 
-// Company and Time clock while they load: placeholder rows under their headings, about
-// as tall as the two parts drawn (22 rows for the details' card, 8 for the two switches;
-// measured at 390 and 1280 wide), so Me below does not move when they arrive.
+// Company and Time clock while they load: their headings, and in each card the room its own
+// parts will take, held by those parts unseen, so Me below stands where it will stay.
 function CompanyPlaceholder() {
   const { t } = useStrings();
   return (
     <>
-      <section aria-labelledby="settings-company" className={styles.part}>
-        <h2 id="settings-company" className="heading">
-          {t.settings.company}
-        </h2>
-        <LoadingRows rows={22} />
-      </section>
-      <section aria-labelledby="settings-clock" className={styles.part}>
-        <h2 id="settings-clock" className="heading">
-          {t.settings.clock}
-        </h2>
-        <LoadingRows rows={8} />
-      </section>
+      <Group
+        id="settings-company"
+        name={t.settings.company}
+        line={t.settings.companyExplain}
+      >
+        <div className={`${styles.card} ${styles.waits}`}>
+          <div inert aria-hidden="true">
+            <CompanyFields value={BLANK} errors={{}} onChange={() => undefined} />
+            <div className={styles.foot}>
+              <span className={controls.primary} />
+            </div>
+          </div>
+          <LoadingRows />
+        </div>
+      </Group>
+      <Group id="settings-clock" name={t.settings.clock}>
+        <div className={`${styles.card} ${styles.waits}`}>
+          <div inert aria-hidden="true">
+            <ClockRows
+              scheduleEnforced={false}
+              locationStamps
+              timezone="America/New_York"
+            />
+          </div>
+          <LoadingRows rows={3} />
+        </div>
+      </Group>
     </>
   );
 }
@@ -132,6 +146,14 @@ type Draft = {
   invoiceTermsDays: string;
 };
 
+const BLANK: Draft = {
+  name: "",
+  address: "",
+  phone: "",
+  email: "",
+  paymentInstructions: "",
+  invoiceTermsDays: "",
+};
 const draftOf = (c: Company): Draft => ({
   name: c.name,
   address: c.address ?? "",
@@ -144,7 +166,7 @@ const draftOf = (c: Company): Draft => ({
 });
 
 function Details({ company }: { company: Company }) {
-  const { t, language } = useStrings();
+  const { t } = useStrings();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const form = useRecordForm(company, draftOf);
@@ -164,14 +186,14 @@ function Details({ company }: { company: Company }) {
   };
   const save = useMutation(
     trpc.company.update.mutationOptions({
-      onSuccess: async (answer) => {
+      onSuccess: (answer) => {
         if ("result" in answer) form.answer(answer.company, answer.fields);
         else {
           form.answer(answer);
           setNote(t.saved);
         }
-        // The header shows the company's name too.
-        await queryClient.invalidateQueries(trpc.company.pathFilter());
+        // Read again behind the answer: the header shows the company's name too.
+        void queryClient.invalidateQueries(trpc.company.pathFilter());
       },
       onError: () => setNote(t.requestFailed),
     }),
@@ -202,13 +224,69 @@ function Details({ company }: { company: Company }) {
       seen: pick(form.opened, changed),
     });
   };
+  // What an invoice prints and the company has not given, as it is stored.
+  const stored = draftOf(form.opened);
+  const without = [
+    stored.address === "",
+    stored.phone === "",
+    stored.email === "",
+  ] as const;
+  const lacks = [
+    ...(without.includes(true) ? [t.settings.missing(...without)] : []),
+    ...(stored.paymentInstructions === "" ? [t.settings.missingPay] : []),
+  ];
   return (
-    <section aria-labelledby="settings-company" className={styles.part}>
-      <h2 id="settings-company" className="heading">
-        {t.settings.company}
-      </h2>
-      <p className={`secondary ${styles.explain}`}>{t.settings.companyExplain}</p>
-      <form className={`${controls.card} ${styles.card}`} noValidate onSubmit={submit}>
+    <Group
+      id="settings-company"
+      name={t.settings.company}
+      line={t.settings.companyExplain}
+    >
+      <form className={styles.card} noValidate onSubmit={submit}>
+        {lacks.length > 0 && (
+          <p className={`body ${styles.lacks}`}>
+            <ToneIcon tone="attention" />
+            <span>{lacks.join(" ")}</span>
+          </p>
+        )}
+        <CompanyFields
+          value={fields}
+          errors={{
+            ...errors,
+            ...(badPhone && { phone: t.settings.badPhone }),
+            ...(badTerms && { invoiceTermsDays: t.settings.badTerms }),
+          }}
+          onChange={change}
+        />
+        <div className={`${styles.foot} ${controls.act}`}>
+          <WriteButton
+            type="submit"
+            className={controls.primary}
+            pending={save.isPending}
+          >
+            {t.settings.saveCompany}
+          </WriteButton>
+          <Note text={form.stopped ?? note} />
+        </div>
+      </form>
+    </Group>
+  );
+}
+
+// The company's fields: who it is in one column, how it is paid in the next, read and tabbed
+// through down the first and then the second.
+function CompanyFields({
+  value,
+  errors,
+  onChange,
+}: {
+  value: Draft;
+  errors: Partial<Draft>;
+  onChange: (patch: Partial<Draft>) => void;
+}) {
+  const { t } = useStrings();
+  return (
+    <div className={styles.columns}>
+      <div>
         <Field id="company-name" label={t.settings.companyName} error={errors.name}>
           <input
             id="company-name"
@@ -217,8 +295,8 @@ function Details({ company }: { company: Company }) {
             required
             maxLength={200}
             autoComplete="organization"
-            value={fields.name}
-            onChange={(e) => change({ name: e.target.value })}
+            value={value.name}
+            onChange={(e) => onChange({ name: e.target.value })}
           />
         </Field>
         <Field id="company-address" label={t.address} error={errors.address}>
@@ -228,14 +306,14 @@ function Details({ company }: { company: Company }) {
             rows={2}
             maxLength={500}
             autoComplete="street-address"
-            value={fields.address}
-            onChange={(e) => change({ address: e.target.value })}
+            value={value.address}
+            onChange={(e) => onChange({ address: e.target.value })}
           />
         </Field>
         <Field
           id="company-phone"
           label={t.phone}
-          error={badPhone ? t.settings.badPhone : errors.phone}
+          error={errors.phone}
           hint={t.companyPhoneHelp}
         >
           <input
@@ -244,8 +322,8 @@ function Details({ company }: { company: Company }) {
             type="tel"
             maxLength={32}
             autoComplete="tel"
-            value={fields.phone}
-            onChange={(e) => change({ phone: e.target.value })}
+            value={value.phone}
+            onChange={(e) => onChange({ phone: e.target.value })}
           />
         </Field>
         <Field id="company-email" label={t.settings.companyEmail} error={errors.email}>
@@ -255,8 +333,26 @@ function Details({ company }: { company: Company }) {
             type="email"
             maxLength={254}
             autoComplete="email"
-            value={fields.email}
-            onChange={(e) => change({ email: e.target.value })}
+            value={value.email}
+            onChange={(e) => onChange({ email: e.target.value })}
+          />
+        </Field>
+      </div>
+      <div>
+        <Field
+          id="company-terms"
+          label={t.settings.terms}
+          error={errors.invoiceTermsDays}
+          hint={t.settings.termsHint}
+        >
+          <input
+            id="company-terms"
+            className={controls.input}
+            type="text"
+            inputMode="numeric"
+            maxLength={3}
+            value={value.invoiceTermsDays}
+            onChange={(e) => onChange({ invoiceTermsDays: e.target.value })}
           />
         </Field>
         <Field
@@ -268,58 +364,99 @@ function Details({ company }: { company: Company }) {
           <textarea
             id="company-pay"
             className={controls.input}
-            rows={4}
+            rows={5}
             maxLength={2000}
-            value={fields.paymentInstructions}
-            onChange={(e) => change({ paymentInstructions: e.target.value })}
+            value={value.paymentInstructions}
+            onChange={(e) => onChange({ paymentInstructions: e.target.value })}
           />
         </Field>
-        <Field
-          id="company-terms"
-          label={t.settings.terms}
-          error={badTerms ? t.settings.badTerms : errors.invoiceTermsDays}
-          hint={t.settings.termsHint}
-        >
-          <input
-            id="company-terms"
-            className={controls.input}
-            type="text"
-            inputMode="numeric"
-            maxLength={3}
-            value={fields.invoiceTermsDays}
-            onChange={(e) => change({ invoiceTermsDays: e.target.value })}
-          />
-        </Field>
-        <Field id="company-zone" label={t.settings.timezone}>
-          <input
-            id="company-zone"
-            className={controls.input}
-            type="text"
-            readOnly
-            aria-describedby="company-zone-hint"
-            value={zoneName(company.timezone, language)}
-          />
-          <p id="company-zone-hint" className={`secondary ${controls.caption}`}>
-            {t.settings.timezoneHint}
-          </p>
-        </Field>
-        <div className={controls.act}>
-          <WriteButton
-            type="submit"
-            className={controls.primary}
-            pending={save.isPending}
-          >
-            {t.settings.saveCompany}
-          </WriteButton>
-          <Note text={form.stopped ?? note} />
-        </div>
-      </form>
-    </section>
+      </div>
+    </div>
   );
 }
 
-// One switch of the time clock: what it does as it stands, and a button that says what
-// turning it the other way will do, then asks again before it does it.
+type ClockSwitch = "enforcement" | "stamps";
+
+function Clock({ company }: { company: Company }) {
+  const { t } = useStrings();
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  // What a write answers is shown at once, and the company is read again behind it.
+  const [shown, setShown] = useStored(company);
+  const [note, setNote] = useState<{ on: ClockSwitch; text: string } | null>(null);
+  const save = useMutation(trpc.company.update.mutationOptions());
+  const flip = (which: ClockSwitch) => {
+    setNote(null);
+    save.mutate(
+      which === "enforcement"
+        ? { scheduleEnforced: !shown.scheduleEnforced }
+        : { locationStamps: !shown.locationStamps },
+      {
+        onSuccess: (answer) => {
+          if (!("result" in answer)) setShown(answer);
+          void queryClient.invalidateQueries(trpc.company.pathFilter());
+          setNote({ on: which, text: t.saved });
+        },
+        onError: () => setNote({ on: which, text: t.requestFailed }),
+      },
+    );
+  };
+  return (
+    <Group id="settings-clock" name={t.settings.clock}>
+      <div className={styles.card}>
+        <ClockRows {...shown} busy={save.isPending} note={note} onFlip={flip} />
+      </div>
+    </Group>
+  );
+}
+
+function ClockRows({
+  scheduleEnforced,
+  locationStamps,
+  timezone,
+  busy = false,
+  note = null,
+  onFlip = () => undefined,
+}: Pick<Company, "scheduleEnforced" | "locationStamps" | "timezone"> & {
+  busy?: boolean;
+  note?: { on: ClockSwitch; text: string } | null;
+  onFlip?: (which: ClockSwitch) => void;
+}) {
+  const { t, language } = useStrings();
+  return (
+    <>
+      <Switch
+        name={t.settings.enforcement}
+        on={scheduleEnforced}
+        is={t.settings.enforcementIs}
+        turn={{ on: t.settings.enforcementTurnOn, off: t.settings.enforcementTurnOff }}
+        effect={t.settings.enforcementEffect}
+        busy={busy}
+        note={note?.on === "enforcement" ? note.text : null}
+        onFlip={() => onFlip("enforcement")}
+      />
+      <Switch
+        name={t.settings.stamps}
+        on={locationStamps}
+        is={t.settings.stampsIs}
+        turn={{ on: t.settings.stampsTurnOn, off: t.settings.stampsTurnOff }}
+        effect={t.settings.stampsEffect}
+        busy={busy}
+        note={note?.on === "stamps" ? note.text : null}
+        onFlip={() => onFlip("stamps")}
+      />
+      <div className={styles.row}>
+        <h3 className="body-strong">{t.settings.timezone}</h3>
+        <p className="body">{zoneName(timezone, language)}</p>
+        <p className={`secondary ${styles.hint}`}>{t.settings.timezoneHint}</p>
+      </div>
+    </>
+  );
+}
+
+// One switch of the time clock: its name, whether it is on and what that means, and at the
+// line's end a button that says what turning it the other way will do, then asks again before
+// it does it. The question takes the whole line under the words.
 function Switch({
   name,
   on,
@@ -339,79 +476,20 @@ function Switch({
   note: string | null;
   onFlip: () => void;
 }) {
-  const { t } = useStrings();
   return (
-    <div className={`${controls.card} ${styles.card} ${styles.switch}`}>
-      <h3 className="body-strong">
-        {name}{" "}
-        <StatusBadge
-          tone={on ? "done" : "neutral"}
-          label={on ? t.settings.on : t.settings.off}
-        />
-      </h3>
-      <p className="body">{on ? is.on : is.off}</p>
-      <div className={controls.act}>
-        <DestructiveAction
-          plain
-          label={on ? turn.off : turn.on}
-          effect={on ? effect.off : effect.on}
-          disabled={busy}
-          onConfirm={onFlip}
-        />
+    <div className={`${styles.row} ${styles.switch}`}>
+      <div>
+        <h3 className="body-strong">{name}</h3>
+        <p className="body">{on ? is.on : is.off}</p>
         <Note text={note} />
       </div>
+      <DestructiveAction
+        plain
+        label={on ? turn.off : turn.on}
+        effect={on ? effect.off : effect.on}
+        disabled={busy}
+        onConfirm={onFlip}
+      />
     </div>
-  );
-}
-
-function Clock({ company }: { company: Company }) {
-  const { t } = useStrings();
-  const trpc = useTRPC();
-  const queryClient = useQueryClient();
-  const [note, setNote] = useState<{ on: "enforcement" | "stamps"; text: string } | null>(
-    null,
-  );
-  const save = useMutation(trpc.company.update.mutationOptions());
-  const flip = (which: "enforcement" | "stamps") => {
-    setNote(null);
-    save.mutate(
-      which === "enforcement"
-        ? { scheduleEnforced: !company.scheduleEnforced }
-        : { locationStamps: !company.locationStamps },
-      {
-        onSuccess: () => {
-          void queryClient.invalidateQueries(trpc.company.pathFilter());
-          setNote({ on: which, text: t.saved });
-        },
-        onError: () => setNote({ on: which, text: t.requestFailed }),
-      },
-    );
-  };
-  return (
-    <section aria-labelledby="settings-clock" className={styles.part}>
-      <h2 id="settings-clock" className="heading">
-        {t.settings.clock}
-      </h2>
-      <Switch
-        name={t.settings.enforcement}
-        on={company.scheduleEnforced}
-        is={t.settings.enforcementIs}
-        turn={{ on: t.settings.enforcementTurnOn, off: t.settings.enforcementTurnOff }}
-        effect={t.settings.enforcementEffect}
-        busy={save.isPending}
-        note={note?.on === "enforcement" ? note.text : null}
-        onFlip={() => flip("enforcement")}
-      />
-      <Switch
-        name={t.settings.stamps}
-        on={company.locationStamps}
-        is={t.settings.stampsIs}
-        turn={{ on: t.settings.stampsTurnOn, off: t.settings.stampsTurnOff }}
-        effect={t.settings.stampsEffect}
-        busy={save.isPending}
-        note={note?.on === "stamps" ? note.text : null}
-        onFlip={() => flip("stamps")}
-      />
-    </section>
   );
 }

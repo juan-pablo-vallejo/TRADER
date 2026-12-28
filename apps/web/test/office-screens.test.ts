@@ -52,7 +52,7 @@ describe("a field the browser refuses", () => {
       "(office)/invoices/[invoiceId]/invoice-screen.tsx",
       "(office)/schedule/shift-dialog.tsx",
       "(office)/people/people-screen.tsx",
-      "(office)/jobs/jobs-screen.tsx",
+      "(office)/jobs/job-editor.tsx",
       "(office)/hours/hours-screen.tsx",
     ]) {
       const source = read(file);
@@ -107,11 +107,11 @@ describe("the focus", () => {
     expect(panel).toContain("returnTo");
     expect(read("data-table.tsx")).toContain("data-open=");
     for (const file of [
-      "(office)/jobs/jobs-screen.tsx",
+      "(office)/jobs/job-editor.tsx",
       "(office)/customers/customers-screen.tsx",
-      "(office)/people/people-screen.tsx",
+      "(office)/people/person-panel.tsx",
     ]) {
-      expect(read(file), file).toMatch(/<SidePanel\b[\s\S]{0,200}?returnTo=\{/);
+      expect(read(file), file).toMatch(/<SidePanel\b[\s\S]{0,600}?returnTo=\{/);
     }
   });
 

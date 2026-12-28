@@ -1559,7 +1559,13 @@ export function InvoiceScreen({
         lead={
           <>
             {/* Each "·" held to what it follows, so no line starts with one. */}
-            {`${invoice.customer.name}${HELD}·`}{" "}
+            <Link
+              className={controls.linkTarget}
+              href={`/customers?customer=${invoice.customer.id}`}
+            >
+              {invoice.customer.name}
+            </Link>
+            {`${HELD}·`}{" "}
             <Link className={controls.linkTarget} href={`/jobs/${invoice.job.id}`}>
               {invoice.job.name}
             </Link>

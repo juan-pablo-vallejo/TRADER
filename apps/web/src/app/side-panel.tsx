@@ -117,8 +117,8 @@ export function SidePanel({
   // What a screen reader is told as a record comes, where its title alone does not name it (a
   // person's day).
   says?: string;
-  // One line under the title: what the panel holds, or what its form does.
-  sub?: string;
+  // One line under the title: what the panel holds, whose the record is, or what its form does.
+  sub?: ReactNode;
   // Controls of the panel's own beside its Close (the arrows to the flagged days).
   tools?: ReactNode;
   onClose: () => void;

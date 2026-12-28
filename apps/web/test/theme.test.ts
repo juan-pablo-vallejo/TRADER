@@ -235,8 +235,8 @@ describe("the theme", () => {
       /\.press:active:not\([^{}]*\.check:active:not\([^{}]*\{\s*background: var\(--border\);\s*\}/,
     );
     expect(controls).toMatch(/\.check:active \{\s*transition-duration: 0s;\s*\}/);
-    expect(sheet("nav.module.css")).toMatch(
-      /\.tabs \.tab:active \{\s*background: var\(--on-navy-press\);\s*\}/,
+    expect(controls).toMatch(
+      /\.titles > a:active \{\s*background: var\(--on-navy-press\);\s*\}/,
     );
     const pressed = [
       ...sheet("table.module.css").matchAll(/[^{}]*:active[^{}]*\{([^{}]*)\}/g),

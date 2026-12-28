@@ -124,6 +124,7 @@ export type Traversal = {
 };
 type Navigation = {
   currentEntry?: { index: number } | null;
+  entries?: () => { url: string | null }[];
   addEventListener: (type: "navigate", listener: (e: Traversal) => void) => void;
   removeEventListener: (type: "navigate", listener: (e: Traversal) => void) => void;
   traverseTo: (key: string) => {

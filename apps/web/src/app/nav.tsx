@@ -4,7 +4,7 @@
 // it a Menu button whose list lies over the page. The role's destinations
 // (destinations.ts), an admin's six or a worker's three. What a screen may do is still the
 // API's answer, and the menu lists none it would refuse (use-role.tsx). Customers is not a
-// tab of its own: it is the tab beside Jobs on Jobs' title row (jobs-tabs.tsx), and keeps
+// tab of its own: its title stands beside Jobs' in the band (jobs-titles.tsx), and it keeps
 // Jobs marked. Settings is behind the person's name and in the command menu.
 //
 // A link fetches its screen's list when the pointer or the keyboard reaches it, so the rows

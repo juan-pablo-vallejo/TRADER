@@ -20,6 +20,10 @@ describe("the invitation message", () => {
       expect(part).toContain("Bluebird Painting");
       expect(part).toContain("https://bluebirdpainting.jpteq.app/get");
     }
+    // The link ends its line: no word after it is read as part of it.
+    expect(
+      text.split("\n").filter((l) => l === "https://bluebirdpainting.jpteq.app/get"),
+    ).toHaveLength(2);
     expect(english).toContain("Get the app");
     expect(spanish).toContain("Obtén la aplicación");
     expect(english).not.toBe(spanish);

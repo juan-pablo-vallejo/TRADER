@@ -386,6 +386,17 @@ export const SCREENS: readonly Entry[] = [
     open: (page) => firstLink(page, "/jobs/"),
   },
   {
+    name: "job-edit",
+    area: "office",
+    path: "/jobs?status=all",
+    as: "admin",
+    open: async (page) => {
+      await firstLink(page, "/jobs/");
+      await page.locator('[data-opens="edit"]').click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
     name: "invoice",
     area: "office",
     path: "/invoices",
@@ -646,7 +657,9 @@ export const SCREENS: readonly Entry[] = [
         .first()
         .click();
       await panel(page).waitFor();
-      await page.getByLabel(t.personPanel.arrival).scrollIntoViewIfNeeded();
+      await panel(page)
+        .getByText(t.personPanel.arrival, { exact: true })
+        .scrollIntoViewIfNeeded();
     },
   },
 

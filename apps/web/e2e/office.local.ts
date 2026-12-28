@@ -882,10 +882,9 @@ test("each Add opens in the panel by its button and by the address, with the foc
   await panel.getByLabel("Email").fill("entered.person@demo.invalid");
   await panel.getByLabel("Name").fill("Entered Person");
   await panel.getByLabel("Name").press("Enter");
-  // The card for a person just invited stays on the page, with the focus.
-  await expect(page.locator("#just-invited")).toContainText("Entered Person");
-  await expect(page.locator("#just-invited")).toBeFocused();
-  await expect(panel).toBeHidden();
+  // Their own panel opens in the form's place.
+  await expect(panel).toHaveAccessibleName("Entered Person");
+  await expect(page).toHaveURL(/\/people\?person=/);
 });
 
 test("Escape answers an open question with Cancel, on an invoice's page too, and a held refusal's lines start under its first word", async ({
@@ -996,6 +995,7 @@ test("a panel is a step of the browser's: Back closes it, Forward opens it again
   // The command menu's, over the page it opens on, is a step too.
   await page.goto("/jobs");
   await expect(record).toBeVisible();
+  await page.waitForLoadState("networkidle");
   const was = await place(page);
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("new job");
@@ -1192,9 +1192,13 @@ test("from 1,024 px the list beside a record stays in use, and nothing in it mov
     );
     for (const { end, seen } of columns) expect(seen, path).toBe(end <= box.x);
 
-    // Tab: into the panel, back to the row, and from the panel's end on to the next row.
+    // Tab: into the panel, back to the row, and from the panel's end on to the next row. A
+    // job's panel starts with the link to its customer, under its name.
     await page.keyboard.press("Tab");
-    await expect(close, path).toBeFocused();
+    await expect(
+      name === "job" ? panel.getByRole("link").first() : close,
+      path,
+    ).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect.poll(() => rowInFocus(page)).toBe(ids[0]);
     await panel.evaluate((d) => {
@@ -1243,10 +1247,10 @@ test("from 1,024 px the list beside a record stays in use, and nothing in it mov
   // On Jobs: a filter changed beside it stays, by Close and by Back.
   const all = main
     .getByRole("group", { name: "Show" })
-    .getByRole("button", { name: "All" });
+    .getByRole("button", { name: /^All, \d+$/ });
   const only = main
     .getByRole("group", { name: "Show" })
-    .getByRole("button", { name: "Open", exact: true });
+    .getByRole("button", { name: /^Open, \d+$/ });
   await main.locator("[data-open]").first().click();
   await all.click();
   await expect(page).toHaveURL(/status=all/);
@@ -1283,10 +1287,11 @@ test("from 1,024 px the list beside a record stays in use, and nothing in it mov
       return Math.abs((await panel.boundingBox())!.y - top);
     })
     .toBeLessThan(2);
-  // A tab of the page's goes there.
+  // The page's other title goes there, and the focus is on it.
   await page.getByRole("link", { name: "Customers", exact: true }).first().click();
   await expect(page).toHaveURL(/\/customers$/);
   await expect(panel).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
 test("a window that crosses 1,024 px turns the record's panel, and keeps it, its text and its step", async ({
@@ -1798,6 +1803,111 @@ test("beside its list, a record with something typed asks before another row, a 
   await expect(panel.getByLabel("Notes")).not.toHaveValue("Said late");
 });
 
+test("Jobs and Customers are two titles in one band, each list with its counts, and a job's customer opens in Customers", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const titles = page.getByRole("navigation", { name: "Jobs and customers" });
+  const heading = page.getByRole("heading", { level: 1 });
+  await page.goto("/jobs");
+  await expect(heading).toHaveText("Jobs");
+  await expect(heading).toHaveCount(1);
+  const rows = main.locator("tr[data-row]");
+  await expect(rows.first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  // Each filter's count is how many rows its press leaves; the status is a column of its own
+  // under All alone, and only an open job is marked for want of a location.
+  for (const filter of ["Open", "Complete", "Archived", "All"]) {
+    const button = main.getByRole("button", { name: new RegExp(`^${filter}, \\d+$`) });
+    const count = Number((await button.getAttribute("aria-label"))!.split(", ")[1]);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(rows).toHaveCount(count);
+    await expect(main.locator('thead th[data-key="status"]')).toHaveCount(
+      filter === "All" && count > 0 ? 1 : 0,
+    );
+  }
+  for (const row of await rows.filter({ hasText: "No location" }).all())
+    await expect(row.locator('td[data-key="status"]')).toHaveText("Open");
+
+  // The customer's link has its own stop between the job's name and its Edit.
+  const first = rows.first();
+  const customer = first.locator('td[data-key="customer"] a');
+  await first.locator("td:first-child a").focus();
+  await page.keyboard.press("Tab");
+  await expect(customer).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(first.locator("[data-open]")).toBeFocused();
+  const name = await customer.innerText();
+  await customer.click();
+  await expect(page).toHaveURL(/\/customers\?customer=/);
+  await expect(page.getByRole("dialog", { name })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // By the keyboard, from one title to the other: the focus is on the new one.
+  for (const [list, other] of [
+    ["/customers", "Jobs"],
+    ["/jobs", "Customers"],
+  ] as const) {
+    await page.goto(list);
+    await page.waitForLoadState("networkidle");
+    await titles.getByRole("link").focus();
+    await page.keyboard.press("Enter");
+    await expect(heading).toHaveText(other);
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCount(1);
+  }
+
+  // On a phone, in Spanish, both stand on one line.
+  await inSpanish(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/jobs");
+  const line = await page
+    .getByRole("navigation", { name: "Obras y clientes" })
+    .locator("> *")
+    .evaluateAll((all) =>
+      all.map((el) =>
+        Math.round(
+          (el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 2,
+        ),
+      ),
+    );
+  expect(Math.abs(line[0]! - line[1]!)).toBeLessThanOrEqual(1);
+  await inLanguage(page, "en");
+});
+
+test("a list of invoices that is cut short says no count, and a job from outside the filter says its status in its row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/settings");
+  await page.route("**/api/trpc/**invoice.list**", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('"truncated":false', '"truncated":true');
+    await route.fulfill({ response, body });
+  });
+  await page.locator('nav a[href="/invoices"]').click();
+  const all = page.getByRole("main").getByRole("button", { name: "All", exact: true });
+  await expect(all).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.goto("/invoices");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: /^All, \d+$/ }),
+  ).toBeVisible();
+
+  await page.goto("/jobs?status=complete");
+  const row = page.getByRole("main").locator("tr[data-row]").first();
+  const id = (await row.getAttribute("data-row"))!;
+  await page.goto(`/jobs?job=${id}`);
+  await expect(page.getByRole("main").locator(`tr[data-row="${id}"]`)).toContainText(
+    "Complete",
+  );
+});
+
 test("a job set to a status its list leaves out says so in its panel, and closing goes to the row in its place", async ({
   page,
 }) => {
@@ -1814,6 +1924,7 @@ test("a job set to a status its list leaves out says so in its panel, and closin
   ];
   const own = main.locator(`tr[data-row="${id}"]`);
   await own.locator("[data-open]").click();
+  await panel.getByRole("button", { name: "Change the job's status" }).click();
   await panel.getByLabel("Status").selectOption("complete");
   await panel.getByRole("button", { name: "Set status" }).click();
   await expect(panel).toContainText(
@@ -1826,6 +1937,7 @@ test("a job set to a status its list leaves out says so in its panel, and closin
 
   // Back as it was, from the list it went to.
   await page.goto(`/jobs?status=complete&job=${id}`);
+  await panel.getByRole("button", { name: "Change the job's status" }).click();
   await panel.getByLabel("Status").selectOption("open");
   await panel.getByRole("button", { name: "Set status" }).click();
   await expect(panel).toContainText("Open. It is no longer under Complete.");
@@ -1851,6 +1963,21 @@ test("axe finds nothing in any panel, over the page or beside its list", async (
       await page.getByRole("main").locator("[data-open]").first().click();
     },
   };
+  const changing: Opened = {
+    name: "a person's email, being changed",
+    open: async (page) => {
+      await page.goto("/people");
+      await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+      await page.getByRole("button", { name: "Change the email" }).click();
+    },
+  };
+  const unsigned: Opened = {
+    name: "a person not signed in",
+    open: async (page) => {
+      await page.goto("/people");
+      await page.getByRole("button", { name: "Open Sam Carter", exact: true }).click();
+    },
+  };
   const found: string[] = [];
   const look = async (where: string) => {
     const { violations } = await new AxeBuilder({ page }).analyze();
@@ -1860,7 +1987,7 @@ test("axe finds nothing in any panel, over the page or beside its list", async (
   };
   for (const width of [1280, 1000]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const { name, open } of [...PANELS, person]) {
+    for (const { name, open } of [...PANELS, person, changing, unsigned]) {
       await open(page, invoice);
       await expect(page.getByRole("dialog"), name).toBeVisible();
       await page.waitForLoadState("networkidle");
@@ -1879,6 +2006,201 @@ test("axe finds nothing in any panel, over the page or beside its list", async (
   expect(found).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 900 });
   await voidInvoice(page, invoice);
+});
+
+test("Settings stands in three groups, their names beside their cards from 1,024 px, and is read down each column", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  const groups = ["settings-company", "settings-clock", "settings-me"];
+  // Each group's name and its card: beside it, or under it.
+  const beside = () =>
+    page.evaluate(
+      (ids) =>
+        ids.map((id) => {
+          const name = document.getElementById(id)!;
+          const card = name.closest("section")!.lastElementChild!;
+          return card.getBoundingClientRect().left >= name.getBoundingClientRect().right;
+        }),
+      groups,
+    );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Company",
+    "Time clock",
+    "Me",
+  ]);
+  expect(await beside()).toEqual([true, true, true]);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  expect(await beside()).toEqual([true, true, true]);
+  await page.setViewportSize({ width: 1023, height: 900 });
+  expect(await beside()).toEqual([false, false, false]);
+
+  // Down the first column, then the second, then Save.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator("#company-name").focus();
+  const stops: string[] = [];
+  for (let stop = 0; stop < 7; stop++) {
+    stops.push(
+      await page.evaluate(
+        () => document.activeElement!.id || document.activeElement!.textContent!,
+      ),
+    );
+    await page.keyboard.press("Tab");
+  }
+  expect(stops).toEqual([
+    "company-name",
+    "company-address",
+    "company-phone",
+    "company-email",
+    "company-terms",
+    "company-pay",
+    "Save company",
+  ]);
+  const at = async (id: string) => (await page.locator(id).boundingBox())!;
+  expect((await at("#company-email")).x).toBe((await at("#company-name")).x);
+  expect((await at("#company-terms")).x).toBeGreaterThan((await at("#company-name")).x);
+  expect((await at("#company-terms")).y).toBe((await at("#company-name")).y);
+});
+
+test("Settings says what an invoice would go out without, and that alone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/settings");
+  const fields = ["#company-address", "#company-phone", "#company-email", "#company-pay"];
+  const was: string[] = [];
+  for (const field of fields) was.push(await page.locator(field).inputValue());
+  const save = page.getByRole("button", { name: "Save company" });
+  const keep = async (values: string[]) => {
+    for (const [i, field] of fields.entries()) await page.locator(field).fill(values[i]!);
+    await save.click();
+    await expect(page.getByText(/^(Saved|No change)\.$/)).toBeVisible();
+  };
+  const said = page.getByText(/^No (address|phone|email).* yet\.|^Nothing under/);
+  const given = ["1 Main St", "(401) 555-0100", "office@example.com", "Checks."];
+  await keep(given);
+  await expect(said).toHaveCount(0);
+  await keep(["", given[1]!, "", given[3]!]);
+  await expect(said).toHaveText("No address or email yet.");
+  await keep([...given.slice(0, 3), ""]);
+  await expect(said).toHaveText("Nothing under “How to pay” yet.");
+  await keep(["", "", "", ""]);
+  await expect(said).toHaveText(
+    "No address, phone or email yet. Nothing under “How to pay” yet.",
+  );
+  await inLanguage(page, "es");
+  await page.reload();
+  await expect(
+    page.getByText(
+      "Falta la dirección, el teléfono y el correo. Todavía no hay nada en «Cómo pagar».",
+    ),
+  ).toBeVisible();
+  await inLanguage(page, "en");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await keep(was);
+});
+
+test("“Saved.” and the button's own end come together on Settings, whatever is read behind them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  // The company, and the person, read again: neither answer comes.
+  await holdReads(page, "company.get");
+  await holdReads(page, "me.get");
+  const terms = page.locator("#company-terms");
+  const was = await terms.inputValue();
+  const company = page.getByRole("button", { name: "Save company" });
+  const [details, me] = [
+    page.getByRole("region", { name: "Company" }),
+    page.getByRole("region", { name: "Me", exact: true }),
+  ];
+  for (const value of [String(Number(was) + 1), was]) {
+    await terms.fill(value);
+    await company.click();
+    await expect(details.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(company).toHaveText("Save company");
+    await expect(company).not.toHaveAttribute("aria-busy");
+    await expect(terms).toHaveValue(value);
+  }
+  const name = page.locator("#profile-name");
+  const called = await name.inputValue();
+  const save = me.getByRole("button", { name: "Save", exact: true });
+  for (const value of [`${called} B`, called]) {
+    await name.fill(value);
+    await save.click();
+    await expect(me.getByText("Saved.", { exact: true })).toBeVisible();
+    await expect(save).not.toHaveAttribute("aria-busy");
+    await expect(name).toHaveValue(value);
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a switch of the time clock says whether it is on, its button the act, and it asks first", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  for (const [lang, name, on, off, turnOn, turnOff, saved, cancel] of [
+    [
+      "en",
+      "Time clock",
+      /^On: each clock tap records/,
+      /^Off: no clock tap records/,
+      "Turn location stamps on",
+      "Turn location stamps off",
+      "Saved.",
+      "Cancel",
+    ],
+    [
+      "es",
+      "Reloj de horas",
+      /^Activado: cada vez que alguien marca/,
+      /^Desactivado: al marcar no se anota/,
+      "Activar la ubicación al marcar",
+      "Desactivar la ubicación al marcar",
+      "Guardado.",
+      "Cancelar",
+    ],
+  ] as const) {
+    await inLanguage(page, lang);
+    await page.goto("/settings");
+    const clock = page.getByRole("region", { name });
+    // On, as the demo has it: off, and on again.
+    for (const [is, act, then] of [
+      [on, turnOff, off],
+      [off, turnOn, on],
+    ] as const) {
+      await expect(clock.getByText(is)).toBeVisible();
+      await clock.getByRole("button", { name: act }).click();
+      const question = clock.getByRole("group", { name: act });
+      await expect(question.getByRole("button", { name: cancel })).toBeFocused();
+      await question.getByRole("button", { name: act }).click();
+      await expect(clock.getByText(then)).toBeVisible();
+      await expect(clock.getByText(saved, { exact: true })).toBeVisible();
+    }
+    // The timezone is said last, and is no field.
+    await expect(clock.locator("h3").last()).toHaveText(
+      lang === "en" ? "Timezone" : "Zona horaria",
+    );
+    await expect(clock.locator("input")).toHaveCount(0);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.map((v) => `${v.id} at ${v.nodes.map((n) => n.target)}`)).toEqual(
+        [],
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+  await inLanguage(page, "en");
 });
 
 test("Settings and Me ask before a changed form is left, and not once it is as it was", async ({
@@ -2461,7 +2783,10 @@ test("a job's second Create invoice opens the same draft, and each act ends with
   let jobPath: string | null = null;
   for (const href of hrefs) {
     await page.goto(href!);
-    const create = page.getByRole("button", { name: "Create invoice" });
+    // At the end of its steps: beside its invoices it stands on every job with no draft.
+    const create = page
+      .getByRole("region", { name: "Where this job stands" })
+      .getByRole("button", { name: "Create invoice" });
     await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
     if (await create.isVisible()) {
@@ -3860,6 +4185,7 @@ test("small fixes: a small favicon, job names link, archiving asks, the right ca
   await page.goto("/jobs");
   await page.getByRole("main").getByRole("table").getByRole("button").first().click();
   const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Change the job's status" }).click();
   await panel.getByLabel("Status").selectOption("archived");
   await panel.getByRole("button", { name: "Set status" }).click();
   await expect(panel.getByText(/leaves the phones' job list/)).toBeVisible();
@@ -3917,6 +4243,170 @@ test("I sent it says what it did, and the focus goes to the button that stays", 
   await expect(panel.getByText(/^By WhatsApp from /)).toHaveCount(1);
   await expect(sent).toHaveCount(0);
   await expect(copy).toBeFocused();
+});
+
+test("People: somebody invited opens in the form's place, with the message to send and the row marked behind", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Invite a person" }).click();
+  const form = page.getByRole("dialog", { name: "Invite a person" });
+  await form.getByLabel("Name").fill("Zoe Invited");
+  await form.getByLabel("Mobile number").fill("4015550177");
+  await form.getByLabel("Email").fill("zoe.invited@demo.invalid");
+  await form.getByRole("button", { name: "Invite", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Zoe Invited" });
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page).toHaveURL(/\/people\?person=/);
+  await expect(page.locator("main tr[aria-current]")).toContainText("Zoe Invited");
+  // The message comes first, each way of sending it in the foot, and nothing says it was sent.
+  await expect(panel.locator("h3").first()).toHaveText("Invitation");
+  await expect(panel.locator("[data-invitation]")).toContainText("Zoe Invited");
+  await expect(headOf(panel)).toContainText("Not sent");
+  for (const way of ["Send by WhatsApp", "Send by email"])
+    await expect(
+      footOf(panel)
+        .getByLabel(way)
+        .or(footOf(panel).getByText(way, { exact: true }))
+        .first(),
+    ).toBeVisible();
+  await expect(panel.getByText(/^(Sent|By WhatsApp|By email, sent)/)).toHaveCount(0);
+  // Back is the list, not the form.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/people$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Their panel again, deactivated: why nothing changes, and the one act that is left.
+  await page.getByRole("button", { name: "Open Zoe Invited", exact: true }).click();
+  await panel.getByRole("button", { name: "Deactivate" }).click();
+  await panel
+    .getByRole("group", { name: "Deactivate" })
+    .getByRole("button", { name: "Deactivate" })
+    .click();
+  const back = panel.getByRole("button", { name: "Reactivate" });
+  await expect(back).toBeFocused();
+  await expect(headOf(panel)).toContainText("Deactivated");
+  await expect(
+    panel.getByText("Reactivate this person first to change this."),
+  ).toBeVisible();
+  await expect(panel.getByText("Change", { exact: true })).toHaveCount(0);
+  await expect(footOf(panel).getByRole("button")).toHaveCount(1);
+});
+
+test("People: one fact is open at a time, Cancel gives the focus back, and what is typed is asked about first", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  const id = new URL(page.url()).searchParams.get("person")!;
+  // Where their work is, for a worker.
+  await expect(panel.getByRole("link", { name: "Their week in Hours" })).toHaveAttribute(
+    "href",
+    `/hours?person=${id}`,
+  );
+  await expect(panel.getByRole("link", { name: "See the schedule" })).toHaveAttribute(
+    "href",
+    `/schedule?who=${id}`,
+  );
+  const number = panel.getByRole("button", { name: "Change the sign-in number" });
+  const email = panel.getByRole("button", { name: "Change the email" });
+  const phoneField = panel.locator('input[type="tel"]');
+  const emailField = panel.locator('input[type="email"]');
+  await number.click();
+  await expect(phoneField).toBeFocused();
+  await bodyOf(panel).getByRole("button", { name: "Cancel" }).click();
+  await expect(number).toBeFocused();
+  // Nothing typed: the other opens in its place.
+  await number.click();
+  await email.click();
+  await expect(phoneField).toHaveCount(0);
+  await expect(emailField).toBeFocused();
+  // Something typed: asked about, and it stays where it is unless it is given up.
+  await emailField.fill("typed@demo.invalid");
+  await number.click();
+  await expect(panel.getByRole("button", { name: "Keep editing" })).toBeFocused();
+  await panel.getByRole("button", { name: "Keep editing" }).click();
+  await expect(emailField).toHaveValue("typed@demo.invalid");
+  await number.click();
+  await panel.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(emailField).toHaveCount(0);
+  await expect(phoneField).toBeFocused();
+  await expect(panel.getByText("luis.herrera@demo.invalid")).toBeVisible();
+});
+
+test("a customer's jobs are in their panel, each with its state, and the list's count opens them there", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/customers");
+  const main = page.getByRole("main");
+  const panel = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await panel.getByLabel("Name").fill("Jobs Fixture");
+  await footOf(panel).getByRole("button", { name: "Add customer" }).click();
+  await expect(page.getByText("Jobs Fixture added.")).toBeVisible();
+  const row = main.getByRole("row").filter({ hasText: "Jobs Fixture" });
+  // None: the count is a figure, and the panel says so.
+  await expect(row.getByRole("link")).toHaveCount(0);
+  await row.locator("[data-open]").click();
+  const customerId = new URL(page.url()).searchParams.get("customer")!;
+  const jobs = panel.getByRole("region", { name: "Jobs" });
+  await expect(jobs).toContainText("No jobs yet.");
+  await panel.getByRole("button", { name: "Close" }).click();
+
+  const made = [
+    "019b0000-0000-7000-8000-0000000000a1",
+    "019b0000-0000-7000-8000-0000000000a2",
+  ];
+  await elsewhere(page, "job.create", { id: made[0], customerId, name: "Fixture done" });
+  await elsewhere(page, "job.create", { id: made[1], customerId, name: "Fixture open" });
+  await elsewhere(page, "job.setStatus", { jobId: made[0], status: "archived" });
+  await page.reload();
+  // The count, spoken with whose it is: the panel at its jobs, the focus there; the archived
+  // one is not counted, stands last and says what it is.
+  const count = main.getByRole("link", { name: "1 job of Jobs Fixture" });
+  await expect(count).toHaveText("1");
+  await count.click();
+  await expect(page).toHaveURL(new RegExp(`customer=${customerId}&at=jobs`));
+  await expect(jobs.getByRole("heading", { name: "Jobs" })).toBeFocused();
+  await expect(jobs.getByRole("listitem")).toHaveCount(2);
+  await expect(jobs.getByRole("listitem").first()).toContainText(/Fixture open.*Open/);
+  await expect(jobs.getByRole("listitem").last()).toContainText(/Fixture done.*Archived/);
+  // Escape closes it, beside its list, and the focus is on the customer's row.
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => rowInFocus(page)).toBe(customerId);
+
+  // Deactivated, they are still in the list and a link opens them, their state at the head.
+  await elsewhere(page, "job.setStatus", { jobId: made[1], status: "archived" });
+  await elsewhere(page, "customer.deactivate", { customerId });
+  await page.goto("/jobs?status=archived");
+  await main.getByRole("link", { name: "Jobs Fixture" }).first().click();
+  await expect(panel).toHaveAccessibleName("Jobs Fixture");
+  await expect(headOf(panel)).toContainText("Deactivated");
+  await expect(headOf(panel)).toContainText(
+    "Printed on their invoices, except the notes",
+  );
+  await expect(panel.getByRole("button", { name: "Reactivate" })).toBeVisible();
+
+  // Phone and email joined at 768 in Spanish: nothing runs past the page's edge.
+  await inSpanish(page);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/customers");
+  await expect(main.getByRole("table")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+  await inLanguage(page, "en");
 });
 
 test("a wrong address: a visitor gets the public page, with the homepage and Team sign-in, and nothing of the office", async ({
@@ -4627,8 +5117,9 @@ test("People: the clock by notification is turned on and off for a worker, and a
     .getByRole("button", { name: `Open ${own}`, exact: true })
     .first()
     .click();
-  await expect(panel.getByLabel("Location stamps")).toBeVisible();
-  await expect(panel.getByLabel("Clock by notification")).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "What they can do" })).toBeVisible();
+  for (const ofTheClock of ["Location stamps", "Clock by notification"])
+    await expect(panel.getByText(ofTheClock, { exact: true })).toHaveCount(0);
   await panel.getByRole("button", { name: "Close" }).click();
 
   // A worker's: off until an admin turns it on, and it says what the phone then does.
@@ -4636,31 +5127,23 @@ test("People: the clock by notification is turned on and off for a worker, and a
     .getByRole("button", { name: "Open Luis Herrera", exact: true })
     .first()
     .click();
-  const choice = panel.getByLabel("Clock by notification");
-  await expect(choice).toHaveValue("off");
   await expect(
     panel.getByText("Their phone asks them before it starts.", { exact: false }),
   ).toBeVisible();
-  const section = panel
-    .locator("section")
-    .filter({ hasText: "Their phone asks them before it starts." });
-  const save = section.getByRole("button", { name: "Save", exact: true });
-  await choice.selectOption("on");
-  await save.click();
-  await expect(section.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
-  // The same again writes nothing and says so.
-  await save.click();
-  await expect(
-    section.getByRole("status").filter({ hasText: "No change." }),
-  ).toBeVisible();
+  // The button names the act, and the focus stays on it as it comes to name the other.
+  const on = panel.getByRole("button", { name: "Turn on: Clock by notification" });
+  const off = panel.getByRole("button", { name: "Turn off: Clock by notification" });
+  await on.click();
+  await expect(panel.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await expect(off).toBeFocused();
+  await expect(on).toHaveCount(0);
 
   // Kept: the panel opens on it after a reload. Then off again, as the demo holds it.
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(choice).toHaveValue("on");
-  await choice.selectOption("off");
-  await save.click();
-  await expect(section.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await off.click();
+  await expect(panel.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await expect(on).toBeFocused();
   expect(wrong).toEqual([]);
 });
 
@@ -4906,6 +5389,7 @@ test("shared pieces: the skip link's height, J from the page, a row named once, 
   // an admin's addresses are not changed there.
   await page.getByRole("button", { name: "Open Luis Herrera", exact: true }).click();
   const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Change the email" }).click();
   await panel.locator('input[type="email"]').press("Enter");
   await expect(panel.getByRole("group", { name: "Change the email" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -5437,7 +5921,8 @@ test("at phone width: Correct brings its form into view, Settings holds its room
   await expect(first).toBeInViewport();
   await page.keyboard.press("Escape");
 
-  // Settings: Me stays where it first stood while Company and Time clock arrive above it.
+  // Settings: Me stays where it first stood while Company and Time clock arrive above it, but
+  // for the line of what an invoice would go out without, where there is one.
   await page.route("**/api/trpc/**company.get**", async (route) => {
     await new Promise((done) => setTimeout(done, 3000));
     await route.continue();
@@ -5450,7 +5935,7 @@ test("at phone width: Correct brings its form into view, Settings holds its room
     timeout: 15_000,
   });
   const after = (await me.boundingBox())?.y ?? 0;
-  expect(Math.abs(after - before)).toBeLessThan(200);
+  expect(Math.abs(after - before)).toBeLessThan(80);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   // The header keeps the person's first name, whole.
@@ -5732,7 +6217,7 @@ test("the navy band has two heights from 768 px up, and nothing under it moves w
   await signIn(page, ADMIN);
   const [job, , issued] = (await everyPage(page)).slice(-3);
   // Each page, the page it is reached from within the office, the link there, and its height:
-  // one more line where a way back or two tabs stand over the title.
+  // one more line where a way back stands over the title.
   const nav = (path: string) => `nav a[href="${path}"]`;
   const pages: [path: string, from: string, link: string, height: number][] = [
     ["/today", "/settings", nav("/today"), 133],
@@ -5741,8 +6226,8 @@ test("the navy band has two heights from 768 px up, and nothing under it moves w
     ["/invoices", "/settings", nav("/invoices"), 133],
     ["/people", "/settings", nav("/people"), 133],
     ["/settings", "/today", 'header details a[href="/settings"]', 133],
-    ["/jobs", "/settings", nav("/jobs"), 161],
-    ["/customers", "/jobs", 'main a[href="/customers"]', 161],
+    ["/jobs", "/settings", nav("/jobs"), 133],
+    ["/customers", "/jobs", 'main a[href="/customers"]', 133],
     [job!, "/jobs?status=all", `main a[href="${job}"]`, 161],
     [issued!, "/invoices", `main a[href="${issued}"]`, 161],
   ];
@@ -6592,7 +7077,7 @@ test("the chosen filter has a box and the others none, and choosing another move
     const read = () =>
       filters.evaluateAll(async (all) => {
         // Its colours go over in a moment: read at rest.
-        await Promise.all(document.getAnimations().map((a) => a.finished));
+        await Promise.allSettled(document.getAnimations().map((a) => a.finished));
         return all.map((b) => {
           const { left, width } = b.getBoundingClientRect();
           const { borderTopColor, boxShadow } = getComputedStyle(b);
@@ -6800,8 +7285,9 @@ test("a row just added fades in and no other; a draft asks the command menu too;
     .click();
   const person = page.getByRole("dialog");
   const email = person.locator('input[type="email"]');
-  await email.fill("luis.herrera@demo.invalid");
   await person.getByRole("button", { name: "Change the email" }).click();
+  await email.fill("luis.herrera@demo.invalid");
+  await person.getByRole("button", { name: "Save", exact: true }).click();
   await person
     .getByRole("group", { name: "Change the email" })
     .getByRole("button", { name: "Change the email" })
@@ -6811,6 +7297,10 @@ test("a row just added fades in and no other; a draft asks the command menu too;
   ).toBeVisible();
   await expect(email).toBeFocused();
   await expect(email).toHaveAttribute("aria-invalid", "true");
+  // Where the confirming button stood, nothing that acts has come.
+  await expect(person.getByRole("button", { name: "Sign out everywhere" })).toHaveCount(
+    0,
+  );
 
   // Missing hours that start while the person is on the clock: the server names the
   // clock-in, and its sentence stands under that field, which takes the focus.
@@ -7501,6 +7991,195 @@ test("a payment and an email whose answers are lost are not made twice", async (
   await expect(page.getByText("Invoice voided.")).toBeVisible();
 });
 
+test("a job's page: whose it is, what comes next once, its details beside it from 1,024 px, and its panel over it", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs?status=all");
+  const main = page.getByRole("main");
+  await main
+    .getByRole("link", { name: "Greenfield hallway repaint: where the job stands" })
+    .click();
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Greenfield hallway repaint");
+  await expect(heading).toHaveCount(1);
+  const jobId = new URL(page.url()).pathname.split("/").at(-1)!;
+  await page.waitForLoadState("networkidle");
+
+  // The invoice's act stands in one place, at the end of the steps or beside the invoices.
+  const acts = main.getByText(/^(Create invoice|Open its draft)$/);
+  await expect(acts).toHaveCount(1);
+  // One step at most is next, and each says to a reader where it stands.
+  const steps = page.getByRole("region", { name: "Where this job stands" });
+  expect(await steps.locator('li[data-is="next"]').count()).toBeLessThanOrEqual(1);
+  for (const step of await steps.locator("li").all())
+    await expect(step).toContainText(/Next: |Done: |Not yet: /);
+
+  // Two columns from 1,024 px, one under it with the details last.
+  const topOf = async (name: string) =>
+    (await main.getByRole("heading", { name, exact: true }).boundingBox())!;
+  await expect
+    .poll(async () => (await topOf("Details")).y - (await topOf("People")).y)
+    .toBe(0);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect
+    .poll(async () => (await topOf("Details")).y - (await topOf("People")).y)
+    .toBe(0);
+  // The crew's list ends with its column, short of the details.
+  const crew = (await main.getByRole("table").first().boundingBox())!;
+  expect(crew.x + crew.width).toBeLessThan((await topOf("Details")).x);
+  await page.setViewportSize({ width: 1023, height: 900 });
+  await expect
+    .poll(async () => (await topOf("Details")).y - (await topOf("Invoices")).y)
+    .toBeGreaterThan(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Edit opens the panel here; what it saves is on the page, and the focus goes back to it.
+  const panel = page.getByRole("dialog");
+  const edit = main.getByRole("button", { name: "Edit Greenfield hallway repaint" });
+  await edit.click();
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}\\?do=edit$`));
+  await panel.getByLabel("Notes").fill("Side door, ring twice");
+  await panel.getByRole("button", { name: "Save details" }).click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toBeHidden();
+  await expect(main.locator("dl")).toContainText("Side door, ring twice");
+  await expect(edit).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}$`));
+  await elsewhere(page, "job.update", { jobId, notes: "" });
+
+  // The same panel, at the location, from what says there is none.
+  const set = main.getByRole("button", { name: "Set the location" });
+  await set.click();
+  await expect(panel.getByLabel("Location (optional)")).toBeFocused();
+  await expect(panel.getByText("No location yet.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(set).toBeFocused();
+
+  // Nothing for axe on the page, on its panel and with the status open in it.
+  const found: string[] = [];
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const at of ["", "?do=edit"]) {
+      await page.goto(`/jobs/${jobId}${at}`);
+      await page.waitForLoadState("networkidle");
+      if (at !== "")
+        await panel.locator("button", { hasText: /^(Change|Cambiar)$/ }).click();
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      found.push(...violations.map((v) => `${lang}${at}: ${v.id}`));
+    }
+  }
+  expect(found).toEqual([]);
+  await inLanguage(page, "en");
+
+  // An address with no job: the page says so in its title, which has the focus.
+  await page.goto("/jobs/00000000-0000-4000-8000-000000000000");
+  await expect(heading).toHaveText("There is no job at this address");
+  await expect(heading).toBeFocused();
+  await expect(page).toHaveTitle("There is no job at this address · TRADER");
+});
+
+test("a job's page leads back to Jobs as it was left: its filter, its scroll and the job's row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /^All, \d+$/ }).click();
+  const last = main.locator("tr[data-row]").last();
+  await last.scrollIntoViewIfNeeded();
+  const id = await last.getAttribute("data-row");
+  const scroll = await page.evaluate(() => window.scrollY);
+  expect(scroll).toBeGreaterThan(0);
+  await last.locator("td:first-child a").click();
+  await expect(page).toHaveURL(new RegExp(`/jobs/${id}$`));
+  await page.waitForLoadState("networkidle");
+  await main.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\?status=all$/);
+  await expect.poll(() => rowInFocus(page)).toBe(id);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scroll);
+
+  // Come to from elsewhere, it leads to the list all the same.
+  await page.goto("/today");
+  await page.goto(`/jobs/${id}`);
+  await main.getByRole("link", { name: "Jobs", exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
+});
+
+test("a job's status opens in its place, and what is typed in the details stands through it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await page.goto("/jobs");
+  const main = page.getByRole("main");
+  // A job of its own, with no hours.
+  await page.getByRole("button", { name: "Add job" }).click();
+  const add = page.getByRole("dialog", { name: "Add job" });
+  await add.getByLabel("Customer").selectOption({ label: "Greenfield Elementary" });
+  await add.getByLabel("Job", { exact: true }).fill("Status In Place Job");
+  await add.locator('button[type="submit"]').click();
+  await main
+    .getByRole("row")
+    .filter({ hasText: "Status In Place Job" })
+    .locator("[data-open]")
+    .click();
+  const panel = page.getByRole("dialog");
+  const jobId = new URL(page.url()).searchParams.get("job")!;
+  const change = panel.getByRole("button", { name: "Change the job's status" });
+  const status = panel.getByLabel("Status");
+  const set = panel.getByRole("button", { name: "Set status" });
+  const notes = panel.getByLabel("Notes");
+
+  // Cancel, and the focus is on what opened it.
+  await change.click();
+  await status.selectOption("archived");
+  await bodyOf(panel).getByRole("button", { name: "Cancel" }).click();
+  await expect(change).toBeFocused();
+
+  // Archiving is asked about; Escape sends nothing, and what was typed is there.
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("job.setStatus")) sent.push(r.url());
+  });
+  await notes.fill("Typed and not sent");
+  await change.click();
+  await status.selectOption("archived");
+  await set.click();
+  await expect(panel.getByText(/leaves the phones' job list/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByText(/leaves the phones' job list/)).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await expect(notes).toHaveValue("Typed and not sent");
+
+  // Changed on another screen meanwhile: said at the status, and the details stand.
+  await elsewhere(page, "job.setStatus", { jobId, status: "complete" });
+  await status.selectOption("archived");
+  await set.click();
+  await panel
+    .getByRole("group", { name: "Set status" })
+    .getByRole("button", { name: "Set status" })
+    .click();
+  await expect(panel.getByText("Changed on another screen to: Complete")).toBeVisible();
+  await expect(notes).toHaveValue("Typed and not sent");
+  await status.selectOption("complete");
+  await bodyOf(panel).getByRole("button", { name: "Cancel" }).click();
+  await panel.getByRole("button", { name: "Save details" }).click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+
+  // Closed, with no hours: its page says there is nothing to invoice, and names no next step.
+  await panel.getByRole("link", { name: "Open the job page" }).click();
+  const steps = page.getByRole("region", { name: "Where this job stands" });
+  await expect(steps).toContainText("No hours were recorded on this job");
+  await expect(steps.locator('li[data-is="next"]')).toHaveCount(0);
+  await elsewhere(page, "job.setStatus", { jobId, status: "archived" });
+});
+
 test("a job's notes are saved without a word of its place", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
@@ -7692,16 +8371,17 @@ test("a worker's location and a job's status stop where another screen set them 
   const panel = page.getByRole("dialog");
   const userId = new URL(page.url()).searchParams.get("person")!;
   const stamps = panel.locator(`#location-${userId}`);
-  const saveLocation = panel.getByRole("button", { name: "Save location" });
+  const change = panel.getByRole("button", { name: "Change location stamps" });
+  const saveLocation = panel.getByRole("button", { name: "Save", exact: true });
   const same = panel.getByText("No change.", { exact: true });
+  await change.click();
+  await expect(stamps).toBeFocused();
   await expect(stamps).toHaveValue("company");
   await elsewhere(page, "people.setLocationStamps", { userId, locationStamps: false });
   await elsewhere(page, "people.setArrival", { userId, arrivalOffer: true });
   sent.length = 0;
   await saveLocation.click();
   await expect(same).toHaveCount(1);
-  await panel.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(same).toHaveCount(2);
   expect(sent, "nothing is sent by an untouched press").toEqual([]);
 
   await stamps.selectOption("on");
@@ -7714,7 +8394,9 @@ test("a worker's location and a job's status stop where another screen set them 
   await expect(stamps).toHaveValue("on");
   await saveLocation.click();
   await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(change).toBeFocused();
   await page.reload();
+  await change.click();
   await expect(stamps).toHaveValue("on");
   await elsewhere(page, "people.setLocationStamps", { userId, locationStamps: null });
   await elsewhere(page, "people.setArrival", { userId, arrivalOffer: false });
@@ -7725,6 +8407,9 @@ test("a worker's location and a job's status stop where another screen set them 
   const jobId = new URL(page.url()).searchParams.get("job")!;
   const status = panel.getByLabel("Status");
   const set = panel.getByRole("button", { name: "Set status" });
+  const changeStatus = panel.getByRole("button", { name: "Change the job's status" });
+  await changeStatus.click();
+  await expect(status).toBeFocused();
   await expect(status).toHaveValue("open");
   await elsewhere(page, "job.setStatus", { jobId, status: "complete" });
   sent.length = 0;
@@ -7745,7 +8430,9 @@ test("a worker's location and a job's status stop where another screen set them 
   await status.selectOption("open");
   await set.click();
   await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(changeStatus).toBeFocused();
   await page.reload();
+  await changeStatus.click();
   await expect(status).toHaveValue("open");
 });
 
@@ -7820,7 +8507,7 @@ test("People: Sign out everywhere asks first, says when it was not done, and pre
       .getByRole("button", { name: `Open ${name}`, exact: true })
       .first()
       .click();
-    await expect(panel.getByLabel("Location stamps")).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "What they can do" })).toBeVisible();
     await expect(act).toHaveCount(0);
     await panel.getByRole("button", { name: "Close" }).click();
   }
@@ -7930,20 +8617,24 @@ test("People: an empty field where there is no number asks about nothing", async
   const person = page.getByRole("dialog");
   const number = person.locator('input[type="tel"]');
   const change = person.getByRole("button", { name: "Change the sign-in number" });
+  const save = person.getByRole("button", { name: "Save", exact: true });
   const question = person.getByRole("group", { name: "Change the sign-in number" });
+  await change.click();
   const had = await number.inputValue();
   const answer = async (to: string) => {
     await number.fill(to);
-    await change.click();
+    await save.click();
     await expect(question).toContainText("signed out everywhere");
     await question.getByRole("button", { name: "Change the sign-in number" }).click();
     await expect(
       person.getByRole("status").filter({ hasText: "Changed." }),
     ).toBeVisible();
+    await expect(change).toBeFocused();
+    await change.click();
   };
   await answer("");
   // There is none left to take away: no question, and none that says they are signed out.
-  await change.click();
+  await save.click();
   await expect(question).toHaveCount(0);
   await expect(
     person.getByRole("status").filter({ hasText: "No change." }),
@@ -7969,6 +8660,7 @@ test("People: an address edited after the question is asked is asked about again
   const person = page.getByRole("dialog");
   const email = person.locator('input[type="email"]');
   const question = person.getByRole("group", { name: "Change the email" });
+  await person.getByRole("button", { name: "Change the email" }).click();
   // The one already there signs nobody out unless their sign-in has to be corrected, and
   // the question says when it does.
   await email.press("Enter");

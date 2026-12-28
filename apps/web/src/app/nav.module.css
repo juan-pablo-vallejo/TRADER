@@ -94,41 +94,6 @@
   background: var(--border);
 }
 
-/* Two tabs of one place (jobs-tabs.tsx), on the title row: a row of links, the current one
-   underlined as well as coloured. */
-.tabs {
-  display: flex;
-  gap: var(--space-4);
-  border-bottom: var(--hairline) solid var(--on-navy-line);
-}
-.tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--target);
-  min-height: var(--target);
-  padding: 0 var(--space-1);
-  text-decoration: none;
-  border-bottom: var(--rule) solid transparent;
-  margin-bottom: calc(-1 * var(--hairline));
-}
-/* Named within the tabs, so the title row's own white for its links (controls.module.css)
-   does not take the resting tab's softer white. */
-.tabs .tab {
-  color: var(--on-brand-navy-soft);
-}
-.tabs .tab:hover {
-  color: var(--on-action);
-}
-.tabs .tab:active {
-  background: var(--on-navy-press);
-}
-.tabs .tabCurrent,
-.tabs .tabCurrent:hover {
-  color: var(--on-action);
-  font-weight: 600;
-  border-bottom-color: var(--on-action);
-}
 @media (min-width: 768px) {
   .toggle {
     display: none;

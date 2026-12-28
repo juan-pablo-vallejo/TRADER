@@ -14,12 +14,14 @@ import { useCompanyZone } from "./use-company-zone";
 export { codeOf, EmptyState };
 
 // `onRetry` refetches the query that failed: a failed read changed nothing, so the screen says
-// so and offers the one useful step.
+// so and offers the one useful step. `title`: what did not load, where it is not the page.
 export function Failure({
+  title,
   error,
   onRetry,
   said,
 }: {
+  title?: string;
   error: unknown;
   // Handed on by every screen, and read by none of this: the way in is the signed-out page's.
   signInHref: string;
@@ -49,7 +51,7 @@ export function Failure({
     <div className={controls.banner} role="alert">
       <p className={`body-strong ${controls.bannerHead}`}>
         <ToneIcon tone="problem" size={16} />
-        {said ?? t.loadFailed}
+        {said ?? title ?? t.loadFailed}
       </p>
       {said === undefined && <p className="secondary">{t.loadFailedHelp}</p>}
       {onRetry !== undefined && (

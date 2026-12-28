@@ -11,7 +11,10 @@ export const generateMetadata = () => titled((t) => t.nav.customers);
 
 export default function CustomersPage() {
   return (
-    <FirstRead path="/customers" reads={(trpc) => [trpc.customer.list.queryOptions()]}>
+    <FirstRead
+      path="/customers"
+      reads={(trpc) => [trpc.customer.list.queryOptions(), trpc.job.list.queryOptions()]}
+    >
       <CustomersScreen signInHref={signInPath(process.env)} />
     </FirstRead>
   );

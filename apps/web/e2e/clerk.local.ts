@@ -436,9 +436,9 @@ test("a worker whose phone is lost is signed out everywhere, and so is one given
   await form.getByLabel("Mobile number").fill(READDRESS_PHONE.slice(2));
   await form.getByLabel("Name").fill(name);
   await form.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(
-    page.getByText(`${name} is invited. Now tell them where to get the app.`),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name })).toContainText(
+    "They have not signed in yet.",
+  );
 
   // The worker, in a browser of their own. Their first request binds their login to the row.
   const asks = (at: Page) =>
@@ -484,8 +484,9 @@ test("a worker whose phone is lost is signed out everywhere, and so is one given
   expect(await asks(worker), "signed in again, they are answered").toBe(200);
 
   const change = async (to: string, done: string) => {
-    await panel.getByLabel("Email", { exact: true }).fill(to);
     await panel.getByRole("button", { name: "Change the email" }).click();
+    await panel.getByLabel("Email", { exact: true }).fill(to);
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
     await panel
       .getByRole("group", { name: "Change the email" })
       .getByRole("button", { name: "Change the email" })

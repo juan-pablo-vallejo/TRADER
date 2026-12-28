@@ -24,6 +24,7 @@ import { Field } from "../../field";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
+import { Presets } from "../../presets";
 import { SidePanel } from "../../side-panel";
 import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
@@ -275,20 +276,21 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
         // The filters share the action's row, from the first load on: the list comes in
         // under them.
         actions={
-          <div className={controls.presets} role="group" aria-label={t.show}>
-            {PRESETS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={controls.secondary}
-                data-word={s.presets[p]}
-                aria-pressed={preset === p}
-                onClick={() => setFilters({ show: p })}
-              >
-                {s.presets[p]}
-              </button>
-            ))}
-          </div>
+          <Presets
+            choices={PRESETS.map((p) => ({
+              key: p,
+              label: s.presets[p],
+              // Only of a whole list: of one cut short, a count would be wrong.
+              ...(list.data?.truncated !== true && {
+                count:
+                  list.data === undefined
+                    ? null
+                    : items.filter((row) => shows(p, row)).length,
+              }),
+            }))}
+            chosen={preset}
+            onChoose={(p) => setFilters({ show: p })}
+          />
         }
         action={{
           label: s.newDraft,

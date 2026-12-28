@@ -12,8 +12,11 @@
 //
 // `action` opens the screen's create form in the side panel; below 768 px it stands in the bar
 // at the window's foot (foot-bar.tsx). `actions` is what shares its row: a list's filters, at
-// the row's start, or a screen's other buttons (Schedule's Copy last week). `above` is what leads to the screen and sits on the title row over its
-// title: the tabs of Jobs and Customers, an invoice's way back to the list.
+// the row's start, or a screen's other buttons (Schedule's Copy last week). `above` is what
+// leads to the screen and sits on the title row over its title: a job's and an invoice's way
+// back to its list. `titles` stands in the title's place where two lists share the band
+// (jobs-titles.tsx). `under` is whose record it is, a link close under the title (a job's
+// customer).
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
@@ -63,10 +66,12 @@ function useStrip(drawn: boolean) {
 
 export function PageHeader({
   title,
+  titles,
   above,
   lead,
   beneath,
   badge,
+  under,
   beside,
   fact,
   facts,
@@ -78,6 +83,8 @@ export function PageHeader({
   // None while a record is still being read, or is not there: the title row keeps its height
   // under the way back.
   title?: string;
+  // The heading and the link beside it, where the band has two titles.
+  titles?: ReactNode;
   above?: ReactNode;
   // The sentence that says what the screen holds, right under the title row: words, or
   // words with a link in them (an invoice's customer and job).
@@ -86,6 +93,7 @@ export function PageHeader({
   beneath?: ReactNode;
   // The record's status, right after its title on the title's line (a job's, an invoice's).
   badge?: ReactNode;
+  under?: ReactNode;
   // Beside the title from 768 up, under it below: the range or week the screen shows
   // (Hours' weeks, Schedule's steps), or words behind its figure (Invoices'). Secondary
   // buttons only: red never sits on navy.
@@ -105,8 +113,6 @@ export function PageHeader({
   // It stands from the first frame: pressed before the list is read, its form opens as soon
   // as it is. `held`: the list could not be read, so there is nothing to add to: the button's
   // room is kept, unseen and out of reach.
-  // `quiet`: the screen shows another main button for now (People's card for a person just
-  // invited, whose send it is), so this one steps down to a secondary until that is gone.
   // `opens`: what it opens, where the focus goes back when the address opened the panel
   // (side-panel.tsx, `opensFrom`).
   action?: {
@@ -114,7 +120,6 @@ export function PageHeader({
     opens: string;
     onOpen: () => void;
     held?: boolean;
-    quiet?: boolean;
   };
   actions?: ReactNode;
 }) {
@@ -138,16 +143,22 @@ export function PageHeader({
         <div className={controls.band} data-navy>
           {above !== undefined && <div className={controls.way}>{above}</div>}
           <div className={controls.line}>
+            {titles}
             {title !== undefined && (
-              <div className={controls.titleRow}>
-                <h1
-                  ref={heading}
-                  tabIndex={focusTitle === true ? -1 : undefined}
-                  className={controls.bandTitle}
-                >
-                  {title}
-                </h1>
-                {badge}
+              <div className={controls.titled}>
+                <div className={controls.titleRow}>
+                  <h1
+                    ref={heading}
+                    tabIndex={focusTitle === true ? -1 : undefined}
+                    className={controls.bandTitle}
+                  >
+                    {title}
+                  </h1>
+                  {badge}
+                </div>
+                {under !== undefined && (
+                  <p className={`secondary ${controls.under}`}>{under}</p>
+                )}
               </div>
             )}
             {beside !== undefined && <div className={controls.beside}>{beside}</div>}
@@ -200,9 +211,7 @@ export function PageHeader({
             <FootBar>
               <button
                 type="button"
-                className={`${
-                  action.quiet === true ? controls.secondary : controls.primary
-                } ${action.held === true ? controls.held : ""}`}
+                className={`${controls.primary} ${action.held === true ? controls.held : ""}`}
                 aria-hidden={action.held === true || undefined}
                 inert={action.held === true}
                 data-opens={action.opens}

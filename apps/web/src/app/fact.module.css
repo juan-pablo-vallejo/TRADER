@@ -1,0 +1,35 @@
+/* A record's fact in a panel (fact.tsx): its name, its value and what it means, the button
+   that changes it at the right end, in line with the panel's edge. */
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: var(--hairline) solid var(--border);
+}
+.said {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.said > * {
+  margin: 0;
+}
+.said > p {
+  color: var(--ink-secondary);
+}
+.said > .value + p {
+  margin-top: var(--space-1);
+}
+/* A word at the right edge, not a word's padding away from it. */
+.fact > :is(button, .end) {
+  margin-right: calc(-1 * var(--space-2));
+}
+.choice,
+.note {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.choice {
+  padding: var(--space-1) 0;
+}
