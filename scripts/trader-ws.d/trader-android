@@ -35,7 +35,7 @@ port() { "$here/trader-emulator" port "$1"; }
 # build the development app from it. JavaScript reaches the app through Metro and needs
 # neither.
 apk=apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
-inputs=$(cat apps/mobile/app.json pnpm-lock.yaml | sha256sum | cut -d' ' -f1)
+inputs=$(cat apps/mobile/app.json apps/mobile/app.config.ts pnpm-lock.yaml | sha256sum | cut -d' ' -f1)
 if [[ ! -f $apk || $(cat .prebuild-inputs 2>/dev/null) != "$inputs" ]]; then
   echo "== expo prebuild, then the debug build"
   (cd apps/mobile && pnpm exec expo prebuild -p android --clean --no-install)

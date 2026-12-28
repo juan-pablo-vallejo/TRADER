@@ -1,4 +1,4 @@
-// The app's config is app.json; this changes two things in it at build time.
+// The app's config is app.json; this changes three things in it at build time.
 //
 // 1. An Android build made with EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID=off leaves out the
 // background location permission and blocks it, so Play's review of that permission does
@@ -24,8 +24,16 @@
 // (@expo/prebuild-config getPrebuildConfig.js, withLegacyExpoPlugins), and a mod added later
 // runs before the ones added earlier (@expo/config-plugins withMod.js: its action, then
 // nextMod), so this one runs after the task manager's and has the last word.
+//
+// 3. Android breaks a text where React Native measured it. For an app that targets Android 15
+// or later a TextView breaks its lines by the letters' drawn edges, unless it is told not to
+// (Android's page on apps that target 15, "TextView width changes for complex letter shapes",
+// read 2026-12-27); React Native measures a text by the letters' advances and gives the view
+// that width (installed 0.88.1, TextLayoutManager.kt, read 2026-12-27). A text whose letters
+// reach a hair past it lost its last word to a line that is not there: "Agregar un turno hoy"
+// stood without its "hoy". Android 14 and earlier break by the advances anyway.
 import type { ConfigContext, ExpoConfig } from "expo/config";
-import { withInfoPlist } from "expo/config-plugins";
+import { AndroidConfig, withAndroidStyles, withInfoPlist } from "expo/config-plugins";
 
 const withoutBackgroundModes = (config: ExpoConfig): ExpoConfig =>
   withInfoPlist(config, (c) => {
@@ -36,8 +44,27 @@ const withoutBackgroundModes = (config: ExpoConfig): ExpoConfig =>
     return c;
   });
 
+const withTextAsMeasured = (config: ExpoConfig): ExpoConfig =>
+  withAndroidStyles(config, (c) => {
+    const { assignStylesValue, getAppThemeGroup } = AndroidConfig.Styles;
+    const styles = assignStylesValue(c.modResults, {
+      add: true,
+      parent: { name: "AppText", parent: "Widget.AppCompat.TextView" },
+      name: "android:useBoundsForWidth",
+      value: "false",
+      targetApi: "35",
+    });
+    c.modResults = assignStylesValue(styles, {
+      add: true,
+      parent: getAppThemeGroup(),
+      name: "android:textViewStyle",
+      value: "@style/AppText",
+    });
+    return c;
+  });
+
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const base = withoutBackgroundModes(config as ExpoConfig);
+  const base = withTextAsMeasured(withoutBackgroundModes(config as ExpoConfig));
   if (process.env.EXPO_PUBLIC_TRADER_ARRIVAL_ANDROID !== "off") return base;
   const plugins = (base.plugins ?? []).map((plugin) =>
     Array.isArray(plugin) && plugin[0] === "expo-location"

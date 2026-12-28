@@ -44,7 +44,8 @@ while IFS= read -r f; do
   # that branches on the platform. Some Android layout rules sit in comments in the shared
   # pieces (phone-sign-in, sheet, text), which name the platform in a comment alone.
   case $f in
-    *.android.* | apps/mobile/app.json | apps/mobile/package.json | apps/mobile/eas.json | \
+    *.android.* | apps/mobile/app.json | apps/mobile/app.config.ts | \
+      apps/mobile/package.json | apps/mobile/eas.json | \
       apps/mobile/src/location.ts | apps/mobile/src/reminders.tsx | \
       apps/mobile/src/sync/reminders.ts | apps/mobile/src/biometric*.ts | \
       apps/mobile/src/config.ts | apps/mobile/src/sign-in-provider.ts | \
