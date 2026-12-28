@@ -1,6 +1,6 @@
 # Me, as a worker the office turned the clock by notification on for (the flow's fixture):
-# its line says to set it up on this phone, greyed with its reason while Face ID or
-# fingerprint sign-in is off. The picture is that line.
+# its card says to set it up on this phone, greyed with its reason while Face ID or
+# fingerprint sign-in is off. The picture is that card.
 appId: app.jpteq.trader
 ---
 - retry:
@@ -23,9 +23,9 @@ appId: app.jpteq.trader
     when:
       true: ${LANG == "es"}
     commands:
-      - assertVisible: "El reloj por notificación"
+      - assertVisible: "Tu oficina activó el reloj por notificación.*"
 - runFlow:
     when:
       true: ${LANG != "es"}
     commands:
-      - assertVisible: "The clock by notification"
+      - assertVisible: "Your office turned on the clock by notification.*"

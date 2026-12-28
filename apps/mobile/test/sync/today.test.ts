@@ -19,10 +19,13 @@ import { es } from "../../src/i18n/es";
 import { clockState, offerAt, type ClockState } from "../../src/sync/clock";
 import type { CycleResult } from "../../src/sync/engine";
 import {
+  type Asking,
+  askStands,
   attentionNews,
   checkedStands,
   chipWord,
   clockWords,
+  dayHours,
   fromEarlierDay,
   heldWords,
   mapsLink,
@@ -284,6 +287,50 @@ describe("worked today", () => {
   });
 });
 
+describe("a question about the clock, left open", () => {
+  // Today keeps what it asks, and lets it go by this as the clock changes under it.
+  const after = (asked: Asking, ...clock: ClockState["status"][]) =>
+    clock.reduce(askStands, asked);
+
+  it("stands while the clock is where it was asked", () => {
+    expect(after("clock-out", "working")).toBe("clock-out");
+    expect(after("clock-out", "working", "paused")).toBe("clock-out");
+    expect(after("switch", "working")).toBe("switch");
+    expect(after(null, "working")).toBeNull();
+  });
+
+  // The failure: clocked out from the notification under the open sheet, the person was asked
+  // to clock out again at the next clock-in.
+  it("goes with a clock-out from the notification, and does not come back by itself", () => {
+    for (const asked of ["clock-out", "switch"] as const) {
+      expect(after(asked, "working", "off")).toBeNull();
+      expect(after(asked, "working", "off", "working")).toBeNull();
+    }
+    // No job is switched to on a break.
+    expect(after("switch", "working", "paused", "working")).toBeNull();
+  });
+});
+
+describe("the day's hours beside its entries", () => {
+  const DAY = "2026-11-16";
+  const started = record(1, "started", T0);
+  const ended = record(2, "ended", T0 + 60 * MIN);
+
+  it("are left out while the timer says the same, and before anything was worked", () => {
+    expect(dayHours(snapshot(), [], DAY, T0)).toBeNull();
+    expect(dayHours(snapshot(), [started], DAY, T0 + 30 * MIN)).toBeNull();
+    const refused = [record(1, "started", T0, "rejected")];
+    expect(dayHours(snapshot(), refused, DAY, T0 + 30 * MIN)).toBeNull();
+  });
+
+  it("count every session of the day once one has ended", () => {
+    expect(dayHours(snapshot(), [started, ended], DAY, T0 + 300 * MIN)).toBe(60 * MIN);
+    const again = [started, ended, record(3, "started", T0 + 90 * MIN)];
+    expect(dayHours(snapshot(), again, DAY, T0 + 100 * MIN)).toBe(70 * MIN);
+    expect(dayHours(snapshot(), again, "2026-11-17", T0 + 100 * MIN)).toBeNull();
+  });
+});
+
 describe("a session left open", () => {
   it("is from an earlier day when its clock-in's day is before the company's today", () => {
     expect(fromEarlierDay("2026-11-15", "2026-11-16")).toBe(true);
@@ -486,12 +533,12 @@ describe("what Today says where the schedule gives no clock-in", () => {
     const yesterday = NOW - 14 * HOUR;
     expect(said(EN, [], yesterday)).toEqual([
       "none",
-      "You have no shift today. Message the office on WhatsApp.",
+      "You have no shift today.",
       "This may be out of date. Connect to check it.",
     ]);
     expect(said(ES, [], yesterday)).toEqual([
       "none",
-      "No tienes turno hoy. Escribe a la oficina por WhatsApp.",
+      "No tienes turno hoy.",
       "Puede estar desactualizado. Conéctate para revisarlo.",
     ]);
     // As much where the day's shifts are over, or the next is hours away.

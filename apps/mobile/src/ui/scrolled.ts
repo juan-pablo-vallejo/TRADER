@@ -10,6 +10,7 @@ import {
   Platform,
   type ScrollView,
   TextInput,
+  type View,
 } from "react-native";
 
 import { clearOffset, scrollEdges } from "../layout";
@@ -53,8 +54,12 @@ export function useEdges(): Edges & { handlers: EdgeHandlers; at: RefObject<At> 
 
 // The field being typed in, scrolled clear of what stands over and under the view: asked for
 // as the view gets another height (the keyboard comes, a reason takes a line of the foot) and
-// as another field takes the focus.
-export function useClearField(at: RefObject<At>): {
+// as another field takes the focus. `group`: what must be in view with it, from its label to
+// the button under it.
+export function useClearField(
+  at: RefObject<At>,
+  group?: RefObject<ComponentRef<typeof View> | null>,
+): {
   scroller: RefObject<ComponentRef<typeof ScrollView> | null>;
   clear: () => void;
 } {
@@ -64,7 +69,7 @@ export function useClearField(at: RefObject<At>): {
     const inner = scroller.current?.getInnerViewRef();
     const field = TextInput.State.currentlyFocusedInput();
     if (inner == null || field == null) return;
-    field.measureLayout(inner, (_x, y, _width, height) => {
+    (group?.current ?? field).measureLayout(inner, (_x, y, _width, height) => {
       const to = clearOffset({ y, height }, at.current);
       if (to !== null) scroller.current?.scrollTo({ y: to, animated: !still });
     });

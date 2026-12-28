@@ -1,8 +1,8 @@
 # The office removed the shift before this phone heard of it, and the phone started it
 # (schedule-stale-capture, with the API down). The start is sent once the API is back, the
-# server refuses it, and the chip says it was not accepted. Today says which entry and why,
-# and a tap on that opens the chip's own list; the phone is off the clock, and the line
-# stays until the office answers it.
+# server refuses it, and the chip says it was not accepted. Today says first which entry and
+# why, with the way to the office; the chip's own list says it too; the phone is off the
+# clock, and the entry stands there until the office answers it.
 appId: app.jpteq.trader
 ---
 - extendedWaitUntil:
@@ -12,10 +12,14 @@ appId: app.jpteq.trader
 - assertVisible:
     id: "today-refused"
 - takeScreenshot: today-needs-attention
+# Tapped near its start (deliver.yaml says why).
 - tapOn:
-    id: "today-refused"
-- assertVisible:
-    id: "sync-sheet"
+    id: "sync-attention"
+    point: "15%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "sync-sheet"
+    timeout: 10000
 - assertVisible:
     id: "entry-refused-0"
 - takeScreenshot: today-refused-entry

@@ -55,10 +55,10 @@ appId: app.jpteq.trader
       - takeScreenshot: arrival-me-needs-key
       - scrollUntilVisible:
           element:
-            id: "biometric-me-on"
+            id: "biometric-me-off"
           centerElement: true
       - tapOn:
-          id: "biometric-me-on"
+          id: "biometric-me-off"
       # The page, by itself, before anything is asked, with what the phone will ask for.
       - extendedWaitUntil:
           visible:

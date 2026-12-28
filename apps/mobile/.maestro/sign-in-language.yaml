@@ -1,0 +1,52 @@
+# The language, changed before signing in: the word at the band's corner is the other
+# language's own name, what was typed stays, and the choice is kept on the phone, through the
+# sign-in and a sign-out, as Me's is. ${EMAIL} signs in.
+appId: app.jpteq.trader
+---
+- runFlow:
+    file: parts/launch.yaml
+- assertVisible: "Team sign-in"
+- tapOn:
+    id: "sign-in-address"
+- inputText: ${EMAIL}
+# With the keyboard up the page may have scrolled the band away.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-language"
+    direction: UP
+- tapOn:
+    id: "sign-in-language"
+- extendedWaitUntil:
+    visible: "Acceso del equipo"
+    timeout: 10000
+- takeScreenshot: sign-in-language-es
+# The address typed before is still there: it is sent as it stands.
+- scrollUntilVisible:
+    element:
+      id: "sign-in-send"
+- tapOn:
+    id: "sign-in-send"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-code"
+    timeout: 30000
+- assertVisible: "Escribe el código"
+- tapOn:
+    id: "sign-in-code"
+- inputText: "123456"
+- runFlow:
+    file: parts/landed.yaml
+- tapOn:
+    id: "tab-me"
+- assertVisible:
+    id: "language-es"
+    selected: true
+- runFlow:
+    file: parts/sign-out.yaml
+- assertVisible: "Acceso del equipo"
+# And back, from here too.
+- tapOn:
+    id: "sign-in-language"
+- extendedWaitUntil:
+    visible: "Team sign-in"
+    timeout: 10000

@@ -1,6 +1,6 @@
-# The clock, with a connection: clock in on a jobsite, open the job from its card, switch
-# to another, take a break, clock out (asked once), and everything sent. `suite.sh` then reads the server: six events, once
-# each, two sessions.
+# The clock, with a connection: open a job from the list without choosing another, clock in on
+# it, open it from its card, switch to another, take a break, clock out (asked once), and
+# everything sent. `suite.sh` then reads the server: six events, once each, two sessions.
 #
 # For a second after a saved tap the clock's buttons do nothing (src/sync/today.ts, tapHeld).
 # Its mark outlasts that second: where another clock button comes next, gone first.
@@ -15,6 +15,22 @@ appId: app.jpteq.trader
 - tapOn:
     id: "job-row-0"
 - takeScreenshot: today-off
+# The arrow at the chosen row's end opens the job, and chooses nothing.
+- tapOn:
+    id: "job-open"
+- extendedWaitUntil:
+    visible:
+      id: "job-sheet"
+    timeout: 10000
+- tapOn:
+    id: "job-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "job-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "job-row-0"
+    selected: true
 - tapOn:
     id: "clock-in"
 - assertVisible:
@@ -23,6 +39,9 @@ appId: app.jpteq.trader
     visible:
       id: "sync-synced"
     timeout: 30000
+# The entry just made is the day's first row (src/sync/day-entries.ts).
+- assertVisible:
+    id: "today-entry-0"
 - takeScreenshot: today-working
 # The sheet slides in: wait for it, then read it. The tap is near the card's top, where the
 # tab bar never covers it (sweep/06-job-sheet.yaml).
@@ -43,6 +62,7 @@ appId: app.jpteq.trader
     notVisible:
       id: "job-sheet"
     timeout: 10000
+# In the job's card, under what opens the job.
 - tapOn:
     id: "clock-switch"
 - takeScreenshot: today-switch-sheet

@@ -1,4 +1,5 @@
-// What Me works out apart from the screen: the contact phone's loading, and its two pairs.
+// What Me works out apart from the screen: the contact phone's loading, the language's two
+// sides, and the addresses a person signs in with.
 // Pure but for the fetch it is handed, so it is tested with nothing of a device beneath it.
 import { shownSignInPhone } from "@trader/api/contract";
 
@@ -42,19 +43,11 @@ export function contactLoader(
   };
 }
 
-export type Side<T extends string> = { value: T; selected: boolean };
-
-const pair = <T extends string>(values: readonly [T, T], chosen: T): Side<T>[] =>
-  values.map((value) => ({ value, selected: value === chosen }));
-
-// Me's pairs, each read as two radio buttons with the chosen side selected: the language,
-// and Face ID or fingerprint, absent where this phone can hold no key.
-export function mePairs(input: { language: Language; key: "on" | "off" | "absent" }) {
-  return {
-    language: pair(["en", "es"] as const, input.language),
-    key: input.key === "absent" ? null : pair(["on", "off"] as const, input.key),
-  };
-}
+// The language, read as two radio buttons with the chosen side selected.
+export const languagePair = (
+  chosen: Language,
+): { value: Language; selected: boolean }[] =>
+  (["en", "es"] as const).map((value) => ({ value, selected: value === chosen }));
 
 // The addresses a person signs in with, as Me shows them: read-only, the number first, each
 // with who changes it. The office changes a worker's; TRADER's support an admin's, since

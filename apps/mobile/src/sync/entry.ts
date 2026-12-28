@@ -6,6 +6,7 @@ import { wallClock } from "@trader/api/contract";
 import { dayName, timeOfDay } from "../format";
 import type { Catalog } from "../i18n/catalog";
 import { type ClockState, takes } from "./clock";
+import type { EntryState } from "./day-entries";
 import type { OutboxRecord } from "./types";
 
 // "Clock in", "Mon, Nov 16", "7:10 AM": on the company's calendar and clock.
@@ -40,17 +41,16 @@ export function whyRefused(
   return Object.hasOwn(said, code) ? said[code as keyof typeof said] : other(code);
 }
 
-// What an entry still on this phone needs said about it, or nothing when it simply counts.
+// What is said under an entry on this phone, beside where it stands: why it was refused; or,
+// of one saved here, when it will be sent. Nothing of one on its way, nor while something
+// more than the connection holds them all: the sheet says that once, over them.
 export function entryNote(
   record: OutboxRecord,
+  state: EntryState,
   held: boolean,
   clock: ClockState,
   t: Catalog["entry"],
 ): string | null {
-  if (record.standing === "rejected") {
-    return `${t.refused} ${whyRefused(record, clock, t)}`;
-  }
-  // Sent and accepted: it counts, and goes from this list with the next pull.
-  if (record.standing === "settled") return null;
-  return held ? t.unsentHeld : t.unsent;
+  if (state === "refused") return whyRefused(record, clock, t);
+  return state === "saved" && !held ? t.unsent : null;
 }

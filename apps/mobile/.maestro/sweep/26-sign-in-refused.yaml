@@ -1,16 +1,37 @@
 # The refusal under the sign-in field, before any code is sent: an address no company has
-# added (sign-in-refused.yaml). Signed out from Me, where 27 left the person signed in by
-# number: the sign-in screen opens with its field empty.
+# added (sign-in-refused.yaml). Signed out from Me, over which 27 left its sheet and
+# the person signed in by number: the sign-in screen opens with its field empty.
 appId: app.jpteq.trader
 ---
-# 27 leaves the keyboard up over Me, which moves the page as it goes and made Sign out seem
-# in view and then not: put away first. On Android, where hideKeyboard is sure (Maestro's own
-# warning is for iOS); the iPhone's closes as Enter sends.
+# 27 leaves the keyboard up, which moves the sheet as it goes: put away first. On Android,
+# where hideKeyboard is sure (Maestro's own warning is for iOS); the iPhone's closes as Enter
+# sends.
 - runFlow:
     when:
       platform: Android
     commands:
       - hideKeyboard
+# An email was typed in the sheet, so its X asks first. A run that put the app in the background
+# closed it already.
+- runFlow:
+    when:
+      visible:
+        id: "add-email-sheet"
+    commands:
+      - tapOn:
+          id: "add-email-close"
+      - extendedWaitUntil:
+          visible:
+            id: "sheet-discard"
+          timeout: 10000
+      # The answer takes no press until the question has stood for half a second.
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "sheet-discard"
+      - extendedWaitUntil:
+          notVisible:
+            id: "add-email-sheet"
+          timeout: 10000
 - runFlow:
     file: sign-out.yaml
 # A phone someone signed in on by code offers that address again in place of the field: a

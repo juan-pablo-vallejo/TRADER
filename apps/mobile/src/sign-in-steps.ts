@@ -115,6 +115,27 @@ export const keptFrom = (stored: string | null): SignInIdentifier | null =>
 // signs someone in, else the code.
 export const mainWay = (keyReady: boolean): "key" | "code" => (keyReady ? "key" : "code");
 
+// The one red button of the step on the screen. A code that has expired signs nobody in, so
+// another one is the way on, until the person touches the field to type again.
+export type RedButton = "key" | "send" | "verify" | "resend" | "demo";
+export function redButton(
+  form: Form,
+  at: { keyReady: boolean; note: Note | null; typing: boolean },
+): RedButton {
+  if (form.at === "field") return mainWay(at.keyReady) === "key" ? "key" : "send";
+  if (form.at === "demo") return "demo";
+  return at.note === "expired_code" && !at.typing ? "resend" : "verify";
+}
+
+// Whether a refusal is about what the field holds, so its edge says it too. An account
+// Google or Apple named may be the unknown one: then nothing was typed.
+export const fieldAtFault = (note: Note | null, typed: string): boolean =>
+  note === "bad_address" ||
+  note === "bad_demo" ||
+  note === "wrong_code" ||
+  note === "expired_code" ||
+  (note === "unknown" && typed.trim() !== "");
+
 // The code, once it has all its digits: the last one sends it, as the office's form does.
 // `complete` is the provider's verified sign-in, for `finish` to make a session of.
 export async function verifyCode(

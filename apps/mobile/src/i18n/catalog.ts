@@ -23,6 +23,7 @@ export type Catalog = {
   // same words as the office's form (apps/web/src/app/i18n, signInForm).
   signIn: {
     title: string;
+    // Under the field.
     helper: string;
     // Above the field: Google's and Apple's own words for their buttons, and the phone's lock.
     google: string;
@@ -35,8 +36,11 @@ export type Catalog = {
     badAddress: string;
     codeTitle: string;
     codeTexted: (number: string) => string;
-    codeEmailed: (address: string) => string;
+    // The address follows, on a line of its own.
+    codeEmailed: string;
     code: string;
+    // At the code's label.
+    digits: (count: number) => string;
     checking: string;
     submit: string;
     resend: string;
@@ -46,6 +50,7 @@ export type Catalog = {
     lastNumber: string;
     lastEmail: string;
     sendToNumber: (number: string) => string;
+    // The email on a line of its own.
     sendToEmail: (email: string) => string;
     // Said once another code has gone out.
     codeResent: string;
@@ -89,9 +94,9 @@ export type Catalog = {
     notNow: string;
     failed: string;
     meLabel: (name: string) => string;
-    on: string;
-    off: string;
-    meHelp: string;
+    // Under Me's switch, the first word where it stands.
+    meOn: string;
+    meOff: string;
   };
   // A worker's tabs are Today, Week and Me; an admin's Today, Schedule, Invoices, Crew, Me.
   tabs: {
@@ -284,6 +289,8 @@ export type Catalog = {
     atPlace: (job: string) => string;
     jobs: string;
     noJobs: string;
+    // The arrow at the end of the chosen job's row, as a screen reader says it.
+    aboutJob: (job: string) => string;
     // Nothing has been pulled on this phone yet, and why (sync/today.ts, nothingLoaded):
     // the server not reached, reached and failing, an update needed, sending paused by the
     // office's system, the session refused.
@@ -312,11 +319,15 @@ export type Catalog = {
     shiftLater: (job: string, start: string) => string;
     noMoreShifts: string;
     noShift: string;
+    // Over tomorrow's shift, on a day with none left.
+    tomorrow: (day: string) => string;
     attention: string;
     // The clock's card: one card, one button.
     shiftHours: (start: string, end: string) => string;
     onTheClock: string;
     onBreak: string;
+    // Beside the timer on a break.
+    beforeBreak: string;
     since: (time: string) => string;
     switchJob: string;
     switchTitle: string;
@@ -351,10 +362,8 @@ export type Catalog = {
   };
   entry: {
     types: { started: string; paused: string; resumed: string; ended: string };
+    // When one saved on this phone goes out.
     unsent: string;
-    // The same while something else than the connection holds the sending: said above it.
-    unsentHeld: string;
-    refused: string;
     // Why, and what to do, for every code a phone's own entry can get (a test holds it).
     // Each says to message the office on WhatsApp: the button under it is the logo alone.
     refusals: {
@@ -425,9 +434,10 @@ export type Catalog = {
   };
   week: {
     title: string;
-    // The band's line: the next shift, or that none is ahead.
+    // The band's line: today's shift until it is over, then the next one, or that none is
+    // ahead.
+    todayShift: (start: string, end: string) => string;
     next: (day: string, time: string, job: string) => string;
-    nextToday: string;
     noNext: string;
     // How old an answer is, here and on an admin's pages (ui/age-line.tsx): the age itself
     // is held to one line.
@@ -437,18 +447,20 @@ export type Catalog = {
     // signing in again.
     stale: string;
     staleSignIn: string;
-    // Each list's heading names its span, once.
+    // Each list's heading names its span, once; in few words on a small phone.
     shifts: string;
+    shiftsShort: string;
     empty: string;
     // The same, where the office has set no number to write to.
     emptyNoChat: string;
     today: string;
     hours: string;
+    hoursShort: string;
+    // In a week's total's place, where the two weeks begin in its middle.
+    partOfWeek: string;
     noHours: string;
     open: string;
     unscheduled: string;
-    // A day's total beside its name.
-    dayTotal: (hours: string) => string;
     // Why the office may look at an entry, in words, each led by the office's own name for
     // the flag (apps/web/src/app/i18n, reasonTags), so both sides say the same word. All but
     // `offline`: the office's tag says the entry was sent later, and this one why.
@@ -644,9 +656,9 @@ export type Catalog = {
     hours: (n: number) => string;
     days: (n: number) => string;
   };
-  // What stands in for a screen that could not be shown (ui/fallback.tsx).
   // Me, for a person whose login has no email: add one, proved by a code mailed to it
-  // (ui/add-email.tsx). `refused` is keyed by the server's own codes (me/add-email.ts).
+  // (ui/add-email.tsx, a sheet from its row). `refused` is keyed by the server's own codes
+  // (me/add-email.ts).
   addEmail: {
     title: string;
     help: string;
@@ -661,6 +673,7 @@ export type Catalog = {
     adding: string;
     again: string;
     other: string;
+    cancel: string;
     added: string;
     refused: {
       company_closed: string;
@@ -700,6 +713,7 @@ export type Catalog = {
     notInvoiced: (n: number) => string;
     offline: string;
   };
+  // What stands in for a screen that could not be shown (ui/fallback.tsx).
   fallback: {
     notFoundCode: string;
     notFoundTitle: string;
@@ -718,13 +732,16 @@ export type Catalog = {
     spanish: string;
     signOut: string;
     unsentKept: (count: number) => string;
-    // Me: the person's own name, how they sign in, and the build they are on.
+    // An admin's own name, theirs to write.
     name: string;
-    signInPhone: string;
-    signInEmail: string;
-    signInByOffice: string;
-    // Under a worker's name, greyed: the office changes it.
-    nameByOffice: string;
+    // How the person signs in, in one card: the number, the email and the phone's own lock.
+    signInHow: string;
+    number: string;
+    email: string;
+    // Under a worker's card, of the name in the band too. The second, for a person with no
+    // email.
+    byOffice: string;
+    byOfficeNumber: string;
     signInBySupport: string;
     // The server has not answered with the person's details yet.
     notLoaded: string;

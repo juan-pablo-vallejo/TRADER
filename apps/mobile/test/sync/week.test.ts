@@ -4,7 +4,15 @@ import type { PullOutput } from "@trader/api/contract";
 import { describe, expect, it } from "vitest";
 
 import type { OutboxRecord } from "../../src/sync/types";
-import { hoursByDay, nextShift, shiftDays } from "../../src/sync/week";
+import { duration } from "../../src/format";
+import {
+  hoursByDay,
+  hoursByWeek,
+  nextShift,
+  shiftDays,
+  shiftsAhead,
+  tomorrowShift,
+} from "../../src/sync/week";
 
 const ME = "01900000-0000-7000-8000-000000000001";
 const J = "01900000-0000-7000-8000-00000000000a";
@@ -193,6 +201,158 @@ describe("hours by day, the running clock counted", () => {
   });
 });
 
+describe("hours by week", () => {
+  // An instant of New York's winter, and a session between two of them.
+  const span = (n: number, jobId: string, from: Date, to: Date, workDate: string) =>
+    session(n, jobId, workDate, "00:00", "00:01", {
+      startedAt: from,
+      endedAt: to,
+      workedMs: to.getTime() - from.getTime(),
+    });
+  const minutes = (said: string) => {
+    const [, h, m] = /^(\d+) h (\d+) min$/.exec(said.replace(/\u00a0/g, " "))!;
+    return Number(h) * 60 + Number(m);
+  };
+
+  it("runs Monday to Sunday, the newest first, a day's jobs in the order they began", () => {
+    const data = snapshot({
+      sessions: [
+        session(1, J, "2026-11-13", "07:00", "15:00"),
+        session(2, J, "2026-11-16", "07:00", "09:00"),
+        session(3, K, "2026-11-16", "09:00", "12:00"),
+        session(4, J, "2026-11-16", "13:00", "14:00"),
+      ],
+      events: [
+        event(2, J, "2026-11-16", "07:00", ["offline"]),
+        event(4, J, "2026-11-16", "13:00", ["offline", "unscheduled"]),
+      ],
+    });
+    expect(hoursByWeek(data, [], NOON)).toEqual([
+      {
+        from: "2026-11-16",
+        to: "2026-11-22",
+        totalMs: 6 * HOUR,
+        days: [
+          {
+            day: "2026-11-16",
+            workedMs: 6 * HOUR,
+            jobs: [
+              { jobId: J, workedMs: 3 * HOUR, open: false },
+              { jobId: K, workedMs: 3 * HOUR, open: false },
+            ],
+            flags: ["offline", "unscheduled"],
+          },
+        ],
+      },
+      {
+        from: "2026-11-09",
+        to: "2026-11-15",
+        totalMs: 8 * HOUR,
+        days: [
+          {
+            day: "2026-11-13",
+            workedMs: 8 * HOUR,
+            jobs: [{ jobId: J, workedMs: 8 * HOUR, open: false }],
+            flags: [],
+          },
+        ],
+      },
+    ]);
+    expect(hoursByWeek(snapshot(), [], NOON)).toEqual([]);
+  });
+
+  // The failure: seconds the days do not show added up to a minute nobody could find.
+  it("totals the figures its days show", () => {
+    const long = 2 * HOUR + 50_000;
+    const data = snapshot({
+      sessions: ["2026-11-09", "2026-11-10", "2026-11-11"].map((day, n) =>
+        session(n + 1, J, day, "07:00", "09:01", { workedMs: long }),
+      ),
+    });
+    const [week] = hoursByWeek(data, [], NOON);
+    const shown = week!.days.reduce((sum, d) => sum + minutes(duration(d.workedMs)), 0);
+    expect(minutes(duration(week!.totalMs!))).toBe(shown);
+    expect(shown).toBe(6 * 60);
+  });
+
+  // Whichever weekday the phone last pulled on, the pull goes back fourteen days.
+  it.each([
+    ["Monday", "2026-11-16", "2026-11-03", "2026-11-08"],
+    ["Tuesday", "2026-11-17", "2026-11-04", "2026-11-08"],
+    ["Wednesday", "2026-11-18", "2026-11-05", "2026-11-08"],
+    ["Thursday", "2026-11-19", "2026-11-06", "2026-11-08"],
+    ["Friday", "2026-11-20", "2026-11-07", "2026-11-08"],
+    ["Saturday", "2026-11-21", "2026-11-08", "2026-11-08"],
+    ["Sunday", "2026-11-22", "2026-11-09", null],
+  ])("has no total for a week the pull cuts, pulled on a %s", (_, day, first, sunday) => {
+    const data = snapshot({
+      serverNow: at(day, "12:00"),
+      sessions: [
+        session(1, J, first, "07:00", "09:00"),
+        session(2, J, "2026-11-11", "07:00", "09:00"),
+      ],
+    });
+    const weeks = hoursByWeek(data, [], at(day, "12:00").getTime()).map(
+      ({ from, to, totalMs }) => ({ from, to, totalMs }),
+    );
+    const whole = { from: "2026-11-09", to: "2026-11-15" };
+    expect(weeks).toEqual(
+      sunday === null
+        ? [{ ...whole, totalMs: 4 * HOUR }]
+        : [
+            { ...whole, totalMs: 2 * HOUR },
+            { from: first, to: sunday, totalMs: null },
+          ],
+    );
+  });
+
+  it("keeps a session across midnight, and across Sunday, whole on the day it began", () => {
+    const late = span(
+      1,
+      J,
+      at("2026-11-11", "22:00"),
+      at("2026-11-12", "02:00"),
+      "2026-11-11",
+    );
+    const sunday = span(
+      2,
+      J,
+      at("2026-11-15", "22:00"),
+      at("2026-11-16", "03:00"),
+      "2026-11-15",
+    );
+    const weeks = hoursByWeek(snapshot({ sessions: [late, sunday] }), [], NOON);
+    expect(weeks).toMatchObject([
+      {
+        from: "2026-11-09",
+        totalMs: 9 * HOUR,
+        days: [
+          { day: "2026-11-15", workedMs: 5 * HOUR },
+          { day: "2026-11-11", workedMs: 4 * HOUR },
+        ],
+      },
+    ]);
+  });
+
+  it("counts the running clock and says which job it is on, however old its day", () => {
+    const today = snapshot({
+      sessions: [session(1, J, "2026-11-17", "07:00", null)],
+      events: [event(1, J, "2026-11-17", "07:00", [])],
+    });
+    expect(hoursByWeek(today, [], NOON)).toMatchObject([
+      { totalMs: 5 * HOUR, days: [{ jobs: [{ jobId: J, open: true }] }] },
+    ]);
+    // Left open before the days the pull has: its week is known in part, from that day.
+    const old = snapshot({
+      sessions: [session(1, J, "2026-11-02", "07:00", null)],
+      events: [event(1, J, "2026-11-02", "07:00", [])],
+    });
+    expect(hoursByWeek(old, [], NOON)).toMatchObject([
+      { from: "2026-11-02", to: "2026-11-08", totalMs: null },
+    ]);
+  });
+});
+
 describe("the scheduled days", () => {
   it("start today, in date order, each day's shifts in time order", () => {
     const data = snapshot({
@@ -234,5 +394,66 @@ describe("the next shift", () => {
     expect(next("2026-11-18", "07:00")).toBeUndefined();
     expect(next("2026-11-18", "15:30")).toBeUndefined();
     expect(nextShift(snapshot(), { day: "2026-11-17", minute: "06:00" })).toBeNull();
+  });
+});
+
+describe("the shifts ahead, as Week's band and card name them", () => {
+  const data = snapshot({
+    shifts: [
+      shift(4, "2026-11-18", "07:00", "15:30"),
+      shift(2, "2026-11-17", "12:30", "15:30"),
+      shift(1, "2026-11-17", "07:00", "11:30"),
+    ],
+  });
+  const ahead = (minute: string, day = "2026-11-17") =>
+    shiftsAhead(data, { day, minute }).map((s) => s.id);
+
+  it("begin with today's while it is ahead or under way, unlike the next shift", () => {
+    expect(ahead("06:00")).toEqual([id(1), id(2), id(4)]);
+    expect(ahead("07:00")).toEqual([id(1), id(2), id(4)]);
+    expect(ahead("11:29")).toEqual([id(1), id(2), id(4)]);
+    expect(nextShift(data, { day: "2026-11-17", minute: "11:29" })?.id).toBe(id(2));
+  });
+
+  it("go on to today's second one, then tomorrow's, and end with none", () => {
+    // At its own end it is over.
+    expect(ahead("11:30")).toEqual([id(2), id(4)]);
+    expect(ahead("15:30")).toEqual([id(4)]);
+    expect(ahead("15:30", "2026-11-18")).toEqual([]);
+    expect(shiftsAhead(snapshot(), { day: "2026-11-17", minute: "06:00" })).toEqual([]);
+  });
+});
+
+describe("tomorrow's shift on Today", () => {
+  const today = "2026-11-17";
+  const shown = (
+    shifts: PullOutput["shifts"],
+    minute: string,
+    { day = today, clockOff = true } = {},
+  ) => tomorrowShift(snapshot({ shifts }), { day, minute }, clockOff)?.id;
+  const one = shift(1, today, "07:00", "11:00");
+  const next = shift(2, "2026-11-18", "07:00", "15:30");
+
+  it("is shown with none today, and once today's last is over", () => {
+    expect(shown([next], "09:00")).toBe(id(2));
+    expect(shown([one, next], "11:00")).toBe(id(2));
+    // The first of tomorrow's, whatever order the pull gives them in.
+    const late = shift(3, "2026-11-18", "16:00", "18:00");
+    expect(shown([late, next], "09:00")).toBe(id(2));
+    // Over the end of a month.
+    expect(
+      shown([shift(4, "2026-12-01", "07:00", "15:30")], "09:00", { day: "2026-11-30" }),
+    ).toBe(id(4));
+  });
+
+  it("is not shown while one of today's is ahead or under way", () => {
+    for (const minute of ["05:00", "06:50", "07:00", "10:59"])
+      expect(shown([one, next], minute)).toBeUndefined();
+  });
+
+  it("is not shown on the clock, nor when the next one is later than tomorrow", () => {
+    expect(shown([next], "09:00", { clockOff: false })).toBeUndefined();
+    expect(shown([shift(5, "2026-11-19", "07:00", "15:30")], "09:00")).toBeUndefined();
+    expect(shown([], "09:00")).toBeUndefined();
   });
 });

@@ -23,6 +23,7 @@ export function Button({
   mark,
   spoken,
   tall = false,
+  whole = false,
 }: {
   label: string;
   testID: string;
@@ -40,6 +41,8 @@ export function Button({
   // A secondary button as tall as the main one it stands beside or over, and closer about
   // its words.
   tall?: boolean;
+  // Its words hold an address, which takes the lines it needs.
+  whole?: boolean;
 }) {
   const primary = kind !== "secondary";
   // A primary button that is one side of a pair says what is chosen: navy, not the red of
@@ -77,7 +80,9 @@ export function Button({
       <Text
         // Beside a mark the words have less width: never cut short, they take a third line.
         // At the largest text sizes no count is kept: the button grows with its words.
-        numberOfLines={layout.text === "huge" ? undefined : mark === undefined ? 2 : 3}
+        numberOfLines={
+          whole || layout.text === "huge" ? undefined : mark === undefined ? 2 : 3
+        }
         style={[
           styles.buttonLabel,
           mark !== undefined && !markAbove && styles.labelBesideMark,

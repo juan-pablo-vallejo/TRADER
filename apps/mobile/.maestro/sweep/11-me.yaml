@@ -1,4 +1,4 @@
-# Me, as a worker: the name and both addresses greyed, the office's.
+# Me, as a worker: the name in the band and both addresses as lines, the office's.
 appId: app.jpteq.trader
 ---
 - runFlow:

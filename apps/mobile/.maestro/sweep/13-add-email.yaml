@@ -1,4 +1,5 @@
-# Me for someone signed in by number with no email: the offer to add one.
+# Me for someone signed in by number with no email: the row that offers to add one, and the
+# sheet it opens.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -12,8 +13,13 @@ appId: app.jpteq.trader
     visible:
       id: "me"
     timeout: 10000
-# Partly in view is enough: at the largest text the block is taller than the screen.
 - scrollUntilVisible:
     element:
       id: "add-email"
-    visibilityPercentage: 10
+    centerElement: true
+- tapOn:
+    id: "add-email"
+- extendedWaitUntil:
+    visible:
+      id: "add-email-sheet"
+    timeout: 10000

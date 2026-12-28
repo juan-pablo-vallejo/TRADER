@@ -82,13 +82,19 @@ export const size = {
   // The chip under a title: round while its word keeps to one line, and with the word on two
   // the corners still clear of it.
   radiusChip: 32,
-  // D'Sierra's mark above sign-in, on its rounded tile.
-  mark: 72,
-  radiusMark: 16,
+  // D'Sierra's mark on sign-in, on its rounded tile: whole; on a narrow screen and at the
+  // largest text; and on a low screen and beside the code page's title.
+  mark: 88,
+  markSmall: 56,
+  markLow: 48,
+  radiusMark: 20,
+  radiusMarkSmall: 12,
   // A sheet's two upper corners.
   radiusSheet: 16,
   // The code field at sign-in, taller than a field for its larger digits.
   codeField: 64,
+  // The field for a number or an email at sign-in on a low screen; elsewhere `primary`.
+  fieldLow: 52,
   // The navy band of a page that asks for a permission, at its tallest: where the page's
   // words are long, and where they are few. The sign in its free part, smaller where that is
   // low.
@@ -96,6 +102,8 @@ export const size = {
   bandTallest: 500,
   sign: 96,
   signLow: 64,
+  // The words beside the timer on a break, on two lines.
+  besideTimer: 128,
   // A short act beside a long one: "PDF", and a form's "Cancel" at least.
   beside: 112,
   cancel: 104,
@@ -154,6 +162,10 @@ export const type = {
   // The running clock, the sign-in heading and the typed code: sizes no other text takes.
   timer: { fontSize: 56, lineHeight: 64, fontWeight: "600" },
   signInHeading: { fontSize: 32, lineHeight: 38 },
+  signInHeadingAndroid: { lineHeight: 43 },
+  // D'Sierra's name over that heading, in the same face, with room for its tails.
+  company: { fontSize: 20, lineHeight: 27 },
+  companySmall: { fontSize: 17, lineHeight: 23 },
   code: { fontSize: 22, letterSpacing: 6 },
   // What a group is, in words over it: a field, a card, a sheet's entries.
   label: { fontSize: 15, lineHeight: 20, fontWeight: "600" },

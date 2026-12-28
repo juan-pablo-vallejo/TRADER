@@ -1,23 +1,30 @@
-# The refusal under Me's email field: the person invited by number (13-add-email, still on
-# Me) gives an email someone in the company already has. The field is dragged to, and so is the
-# refusal. It is reached once the button under it starts above the tab bar: behind the bar
-# Maestro counts the field as in view, and a tap there lands on a tab (Week, on the iPhone SE at
-# the largest text, where one lift more, not looked at after, was once lost).
+# The refusal in the sheet that adds an email: the person invited by number (13-add-email, its
+# sheet still open) gives an email someone in the company already has. The reason stands over
+# the sheet's buttons, or at the largest text at the end of what scrolls, which the sheet
+# scrolls to by itself.
 appId: app.jpteq.trader
 ---
-- repeat:
-    times: 12
-    while:
+# A run that put the app in the background closed the sheet (close-sheets.yaml).
+- runFlow:
+    when:
       notVisible:
-        id: "add-email-send"
-        above:
-          id: "tab-me"
+        id: "add-email-sheet"
     commands:
-      - swipe:
-          start: 50%, 55%
-          end: 50%, 15%
-          duration: 800
-# A tap made as the page settles can leave the field without focus, and the address typed
+      - scrollUntilVisible:
+          element:
+            id: "add-email"
+          centerElement: true
+      - tapOn:
+          id: "add-email"
+      - extendedWaitUntil:
+          visible:
+            id: "add-email-sheet"
+          timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "add-email-address"
+    timeout: 20000
+# A tap made as the sheet settles can leave the field without focus, and the address typed
 # goes nowhere (the iPhone 17 Pro Max at the largest text): typed again until it is there.
 - retry:
     maxRetries: 2
@@ -35,34 +42,7 @@ appId: app.jpteq.trader
             - assertVisible:
                 text: ".*luis\\.herrera@demo.*"
 - pressKey: Enter
-# As the refusal comes Me draws again from its top, the refusal below the fold under the
-# field: dragged to, a quarter of the screen a time and slowly, so it is not passed between
-# two looks.
 - extendedWaitUntil:
     visible:
       id: "add-email-refused.*"
-    timeout: 5000
-    optional: true
-- repeat:
-    times: 12
-    while:
-      notVisible:
-        id: "add-email-refused.*"
-    commands:
-      - swipe:
-          start: 50%, 55%
-          end: 50%, 30%
-          duration: 1500
-# A drag that throws the page can carry the refusal past as it is looked at: back, slowly.
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "add-email-refused.*"
-    commands:
-      - swipe:
-          start: 50%, 40%
-          end: 50%, 55%
-          duration: 1500
-- assertVisible:
-    id: "add-email-refused.*"
+    timeout: 30000

@@ -19,6 +19,7 @@
 // are no tabs.
 import { createContext, type ReactNode, useContext, useState } from "react";
 import {
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   StyleSheet,
@@ -35,11 +36,18 @@ type Frame = {
   shut: boolean;
   // How much of the page's view the open band covers.
   over: number;
+  // How high the page's view is, what the open band covers included; 0 before it is laid out.
+  view: number;
   // Under a tall band: the page is as high as its words, the band taking the rest.
   low: boolean;
   handlers?: EdgeHandlers;
 };
-const FrameContext = createContext<Frame>({ shut: false, over: 0, low: false });
+const FrameContext = createContext<Frame>({
+  shut: false,
+  over: 0,
+  view: 0,
+  low: false,
+});
 export const useBandFrame = (): Frame => useContext(FrameContext);
 
 export function BandFrame({
@@ -63,6 +71,7 @@ export function BandFrame({
   const huge = useLayout().text === "huge";
   // The open band's height, once it has been laid out.
   const [open, setOpen] = useState(0);
+  const [view, setView] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const shut = scrolled && !huge;
   const over = huge ? 0 : Math.max(0, open - top - size.target);
@@ -72,10 +81,14 @@ export function BandFrame({
     setScrolled((was) => bandShut(at.contentOffset.y, { range, over }, was));
     handlers.onScroll(event);
   };
+  const onLayout = (event: LayoutChangeEvent) => {
+    setView(event.nativeEvent.layout.height);
+    handlers.onLayout(event);
+  };
   const stands = foot !== undefined && foot !== null && foot !== false;
   if (tall !== undefined) {
     return (
-      <FrameContext.Provider value={{ shut: false, over: 0, low: true, handlers }}>
+      <FrameContext.Provider value={{ shut: false, over: 0, view, low: true, handlers }}>
         <View testID={testID} style={styles.screen}>
           <View style={[styles.tall, { maxHeight: tall }]}>{band}</View>
           {children}
@@ -92,7 +105,13 @@ export function BandFrame({
   }
   return (
     <FrameContext.Provider
-      value={{ shut, over, low: false, handlers: { ...handlers, onScroll } }}
+      value={{
+        shut,
+        over,
+        view,
+        low: false,
+        handlers: { ...handlers, onScroll, onLayout },
+      }}
     >
       <View testID={testID} style={styles.screen}>
         {/* Shut, it keeps the open band's place, and a touch below the band reaches the list. */}

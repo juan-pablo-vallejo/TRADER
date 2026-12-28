@@ -37,30 +37,35 @@ const lastGiven = (a: Pulled, b: Pulled): Pulled => {
   return later > 0 || (later === 0 && a.id > b.id) ? a : b;
 };
 
-// The marks the timer and the hours read: the pull's events (a voided one and one the office
-// replaced left out, the time it gave before the last included), then this phone's records
-// the pull does not show yet, a refused one left out. `trusted` is false for a record not
+// The pull's entries as they count, each under the id it was made with, which the times the
+// office gives it keep: one the office replaced is left out, the time it gave before the last
+// included, and a void is no entry.
+export function inEffect(events: PullOutput["events"]): Map<string, Pulled> {
+  const entries = new Map<string, Pulled>();
+  for (const e of events) {
+    if (e.type === "voided") continue;
+    const entry = e.correctsEventId ?? e.id;
+    const held = entries.get(entry);
+    entries.set(entry, held === undefined ? e : lastGiven(held, e));
+  }
+  return entries;
+}
+
+// The marks the timer and the hours read: the pull's entries in effect, then this phone's
+// records the pull does not show yet, a refused one left out. `trusted` is false for a record not
 // answered yet: it moves the clock only as the server's rule would (clock.ts).
 function marksOf(
   data: PullOutput,
   records: readonly OutboxRecord[],
 ): { pulled: Mark[]; local: (Mark & { trusted: boolean })[] } {
   const known = new Set(data.events.map((e) => e.id));
-  const entry = (e: Pulled) => e.correctsEventId ?? e.id;
-  const inEffect = new Map<string, Pulled>();
-  for (const e of data.events) {
-    const held = inEffect.get(entry(e));
-    inEffect.set(entry(e), held === undefined ? e : lastGiven(held, e));
-  }
   return {
-    pulled: data.events
-      .filter((e) => e.type !== "voided" && inEffect.get(entry(e)) === e)
-      .map((e) => ({
-        id: e.id,
-        at: e.clientTimestamp.getTime(),
-        type: e.type as LaborPayload["type"],
-        jobId: e.jobId,
-      })),
+    pulled: [...inEffect(data.events).values()].map((e) => ({
+      id: e.id,
+      at: e.clientTimestamp.getTime(),
+      type: e.type as LaborPayload["type"],
+      jobId: e.jobId,
+    })),
     local: records
       .filter((r) => r.standing !== "rejected" && !known.has(r.id))
       .map((r) => ({
@@ -213,6 +218,20 @@ export function workedOn(
     .reduce((sum, s) => sum + s.workedMs, 0);
 }
 
+// The same hours where they say more than the timer does: once a session of that day has
+// ended. Null before, with the running session alone or nothing worked yet.
+export function dayHours(
+  data: PullOutput,
+  records: readonly OutboxRecord[],
+  day: string,
+  now: number,
+): number | null {
+  const ended = liveSessions(data, records, now).some(
+    (s) => s.workDate === day && !s.voided && s.endedAt !== null,
+  );
+  return ended ? workedOn(data, records, day, now) : null;
+}
+
 // A length of time as a timer shows it, to the second: `0:07:05`, `12:30:00`.
 export function timer(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -334,14 +353,14 @@ export type Waiting = {
 //
 // A refusal stands for the days of the pull's window, counted from the day it was refused:
 // past them it is beyond what the phone can see or do, and is taken as answered. Answered, it
-// is still listed in the sheet.
+// leaves the day's list (day-entries.ts), and is still listed in the sheet.
 //
 // One refused by a build that kept no time is read by the ids, which are time-ordered by
 // their making: a later entry for its day that was accepted answers it, the person's own or
 // the office's, and its days are counted from its own. The ids come from two clocks: a phone
 // running ahead can leave it standing after the office corrected it, until its day leaves the
 // window.
-function answered(
+export function answered(
   refusal: OutboxRecord,
   data: PullOutput | null,
   records: readonly OutboxRecord[],
@@ -388,6 +407,10 @@ export const unanswered = (
   records
     .filter((r) => r.standing === "rejected" && !answered(r, data, records))
     .at(-1) ?? null;
+
+// Whether what waits here is on its way: a cycle runs, and nothing holds the sending.
+export const sendingNow = (syncing: boolean, held: Waiting["held"]): boolean =>
+  syncing && held === null;
 
 // How far this phone's clock is off, carried from cycle to cycle. Only a push's answer says
 // it: a cycle that sent nothing, or reached no server, leaves the last one standing.
@@ -437,7 +460,7 @@ export function waiting(input: {
   const state: ChipState = attention
     ? "attention"
     : unsent > 0
-      ? input.syncing && held === null
+      ? sendingNow(input.syncing, held)
         ? "sending"
         : "saved"
       : input.asks && !input.checked
@@ -659,6 +682,16 @@ export function updateScreen(input: {
     keep: input.role === "worker" && input.loaded,
   };
 }
+
+// The question Today has open about its clock: whether to clock out, or which job to switch
+// to. It goes when the clock no longer stands where it was asked, as after a clock-out from
+// the notification, and is not asked again until a button asks it.
+export type Asking = "clock-out" | "switch" | null;
+export const askStands = (asking: Asking, status: ClockState["status"]): Asking =>
+  (asking === "clock-out" && status !== "off") ||
+  (asking === "switch" && status === "working")
+    ? asking
+    : null;
 
 // Whether the sheet's button is greyed: while a cycle runs; and, as Send now, with entries
 // waiting on a phone that has no connection by its own reading (provider.tsx, `online`),

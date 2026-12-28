@@ -1,28 +1,40 @@
-// Me, for a person whose login has no email (invited by number alone): add one, and sign
-// in with it too. Two steps, each one call: the email, to which the server mails a code
-// (me.sendEmailCode), then the code (me.addEmail). Only once the code comes back is the
-// email the person's; from then on it shows greyed with the number, and the office changes
-// it. A refusal is said in the server's own terms (catalog, addEmail.refused), beside the
-// step it belongs to, and aloud. Needs a connection: a call that does not go through says so.
-// A refused sign-in is said by Me, below this form, with the way back in.
+// The sheet from Me's "Add an email", for a person whose login has none (invited by number
+// alone): add one, and sign in with it too. Two steps, each one call: the email, to which the
+// server mails a code (me.sendEmailCode), then the code (me.addEmail). Only once the code
+// comes back is the email the person's; from then on it stands beside the number, and the
+// office changes it. A refusal is said in the server's own terms (catalog, addEmail.refused),
+// over the button that was pressed, and aloud. Needs a connection: a call that does not go
+// through says so. A refused sign-in is Me's to say, with the way back in: the sheet goes.
 import { signInIdentifier } from "@trader/api/contract";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 
 import type { Api } from "../api";
 import { announce, felt } from "../feedback";
+import { breakable } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import { signInRefused } from "../sync/failures";
 import { useSync } from "../sync/provider";
 import { border, color, size, space, type } from "../theme";
-import { Button, Part, text } from "./controls";
+import { Button, Labelled, text } from "./controls";
 import { Field } from "./field";
 import { Notice } from "./notice";
+import { Sheet, SheetPage } from "./sheet";
 import { Text } from "./text";
 
 type Refusal = keyof ReturnType<typeof useStrings>["t"]["addEmail"]["refused"];
 
-export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
+type Ways = { api: Api; onAdded: () => void; onClose: () => void };
+
+export function AddEmail({ visible, ...ways }: Ways & { visible: boolean }) {
+  return (
+    <Sheet visible={visible} onClose={ways.onClose}>
+      <AddEmailPage {...ways} />
+    </Sheet>
+  );
+}
+
+function AddEmailPage({ api, onAdded, onClose }: Ways) {
   const { t, language } = useStrings();
   const { heard } = useSync();
   const a = t.addEmail;
@@ -57,7 +69,8 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
         say(answer.code);
       }
     } catch (error) {
-      if (!signInRefused(error)) say("failed");
+      if (signInRefused(error)) onClose();
+      else say("failed");
     } finally {
       setBusy(false);
     }
@@ -72,31 +85,54 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
         felt("success");
         announce(a.added);
         onAdded();
+        onClose();
       } else {
         say(answer.code);
         // A code that can no longer work: back to the email, to ask for a new one.
         if (answer.code === "no_code") setStep("email");
       }
     } catch (error) {
-      if (!signInRefused(error)) say("failed");
+      if (signInRefused(error)) onClose();
+      else say("failed");
     } finally {
       setBusy(false);
     }
   };
 
-  const message =
-    note === null ? null : (
-      <Notice testID="add-email-refused" accessibilityLiveRegion="polite">
-        {note === "invalid" ? a.invalid : a.refused[note]}
-      </Notice>
-    );
-
   return (
-    <View testID="add-email">
-      <Part title={a.title}>
-        {step === "email" ? (
-          <>
-            <Text style={text.secondary}>{a.help}</Text>
+    <SheetPage
+      testID="add-email-sheet"
+      title={a.title}
+      closeID="add-email-close"
+      form={{
+        cancel: { testID: "add-email-cancel", label: a.cancel },
+        act:
+          step === "email"
+            ? {
+                testID: "add-email-send",
+                label: busy ? a.sending : a.send,
+                disabled: busy || email.trim() === "",
+                onPress: () => void send(),
+              }
+            : {
+                testID: "add-email-add",
+                label: busy ? a.adding : a.add,
+                disabled: busy || code.length !== 6,
+                onPress: () => void add(),
+              },
+        problem: note !== null && (
+          <Notice testID="add-email-refused" accessibilityLiveRegion="polite">
+            {note === "invalid" ? a.invalid : a.refused[note]}
+          </Notice>
+        ),
+        busy,
+        changed: email.trim() !== "",
+      }}
+    >
+      {step === "email" ? (
+        <>
+          <Text style={text.body}>{a.help}</Text>
+          <Labelled label={a.email}>
             <Field
               testID="add-email-address"
               accessibilityLabel={a.email}
@@ -113,19 +149,13 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
               returnKeyType="send"
               onSubmitEditing={() => void send()}
             />
-            {message}
-            <Button
-              testID="add-email-send"
-              kind="secondary"
-              label={busy ? a.sending : a.send}
-              disabled={busy || email.trim() === ""}
-              onPress={() => void send()}
-            />
-          </>
-        ) : (
-          <>
-            <Text style={text.body}>{a.codeTitle(email)}</Text>
-            <Text style={text.secondary}>{a.codeHelp}</Text>
+          </Labelled>
+        </>
+      ) : (
+        <>
+          <Text style={text.body}>{a.codeTitle(breakable(email))}</Text>
+          <Text style={text.secondary}>{a.codeHelp}</Text>
+          <Labelled label={a.code}>
             <Field
               testID="add-email-code"
               accessibilityLabel={a.code}
@@ -138,34 +168,27 @@ export function AddEmail({ api, onAdded }: { api: Api; onAdded: () => void }) {
               textContentType="oneTimeCode"
               maxLength={6}
             />
-            {message}
-            <Button
-              testID="add-email-add"
-              label={busy ? a.adding : a.add}
-              disabled={busy || code.length !== 6}
-              onPress={() => void add()}
-            />
-            <Button
-              testID="add-email-again"
-              kind="secondary"
-              label={a.again}
-              disabled={busy}
-              onPress={() => void send()}
-            />
-            <Button
-              testID="add-email-other"
-              kind="secondary"
-              label={a.other}
-              disabled={busy}
-              onPress={() => {
-                setNote(null);
-                setStep("email");
-              }}
-            />
-          </>
-        )}
-      </Part>
-    </View>
+          </Labelled>
+          <Button
+            testID="add-email-again"
+            kind="secondary"
+            label={a.again}
+            disabled={busy}
+            onPress={() => void send()}
+          />
+          <Button
+            testID="add-email-other"
+            kind="secondary"
+            label={a.other}
+            disabled={busy}
+            onPress={() => {
+              setNote(null);
+              setStep("email");
+            }}
+          />
+        </>
+      )}
+    </SheetPage>
   );
 }
 

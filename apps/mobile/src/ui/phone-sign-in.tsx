@@ -8,9 +8,15 @@
 //
 // The number or email a code sign-in was admitted for is kept on the phone and offered the
 // next time, through a sign-out, until the person chooses a different one
-// (sign-in-steps.ts, keptOf). The one main button is the phone's own lock where this phone
-// holds a key, else the code (mainWay). At the phone's largest text it stands at the foot of
-// the screen, over the keyboard, on every step, and all else scrolls (layout.ts).
+// (sign-in-steps.ts, keptOf). One button of a step is red: the phone's own lock where this
+// phone holds a key, else the code; on the code page Sign in or, the code expired, Send
+// another code (redButton). It stands on the page; Send another code, and at the phone's
+// largest text every step's, stands at the foot of the screen, over the keyboard.
+//
+// The band takes the height the first step leaves it, so that everything is in view on a
+// phone of any height, and holds the way to the other language, which is kept as Me keeps it.
+// With the keyboard up the page scrolls until the field, its label and the button under it
+// stand clear of it (ui/scrolled.ts).
 //
 // Google's button carries Google's "G" in its standard colors on white, at the size of
 // Google's own assets: "The button must always include the standard color for the Google
@@ -33,12 +39,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  type StyleProp,
   StyleSheet,
   type TextInput,
   View,
   type TextStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { createApi } from "../api";
 import {
@@ -52,16 +60,19 @@ import {
 import { DECLINED_BY, KEY_FOR, KEY_MADE_AT, useBiometrics } from "../biometrics";
 import { LAST_ADDRESS } from "../key-store";
 import { announce, felt } from "../feedback";
+import { breakable, NBSP } from "../format";
 import { useSpeech, useStrings } from "../i18n";
 import type { Catalog } from "../i18n/catalog";
+import { speechLanguage } from "../i18n/preferred";
 import { headersFor, useSession, type Session } from "../session";
 import {
   demoDoor,
   FIELD,
+  fieldAtFault,
   keepsKeyboard,
   keptFrom,
   keptOf,
-  mainWay,
+  redButton,
   resend,
   secondsLeft,
   sendCode,
@@ -94,6 +105,9 @@ const unbroken = (heading: string) => heading.replace(/-/g, "\u2011");
 // How far the 32 pt heading grows with the phone's text size: at the largest, a word still
 // fits the line.
 const HEADING_GROWS = 1.5;
+// And the other language's name: hardly at all where it stands in the band's corner, beside
+// the mark; with the heading where it has a line to itself or shares the mark's.
+const LANGUAGE_GROWS = 1.1;
 
 // What the form says for each refusal, in the screen's language. `key` is what the phone's
 // lock is called on it.
@@ -112,9 +126,9 @@ function sentence(s: Catalog["signIn"], note: Note, key: string): string {
   }[note];
 }
 
-// A sign-in number as people read it: (401) 555-0108.
+// A sign-in number as people read it, (401) 555-0108, never broken at its space or its hyphen.
 const shown = (e164: string) =>
-  `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}`;
+  unbroken(`(${e164.slice(2, 5)})${NBSP}${e164.slice(5, 8)}-${e164.slice(8)}`);
 
 export function PhoneSignIn({
   apiUrl,
@@ -142,9 +156,16 @@ export function PhoneSignIn({
   const [trouble, setTrouble] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const biometrics = useBiometrics();
-  const huge = useLayout().text === "huge";
+  const layout = useLayout();
+  const huge = layout.text === "huge";
+  const { top } = useSafeAreaInsets();
   const { below, handlers, at } = useEdges();
-  const { scroller, clear } = useClearField(at);
+  // From the field's label to the button under it. At the largest text the button is at the
+  // foot, and the field alone is brought clear.
+  const group = useRef<ComponentRef<typeof View>>(null);
+  const { scroller, clear } = useClearField(at, huge ? undefined : group);
+  // Whether the code's field has the focus.
+  const [typing, setTyping] = useState(false);
   const room = useFootRoom();
   const words = (which: Note) => sentence(s, which, t.biometric.names[biometrics.name]);
   // Whether this phone holds a key that signs someone in: asked as the screen opens, and
@@ -201,6 +222,7 @@ export function PhoneSignIn({
       if (done.said === "new_code") {
         setSaid("new_code");
         announce(s.codeResent);
+        codeField.current?.focus();
       }
       if (done.note !== null) {
         felt("error");
@@ -342,7 +364,7 @@ export function PhoneSignIn({
     setNote(null);
     void deviceStore.write(LAST_ADDRESS, null);
   };
-  const main = mainWay(keyReady);
+  const red = redButton(form, { keyReady, note, typing });
   const check = (entered: string) => {
     if (form.at !== "code") return;
     void run(() => verifyCode(provider, form, entered), form.to);
@@ -372,19 +394,19 @@ export function PhoneSignIn({
     setDemoCode("");
   };
 
-  // A refusal sits right under the field it is about: anything lower is under the keyboard
-  // on Android, where the page does not scroll clear of it.
+  // A refusal sits right under the field it is about, where the sentence about the code was.
   const noteLine = note !== null && (
     <Notice testID="sign-in-note" accessibilityRole="alert">
       {words(note)}
     </Notice>
   );
+  const edge = (held: string) => fieldAtFault(note, held) && styles.fault;
 
-  // Each step's own buttons; the main one of the step on the screen is `mainButton`.
+  // Each step's own buttons; the red one of the step on the screen is `mainButton`.
   const withLock = keyReady && (
     <Button
       testID="sign-in-key"
-      kind={main === "key" ? "brand" : "secondary"}
+      kind={red === "key" ? "brand" : "secondary"}
       label={s.keySignIn(t.biometric.names[biometrics.name])}
       disabled={busy}
       onPress={() => void withKey()}
@@ -394,13 +416,19 @@ export function PhoneSignIn({
     kept !== null ? (
       <Button
         testID="sign-in-send-last"
-        kind={main === "code" ? "brand" : "secondary"}
+        kind={red === "send" ? "brand" : "secondary"}
+        whole
         label={
           busy
             ? s.sending
             : kept.kind === "phone"
               ? s.sendToNumber(shown(kept.phone))
-              : s.sendToEmail(kept.email)
+              : s.sendToEmail(breakable(kept.email))
+        }
+        spoken={
+          busy || kept.kind === "phone"
+            ? undefined
+            : s.sendToEmail(kept.email).replace("\n", " ")
         }
         disabled={busy}
         onPress={sendToKept}
@@ -408,7 +436,7 @@ export function PhoneSignIn({
     ) : (
       <Button
         testID="sign-in-send"
-        kind={main === "code" ? "brand" : "secondary"}
+        kind={red === "send" ? "brand" : "secondary"}
         label={busy ? s.sending : s.send}
         disabled={busy}
         onPress={send}
@@ -418,9 +446,21 @@ export function PhoneSignIn({
     <Button
       testID="sign-in-verify"
       kind="brand"
-      label={busy ? s.checking : s.submit}
+      label={busy && code.length === SIGN_IN_CODE_LENGTH ? s.checking : s.submit}
       disabled={busy || code.length < SIGN_IN_CODE_LENGTH}
       onPress={() => check(code)}
+    />
+  );
+  const again = () => {
+    if (form.at === "code") void run(() => resend(provider, form, Date.now()));
+  };
+  const sendAnother = (
+    <Button
+      testID="sign-in-resend"
+      kind="brand"
+      label={waiting > 0 ? s.resendIn(waiting) : s.resend}
+      disabled={busy || waiting > 0}
+      onPress={again}
     />
   );
   const submitDemo = (
@@ -433,89 +473,145 @@ export function PhoneSignIn({
     />
   );
   const mainButton = {
-    field: main === "key" ? withLock : sendIt,
-    code: verify,
+    key: withLock,
+    send: sendIt,
+    verify,
+    resend: sendAnother,
     demo: submitDemo,
-  }[form.at];
+  }[red];
+  const atFoot = huge || red === "resend";
   // A step's button in its place on the page, unless it stands at the foot.
   const inPlace = (button: typeof mainButton) =>
-    huge && button === mainButton ? null : button;
+    atFoot && button === mainButton ? null : button;
+
+  const troubleLink = (
+    <TextButton
+      testID="sign-in-trouble"
+      label={s.trouble}
+      disabled={false}
+      expanded={trouble}
+      onPress={() => setTrouble(!trouble)}
+    />
+  );
+  // A field, its label and what is under it, closer on a low screen.
+  const grouped = [styles.group, layout.low && styles.groupLow];
 
   return (
     <SafeAreaView testID="sign-in" style={styles.screen} edges={["top", "left", "right"]}>
       <StatusBar style="light" />
-      {/* A foot stands on the keyboard, and the page over the foot; with none, the page
-          clears the keyboard as said below. */}
-      <KeyboardAvoidingView style={styles.page} behavior="padding" enabled={huge}>
+      {/* The page stands on the keyboard, and a foot between the two. */}
+      <KeyboardAvoidingView style={styles.page} behavior="padding">
         <ScrollView
           ref={scroller}
           {...handlers}
           onLayout={(event) => {
             handlers.onLayout(event);
-            if (huge) clear();
+            clear();
           }}
           style={styles.page}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           // Dragged away, the keyboard shows what is under it: the trouble lines.
           keyboardDismissMode="on-drag"
-          // On iOS the page scrolls clear of the keyboard. Android does not (the prop is
-          // iOS-only), so what a person must see sits close under the field they type in.
-          automaticallyAdjustKeyboardInsets={!huge}
         >
-          {/* The navy scrolls with the page: at the largest text it is tall, and the field
-            below must still come into view. */}
-          <View style={styles.band}>
-            <Mark />
-            <Text style={styles.wordmark} maxFontSizeMultiplier={grows.display}>
-              D{"\u2019"}Sierra Painting
-            </Text>
-            {form.at === "field" && (
-              <Text
-                style={[styles.heading, styles.headingOnNavy]}
-                accessibilityRole="header"
-                accessibilityLabel={s.title}
-                maxFontSizeMultiplier={HEADING_GROWS}
-              >
-                {unbroken(s.title)}
-              </Text>
-            )}
-          </View>
-          <View style={styles.content} onFocus={huge ? clear : undefined}>
+          {/* The navy scrolls with the page: the field below must come into view. */}
+          {form.at === "field" ? (
+            <View
+              style={[
+                styles.band,
+                huge
+                  ? styles.bandHuge
+                  : [styles.bandTall, { maxHeight: size.bandTall - top }],
+              ]}
+            >
+              <View style={huge ? styles.bandLine : styles.bandMiddle}>
+                {layout.text === "large" && <OtherLanguage />}
+                <Mark side={layout.mark} />
+                {huge && <OtherLanguage />}
+              </View>
+              {layout.text === "default" && (
+                <View style={styles.corner}>
+                  <OtherLanguage />
+                </View>
+              )}
+              <View>
+                {!huge && <Company style={[styles.company, styles.centred]} />}
+                <Text
+                  style={[styles.heading, !huge && styles.centred]}
+                  accessibilityRole="header"
+                  accessibilityLabel={s.title}
+                  maxFontSizeMultiplier={HEADING_GROWS}
+                >
+                  {unbroken(s.title)}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.band, styles.bandBeside]}>
+              {!huge && !layout.low && <Mark side={size.markLow} />}
+              <View style={styles.fill}>
+                {!huge && !layout.low && <Company style={styles.companySmall} />}
+                <Text
+                  style={styles.heading}
+                  accessibilityRole="header"
+                  maxFontSizeMultiplier={HEADING_GROWS}
+                >
+                  {form.at === "code" ? s.codeTitle : s.demo}
+                </Text>
+              </View>
+            </View>
+          )}
+          <View
+            style={[
+              styles.content,
+              layout.low && styles.groupLow,
+              { paddingBottom: atFoot ? space[4] : room },
+            ]}
+            onFocus={clear}
+          >
             {form.at === "field" && (
               <>
-                {inPlace(withLock)}
-                <Button
-                  testID="sign-in-google"
-                  kind="secondary"
-                  label={s.google}
-                  mark={
-                    <Image
-                      source={googleG}
-                      style={styles.googleG}
-                      accessible={false}
-                      accessibilityElementsHidden
-                      importantForAccessibility="no"
-                    />
-                  }
-                  disabled={busy}
-                  onPress={() => void withSocial("google")}
-                />
-                {/* Apple's own button, in its words and drawing, as its guidelines ask. */}
-                {Platform.OS === "ios" && (
-                  <View testID="sign-in-apple" style={styles.apple}>
-                    <AppleAuthenticationButton
-                      buttonType={AppleAuthenticationButtonType.CONTINUE}
-                      buttonStyle={AppleAuthenticationButtonStyle.BLACK}
-                      cornerRadius={size.radiusPrimary}
-                      style={styles.appleButton}
-                      onPress={() => {
-                        if (!busy) void withSocial("apple");
-                      }}
-                    />
+                <View style={[styles.ways, layout.low && styles.waysLow]}>
+                  {inPlace(withLock)}
+                  <Button
+                    testID="sign-in-google"
+                    kind="secondary"
+                    label={s.google}
+                    mark={
+                      <Image
+                        source={googleG}
+                        style={styles.googleG}
+                        accessible={false}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no"
+                      />
+                    }
+                    disabled={busy}
+                    onPress={() => void withSocial("google")}
+                  />
+                  {/* Apple's own button, in its words and drawing, as its guidelines ask. */}
+                  {Platform.OS === "ios" && (
+                    <View testID="sign-in-apple" style={styles.apple}>
+                      <AppleAuthenticationButton
+                        buttonType={AppleAuthenticationButtonType.CONTINUE}
+                        buttonStyle={AppleAuthenticationButtonStyle.BLACK}
+                        cornerRadius={size.radiusPrimary}
+                        style={styles.appleButton}
+                        onPress={() => {
+                          if (!busy) void withSocial("apple");
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+                {/* At the largest text its room goes to the ways in. */}
+                {!huge && (
+                  <View style={styles.or}>
+                    <View style={styles.hair} />
+                    <Text style={text.secondary}>{s.or}</Text>
+                    <View style={styles.hair} />
                   </View>
                 )}
-                <Text style={[text.secondary, styles.or]}>{s.or}</Text>
                 {kept !== null && (
                   <>
                     <Text testID="sign-in-last" style={text.body}>
@@ -523,25 +619,18 @@ export function PhoneSignIn({
                     </Text>
                     {noteLine}
                     {inPlace(sendIt)}
-                    <TextButton
-                      testID="sign-in-different"
-                      label={s.change}
-                      disabled={busy}
-                      onPress={forget}
-                    />
                   </>
                 )}
               </>
             )}
             {form.at === "field" && kept === null && (
-              <>
-                <Text style={text.body}>{s.helper}</Text>
+              <View ref={group} collapsable={false} style={grouped}>
                 <Labelled label={s.address}>
                   <Field
                     testID="sign-in-address"
                     accessibilityLabel={s.address}
                     accessibilityLanguage={speech}
-                    style={styles.input}
+                    style={[styles.input, layout.low && styles.inputLow, edge(typed)]}
                     // No focus as the screen opens: the keyboard would cover what is above the
                     // field before it has been read, and Send under it.
                     value={typed}
@@ -556,150 +645,183 @@ export function PhoneSignIn({
                     returnKeyType="go"
                     onSubmitEditing={send}
                   />
+                  {noteLine || <Text style={text.secondary}>{s.helper}</Text>}
                 </Labelled>
-                {noteLine}
                 {inPlace(sendIt)}
-              </>
+              </View>
             )}
             {form.at === "code" && (
               <>
-                <Text
-                  style={styles.heading}
-                  accessibilityRole="header"
-                  maxFontSizeMultiplier={HEADING_GROWS}
-                >
-                  {s.codeTitle}
-                </Text>
-                <Text style={text.body}>
-                  {form.to.kind === "phone"
-                    ? s.codeTexted(shown(form.to.phone))
-                    : s.codeEmailed(form.to.email)}
-                </Text>
-                <Labelled label={s.code}>
-                  <Field
-                    testID="sign-in-code"
-                    ref={codeField}
-                    accessibilityLabel={s.code}
-                    accessibilityLanguage={speech}
-                    // The texted code is offered above the keyboard, and one tap fills it: iOS
-                    // by `oneTimeCode`, Android by `sms-otp`.
-                    style={[styles.input, styles.code]}
-                    autoFocus
-                    maxLength={SIGN_IN_CODE_LENGTH}
-                    value={code}
-                    // Never made read-only while a code is checked: a field that is loses its
-                    // focus, and the keyboard goes with it. What is typed meanwhile is ignored.
-                    onChangeText={(entered) => {
-                      if (busy) return;
-                      const digits = entered
-                        .replace(/\D/g, "")
-                        .slice(0, SIGN_IN_CODE_LENGTH);
-                      setCode(digits);
-                      // The last digit sends it: nobody types a code and then looks for a
-                      // button.
-                      if (digits.length === SIGN_IN_CODE_LENGTH) check(digits);
-                    }}
-                    keyboardType="number-pad"
-                    textContentType="oneTimeCode"
-                    autoComplete="sms-otp"
-                    returnKeyType="go"
-                    onSubmitEditing={() => check(code)}
-                  />
-                </Labelled>
-                {noteLine}
-                {said === "new_code" && note === null && (
+                {form.to.kind === "phone" ? (
+                  <Text style={text.body}>{s.codeTexted(shown(form.to.phone))}</Text>
+                ) : (
                   <Text
-                    testID="sign-in-resent"
-                    style={text.secondary}
-                    accessibilityRole="text"
+                    style={text.body}
+                    accessibilityLabel={`${s.codeEmailed} ${form.to.email}`}
                   >
-                    {s.codeResent}
+                    {`${s.codeEmailed}\n`}
+                    <Text style={text.bodyStrong}>{breakable(form.to.email)}</Text>
                   </Text>
                 )}
-                {inPlace(verify)}
-                <TextButton
-                  testID="sign-in-resend"
-                  label={waiting > 0 ? s.resendIn(waiting) : s.resend}
-                  disabled={busy || waiting > 0}
-                  onPress={() => {
-                    if (form.at === "code")
-                      void run(() => resend(provider, form, Date.now()));
-                  }}
-                />
-                <TextButton
-                  testID="sign-in-change"
-                  label={s.change}
-                  disabled={busy}
-                  onPress={back}
-                />
+                <View ref={group} collapsable={false} style={grouped}>
+                  <View style={styles.labelled}>
+                    <View style={styles.apart}>
+                      <Text style={text.label}>{s.code}</Text>
+                      {red === "verify" && (
+                        <Text style={text.secondary}>
+                          {s.digits(SIGN_IN_CODE_LENGTH)}
+                        </Text>
+                      )}
+                    </View>
+                    <Field
+                      testID="sign-in-code"
+                      ref={codeField}
+                      accessibilityLabel={s.code}
+                      accessibilityLanguage={speech}
+                      // The texted code is offered above the keyboard, and one tap fills it: iOS
+                      // by `oneTimeCode`, Android by `sms-otp`.
+                      style={[styles.input, styles.code, edge(code)]}
+                      autoFocus
+                      onFocus={() => setTyping(true)}
+                      onBlur={() => setTyping(false)}
+                      maxLength={SIGN_IN_CODE_LENGTH}
+                      value={code}
+                      // Never made read-only while a code is checked: a field that is loses its
+                      // focus, and the keyboard goes with it. What is typed meanwhile is ignored.
+                      onChangeText={(entered) => {
+                        if (busy) return;
+                        const digits = entered
+                          .replace(/\D/g, "")
+                          .slice(0, SIGN_IN_CODE_LENGTH);
+                        setCode(digits);
+                        // The last digit sends it: nobody types a code and then looks for a
+                        // button.
+                        if (digits.length === SIGN_IN_CODE_LENGTH) check(digits);
+                      }}
+                      keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
+                      returnKeyType="go"
+                      onSubmitEditing={() => check(code)}
+                    />
+                    {noteLine}
+                    {said === "new_code" && note === null && (
+                      <Text
+                        testID="sign-in-resent"
+                        style={text.secondary}
+                        accessibilityRole="text"
+                      >
+                        {s.codeResent}
+                      </Text>
+                    )}
+                  </View>
+                  {red === "verify" && inPlace(verify)}
+                </View>
+                <View style={styles.links}>
+                  {red === "verify" &&
+                    (waiting > 0 ? (
+                      <View style={styles.wait}>
+                        <Text testID="sign-in-wait" style={styles.waitWords}>
+                          {s.resendIn(waiting)}
+                        </Text>
+                      </View>
+                    ) : (
+                      <TextButton
+                        testID="sign-in-resend"
+                        label={s.resend}
+                        disabled={busy}
+                        onPress={again}
+                      />
+                    ))}
+                  <TextButton
+                    testID="sign-in-change"
+                    label={s.change}
+                    disabled={busy}
+                    onPress={back}
+                  />
+                  {troubleLink}
+                </View>
               </>
             )}
             {form.at === "demo" && (
               <>
-                <Text
-                  style={styles.heading}
-                  accessibilityRole="header"
-                  maxFontSizeMultiplier={HEADING_GROWS}
-                >
-                  {s.demo}
-                </Text>
                 <Text style={text.body}>{s.demoHelp}</Text>
-                <Labelled label={s.demoPhone}>
-                  <Field
-                    testID="sign-in-demo-phone"
-                    accessibilityLabel={s.demoPhone}
-                    accessibilityLanguage={speech}
-                    style={styles.input}
-                    value={demoPhone}
-                    onChangeText={setDemoPhone}
-                    keyboardType="phone-pad"
-                    textContentType="telephoneNumber"
-                    autoComplete="tel"
+                <View ref={group} collapsable={false} style={grouped}>
+                  <Labelled label={s.demoPhone}>
+                    <Field
+                      testID="sign-in-demo-phone"
+                      accessibilityLabel={s.demoPhone}
+                      accessibilityLanguage={speech}
+                      style={[
+                        styles.input,
+                        layout.low && styles.inputLow,
+                        edge(demoPhone),
+                      ]}
+                      value={demoPhone}
+                      onChangeText={setDemoPhone}
+                      keyboardType="phone-pad"
+                      textContentType="telephoneNumber"
+                      autoComplete="tel"
+                    />
+                  </Labelled>
+                  <Labelled label={s.demoCode}>
+                    <Field
+                      testID="sign-in-demo-code"
+                      accessibilityLabel={s.demoCode}
+                      accessibilityLanguage={speech}
+                      style={[
+                        styles.input,
+                        layout.low && styles.inputLow,
+                        note === "bad_demo" && styles.fault,
+                      ]}
+                      value={demoCode}
+                      onChangeText={setDemoCode}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      secureTextEntry
+                      returnKeyType="go"
+                      onSubmitEditing={demo}
+                    />
+                  </Labelled>
+                  {noteLine}
+                  {inPlace(submitDemo)}
+                </View>
+                <View style={styles.links}>
+                  <TextButton
+                    testID="sign-in-demo-back"
+                    label={s.back}
+                    disabled={busy}
+                    onPress={back}
                   />
-                </Labelled>
-                <Labelled label={s.demoCode}>
-                  <Field
-                    testID="sign-in-demo-code"
-                    accessibilityLabel={s.demoCode}
-                    accessibilityLanguage={speech}
-                    style={styles.input}
-                    value={demoCode}
-                    onChangeText={setDemoCode}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    secureTextEntry
-                    returnKeyType="go"
-                    onSubmitEditing={demo}
-                  />
-                </Labelled>
-                {noteLine}
-                {inPlace(submitDemo)}
-                <TextButton
-                  testID="sign-in-demo-back"
-                  label={s.back}
-                  disabled={busy}
-                  onPress={back}
-                />
+                  {troubleLink}
+                </View>
               </>
             )}
             {form.at === "field" && (
-              <TextButton
-                testID="sign-in-demo"
-                label={s.demo}
-                disabled={busy}
-                onPress={() => {
-                  setNote(null);
-                  setForm({ at: "demo" });
-                }}
-              />
+              <View style={styles.links}>
+                {kept !== null && (
+                  <TextButton
+                    testID="sign-in-different"
+                    label={s.change}
+                    disabled={busy}
+                    onPress={forget}
+                  />
+                )}
+                {/* Side by side where the two fit, else one under the other. */}
+                <View style={styles.beside}>
+                  {troubleLink}
+                  <TextButton
+                    testID="sign-in-demo"
+                    label={s.demo}
+                    disabled={busy}
+                    onPress={() => {
+                      setNote(null);
+                      setForm({ at: "demo" });
+                    }}
+                  />
+                </View>
+              </View>
             )}
-            <TextButton
-              testID="sign-in-trouble"
-              label={s.trouble}
-              disabled={false}
-              expanded={trouble}
-              onPress={() => setTrouble(!trouble)}
-            />
             {trouble && (
               <View testID="sign-in-trouble-help" style={styles.trouble}>
                 <Text style={text.secondary}>{s.troubleNoCode}</Text>
@@ -714,13 +836,53 @@ export function PhoneSignIn({
             )}
           </View>
         </ScrollView>
-        {huge && (
+        {atFoot && (
           <Foot below={below} room={room}>
             {mainButton}
           </Foot>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+// The company's name, in its own face.
+function Company({ style }: { style: StyleProp<TextStyle> }) {
+  return (
+    <Text style={style} maxFontSizeMultiplier={grows.display}>
+      D{"\u2019"}Sierra Painting
+    </Text>
+  );
+}
+
+// The way to the other language, in its own name and voice: kept on the phone as Me keeps it
+// (i18n/index.tsx), and what was typed stays.
+function OtherLanguage() {
+  const { t, language, setLanguage } = useStrings();
+  const most = useLayout().text === "default" ? LANGUAGE_GROWS : HEADING_GROWS;
+  const other = language === "en" ? "es" : "en";
+  const name = other === "en" ? t.me.english : t.me.spanish;
+  return (
+    <Press
+      testID="sign-in-language"
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityLanguage={speechLanguage(other)}
+      onPress={() => setLanguage(other)}
+      ring="white"
+      style={({ pressed }) => [styles.language, pressed && styles.languagePressed]}
+    >
+      <Ionicons
+        name="globe-outline"
+        size={icon.line}
+        color={color.onAction}
+        allowFontScaling
+        maxFontSizeMultiplier={most}
+      />
+      <Text maxFontSizeMultiplier={most} style={styles.languageName}>
+        {name}
+      </Text>
+    </Press>
   );
 }
 
@@ -760,42 +922,80 @@ function TextButton({
   );
 }
 
+// On the navy, in Bodoni Moda, which draws its own weight: one asked of it as well would be
+// faked.
+const bodoni = {
+  color: color.onAction,
+  fontFamily: "BodoniModa_700Bold",
+  fontWeight: "normal",
+} as const;
+
 const styles = StyleSheet.create({
   // The navy runs up under the clock; the page below it is the app's own.
   screen: { flex: 1, backgroundColor: color.brandNavy },
+  fill: { flex: 1 },
 
-  // Their navy, under the clock: the mark, their name and, on the first step, the heading.
-  band: {
+  // Their navy, under the clock. On the first step it takes what the page leaves it, with the
+  // mark, their name and the heading in its middle; at the largest text the mark and the
+  // language are one line over the heading. On the others the heading stands beside the mark.
+  band: { paddingHorizontal: space[4], backgroundColor: color.brandNavy },
+  bandTall: {
+    flexGrow: 1,
+    justifyContent: "center",
+    gap: space[3],
+    paddingVertical: space[1],
+  },
+  bandHuge: { gap: space[2], paddingTop: space[2], paddingBottom: space[4] },
+  bandLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginRight: -space[2],
+  },
+  bandMiddle: { alignItems: "center" },
+  bandBeside: {
+    flexDirection: "row",
     alignItems: "center",
     gap: space[3],
-    paddingVertical: space[6] * 1.5,
-    backgroundColor: color.brandNavy,
+    paddingVertical: space[4],
   },
+  corner: { position: "absolute", top: 0, right: space[2] },
+  language: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-end",
+    gap: space[2],
+    paddingHorizontal: space[2],
+    borderRadius: size.radiusCard,
+  },
+  languagePressed: { backgroundColor: color.actionPressed },
+  languageName: { ...(type.bodyStrong as TextStyle), color: color.onAction },
+  heading: {
+    ...type.signInHeading,
+    ...(Platform.OS === "android" && type.signInHeadingAndroid),
+    ...bodoni,
+  },
+  company: { ...type.company, ...bodoni },
+  companySmall: { ...type.companySmall, ...bodoni },
+  centred: { textAlign: "center" },
+
   page: { flex: 1, backgroundColor: color.brandNavyTint },
   scroll: { flexGrow: 1 },
-  content: { padding: space[4], gap: space[4], paddingBottom: space[6] * 2 },
-  heading: {
-    ...(type.title as TextStyle),
-    ...type.signInHeading,
-    color: color.brandNavy,
-    // Bodoni Moda draws its own weight: a weight asked of it as well would be faked.
-    fontFamily: "BodoniModa_700Bold",
-    fontWeight: "normal",
-  },
-  wordmark: {
-    ...(type.heading as TextStyle),
-    color: color.onAction,
-    fontFamily: "BodoniModa_700Bold",
-    fontWeight: "normal",
-    textAlign: "center",
-  },
-  headingOnNavy: {
-    color: color.onAction,
-    textAlign: "center",
-    paddingHorizontal: space[4],
+  content: { padding: space[4], gap: space[4] },
+  group: { gap: space[4] },
+  groupLow: { gap: space[3] },
+  ways: { gap: space[3] },
+  waysLow: { gap: space[2] },
+  labelled: { gap: space[2] },
+  apart: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: space[2],
   },
   input: {
-    minHeight: size.codeField,
+    minHeight: size.primary,
     paddingHorizontal: space[3],
     borderRadius: size.radiusCard,
     borderWidth: border.hairline,
@@ -804,11 +1004,25 @@ const styles = StyleSheet.create({
     color: color.ink,
     fontSize: type.code.fontSize,
   },
+  inputLow: { minHeight: size.fieldLow },
+  // What was refused is in the field.
+  fault: { borderWidth: border.focus, borderColor: color.problemInk },
   code: {
+    minHeight: size.codeField,
     letterSpacing: type.code.letterSpacing,
     textAlign: "center",
     fontVariant: ["tabular-nums"],
   },
+  // Each link has 48 points of its own, so they need no gap between them.
+  links: { marginVertical: -space[2] },
+  beside: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    columnGap: space[4],
+  },
+  wait: { minHeight: size.target, justifyContent: "center" },
+  waitWords: { ...(type.body as TextStyle), color: color.inkSecondary },
   // A word or two that reads as a link, on a 48-point target both ways: "Back" alone is
   // narrower than that.
   textButton: {
@@ -830,5 +1044,6 @@ const styles = StyleSheet.create({
   googleG: { width: icon.line, height: icon.line },
   apple: { minHeight: size.target },
   appleButton: { height: size.target, width: "100%" },
-  or: { textAlign: "center" },
+  or: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  hair: { flex: 1, height: border.hairline, backgroundColor: color.border },
 });

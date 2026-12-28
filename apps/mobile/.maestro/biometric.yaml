@@ -50,10 +50,15 @@ appId: app.jpteq.trader
     id: "tab-me"
 - scrollUntilVisible:
     element:
-      id: "biometric-me-off"
+      id: "biometric-me-on"
     centerElement: true
+# The switch's id says where it stands.
 - tapOn:
-    id: "biometric-me-off"
+    id: "biometric-me-on"
+- extendedWaitUntil:
+    visible:
+      id: "biometric-me-off"
+    timeout: 10000
 - runFlow:
     file: parts/sign-out.yaml
 - assertNotVisible:

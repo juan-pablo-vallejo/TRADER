@@ -1,10 +1,11 @@
 // A job, opened from its card on Today or from a shift on Week: its address, which opens
-// the phone's own maps, and the office's notes. Both are the last pull's, so they are there
-// with no signal.
+// the phone's own maps, the office's notes, and the way to ask it. All are the last pull's, so
+// they are there with no signal.
 import { Linking, Platform } from "react-native";
 
 import { useStrings } from "../i18n";
 import { mapsLink } from "../sync/today";
+import { AskOffice } from "./ask-office";
 import { Button, Labelled, text } from "./controls";
 import { Sheet, SheetPage } from "./sheet";
 import { Text } from "./text";
@@ -60,6 +61,7 @@ export function JobSheet({
               {job.notes ?? t.today.job.noNotes}
             </Text>
           </Labelled>
+          <AskOffice testID="job-whatsapp" label />
         </SheetPage>
       )}
     </Sheet>

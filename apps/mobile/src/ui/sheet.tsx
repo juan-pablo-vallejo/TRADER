@@ -41,6 +41,7 @@ import { border, color, icon, sheetShare, size, space, type } from "../theme";
 import { Button, text } from "./controls";
 import { Foot, useFootRoom } from "./foot";
 import { Press } from "./press";
+import { Row } from "./rows";
 import { useClearField, useEdges, useKeyboardUp } from "./scrolled";
 import { useShade } from "./shade";
 import { Text } from "./text";
@@ -110,21 +111,26 @@ export function Sheet({
   );
 }
 
-// A button that does what the sheet is for: it takes no press until the sheet, or the
-// question it answers, has stood for half a second (sheet-rules.ts, settled).
-export function SheetAct({ onPress, ...props }: ComponentProps<typeof Button>) {
+// What does what the sheet is for takes no press until the sheet, or the question it answers,
+// has stood for half a second (sheet-rules.ts, settled).
+function useSettled(act: () => void): () => void {
   const since = useRef<number | null>(null);
   useEffect(() => {
     since.current = Date.now();
   }, []);
-  return (
-    <Button
-      {...props}
-      onPress={() => {
-        if (settled(since.current, Date.now())) onPress();
-      }}
-    />
-  );
+  return () => {
+    if (settled(since.current, Date.now())) act();
+  };
+}
+export function SheetAct({ onPress, ...props }: ComponentProps<typeof Button>) {
+  return <Button {...props} onPress={useSettled(onPress)} />;
+}
+// The same as a row of a list, where the press on one is the answer.
+export function SheetRow({
+  onPress,
+  ...props
+}: ComponentProps<typeof Row> & { onPress: () => void }) {
+  return <Row {...props} onPress={useSettled(onPress)} />;
 }
 
 export type SheetForm = {

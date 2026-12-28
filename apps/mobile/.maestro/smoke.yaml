@@ -15,7 +15,7 @@ appId: app.jpteq.trader
     id: "tab-me"
 - assertVisible:
     id: "me-name"
-# A worker's name is the office's: greyed, and no Save.
+# A worker's name is the office's: over the page, and no Save.
 - assertNotVisible:
     id: "me-save"
 - takeScreenshot: me
@@ -36,11 +36,12 @@ appId: app.jpteq.trader
     id: "tab-today"
 - assertVisible:
     id: "job-list"
-# In Spanish: the long label takes a second line, and is not cut.
+# In Spanish: the long label takes a second line, and is not cut. The chosen row has the arrow
+# that opens its job.
 - tapOn:
     id: "job-row-0"
 - assertVisible:
-    id: "job-card"
+    id: "job-open"
 - takeScreenshot: today-off-es
 - tapOn:
     id: "sync-checking|sync-synced|sync-pending|sync-attention"

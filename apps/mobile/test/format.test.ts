@@ -1,7 +1,14 @@
 // How the phone writes a time of day and a day: as the office does, in both languages.
 import { describe, expect, it } from "vitest";
 
-import { dayName, dayParts, timeOfDay, wallTime } from "../src/format";
+import {
+  breakable,
+  dayName,
+  dayParts,
+  daySpan,
+  timeOfDay,
+  wallTime,
+} from "../src/format";
 import { es } from "../src/i18n/es";
 
 // Intl writes a no-break space before "PM" and inside "p. m."; compared as plain spaces.
@@ -23,6 +30,26 @@ describe("a time of day and a day on the phone", () => {
   it("splits a day into its weekday and its date, for the week's strip", () => {
     expect(dayParts("2026-12-14", "en")).toEqual({ weekday: "Mon", date: "14" });
     expect(dayParts("2026-12-20", "es")).toEqual({ weekday: "dom", date: "20" });
+  });
+});
+
+describe("an email address that must wrap", () => {
+  it("breaks after its @ and nowhere else, and reads the same", () => {
+    const shown = breakable("luis.herrera@demo.invalid");
+    expect(shown.split("\u200b")).toEqual(["luis.herrera@", "demo.invalid"]);
+    // A number has no such place.
+    expect(breakable("(401) 555-0101")).toBe("(401) 555-0101");
+  });
+});
+
+describe("a week by its first and last days", () => {
+  it("writes the month once where both share it, and one day alone as that day", () => {
+    expect(plain(daySpan("2026-12-14", "2026-12-20", "en"))).toBe("Dec 14 – 20");
+    expect(plain(daySpan("2026-12-14", "2026-12-20", "es"))).toBe("14–20 dic");
+    expect(plain(daySpan("2026-11-30", "2026-12-06", "en"))).toBe("Nov 30 – Dec 6");
+    expect(plain(daySpan("2026-11-30", "2026-12-06", "es"))).toBe("30 nov – 6 dic");
+    expect(plain(daySpan("2026-12-28", "2027-01-03", "en"))).toBe("Dec 28 – Jan 3");
+    expect(plain(daySpan("2026-11-08", "2026-11-08", "en"))).toBe("Nov 8");
   });
 });
 

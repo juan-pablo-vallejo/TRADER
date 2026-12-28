@@ -2,36 +2,39 @@
 // says how old that pull is: a schedule the office changed while this phone was offline is
 // not known here until the next one, so an old one says it may be out of date.
 //
-// The scheduled days stand in one card, today first; a shift opens the same job sheet as
-// Today. Beneath, the hours by day in another, each with a flag in words where the office may look: a closed
-// session's as the server folds them, the open one and any begun on this phone since the
-// pull counting the running clock (sync/week.ts).
-import { wallClock, whatsAppLink } from "@trader/api/contract";
+// The next shift stands whole in a card, today's until it is over, and the ones after it are
+// rows of another; each opens the same job sheet as Today. Beneath, the hours by week from
+// Monday: a closed session's as the server folds them, the open one and any begun on this
+// phone since the pull counting the running clock (sync/week.ts). A flag the office may look
+// at stands under its day in amber; that an entry was sent later asks nothing, and is grey.
+import { type PullOutput, wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { dayName, duration, wallTime } from "../../format";
+import { dayName, daySpan, duration, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { useSync } from "../../sync/provider";
 import { staleWords } from "../../sync/today";
-import { hoursByDay, nextShift, shiftDays } from "../../sync/week";
-import { color, icon, space } from "../../theme";
+import { hoursByWeek, nextShift, shiftsAhead } from "../../sync/week";
+import { color, grows, icon, size, space } from "../../theme";
 import { AgeLine } from "../../ui/age-line";
+import { AskOffice } from "../../ui/ask-office";
 import { Page, Part, Screen, text } from "../../ui/controls";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
 import { Notice } from "../../ui/notice";
 import { Card, Chevron, Row } from "../../ui/rows";
 import { useLayout } from "../../layout";
 import { Band, Fact } from "../../ui/band";
+import { ShiftCard } from "../../ui/shift-card";
 import { SyncChip } from "../../ui/sync-chip";
 import { Text } from "../../ui/text";
-import { WhatsAppButton } from "../../ui/whatsapp-button";
 
 export default function Week() {
   const { t, language } = useStrings();
-  const huge = useLayout().text === "huge";
+  const layout = useLayout();
+  const huge = layout.text === "huge";
   const { snapshot, records, refused, sync, syncing } = useSync();
   const [opened, setOpened] = useState<JobFacts | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -49,30 +52,34 @@ export default function Week() {
       ? null
       : staleWords({ pulledAt: snapshot.pulledAt, now, refused }, t);
   const at = data === null ? null : wallClock(new Date(now), data.company.timezone);
-  const today = at?.day ?? null;
-  const days = data === null || today === null ? [] : shiftDays(data, today);
-  // The band's line: the next shift from this minute, or that none is ahead. Its place is
-  // held while no pull has reached this phone.
-  const ahead = data === null || at === null ? null : nextShift(data, at);
+  const ahead = data === null || at === null ? [] : shiftsAhead(data, at);
+  const [first, ...later] = ahead;
+  const hoursOf = (shift: PullOutput["shifts"][number]) =>
+    [wallTime(shift.start, language), wallTime(shift.end, language)] as const;
+  const dayOf = (shift: PullOutput["shifts"][number]) =>
+    `${shift.workDate === at?.day ? `${t.week.today} · ` : ""}${dayName(shift.workDate, language)}`;
+  // The band's line: today's shift until it is over, then the next one, or that none is
+  // ahead. Its place is held while no pull has reached this phone.
+  const next = data === null || at === null ? null : nextShift(data, at);
   const nextLine =
     data === null || at === null
       ? null
-      : ahead === null
-        ? t.week.noNext
-        : t.week.next(
-            ahead.workDate === at.day
-              ? t.week.nextToday
-              : dayName(ahead.workDate, language),
-            wallTime(ahead.start, language),
-            ahead.job.name,
-          );
-  const hours = data === null ? [] : hoursByDay(data, records, now);
+      : first?.workDate === at.day
+        ? t.week.todayShift(...hoursOf(first))
+        : next === null
+          ? t.week.noNext
+          : t.week.next(
+              dayName(next.workDate, language),
+              wallTime(next.start, language),
+              next.job.name,
+            );
+  const weeks = data === null ? [] : hoursByWeek(data, records, now);
   const officeChat = whatsAppLink(data?.company.phone ?? null);
   const jobName = new Map<string, string>([
     ...(data?.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
     ...(data?.jobs ?? []).map((j) => [j.id, j.name] as const),
   ]);
-  // Numbered across the whole list, newest first: `hours-row-0` is the latest session.
+  // Numbered across all the weeks, newest first: `hours-row-0` is the latest day.
   let row = 0;
 
   return (
@@ -85,6 +92,12 @@ export default function Week() {
       }
     >
       <Page>
+        {/* At the largest text the band holds only its title. */}
+        {huge && nextLine !== null && (
+          <Text testID="week-next" style={text.body}>
+            {nextLine}
+          </Text>
+        )}
         <View style={styles.age}>
           <AgeLine
             name="week"
@@ -102,115 +115,137 @@ export default function Week() {
 
         {/* Each list names its span once, at its head; Week is the tab's short name. */}
         {data !== null && (
-          <Part title={t.week.shifts} rank="heading">
-            <Card>
-              {/* Nothing scheduled: the next step Today gives, who to ask and the way to
-                  ask. */}
-              {days.length === 0 && (
+          <Part title={layout.narrow ? t.week.shiftsShort : t.week.shifts} rank="heading">
+            {/* Nothing scheduled: the next step Today gives, who to ask and the way to ask. */}
+            {first === undefined && (
+              <Card>
                 <Row style={styles.lines}>
                   <Text testID="week-empty" style={text.body}>
                     {officeChat === null ? t.week.emptyNoChat : t.week.empty}
                   </Text>
-                  {officeChat !== null && (
-                    <WhatsAppButton
-                      testID="week-whatsapp-office"
-                      spoken={t.today.whatsAppSpoken}
-                      onPress={() =>
-                        void Linking.openURL(officeChat).catch(() => undefined)
-                      }
-                    />
-                  )}
+                  <AskOffice testID="week-whatsapp-office" />
                 </Row>
-              )}
-              {days.map(({ day, shifts }, d) => (
-                <View key={day} testID={`week-day-${d}`}>
-                  <Text style={[text.label, styles.day]}>
-                    {day === today ? `${t.week.today} · ` : ""}
-                    {dayName(day, language)}
-                  </Text>
-                  {shifts.map((shift, i) => (
+              </Card>
+            )}
+            {first !== undefined && (
+              <ShiftCard
+                testID="week-shift-0"
+                day={dayOf(first)}
+                shift={first}
+                onPress={() => setOpened(first.job)}
+              />
+            )}
+            {later.length > 0 && (
+              <Card>
+                {later.map((shift, i) => {
+                  const hours = t.today.shiftHours(...hoursOf(shift));
+                  return (
                     <Row
                       key={shift.id}
-                      testID={`week-shift-${d}-${i}`}
+                      testID={`week-shift-${i + 1}`}
                       accessibilityRole="button"
-                      accessibilityLabel={[
-                        shift.job.name,
-                        t.today.shiftHours(
-                          wallTime(shift.start, language),
-                          wallTime(shift.end, language),
-                        ),
-                        shift.job.address,
-                      ]
-                        .filter((part) => part !== null)
-                        .join(", ")}
+                      accessibilityLabel={[dayOf(shift), hours, shift.job.name].join(
+                        ", ",
+                      )}
                       onPress={() => setOpened(shift.job)}
                       style={styles.shift}
                     >
                       <View style={styles.fill}>
-                        <Text style={text.bodyStrong}>{shift.job.name}</Text>
-                        <Text style={[text.body, styles.figures]}>
-                          {t.today.shiftHours(
-                            wallTime(shift.start, language),
-                            wallTime(shift.end, language),
-                          )}
-                        </Text>
-                        {shift.job.address !== null && (
-                          <Text style={text.secondary}>{shift.job.address}</Text>
-                        )}
+                        <View style={styles.apart}>
+                          <Text style={text.bodyStrong}>{dayOf(shift)}</Text>
+                          <Text style={[text.said, styles.figures]}>{hours}</Text>
+                        </View>
+                        <Text style={text.secondary}>{shift.job.name}</Text>
                       </View>
                       <Chevron />
                     </Row>
-                  ))}
-                </View>
-              ))}
-            </Card>
+                  );
+                })}
+              </Card>
+            )}
           </Part>
         )}
 
         {data !== null && (
-          <Part title={t.week.hours} rank="heading">
-            {hours.length === 0 ? (
+          <Part title={layout.narrow ? t.week.hoursShort : t.week.hours} rank="heading">
+            {weeks.length === 0 && (
               <Text testID="hours-empty" style={text.body}>
                 {t.week.noHours}
               </Text>
-            ) : (
-              <Card>
-                {hours.map(({ day, workedMs, sessions }) => (
-                  <Row key={day} style={styles.lines}>
-                    {/* At the largest text the day goes above its total, with the card's
-                        width: beside it, "vie, 27 nov" breaks inside itself. */}
-                    <View style={huge ? styles.headStack : styles.dayHead}>
-                      <Text style={[text.label, !huge && styles.fill]}>
-                        {dayName(day, language)}
-                      </Text>
-                      <Text style={[text.secondary, styles.figures]}>
-                        {t.week.dayTotal(duration(workedMs))}
-                      </Text>
-                    </View>
-                    {[...sessions].reverse().map(({ session, flags }) => {
-                      const i = row;
-                      row += 1;
-                      return (
-                        <View key={session.rootEventId} testID={`hours-row-${i}`}>
-                          <View style={huge ? styles.headStack : styles.dayHead}>
-                            <Text style={[text.body, !huge && styles.fill]}>
-                              {jobName.get(session.jobId) ?? "—"}
-                            </Text>
-                            <Text style={[text.bodyStrong, styles.figures]}>
-                              {duration(session.workedMs)}
-                            </Text>
+            )}
+            {weeks.map(({ from, to, totalMs, days }, w) => (
+              <View key={to} style={[styles.week, w > 0 && styles.nextWeek]}>
+                <View style={[styles.apart, styles.weekHead]}>
+                  <Text style={text.label} accessibilityRole="header">
+                    {daySpan(from, to, language)}
+                  </Text>
+                  {totalMs === null ? (
+                    <Text testID={`hours-part-${w}`} style={text.secondary}>
+                      {t.week.partOfWeek}
+                    </Text>
+                  ) : (
+                    <Text
+                      testID={`hours-total-${w}`}
+                      style={[text.heading, styles.figures]}
+                    >
+                      {duration(totalMs)}
+                    </Text>
+                  )}
+                </View>
+                <Card>
+                  {days.map(({ day, workedMs, jobs, flags }) => {
+                    const i = row;
+                    row += 1;
+                    return (
+                      <Row key={day} testID={`hours-row-${i}`} style={styles.day}>
+                        <View style={styles.apart}>
+                          <Text style={text.bodyStrong}>{dayName(day, language)}</Text>
+                          <Text style={[text.bodyStrong, styles.figures]}>
+                            {duration(workedMs)}
+                          </Text>
+                        </View>
+                        {jobs.map((job) => (
+                          <View key={job.jobId}>
+                            <View style={!huge && styles.job}>
+                              <Text
+                                style={[
+                                  layout.narrow ? text.said : text.body,
+                                  !huge && styles.fill,
+                                ]}
+                              >
+                                {jobName.get(job.jobId) ?? "—"}
+                              </Text>
+                              {/* Of one job alone they are the day's. */}
+                              {jobs.length > 1 && (
+                                <Text style={[text.secondary, styles.figures]}>
+                                  {duration(job.workedMs)}
+                                </Text>
+                              )}
+                            </View>
+                            {job.open && (
+                              <Text style={[text.secondary, { color: color.activeInk }]}>
+                                {t.week.open}
+                              </Text>
+                            )}
                           </View>
-                          {session.endedAt === null && (
-                            <Text style={[text.secondary, { color: color.activeInk }]}>
-                              {t.week.open}
+                        ))}
+                        {flags.map((flag) =>
+                          flag === "offline" ? (
+                            <Text
+                              key={flag}
+                              testID={`hours-flag-${i}-offline`}
+                              style={text.secondary}
+                            >
+                              {t.week.flags.offline}
                             </Text>
-                          )}
-                          {flags.map((flag) => (
+                          ) : (
                             <View key={flag} style={styles.flag}>
                               <Ionicons
                                 name="flag"
                                 size={icon.small}
                                 color={color.attentionInk}
+                                allowFontScaling
+                                maxFontSizeMultiplier={grows.mark}
                               />
                               <Text
                                 testID={
@@ -225,14 +260,14 @@ export default function Week() {
                                   : t.week.flags[flag]}
                               </Text>
                             </View>
-                          ))}
-                        </View>
-                      );
-                    })}
-                  </Row>
-                ))}
-              </Card>
-            )}
+                          ),
+                        )}
+                      </Row>
+                    );
+                  })}
+                </Card>
+              </View>
+            ))}
           </Part>
         )}
       </Page>
@@ -244,12 +279,28 @@ export default function Week() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   age: { gap: space[3] },
-  // A day's own line stands on its first shift, which is pressed from under it.
-  day: { paddingTop: space[3], paddingHorizontal: space[4] },
-  shift: { paddingTop: space[1] },
   lines: { flexDirection: "column", alignItems: "stretch" },
-  dayHead: { flexDirection: "row", alignItems: "baseline", gap: space[2] },
-  headStack: { gap: space[1] },
+  shift: { paddingVertical: space[2] },
+  // Two ends of a line; where they do not fit on one, the second goes under the first.
+  apart: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: space[2],
+  },
+  week: { gap: space[2] },
+  nextWeek: { paddingTop: space[2] },
+  // Its total is in line with the days' under it.
+  weekHead: { paddingRight: space[4] },
+  day: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    justifyContent: "center",
+    gap: 0,
+    minHeight: size.row,
+  },
+  job: { flexDirection: "row", alignItems: "baseline", gap: space[2] },
   figures: { fontVariant: ["tabular-nums"] },
   flag: { flexDirection: "row", alignItems: "flex-start", gap: space[1] },
   flagText: { flex: 1, color: color.attentionInk },

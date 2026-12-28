@@ -25,7 +25,7 @@ apps/mobile/src/ui/field.tsx             sign-in-codes,add-email      all
 apps/mobile/src/ui/mark.tsx              smoke                        all
 apps/mobile/src/ui/fallback.tsx          not-found                    all
 apps/mobile/src/ui/notice.tsx            sign-in-refused,add-email,crew,admin-schedule,admin-invoices,schedule-refused,arrival-switch 26-sign-in-refused,27-add-email-refused,33-sync-refused
-apps/mobile/src/i18n/*                   smoke,sign-in-spanish        all
+apps/mobile/src/i18n/*                   smoke,sign-in-spanish,sign-in-language        all
 apps/mobile/src/format.ts                smoke,clock                  all
 
 # The app's frame, the session and the API.
@@ -45,7 +45,7 @@ apps/mobile/src/feedback.ts              clock                        -
 
 # Signing in.
 apps/mobile/src/app/sign-in.tsx          sign-in-refused,sign-in-codes,sign-in-number,sign-in-spanish,social 01-sign-in,02-sign-in-demo,03-sign-in-code
-apps/mobile/src/ui/phone-sign-in.tsx     sign-in-refused,sign-in-codes,sign-in-number,sign-in-spanish 01-sign-in,02-sign-in-demo,03-sign-in-code
+apps/mobile/src/ui/phone-sign-in.tsx     sign-in-refused,sign-in-codes,sign-in-number,sign-in-spanish,sign-in-language,biometric,biometric-largest-text 01-sign-in,02-sign-in-demo,03-sign-in-code
 apps/mobile/src/sign-in-*.ts             sign-in-refused,sign-in-codes,sign-in-number,social 01-sign-in,02-sign-in-demo,03-sign-in-code
 apps/mobile/src/app/sso-callback.tsx     social                       -
 apps/mobile/src/app/biometric-offer.tsx  biometric,biometric-key-set,biometric-largest-text 04-key-offer
@@ -53,6 +53,10 @@ apps/mobile/src/biometric*.ts            biometric,biometric-key-set,biometric-k
 
 # Today, the clock and the sync path.
 apps/mobile/src/app/(tabs)/today.tsx     clock,schedule,schedule-offered,schedule-none,schedule-refused,earlier-day,location-denied,stamps-off,arrival-offer 05-today,07-today-working,09-today-break,12-today-no-shift,29-switch-job,30-clock-out,31-today-offer
+apps/mobile/src/sync/day-entries.ts      clock,schedule-refused,earlier-day 07-today-working,09-today-break,30-clock-out,32-sync-waiting,33-sync-refused
+apps/mobile/src/ui/day-entries.tsx       clock,schedule-refused,earlier-day 07-today-working,09-today-break,30-clock-out,32-sync-waiting,33-sync-refused
+apps/mobile/src/ui/ask-office.tsx        schedule-none,schedule-refused,earlier-day 06-job-sheet,12-today-no-shift,33-sync-refused
+apps/mobile/src/ui/shift-card.tsx        schedule                     10-week
 apps/mobile/src/ui/job-sheet.tsx         clock                        06-job-sheet
 apps/mobile/src/ui/whatsapp-button.tsx   schedule-none,crew,earlier-day 12-today-no-shift,15-crew
 apps/mobile/src/ui/sync-chip.tsx         deliver,offline-capture,schedule-refused,schedule-stale-capture,schedule-stale-review,sign-in-ended 08-sync-sheet,32-sync-waiting,33-sync-refused,34-sync-paused
@@ -78,7 +82,7 @@ apps/mobile/src/ui/disclosure.tsx        arrival-switch,clock,biometric,biometri
 # Week, Me, Crew, and a screen the app does not have.
 apps/mobile/src/app/(tabs)/week.tsx      schedule,schedule-none       10-week
 apps/mobile/src/app/(tabs)/me.tsx        add-email,biometric,sign-in-spanish,arrival-switch,sign-in-ended 11-me,13-add-email,18-me-admin,43-me-arrival,45-me-arrival-on
-apps/mobile/src/ui/add-email.tsx         add-email                    13-add-email
+apps/mobile/src/ui/add-email.tsx         add-email                    13-add-email,27-add-email-refused
 apps/mobile/src/ui/admin-today.tsx       crew,admin-schedule          14-admin-today,24-admin-today-offline
 apps/mobile/src/app/(tabs)/crew.tsx      crew                         15-crew,16-crew-person,17-crew-add,23-crew-move,25-crew-offline
 apps/mobile/src/admin/invoices.ts        admin-invoices               38-invoices,40-invoices-list,41-invoice,42-invoice-pay
@@ -87,7 +91,7 @@ apps/mobile/src/app/(tabs)/schedule.tsx  admin-schedule               35-schedul
 apps/mobile/src/app/(tabs)/invoices/*    admin-invoices,admin-schedule 38-invoices,40-invoices-list,41-invoice,42-invoice-pay
 apps/mobile/src/ui/invoice-status.tsx    admin-invoices               40-invoices-list,41-invoice
 apps/mobile/src/ui/add-shift.tsx         crew,admin-schedule          17-crew-add,37-schedule-add
-apps/mobile/src/ui/choice.tsx            crew,admin-schedule,admin-invoices 15-crew,17-crew-add,23-crew-move,35-schedule,36-schedule-shift,37-schedule-add,40-invoices-list,41-invoice,42-invoice-pay
+apps/mobile/src/ui/choice.tsx            clock,crew,admin-schedule,admin-invoices 15-crew,17-crew-add,23-crew-move,35-schedule,36-schedule-shift,37-schedule-add,40-invoices-list,41-invoice,42-invoice-pay
 apps/mobile/src/ui/admin-band.tsx        crew,admin-schedule,admin-invoices 14-admin-today,15-crew,24-admin-today-offline,25-crew-offline,35-schedule,39-schedule-offline,40-invoices-list
 apps/mobile/src/ui/age-line.tsx          schedule,crew,admin-schedule,admin-invoices 10-week,14-admin-today,15-crew,25-crew-offline,35-schedule,39-schedule-offline,40-invoices-list
 apps/mobile/src/ui/kept-offline.tsx      crew,admin-schedule,admin-invoices,admin-sign-in-ended 24-admin-today-offline,25-crew-offline,39-schedule-offline

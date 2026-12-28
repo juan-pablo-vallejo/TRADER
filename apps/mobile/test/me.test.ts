@@ -1,10 +1,11 @@
 // Me (src/me.ts): the contact phone, fetched again on focus and on return to the app until
-// the server has answered once; and the two pairs, each with one side selected.
+// the server has answered once; the language's two sides, one of them selected; and the lines
+// of how the person signs in.
 import { describe, expect, it } from "vitest";
 
 import { shownSignInPhone } from "@trader/api/contract";
 
-import { contactLoader, mePairs, signInRows, type ContactLoad } from "../src/me";
+import { contactLoader, languagePair, signInRows, type ContactLoad } from "../src/me";
 
 const LUIS = {
   name: "Luis Herrera",
@@ -54,20 +55,13 @@ describe("the contact phone", () => {
   });
 });
 
-describe("Me's pairs", () => {
-  const selected = (pair: readonly { value: string; selected: boolean }[] | null) =>
-    pair?.filter((side) => side.selected).map((side) => side.value);
-
-  it("carry a selected state on the side chosen, and on that side alone", () => {
-    const pairs = mePairs({ language: "es", key: "off" });
-    expect(selected(pairs.language)).toEqual(["es"]);
-    expect(selected(pairs.key)).toEqual(["off"]);
-    expect(pairs.language.map((side) => side.value)).toEqual(["en", "es"]);
-  });
-
-  it("leave out a key no phone can hold", () => {
-    const pairs = mePairs({ language: "en", key: "absent" });
-    expect(pairs.key).toBeNull();
+describe("the language on Me", () => {
+  it("carries a selected state on the side chosen, and on that side alone", () => {
+    expect(languagePair("es")).toEqual([
+      { value: "en", selected: false },
+      { value: "es", selected: true },
+    ]);
+    expect(languagePair("en").map((side) => side.selected)).toEqual([true, false]);
   });
 });
 

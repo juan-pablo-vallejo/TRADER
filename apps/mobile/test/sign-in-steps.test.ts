@@ -5,10 +5,12 @@ import { describe, expect, it } from "vitest";
 import {
   demoDoor,
   FIELD,
+  fieldAtFault,
   keepsKeyboard,
   keptFrom,
   keptOf,
   mainWay,
+  redButton,
   resend,
   secondsLeft,
   sendCode,
@@ -17,6 +19,7 @@ import {
   type SocialAnswer,
   type Answer,
   type Form,
+  type Note,
   type Provider,
 } from "../src/sign-in-steps";
 
@@ -245,6 +248,72 @@ describe("the screen's main button", () => {
   it("is the phone's own lock where it holds a key, else the code", () => {
     expect(mainWay(true)).toBe("key");
     expect(mainWay(false)).toBe("code");
+  });
+});
+
+// Every refusal there is: a new one has to be answered here too.
+const NOTES = Object.keys({
+  unknown: 0,
+  apple_unknown: 0,
+  key_gone: 0,
+  wrong_code: 0,
+  expired_code: 0,
+  too_many: 0,
+  locked: 0,
+  failed: 0,
+  bad_address: 0,
+  bad_demo: 0,
+} satisfies Record<Note, 0>) as Note[];
+
+describe("the one red button", () => {
+  const red = (form: Form, at: Partial<Parameters<typeof redButton>[1]> = {}) =>
+    redButton(form, { keyReady: false, note: null, typing: false, ...at });
+
+  it("is the phone's lock on the first step where it holds a key, else the code's", () => {
+    for (const note of [null, ...NOTES]) {
+      expect([note, red(FIELD, { keyReady: true, note })]).toEqual([note, "key"]);
+      expect([note, red(FIELD, { note })]).toEqual([note, "send"]);
+    }
+  });
+
+  it("is Sign in on the code page, but Send another code once the code has expired", () => {
+    for (const note of [null, ...NOTES])
+      expect([note, red(AT_CODE, { note })]).toEqual([
+        note,
+        note === "expired_code" ? "resend" : "verify",
+      ]);
+  });
+
+  it("is Sign in again as the field is touched, whatever was refused", () => {
+    for (const note of [null, ...NOTES])
+      expect([note, red(AT_CODE, { note, typing: true })]).toEqual([note, "verify"]);
+  });
+
+  it("is the Demo door's own on its step", () => {
+    for (const note of [null, ...NOTES])
+      expect([note, red({ at: "demo" }, { note, keyReady: true })]).toEqual([
+        note,
+        "demo",
+      ]);
+  });
+});
+
+describe("a refused field's edge", () => {
+  it("says what is wrong in it, and nothing of what no typing put right", () => {
+    expect(NOTES.filter((note) => fieldAtFault(note, "typed"))).toEqual([
+      "unknown",
+      "wrong_code",
+      "expired_code",
+      "bad_address",
+      "bad_demo",
+    ]);
+    expect(fieldAtFault(null, "typed")).toBe(false);
+  });
+
+  it("stays quiet on an empty field when Google's account is the unknown one", () => {
+    expect(fieldAtFault("unknown", " ")).toBe(false);
+    // Sent with nothing typed, the field is what is wrong.
+    expect(fieldAtFault("bad_address", "")).toBe(true);
   });
 });
 

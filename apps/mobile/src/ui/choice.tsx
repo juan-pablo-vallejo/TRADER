@@ -12,6 +12,20 @@ import { text } from "./controls";
 import { Press } from "./press";
 import { Text } from "./text";
 
+// The mark of one of a few, chosen or not. It grows with the words beside it, as far as they
+// do, so it is never higher than their first line.
+export function ChoiceMark({ chosen }: { chosen: boolean }) {
+  return (
+    <Ionicons
+      name={chosen ? "radio-button-on" : "radio-button-off"}
+      size={icon.row}
+      color={chosen ? color.action : color.controlBorder}
+      allowFontScaling
+      maxFontSizeMultiplier={grows.body}
+    />
+  );
+}
+
 // One of a few: a row that is chosen or not, as a radio button reads.
 export function Choice({
   label,
@@ -34,11 +48,7 @@ export function Choice({
       onPress={onPress}
       style={[styles.choice, chosen && styles.chosen]}
     >
-      <Ionicons
-        name={chosen ? "radio-button-on" : "radio-button-off"}
-        size={icon.row}
-        color={chosen ? color.action : color.controlBorder}
-      />
+      <ChoiceMark chosen={chosen} />
       <Text style={[text.body, styles.fill]}>{label}</Text>
     </Press>
   );

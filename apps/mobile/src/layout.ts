@@ -51,6 +51,13 @@ export const bandShut = (
   return shut || at >= Math.max(space[4] + size.row, page.over);
 };
 
+// The room left over a list so that its first row is not cut through where the view ends, over
+// a foot that stands still (ui/day-entries.tsx): none where its heading and that row stand
+// whole in the view, or begin under its edge already; else what moves them under the edge,
+// where the page scrolls to them.
+export const underEdge = (list: { y: number; first: number }, view: number): number =>
+  list.y >= view || list.y + list.first <= view ? 0 : view - list.y;
+
 // Whether something of a scrolling view is hidden over its top and under its foot
 // (ui/foot.tsx). A point is no difference: the phones round to parts of one. Before the view
 // has been laid out nothing is said to be hidden.
@@ -76,6 +83,16 @@ export const clearOffset = (
   return at.offset > highest ? highest : Math.min(lowest, highest);
 };
 
+// A low screen, an iPhone SE's: sign-in stands closer there, so that every button is in view.
+export const low = (height: number): boolean => height < 700;
+
+// D'Sierra's mark over sign-in's title: whole where the phone has the room.
+export const markSize = (width: number, height: number, text: TextClass): number => {
+  if (text === "huge") return size.markSmall;
+  if (low(height)) return size.markLow;
+  return widthClass(width) === "compact" ? size.markSmall : size.mark;
+};
+
 // The sign on a page that asks for a permission (ui/band.tsx), by the free height over the
 // title: whole, smaller, or none where it would crowd the words.
 export const signSize = (free: number): number | null =>
@@ -88,15 +105,19 @@ export const signSize = (free: number): number | null =>
 export function useLayout(): {
   width: WidthClass;
   narrow: boolean;
+  low: boolean;
   text: TextClass;
   ageLines: 0 | 1 | 2;
+  mark: number;
 } {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   return {
     width: widthClass(width),
     narrow: narrow(width),
+    low: low(height),
     text: textClass(fontScale),
     ageLines: ageLines(width, fontScale),
+    mark: markSize(width, height, textClass(fontScale)),
   };
 }
 

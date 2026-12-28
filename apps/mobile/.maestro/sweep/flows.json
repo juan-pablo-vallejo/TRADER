@@ -13,6 +13,7 @@
     "shift-sheet": "shift-close",
     "pay-sheet": "pay-close",
     "email-sheet": "email-close",
+    "add-email-sheet": "add-email-close",
     "location-page": "location-page-not-now"
   },
   "flows": [
@@ -240,10 +241,12 @@
       "steps": [
         {
           "step": "13-add-email",
-          "signsIn": "NUMBER"
+          "signsIn": "NUMBER",
+          "leaves": "add-email-sheet"
         },
         {
-          "step": "27-add-email-refused"
+          "step": "27-add-email-refused",
+          "leaves": "add-email-sheet"
         },
         {
           "step": "26-sign-in-refused"

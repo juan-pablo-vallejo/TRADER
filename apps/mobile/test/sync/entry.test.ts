@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "../../src/i18n/en";
 import { es } from "../../src/i18n/es";
 import type { ClockState } from "../../src/sync/clock";
+import type { EntryState } from "../../src/sync/day-entries";
 import { entryNote, entryWhen, whyRefused } from "../../src/sync/entry";
 import type { OutboxRecord, Standing } from "../../src/sync/types";
 
@@ -114,8 +115,8 @@ describe("why an entry was refused", () => {
       for (const code of CODES) {
         for (const type of TYPES) {
           for (const clock of CLOCKS) {
-            const said = entryNote(entry("rejected", code, type), false, clock, t) ?? "";
-            if (said.includes(code) || !said.startsWith(`${t.refused} `)) {
+            const said = whyRefused(entry("rejected", code, type), clock, t);
+            if (said.includes(code) || said === "") {
               bare.push(`${language} ${code}`);
             }
           }
@@ -136,7 +137,7 @@ describe("why an entry was refused", () => {
       for (const code of [...CODES, "a_code_of_a_newer_server"]) {
         for (const type of TYPES) {
           for (const clock of CLOCKS) {
-            const said = entryNote(entry("rejected", code, type), false, clock, t) ?? "";
+            const said = whyRefused(entry("rejected", code, type), clock, t);
             if (!said.includes("WhatsApp")) without.push(`${language} ${code}`);
           }
         }
@@ -154,7 +155,7 @@ describe("why an entry was refused", () => {
       ended: clockOn("working"),
     };
     const said = (type: Type, t: typeof en.entry) =>
-      entryNote(entry("rejected", "time_in_future", type), false, before[type], t);
+      whyRefused(entry("rejected", "time_in_future", type), before[type], t);
     expect(said("started", en.entry)).toContain(
       "Set the time automatically, then clock in again.",
     );
@@ -202,8 +203,7 @@ describe("why an entry was refused", () => {
   });
 
   it("gives a code this build has no words for as it is, for the office", () => {
-    const said = (code: string) =>
-      entryNote(entry("rejected", code), false, OFF, en.entry);
+    const said = (code: string) => whyRefused(entry("rejected", code), OFF, en.entry);
     expect(said("a_code_of_a_newer_server")).toContain(
       "Tell them: a_code_of_a_newer_server.",
     );
@@ -212,10 +212,20 @@ describe("why an entry was refused", () => {
   });
 });
 
-describe("what is said of an entry not refused", () => {
-  it("is where it waits, and nothing once the server has it", () => {
-    expect(entryNote(entry("pending"), false, OFF, en.entry)).toBe(en.entry.unsent);
-    expect(entryNote(entry("syncing"), true, OFF, en.entry)).toBe(en.entry.unsentHeld);
-    expect(entryNote(entry("settled"), false, OFF, en.entry)).toBeNull();
+describe("what is said under an entry, beside where it stands", () => {
+  const note = (record: OutboxRecord, state: EntryState, held = false) =>
+    entryNote(record, state, held, OFF, en.entry);
+
+  it("is why it was refused, whatever holds the others", () => {
+    const refused = entry("rejected", "not_scheduled");
+    for (const held of [false, true])
+      expect(note(refused, "refused", held)).toBe(whyRefused(refused, OFF, en.entry));
+  });
+
+  it("is when it will be sent, while only a connection is missing", () => {
+    expect(note(entry("pending"), "saved")).toBe(en.entry.unsent);
+    expect(note(entry("pending"), "saved", true)).toBeNull();
+    expect(note(entry("syncing"), "sending")).toBeNull();
+    expect(note(entry("settled"), "sent")).toBeNull();
   });
 });

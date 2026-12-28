@@ -123,7 +123,7 @@ sql "update companies set phone = '(401) 555-0142';
      update jobs set notes = 'Gate code 4411. Park on the street.';"
 api_up
 
-if want sign-in-refused sign-in-codes sign-in-spanish smoke not-found; then
+if want sign-in-refused sign-in-codes sign-in-spanish sign-in-language smoke not-found; then
 set +e
 (
 set -e
@@ -134,9 +134,10 @@ expect "an address no company has added bound nobody" \
   "select count(*) from users where identity_subject like 'dev:nobody%' or identity_subject = 'dev:+14015550199'" 0
 flow sign-in-codes fresh allow $LUIS
 flow sign-in-spanish fresh allow $LUIS
+flow sign-in-language fresh allow $LUIS
 
 )
-section_done $? "sign-in-refused sign-in-codes sign-in-spanish smoke not-found"
+section_done $? "sign-in-refused sign-in-codes sign-in-spanish sign-in-language smoke not-found"
 set -e
 fi
 if want smoke not-found; then

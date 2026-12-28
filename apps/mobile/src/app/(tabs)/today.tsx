@@ -1,53 +1,62 @@
 // Today: the clock, around one button. What it shows comes from the phone's own store (the
 // last pull and the entries captured since), so it opens and works with no signal. A tap
 // writes to the store and returns; sending is the sync layer's. The server decides what
-// counts: of the entries it refused, the newest nobody has answered is said here with its
-// reason, and opens the chip's list of them all. A tap on a notification's offer
-// (arrival.tsx) lands here answered as a tap on the button is. Clock out asks once; nothing
-// else asks. The timer is spoken as hours and minutes, and its size grows with the phone's
-// text only as far as the screen's width.
+// counts: of the entries it refused, the newest nobody has answered is said here first, with
+// its reason and the way to the office. Under the job stand the day's entries, each with
+// where it stands (sync/day-entries.ts). A tap on a notification's offer (arrival.tsx) lands
+// here answered as a tap on the button is. Clock out asks once; nothing else asks. The timer
+// is spoken as hours and minutes, and its size grows with the phone's text only as far as the
+// screen's width.
 import { wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, StyleSheet, type TextStyle, View } from "react-native";
+import { StyleSheet, type TextStyle, View } from "react-native";
 
 import { useArrival } from "../../arrival";
-import { announce, felt } from "../../feedback";
-import { duration, wallTime } from "../../format";
+import { announce, felt, useScreenReader } from "../../feedback";
+import { dayName, duration, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { lastReading } from "../../location";
 import type { Captured } from "../../sync/capture";
 import { offerAt, type Tap } from "../../sync/clock";
-import { entryWhen, whyRefused } from "../../sync/entry";
+import { clockEntry, dayEntries, entryState } from "../../sync/day-entries";
+import { whyRefused } from "../../sync/entry";
 import { useSync } from "../../sync/provider";
 import {
+  type Asking,
+  askStands,
   clockWords,
+  dayHours,
   jobOffered,
   jobsToStart,
   noShiftWords,
   nothingLoaded,
   oneTapSwitch,
+  sendingNow,
   sessionWorkedMs,
   spokenTimer,
   tapHold,
   timer,
   unanswered,
-  workedOn,
 } from "../../sync/today";
-import { color, icon, size, space, type } from "../../theme";
+import { tomorrowShift } from "../../sync/week";
+import { border, color, icon, size, space, type } from "../../theme";
 import { useLayout } from "../../layout";
 import { AdminToday } from "../../ui/admin-today";
+import { AskOffice } from "../../ui/ask-office";
 import { Band, Fact } from "../../ui/band";
-import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
+import { ChoiceMark } from "../../ui/choice";
+import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
+import { DayEntries, EntryRow } from "../../ui/day-entries";
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
 import { Notice } from "../../ui/notice";
+import { Press } from "../../ui/press";
 import { Card, Chevron, Row } from "../../ui/rows";
-import { Sheet, SheetAct, SheetPage } from "../../ui/sheet";
+import { Sheet, SheetAct, SheetPage, SheetRow } from "../../ui/sheet";
+import { ShiftCard } from "../../ui/shift-card";
 import { SignInAgain } from "../../ui/sign-in-again";
 import { SyncChip } from "../../ui/sync-chip";
-import { Press } from "../../ui/press";
 import { Text } from "../../ui/text";
-import { WhatsAppButton } from "../../ui/whatsapp-button";
 
 // How long the check mark stays after a tap was saved.
 const CAPTURED_MS = 1600;
@@ -58,13 +67,19 @@ export default function Today() {
   const { t, language } = useStrings();
   // At the largest text the clock leaves the band for the page, and so do the foot's buttons
   // but the main one (layout.ts).
-  const huge = useLayout().text === "huge";
-  const { snapshot, records, clock, last, refused, tap, sync } = useSync();
+  const layout = useLayout();
+  const huge = layout.text === "huge";
+  const reader = useScreenReader();
+  const { snapshot, records, clock, last, where, syncing, refused, tap, sync } =
+    useSync();
   const [picked, setPicked] = useState<string | null>(null);
-  const [asking, setAsking] = useState<"clock-out" | "switch" | null>(null);
+  const [asking, setAsking] = useState<Asking>(null);
+  // Clocked out from the notification while a sheet asks: the sheet goes, for good.
+  const asks = askStands(asking, clock.status);
+  if (asks !== asking) setAsking(asks);
   const [opened, setOpened] = useState<string | null>(null);
-  // The chip's sheet, which the line on a refused entry opens too.
-  const [listed, setListed] = useState(false);
+  // Whether the entry the clock's line is about stands whole in the page as it opens.
+  const [aboutWhole, setAboutWhole] = useState(true);
   const [captured, setCaptured] = useState(false);
   // A tap the store would not write: said until the next tap.
   const [notSaved, setNotSaved] = useState(false);
@@ -221,8 +236,6 @@ export default function Today() {
     offer !== null ? (target === null ? [] : [target]) : choices.map((job) => job.id);
   const switchOne = oneTapSwitch(switchTo, offer !== null);
 
-  // The day's hours count the running clock from the same marks as the timer (today.ts).
-  const workedToday = workedOn(data, records, at.day, now);
   const session = sessionWorkedMs(data, records, clock, now);
   // What is said of a clock that is on, its running break and an earlier day's included.
   const words =
@@ -247,34 +260,48 @@ export default function Today() {
   // offer is confirmed by a face or a finger, and is never held (arrival.tsx).
   const press = (act: () => void) => () => hold.press(act);
 
-  // The card's job: the one the clock is on; else the one a start would go to.
-  const cardJob = current ?? target;
+  // The card's job: the one the clock is on; else, under the schedule, the one a start would go
+  // to. Without the schedule that one is chosen in the list, which says it.
+  const cardJob = current ?? (offer === null ? null : target);
   const card = cardJob === null ? null : (facts.get(cardJob) ?? null);
   const shift =
     offer?.kind === "eligible" && offer.shift.job.id === cardJob ? offer.shift : null;
-  // The way to the office, where it has set a number: under a sentence that names WhatsApp the
-  // logo alone, under any other its words too.
-  const officeChat = whatsAppLink(data.company.phone);
-  const askOffice = (testID: string, label: boolean) =>
-    officeChat !== null && (
-      <WhatsAppButton
-        testID={testID}
-        label={label}
-        spoken={t.today.whatsAppSpoken}
-        onPress={() => void Linking.openURL(officeChat).catch(() => undefined)}
-      />
-    );
+  const shiftHours =
+    shift === null || clock.status !== "off"
+      ? null
+      : t.today.shiftHours(
+          wallTime(shift.start, language),
+          wallTime(shift.end, language),
+        );
   const spoken = spokenTimer(session);
   // What is said in place of a clock-in, where the schedule gives none.
   const noShift =
     offer !== null && offer.kind !== "eligible" && clock.status === "off"
       ? noShiftWords(offer, { pulledAt: snapshot.pulledAt, now, refused }, language, t)
       : null;
+  // No shift left today, and with the schedule off no job open: nothing to clock in to.
+  const nothing = noShift !== null || (offer === null && jobs.length === 0);
+  const tomorrow =
+    noShift === null ? null : tomorrowShift(data, at, clock.status === "off");
   const sheetJob = opened === null ? null : (facts.get(opened) ?? null);
   const refusal = unanswered(data, records);
-  // As the list writes it, less the job.
-  const refusedWhen = refusal === null ? [] : entryWhen(refusal, zone, language, t.entry);
-  const refusedWhy = refusal === null ? "" : whyRefused(refusal, clock, t.entry);
+  // The day's entries, but the one that stands over them with its reason.
+  const entries = dayEntries({
+    data,
+    records,
+    clock,
+    now,
+    sending: sendingNow(syncing, where.held),
+  }).filter((entry) => entry.id !== refusal?.id);
+  const about = clockEntry(entries, clock);
+  // The day's hours, where they say more than the timer (today.ts).
+  const hours = dayHours(data, records, at.day, now);
+  // The entry says when the clock began. The clock's line says it too where that entry is not
+  // whole in the page's first view.
+  const since =
+    huge || refusal !== null || about === null || !aboutWhole
+      ? (words?.since ?? null)
+      : null;
 
   // The clock's state and its timer, on the navy band.
   const clockPart = (onNavy: boolean) =>
@@ -304,62 +331,72 @@ export default function Today() {
           >
             {clock.status === "paused" ? t.today.onBreak : t.today.onTheClock}
           </Text>
-          {words !== null && words.since !== null && (
+          {since !== null && (
             <Text
               testID="clock-since"
               style={[text.secondary, onNavy && styles.onNavySoft]}
             >
-              {words.since}
+              {since}
             </Text>
           )}
         </View>
-        <Text
-          testID="clock-timer"
-          accessibilityRole="timer"
-          accessibilityLabel={t.today.timerSpoken(spoken.hours, spoken.minutes)}
-          // At the phone's largest text "10:00:00" at 56 pt grown with it would run past
-          // the screen: it grows a quarter at most, and shrinks to its one line.
-          maxFontSizeMultiplier={TIMER_GROWS}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={[
-            styles.timer,
-            clock.status === "paused" && styles.timerPaused,
-            onNavy && styles.onNavy,
-          ]}
-        >
-          {timer(session)}
-        </Text>
+        <View style={styles.timerLine}>
+          <Text
+            testID="clock-timer"
+            accessibilityRole="timer"
+            accessibilityLabel={t.today.timerSpoken(spoken.hours, spoken.minutes)}
+            // At the phone's largest text "10:00:00" at 56 pt grown with it would run past
+            // the screen: it grows a quarter at most, and shrinks to its one line.
+            maxFontSizeMultiplier={TIMER_GROWS}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[
+              styles.timer,
+              onNavy && styles.onNavy,
+              clock.status === "paused" &&
+                (onNavy ? styles.onNavySoft : styles.timerPaused),
+            ]}
+          >
+            {timer(session)}
+          </Text>
+          {/* It stands still: these are the hours before the break. Beside it on two lines,
+              under it on a small phone and at a larger text. */}
+          {clock.status === "paused" && (
+            <Text
+              style={[
+                text.secondary,
+                onNavy && styles.onNavySoft,
+                layout.text === "default" && !layout.narrow && styles.besideTimer,
+              ]}
+            >
+              {t.today.beforeBreak}
+            </Text>
+          )}
+        </View>
       </>
     );
 
-  // Under the band: the clock's state at the largest text, the day's hours, and the mark
-  // after a tap. The mark looks as the chip's Saved on phone does, never as Sent: a tap is
-  // saved on this phone, and sending is the chip's to say.
-  const statusPart = (
+  // The mark after a tap. It looks as the chip's Saved on phone does, never as Sent: a tap is
+  // saved on this phone, and sending is the chip's to say. It stands for its moment where the
+  // day's hours do, so the entries under it hold still; at the largest text, under the clock.
+  const savedMark = captured && (
+    <View
+      testID="capture-saved"
+      accessibilityLabel={t.today.captured}
+      style={styles.statusLine}
+    >
+      <Ionicons name="phone-portrait-outline" size={icon.line} color={color.neutralInk} />
+      <Text style={[text.secondary, { color: color.neutralInk }]}>
+        {t.today.captured}
+      </Text>
+    </View>
+  );
+
+  // Under the band: the clock's state at the largest text, and what a tap could not do.
+  const statusPart = (huge || notSaved || nothingWhy !== null) && (
     <View style={styles.status}>
       {huge && clockPart(false)}
-      <View style={styles.statusLine}>
-        <Text testID="today-hours" style={text.secondary}>
-          {t.today.hoursToday(duration(workedToday))}
-        </Text>
-        {captured && (
-          <View
-            testID="capture-saved"
-            accessibilityLabel={t.today.captured}
-            style={styles.statusLine}
-          >
-            <Ionicons
-              name="phone-portrait-outline"
-              size={icon.line}
-              color={color.neutralInk}
-            />
-            <Text style={[text.secondary, { color: color.neutralInk }]}>
-              {t.today.captured}
-            </Text>
-          </View>
-        )}
-      </View>
+      {huge && savedMark}
       {notSaved && (
         <Notice testID="capture-not-saved" accessibilityRole="alert">
           {t.today.notSaved}
@@ -374,9 +411,10 @@ export default function Today() {
   );
 
   // The foot of the screen: its one main button, lowest, and over it what else can be done or
-  // why the button cannot. At the largest text the button alone stands at the foot, and the
-  // rest follows the job on the page.
-  const toClockIn = clock.status === "off" && noShift === null;
+  // why the button cannot. With nothing to clock in to it is the way to the office. At the
+  // largest text the main button alone stands at the foot, and the rest follows the job on the
+  // page.
+  const toClockIn = clock.status === "off" && !nothing;
   const main = toClockIn ? (
     <Button
       testID="clock-in"
@@ -391,7 +429,11 @@ export default function Today() {
         if (target !== null) void capture({ action: "start", jobId: target });
       })}
     />
-  ) : clock.status === "off" ? null : (
+  ) : clock.status === "off" ? (
+    whatsAppLink(data.company.phone) === null ? null : (
+      <AskOffice testID="whatsapp-office" label />
+    )
+  ) : (
     <Button
       testID="clock-out"
       label={earlier === null ? t.today.clockOut : t.today.clockOutNow}
@@ -407,44 +449,20 @@ export default function Today() {
         </Text>
       )}
       {/* A disabled button says why: no job is chosen yet. */}
-      {toClockIn && target === null && jobs.length > 0 && (
+      {toClockIn && target === null && (
         <Text testID="clock-in-why" style={[text.secondary, !huge && styles.why]}>
           {t.today.pickToClockIn}
         </Text>
       )}
-      {noShift !== null && askOffice("whatsapp-office", false)}
       {/* On the clock or on a break, Clock out keeps its place and its look. Above it the
-          break's button changes, Start break to End break, beside Switch job while
-          working. */}
+          break's button changes, Start break to End break. */}
       {clock.status === "working" && (
-        <Pair choice={false}>
-          <Side>
-            <Button
-              testID="clock-pause"
-              kind="secondary"
-              label={t.today.pause}
-              onPress={press(() => void capture({ action: "pause" }))}
-            />
-          </Side>
-          {switchTo.length > 0 && (
-            <Side>
-              <Button
-                testID="clock-switch"
-                kind="secondary"
-                label={
-                  switchOne === null
-                    ? t.today.switchJob
-                    : t.today.switchTo(nameOf(switchOne))
-                }
-                onPress={press(() =>
-                  switchOne === null
-                    ? setAsking("switch")
-                    : void capture({ action: "switch", jobId: switchOne }),
-                )}
-              />
-            </Side>
-          )}
-        </Pair>
+        <Button
+          testID="clock-pause"
+          kind="secondary"
+          label={t.today.pause}
+          onPress={press(() => void capture({ action: "pause" }))}
+        />
       )}
       {clock.status === "paused" && (
         <Button
@@ -456,49 +474,79 @@ export default function Today() {
       )}
     </>
   );
-  // No shift and no way to write to the office: nothing stands there.
-  const none = main === null && officeChat === null;
-  const foot = huge ? (
-    main
-  ) : none ? null : (
+  // Nothing to clock in to and no way to write to the office: nothing stands there.
+  const foot =
+    huge || main === null ? (
+      main
+    ) : (
+      <>
+        {rest}
+        {main}
+      </>
+    );
+  // Another job to go to while working: in the job's card, under what opens it. One is named,
+  // and the press makes the switch; of several, the press asks which.
+  const swap = <Ionicons name="swap-horizontal" size={icon.line} color={color.action} />;
+  const mayGo = clock.status === "working" && switchTo.length > 0;
+
+  // The entries, and for a screen reader the foot's buttons right over them: it reads a page
+  // from its top down, and a day's list would stand between the clock and its buttons.
+  const list = (
     <>
-      {rest}
-      {main}
+      {reader && foot !== null && <View style={styles.list}>{foot}</View>}
+      {entries.length > 0 && (
+        <DayEntries
+          entries={entries}
+          zone={zone}
+          today={at.day}
+          jobName={nameOf}
+          end={
+            (!huge && savedMark) ||
+            (hours !== null && (
+              <Text testID="today-hours" style={text.secondary}>
+                {t.today.hoursToday(duration(hours))}
+              </Text>
+            ))
+          }
+          about={about?.id ?? null}
+          onAbout={setAboutWhole}
+        />
+      )}
     </>
   );
 
   // An admin's Today is the office's at a glance: what needs attention, never a clock-in.
-  if (data?.me.role === "admin") return <AdminToday />;
+  if (data.me.role === "admin") return <AdminToday />;
 
   return (
     <Screen
       testID="today"
       band={
-        <Band
-          title={t.today.title}
-          beside={<SyncChip sheet={{ open: listed, setOpen: setListed }} />}
-        >
+        <Band title={t.today.title} beside={<SyncChip />}>
           <View>{clockPart(true)}</View>
         </Band>
       }
-      foot={foot}
+      foot={reader ? null : foot}
     >
       <Page>
         {refusal !== null && (
-          <Press
-            testID="today-refused"
-            accessibilityRole="button"
-            accessibilityLabel={`${refusedWhen.join(", ")}: ${refusedWhy}`}
-            onPress={() => setListed(true)}
-            style={[styles.said, styles.refused]}
-          >
-            <Ionicons name="alert-circle" size={icon.line} color={color.problemInk} />
-            <View style={styles.fill}>
-              <Text style={text.bodyStrong}>{refusedWhen.join(" · ")}</Text>
-              <Text style={text.said}>{refusedWhy}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={icon.line} color={color.problemInk} />
-          </Press>
+          <Card>
+            <EntryRow
+              testID="today-refused"
+              entry={{
+                type: refusal.payload.type,
+                at: refusal.payload.clientTimestamp,
+                day: wallClock(refusal.payload.clientTimestamp, zone).day,
+                state: entryState(refusal, false),
+              }}
+              zone={zone}
+              day="job"
+              job={nameOf(refusal.payload.jobId)}
+              note={whyRefused(refusal, clock, t.entry)}
+            >
+              <AskOffice testID="today-refused-whatsapp" />
+            </EntryRow>
+          </Card>
         )}
 
         {earlier !== null && (
@@ -508,10 +556,12 @@ export default function Today() {
               <Text testID="today-earlier-text" style={[text.body, styles.earlierText]}>
                 {earlier}
               </Text>
-              {askOffice("today-earlier-whatsapp", true)}
+              <AskOffice testID="today-earlier-whatsapp" label />
             </View>
           </View>
         )}
+
+        {earlier !== null && list}
 
         {/* At the largest text the band holds only its title: the status and the clock
             open the page, before the job's card. */}
@@ -519,39 +569,54 @@ export default function Today() {
 
         {card !== null && (
           <Card>
-            <Row
-              testID="job-card"
-              accessibilityRole="button"
-              accessibilityLabel={[
-                card.name,
-                card.address,
-                shift !== null && clock.status === "off"
-                  ? t.today.shiftHours(
-                      wallTime(shift.start, language),
-                      wallTime(shift.end, language),
-                    )
-                  : null,
-              ]
-                .filter((part) => part !== null)
-                .join(", ")}
-              onPress={() => setOpened(card.id)}
-            >
-              <View style={[styles.fill, styles.job]}>
-                <Text style={text.heading}>{card.name}</Text>
-                {card.address !== null && (
-                  <Text style={text.secondary}>{card.address}</Text>
-                )}
-                {shift !== null && clock.status === "off" && (
-                  <Text testID="offer-eligible" style={text.bodyStrong}>
-                    {t.today.shiftHours(
-                      wallTime(shift.start, language),
-                      wallTime(shift.end, language),
+            <View>
+              <Row
+                testID="job-card"
+                accessibilityRole="button"
+                accessibilityLabel={[card.name, shiftHours, card.address]
+                  .filter((part) => part !== null)
+                  .join(", ")}
+                onPress={() => setOpened(card.id)}
+              >
+                <View style={[styles.fill, styles.job]}>
+                  <Text style={text.heading}>{card.name}</Text>
+                  {shiftHours !== null && (
+                    <Text testID="offer-eligible" style={text.bodyStrong}>
+                      {shiftHours}
+                    </Text>
+                  )}
+                  {card.address !== null && (
+                    <Text style={text.secondary}>{card.address}</Text>
+                  )}
+                </View>
+                <Chevron />
+              </Row>
+              {mayGo && switchOne !== null && (
+                <View style={styles.switchOne}>
+                  <Button
+                    testID="clock-switch"
+                    kind="secondary"
+                    mark={swap}
+                    label={t.today.switchTo(nameOf(switchOne))}
+                    onPress={press(
+                      () => void capture({ action: "switch", jobId: switchOne }),
                     )}
-                  </Text>
-                )}
-              </View>
-              <Chevron />
-            </Row>
+                  />
+                </View>
+              )}
+            </View>
+            {mayGo && switchOne === null && (
+              <Row
+                testID="clock-switch"
+                accessibilityRole="button"
+                accessibilityLabel={t.today.switchJob}
+                onPress={press(() => setAsking("switch"))}
+                style={styles.switchRow}
+              >
+                {swap}
+                <Text style={[text.bodyStrong, styles.fill]}>{t.today.switchJob}</Text>
+              </Row>
+            )}
           </Card>
         )}
 
@@ -582,29 +647,49 @@ export default function Today() {
                 {jobs.map((job, index) => {
                   const chosen = job.id === target;
                   return (
-                    <Row
-                      key={job.id}
-                      testID={`job-row-${index}`}
-                      accessibilityRole="radio"
-                      accessibilityLabel={[job.name, job.address]
-                        .filter((part) => part !== null)
-                        .join(", ")}
-                      accessibilityState={{ selected: chosen }}
-                      onPress={() => setPicked(job.id)}
-                      style={chosen && styles.chosen}
-                    >
-                      <Ionicons
-                        name={chosen ? "radio-button-on" : "radio-button-off"}
-                        size={icon.row}
-                        color={chosen ? color.action : color.controlBorder}
-                      />
+                    // Two controls side by side: the row chooses the job, and at its end
+                    // an arrow opens the chosen one. The others keep its room, so no name
+                    // moves as another row is chosen.
+                    <View key={job.id} style={[styles.pick, chosen && styles.chosen]}>
                       <View style={styles.fill}>
-                        <Text style={text.bodyStrong}>{job.name}</Text>
-                        {job.address !== null && (
-                          <Text style={text.secondary}>{job.address}</Text>
+                        <Row
+                          testID={`job-row-${index}`}
+                          accessibilityRole="radio"
+                          accessibilityLabel={[job.name, job.address]
+                            .filter((part) => part !== null)
+                            .join(", ")}
+                          accessibilityState={{ selected: chosen }}
+                          onPress={() => setPicked(job.id)}
+                          style={styles.pickRow}
+                        >
+                          <ChoiceMark chosen={chosen} />
+                          <View style={styles.fill}>
+                            <Text style={text.bodyStrong}>{job.name}</Text>
+                            {job.address !== null && (
+                              <Text style={text.secondary}>{job.address}</Text>
+                            )}
+                          </View>
+                        </Row>
+                      </View>
+                      <View style={[styles.open, chosen && styles.openEdge]}>
+                        {chosen && (
+                          <Press
+                            testID="job-open"
+                            accessibilityRole="button"
+                            accessibilityLabel={t.today.aboutJob(job.name)}
+                            onPress={() => setOpened(job.id)}
+                            ring="inside"
+                            style={styles.openArrow}
+                          >
+                            <Ionicons
+                              name="chevron-forward"
+                              size={icon.line}
+                              color={color.inkSecondary}
+                            />
+                          </Press>
                         )}
                       </View>
-                    </Row>
+                    </View>
                   );
                 })}
               </Card>
@@ -612,15 +697,22 @@ export default function Today() {
           </Labelled>
         )}
         {huge && clock.status === "off" && rest}
+        {earlier === null && list}
+
+        {tomorrow !== null && (
+          <ShiftCard
+            testID="today-tomorrow"
+            day={t.today.tomorrow(dayName(tomorrow.workDate, language))}
+            shift={tomorrow}
+            onPress={() => setOpened(tomorrow.job.id)}
+          />
+        )}
       </Page>
 
       {/* Clock out asks once, naming the job, the time worked and a running break: its two
           answers are the ways out, the one that changes nothing first. A session from an
           earlier day has the way to the office here too. */}
-      <Sheet
-        visible={asking === "clock-out" && clock.status !== "off"}
-        onClose={() => setAsking(null)}
-      >
+      <Sheet visible={asks === "clock-out"} onClose={() => setAsking(null)}>
         <SheetPage
           testID="clock-out-sheet"
           title={t.today.clockOutTitle}
@@ -649,36 +741,45 @@ export default function Today() {
               {words.clockOut}
             </Text>
           )}
-          {earlier !== null && askOffice("clock-out-whatsapp", true)}
+          {earlier !== null && <AskOffice testID="clock-out-whatsapp" label />}
         </SheetPage>
       </Sheet>
 
       {/* Switch job: the choosing is the question; the tap on a jobsite is the answer. */}
-      <Sheet
-        visible={asking === "switch" && clock.status === "working"}
-        onClose={() => setAsking(null)}
-      >
+      <Sheet visible={asks === "switch"} onClose={() => setAsking(null)}>
         <SheetPage
           testID="switch-sheet"
           title={t.today.switchTitle}
           about={t.today.switchNow}
           closeID="switch-close"
         >
-          <View style={styles.list}>
-            {switchTo.map((jobId, index) => (
-              <SheetAct
-                key={jobId}
-                testID={`switch-row-${index}`}
-                kind="secondary"
-                label={nameOf(jobId)}
-                onPress={press(() => {
-                  setAsking(null);
-                  setPicked(null);
-                  void capture({ action: "switch", jobId });
-                })}
-              />
-            ))}
-          </View>
+          <Card flat>
+            {switchTo.map((jobId, index) => {
+              const address = facts.get(jobId)?.address ?? null;
+              return (
+                <SheetRow
+                  key={jobId}
+                  testID={`switch-row-${index}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={[nameOf(jobId), address]
+                    .filter((part) => part !== null)
+                    .join(", ")}
+                  onPress={press(() => {
+                    setAsking(null);
+                    setPicked(null);
+                    void capture({ action: "switch", jobId });
+                  })}
+                  style={styles.row}
+                >
+                  <Ionicons name="swap-horizontal" size={icon.row} color={color.action} />
+                  <View style={styles.fill}>
+                    <Text style={text.bodyStrong}>{nameOf(jobId)}</Text>
+                    {address !== null && <Text style={text.secondary}>{address}</Text>}
+                  </View>
+                </SheetRow>
+              );
+            })}
+          </Card>
         </SheetPage>
       </Sheet>
 
@@ -689,8 +790,7 @@ export default function Today() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  // What a person must act on, at the head of the page: a session left open, in the
-  // attention tone; a refused entry, in the chip's tone for it.
+  // What a person must act on, at the head of the page: a session left open.
   said: {
     flexDirection: "row",
     gap: space[2],
@@ -698,7 +798,6 @@ const styles = StyleSheet.create({
     borderRadius: size.radiusCard,
     backgroundColor: color.attentionTint,
   },
-  refused: { alignItems: "center", backgroundColor: color.problemTint },
   earlier: { flex: 1, gap: space[2] },
   earlierText: { color: color.attentionInk },
   job: { gap: space[1] },
@@ -709,6 +808,13 @@ const styles = StyleSheet.create({
     gap: space[2],
     flexWrap: "wrap",
   },
+  timerLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: space[3],
+    flexWrap: "wrap",
+  },
+  besideTimer: { maxWidth: size.besideTimer },
   timer: {
     ...(type.timer as TextStyle),
     color: color.ink,
@@ -718,6 +824,15 @@ const styles = StyleSheet.create({
   onNavy: { color: color.onAction },
   onNavySoft: { color: color.onBrandNavySoft },
   list: { gap: space[2] },
+  // Rows of a name over its address.
+  row: { paddingVertical: space[2] },
+  pick: { flexDirection: "row" },
+  pickRow: { flexGrow: 1, paddingVertical: space[2], paddingRight: space[2] },
   chosen: { backgroundColor: color.actionTint },
+  open: { width: size.target },
+  openEdge: { borderLeftWidth: border.hairline, borderLeftColor: color.border },
+  openArrow: { flex: 1, alignItems: "center", justifyContent: "center" },
+  switchOne: { paddingHorizontal: space[4], paddingBottom: space[4] },
+  switchRow: { minHeight: size.target, paddingVertical: space[2] },
   why: { textAlign: "center" },
 });

@@ -11,10 +11,13 @@ import {
   bandShut,
   brokenWord,
   clearOffset,
+  low,
+  markSize,
   narrow,
   scrollEdges,
   signSize,
   textClass,
+  underEdge,
   widthClass,
 } from "../src/layout";
 
@@ -82,6 +85,21 @@ describe("the layout classes", () => {
     expect(clearOffset({ y: 100, height: 48 }, { offset: 0, view })).toBeNull();
     // Taller than what shows: its top.
     expect(clearOffset({ y: 400, height: 300 }, { offset: 0, view })).toBe(388);
+  });
+
+  it("draws the mark on sign-in by the room the phone has", () => {
+    // An iPhone 17, a common Android, a narrow one, an iPhone SE.
+    expect(markSize(402, 874, "default")).toBe(88);
+    expect(markSize(360, 768, "large")).toBe(88);
+    expect(markSize(320, 712, "default")).toBe(56);
+    expect(markSize(375, 667, "default")).toBe(48);
+    for (const [width, height] of [
+      [402, 874],
+      [320, 712],
+      [375, 667],
+    ] as const)
+      expect(markSize(width, height, "huge")).toBe(56);
+    expect([low(667), low(699), low(700), low(712)]).toEqual([true, true, false, false]);
   });
 
   it("draws a page's sign whole, smaller or not at all by the room over its title", () => {
@@ -169,5 +187,25 @@ describe("the band over a page that scrolls", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("a list that begins near the end of the view", () => {
+  const list = { y: 400, first: 90 };
+
+  it("stands where it is while its heading and first row are whole", () => {
+    expect(underEdge(list, 490)).toBe(0);
+    expect(underEdge(list, 700)).toBe(0);
+  });
+
+  it("begins under the edge where they would be cut through", () => {
+    for (const view of [401, 430, 489]) {
+      expect(list.y + underEdge(list, view)).toBe(view);
+    }
+  });
+
+  it("is left alone where the page scrolls to it already", () => {
+    expect(underEdge(list, 400)).toBe(0);
+    expect(underEdge(list, 300)).toBe(0);
   });
 });

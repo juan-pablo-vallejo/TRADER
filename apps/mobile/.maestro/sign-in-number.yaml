@@ -18,7 +18,8 @@ appId: app.jpteq.trader
     visible:
       id: "sign-in-code"
     timeout: 30000
-- assertVisible: "We texted it to \\(401\\) 555-0109\\."
+# Neither its space nor its hyphen breaks, so neither is the plain one.
+- assertVisible: "We texted it to \\(401\\).555.0109\\."
 - takeScreenshot: sign-in-code-number
 - tapOn:
     id: "sign-in-code"
@@ -32,7 +33,7 @@ appId: app.jpteq.trader
     id: "sign-in-last"
 - assertNotVisible:
     id: "sign-in-address"
-- assertVisible: "Send a code to \\(401\\) 555-0109"
+- assertVisible: "Send a code to \\(401\\).555.0109"
 - takeScreenshot: sign-in-kept-number
 - tapOn:
     id: "sign-in-send-last"

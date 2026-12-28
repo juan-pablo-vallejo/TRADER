@@ -34,6 +34,29 @@ export function dayName(day: string, language: string): string {
   }).format(new Date(`${day}T12:00:00Z`));
 }
 
+// An email address with one place to break, after its @ (a zero-width space, unseen and not
+// spoken): "luis.herrera@" and "demo.invalid", never "luis.herrera@de" and "mo.invalid".
+const ZWSP = String.fromCharCode(0x200b);
+export const breakable = (address: string): string => address.replace("@", `@${ZWSP}`);
+
+// The days from one to another, the month written once where they share it: "Dec 14 – 20",
+// "14–20 dic", "Nov 30 – Dec 6". One day alone is that day. Written out here: the phone's own
+// formatter has no span.
+export function daySpan(from: string, to: string, language: string): string {
+  const named = (day: string) =>
+    new Intl.DateTimeFormat(language, {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+    }).format(new Date(`${day}T12:00:00Z`));
+  const date = (day: string) => String(Number(day.slice(8)));
+  if (from === to) return named(from);
+  if (from.slice(0, 7) !== to.slice(0, 7)) return `${named(from)} – ${named(to)}`;
+  return language === "es"
+    ? `${date(from)}–${named(to)}`
+    : `${named(from)} – ${date(to)}`;
+}
+
 // A day as the week's strip writes it, in two parts: "Mon" over "14", "lun" over "14".
 export function dayParts(
   day: string,

@@ -6,24 +6,26 @@
 // if it is; each entry still on this phone with its day, its reason in plain words, and
 // WhatsApp to the office under every refusal; and Send now, or Sign in again where the
 // server refuses the sign-in. Shown on every tab, so a failure is never silent.
-import { whatsAppLink } from "@trader/api/contract";
+import { wallClock } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Linking, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 
 import { useStrings } from "../i18n";
-import { entryNote, entryWhen, whyRefused } from "../sync/entry";
+import { entryState } from "../sync/day-entries";
+import { entryNote } from "../sync/entry";
 import { useSync } from "../sync/provider";
-import { chipWord, heldWords, sendNowHeld, sheetButton } from "../sync/today";
+import { chipWord, heldWords, sendingNow, sendNowHeld, sheetButton } from "../sync/today";
 import { border, color, grows, icon, size, space } from "../theme";
+import { AskOffice } from "./ask-office";
 import { Button, text } from "./controls";
+import { EntryRow } from "./day-entries";
 import { Notice } from "./notice";
 import { Press } from "./press";
-import { Card, Row } from "./rows";
+import { Card } from "./rows";
 import { Sheet, SheetPage } from "./sheet";
 import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
-import { WhatsAppButton } from "./whatsapp-button";
 
 // The chip's look per word. The test id carries the four tones the flows select by:
 // `sync-checking`, `sync-synced`, `sync-pending`, `sync-attention`.
@@ -73,17 +75,10 @@ const LOOK: Record<ReturnType<typeof chipWord>, Look> = {
   },
 };
 
-// The sheet is the chip's own, open or not, unless its screen opens it from somewhere else
-// too (Today's line on a refusal): that screen then holds whether it is.
-export function SyncChip({
-  sheet,
-}: {
-  sheet?: { open: boolean; setOpen: (open: boolean) => void };
-}) {
-  const { t, language } = useStrings();
+export function SyncChip() {
+  const { t } = useStrings();
   const { snapshot, records, clock, where, syncing, online, sync } = useSync();
-  const [own, setOwn] = useState(false);
-  const { open, setOpen } = sheet ?? { open: own, setOpen: setOwn };
+  const [open, setOpen] = useState(false);
   const said = chipWord(where);
   const look = LOOK[said];
   const word = said === "checking" ? t.sync.checking : t.sync.chip[said];
@@ -93,28 +88,25 @@ export function SyncChip({
   if (!news && said !== "checking" && said !== "sent") setNews(true);
   const button = sheetButton(where);
   const zone = snapshot?.data.company.timezone ?? "UTC";
-  const officeChat = whatsAppLink(snapshot?.data.company.phone ?? null);
   const names = new Map<string, string>([
     ...(snapshot?.data.shifts ?? []).map((s) => [s.job.id, s.job.name] as const),
     ...(snapshot?.data.jobs ?? []).map((j) => [j.id, j.name] as const),
   ]);
 
-  // Each with a test id numbered within its own kind: `entry-unsent-0` is the oldest entry
-  // not sent, however many refused ones are listed before it.
+  // What is not sent yet and what was refused, the newest first. One the server accepted
+  // counts, and stands on Today. Each has a test id numbered within its own kind, from the
+  // oldest: `entry-unsent-0` is the oldest entry not sent, however many stand before it.
   const seen = { refused: 0, unsent: 0 };
-  const noted = records.flatMap((record) => {
-    const note = entryNote(
-      record,
-      where.held !== null && where.held !== "offline",
-      clock,
-      t.entry,
-    );
-    if (note === null) return [];
-    const kind = record.standing === "rejected" ? "refused" : "unsent";
-    const testID = `entry-${kind}-${seen[kind]}`;
-    seen[kind] += 1;
-    return [{ record, note, testID }];
-  });
+  const waits = records
+    .filter((record) => record.standing !== "settled")
+    .map((record) => {
+      const kind = record.standing === "rejected" ? "refused" : "unsent";
+      const testID = `entry-${kind}-${seen[kind]}`;
+      seen[kind] += 1;
+      return { record, testID };
+    })
+    .reverse();
+  const sending = sendingNow(syncing, where.held);
 
   // Something waits: Send now, the sheet's action. Nothing waits (all sent, or only a refusal
   // the office answers): the same call, as Check now, a quiet button, so it never offers to
@@ -124,23 +116,31 @@ export function SyncChip({
     button === "sign_in" ? (
       <SignInAgain testID="sync-sign-in-again" />
     ) : (
-      <Button
-        testID="sync-now"
-        kind={button === "send" ? "primary" : "secondary"}
-        label={
-          button === "send"
-            ? syncing
-              ? t.sync.working
-              : t.sync.now
-            : syncing
-              ? t.sync.checking
-              : t.sync.check
-        }
-        // Greyed with no connection, never after a dropped response (sync/today.ts,
-        // sendNowHeld).
-        disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
-        onPress={() => void sync()}
-      />
+      <>
+        {/* Greyed, it says why, and not only at the head of a list that scrolls. */}
+        {!syncing && sendNowHeld({ syncing, unsent: where.unsent, online }) && (
+          <Text testID="sync-now-why" style={[text.secondary, styles.why]}>
+            {t.sync.offline}
+          </Text>
+        )}
+        <Button
+          testID="sync-now"
+          kind={button === "send" ? "primary" : "secondary"}
+          label={
+            button === "send"
+              ? syncing
+                ? t.sync.working
+                : t.sync.now
+              : syncing
+                ? t.sync.checking
+                : t.sync.check
+          }
+          // Greyed with no connection, never after a dropped response (sync/today.ts,
+          // sendNowHeld).
+          disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
+          onPress={() => void sync()}
+        />
+      </>
     );
 
   return (
@@ -193,38 +193,36 @@ export function SyncChip({
               {t.sync.wrongClock}
             </Notice>
           )}
-          {noted.length === 0 ? (
+          {waits.length === 0 ? (
             <Text testID="sync-nothing" style={text.body}>
               {where.state === "checking" ? t.sync.nothingWaiting : t.sync.upToDate}
             </Text>
           ) : (
             <Card flat>
-              {noted.map(({ record, note, testID }) => (
-                <Row key={record.id} testID={testID} style={styles.entry}>
-                  <Text style={text.bodyStrong}>
-                    {[
-                      ...entryWhen(record, zone, language, t.entry),
-                      names.get(record.payload.jobId) ?? "—",
-                    ].join(" · ")}
-                  </Text>
-                  {record.standing === "rejected" ? (
-                    <Notice first={t.entry.refused}>
-                      {whyRefused(record, clock, t.entry)}
-                    </Notice>
-                  ) : (
-                    <Text style={text.secondary}>{note}</Text>
-                  )}
-                  {record.standing === "rejected" && officeChat !== null && (
-                    <WhatsAppButton
-                      testID={`${testID}-whatsapp`}
-                      spoken={t.today.whatsAppSpoken}
-                      onPress={() =>
-                        void Linking.openURL(officeChat).catch(() => undefined)
-                      }
-                    />
-                  )}
-                </Row>
-              ))}
+              {waits.map(({ record, testID }) => {
+                const { type, clientTimestamp: at, jobId } = record.payload;
+                const state = entryState(record, sending);
+                const note = entryNote(
+                  record,
+                  state,
+                  where.held !== null && where.held !== "offline",
+                  clock,
+                  t.entry,
+                );
+                return (
+                  <EntryRow
+                    key={record.id}
+                    testID={testID}
+                    entry={{ type, at, day: wallClock(at, zone).day, state }}
+                    zone={zone}
+                    day="job"
+                    job={names.get(jobId) ?? "—"}
+                    note={note}
+                  >
+                    {state === "refused" && <AskOffice testID={`${testID}-whatsapp`} />}
+                  </EntryRow>
+                );
+              })}
             </Card>
           )}
         </SheetPage>
@@ -245,5 +243,5 @@ const styles = StyleSheet.create({
   },
   // Under a title it leaves no room beside (ui/band.tsx), a long word wraps in the chip.
   word: { flexShrink: 1, fontWeight: "600" },
-  entry: { flexDirection: "column", alignItems: "stretch", gap: space[1] },
+  why: { textAlign: "center" },
 });

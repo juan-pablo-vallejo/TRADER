@@ -1,6 +1,7 @@
 # The code step: another code only after half a minute, a wrong code and an expired one
 # told apart (the stand-in takes 000000 as expired), each cleared for the next try, then the
-# right one. ${EMAIL} signs in.
+# right one. With the expired one Send another code is the page's red button, at its foot, in
+# Sign in's place, until the field is touched. ${EMAIL} signs in.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -15,8 +16,9 @@ appId: app.jpteq.trader
       id: "sign-in-code"
     timeout: 30000
 - assertVisible:
+    id: "sign-in-wait"
+- assertNotVisible:
     id: "sign-in-resend"
-    enabled: false
 - assertVisible: "Send another code in \\d+ s"
 - tapOn:
     id: "sign-in-code"
@@ -30,7 +32,21 @@ appId: app.jpteq.trader
 - extendedWaitUntil:
     visible: "That code has expired. Ask for a new one."
     timeout: 15000
+- assertNotVisible:
+    id: "sign-in-verify"
 - takeScreenshot: sign-in-code-expired
+# A touch on the field brings Sign in back; the code expired again, it goes again.
+- tapOn:
+    id: "sign-in-code"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-verify"
+    timeout: 10000
+- inputText: "000000"
+- extendedWaitUntil:
+    notVisible:
+      id: "sign-in-verify"
+    timeout: 15000
 - extendedWaitUntil:
     visible:
       id: "sign-in-resend"

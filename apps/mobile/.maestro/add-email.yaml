@@ -1,8 +1,9 @@
 # Adding an email, on Me: the person suite.sh invited by number alone, signed in by it
-# (sign-in-number.yaml, before this one), has no email. Their name is greyed and there is
-# no Save; they type an email, ask for a code, and type the code the development identity
-# proves every email with, 123456. The email then shows greyed with the number, and the
-# step to add one is gone. Every selector is a testID.
+# (sign-in-number.yaml, before this one), has no email. Their name stands over the page and
+# there is no Save; from the row that adds an email a sheet opens, where they type one, ask for
+# a code, and type the code the development identity proves every email with, 123456. The
+# sheet goes, the email then stands beside the number, and the row to add one is gone. Every
+# selector is a testID.
 appId: app.jpteq.trader
 ---
 - tapOn:
@@ -13,8 +14,15 @@ appId: app.jpteq.trader
     id: "me-save"
 - scrollUntilVisible:
     element:
-      id: "add-email-address"
+      id: "add-email"
     centerElement: true
+- tapOn:
+    id: "add-email"
+- extendedWaitUntil:
+    visible:
+      id: "add-email-address"
+    timeout: 10000
+- waitForAnimationToEnd
 - takeScreenshot: me-add-email
 - tapOn:
     id: "add-email-address"
@@ -28,18 +36,19 @@ appId: app.jpteq.trader
 - tapOn:
     id: "add-email-code"
 - inputText: "123456"
-# A drag of the page puts the number pad away (Me scrolls with keyboardDismissMode on-drag).
-- scrollUntilVisible:
-    element:
-      id: "add-email-add"
-    centerElement: true
+# At the sheet's foot, over the number pad.
+- assertVisible:
+    id: "add-email-add"
 - takeScreenshot: me-add-email-code
 - tapOn:
     id: "add-email-add"
+- extendedWaitUntil:
+    notVisible:
+      id: "add-email-sheet"
+    timeout: 30000
 - scrollUntilVisible:
     element:
       id: "me-sign-in-email"
-    direction: UP
     centerElement: true
     timeout: 30000
 - assertNotVisible:
