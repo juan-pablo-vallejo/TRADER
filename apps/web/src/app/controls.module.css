@@ -316,9 +316,13 @@ a.secondary {
 .held {
   visibility: hidden;
 }
+/* The page's title, in the drawing its face has for small sizes: at 30 px the one a browser
+   picks by itself has strokes too thin to see on the navy. Set on the title alone, because it
+   is inherited and Inter has such drawings too. */
 .bandTitle {
   margin: 0;
   font-family: var(--font-display);
+  font-optical-sizing: none;
   font-size: var(--text-band);
   line-height: var(--text-band-line);
   font-weight: 600;

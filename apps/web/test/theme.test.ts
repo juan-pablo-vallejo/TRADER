@@ -2,7 +2,7 @@
 // tokens (apps/mobile/src/theme.ts) hold the same colors under the same names, and each of
 // the five status tones is readable on its tint. Read from the files themselves, so the
 // test cannot drift from what ships.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -136,6 +136,33 @@ describe("the theme", () => {
     expect(contrast(web.get("onPrimary")!, web.get("primary")!)).toBeGreaterThanOrEqual(
       4.5,
     );
+  });
+
+  // Bodoni Moda has a drawing for each size, and Inter has too. The browser picks one by
+  // itself; the title of a page, the office's and a public one's, fixes the small one, whose
+  // thin strokes show, and as the setting is inherited it stands on the title alone.
+  it("draws a page's title in its face's small-size drawing, and nothing else", () => {
+    const app = fileURLToPath(new URL("../src/app/", import.meta.url));
+    const fixed = readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".css"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(app + file, "utf8")
+            .replace(/\/\*[\s\S]*?\*\//g, "")
+            .matchAll(
+              /([^{}]+)\{[^{}]*font-(?:optical-sizing|variation-settings)[^{}]*\}/g,
+            ),
+        ].map((m) => [file, m[1]!.trim()]),
+      );
+    expect(fixed.sort()).toEqual([
+      ["(public)/public-band.module.css", ".title"],
+      ["controls.module.css", ".bandTitle"],
+    ]);
+    for (const [file, rule] of fixed) {
+      expect(read(`../src/app/${file}`).split(`${rule} {`)[1]).toMatch(
+        /^[^}]*font-optical-sizing: none;/,
+      );
+    }
   });
 
   // Their red is the one main button's (controls.module.css, `.primary`): no other rule

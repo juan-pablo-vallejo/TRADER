@@ -49,9 +49,11 @@
 .language:hover {
   text-decoration: underline;
 }
+/* The page's title, as the office's is (controls.module.css, .bandTitle). */
 .title {
   margin: var(--space-4) 0 0;
   font-family: var(--font-display);
+  font-optical-sizing: none;
   font-size: var(--text-band);
   line-height: var(--text-band-line);
   font-weight: 600;
