@@ -25,7 +25,6 @@ import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
 import { SidePanel } from "../../side-panel";
-import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import { StatusBadge } from "../../status-badge";
 import { INVOICE_LOOK } from "../../status-look";
@@ -191,8 +190,8 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const preset: Preset = (PRESETS as readonly string[]).includes(filters.show)
     ? (filters.show as Preset)
     : "all";
-  const ready = list.data !== undefined && jobs.data !== undefined;
   const failed = blocking([list, jobs]);
+  const items = list.data?.items ?? [];
   const add = () => asked.show();
   const columns: Column<Row>[] = [
     {
@@ -294,13 +293,13 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
         action={{
           label: s.newDraft,
           opens: "invoice",
-          held: !ready,
+          held: failed !== undefined,
           onOpen: add,
         }}
       />
       <Note text={done} tone="saved" />
       <RefreshFailed reads={[list, jobs]} />
-      {asked.open && ready && jobs.data !== undefined && (
+      {asked.open && list.data !== undefined && jobs.data !== undefined && (
         <SidePanel
           title={s.newDraft}
           sub={s.newDraftExplain}
@@ -311,28 +310,27 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
           <NewDraft jobs={jobs.data} onStarted={(id) => asked.goOn(`/invoices/${id}`)} />
         </SidePanel>
       )}
-      {list.isPending || jobs.isPending ? (
-        <LoadingRows names two />
-      ) : failed !== undefined || !ready ? (
+      {failed !== undefined ? (
         <Failure
-          error={failed?.error}
+          error={failed.error}
           signInHref={signInHref}
-          onRetry={() => void failed?.refetch()}
+          onRetry={() => void failed.refetch()}
         />
       ) : (
         <>
-          {list.data.truncated && (
+          {list.data?.truncated === true && (
             <Note text={s.truncated(list.data.items.length)} tone="info" />
           )}
           <DataTable
             caption={s.title}
             columns={columns}
-            rows={list.data.items.filter((row) => shows(preset, row))}
+            loading={list.isPending || jobs.isPending}
+            rows={items.filter((row) => shows(preset, row))}
             rowKey={(i) => i.id}
-            empty={list.data.items.length === 0 ? s.none : s.noneHere}
+            empty={items.length === 0 ? s.none : s.noneHere}
             // None yet: the way on is the first. A filter that leaves none: every invoice.
             emptyAction={
-              list.data.items.length === 0 ? (
+              items.length === 0 ? (
                 <button type="button" className={controls.secondary} onClick={add}>
                   {s.firstDraft}
                 </button>

@@ -1,7 +1,8 @@
 // Schedule edits that show at once. Moving, changing or removing a shift nobody has
 // clocked in on is drawn in the week's cache before the server answers, and the server
 // still decides: a refusal, or no answer at all, puts the shift back exactly as it was and
-// hands the answer back so the screen can say why from its own code. Undo is the opposite
+// hands the answer back so the screen can say why from its own code; nothing says that it was
+// made before the server does. Undo is the opposite
 // change sent the same way, never a write withheld: an update back to what the shift
 // was (its person and job with it, where they changed), or the removed shift planned again
 // under its own id.

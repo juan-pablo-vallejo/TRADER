@@ -220,9 +220,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-5. The office's motion: a record opens in 180 ms over 8 px and leaves in 120; old figures
-   leave with the press, grey bars from 300 ms; Undo stays 8 s and fades; Schedule says
-   "moved" only once the server has answered.
 6. Hours: from 1,200 px a day opens in a column beside the week, and that column lists at
    rest the days that ask for a look; below 1,200 px in the panel, the week moved over
    beside it. A day links to its planned shift.

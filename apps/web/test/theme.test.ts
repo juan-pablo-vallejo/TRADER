@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { WAIT_MS } from "../src/app/use-wait";
+
 const read = (path: string) =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
@@ -186,6 +188,71 @@ describe("the theme", () => {
         ),
       ]);
     }
+  });
+
+  // What opens something without being a button answers too: a row, a cell, a shift's card, a
+  // checkbox's line, on the grey the quiet buttons take; a tab on the navy, a step past the
+  // chosen filter's wash.
+  it("keeps every word at 4.5:1 or better on every pressed ground", () => {
+    for (const ink of ["ink", "inkSecondary", "action"]) {
+      expect([ink, contrast(web.get(ink)!, web.get("border")!) >= 4.5]).toEqual([
+        ink,
+        true,
+      ]);
+    }
+    // A row's status with no tint stands on the row's ground.
+    for (const tone of ["neutral", "active", "done", "attention", "problem"]) {
+      expect([tone, contrast(web.get(`${tone}Ink`)!, web.get("border")!) >= 4.5]).toEqual(
+        [tone, true],
+      );
+    }
+    const [, share] =
+      /--on-navy-press: color-mix\(in srgb, var\(--on-action\) (\d+)%, transparent\);/.exec(
+        css,
+      ) ?? [];
+    const part = Number(share) / 100;
+    expect(part).toBeGreaterThan(0);
+    const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+    const ground = `#${[1, 3, 5]
+      .map((i) =>
+        Math.round(
+          channel(web.get("onAction")!, i) * part +
+            channel(web.get("brandNavy")!, i) * (1 - part),
+        )
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")}`;
+    for (const ink of ["onAction", "onBrandNavySoft"]) {
+      expect([ink, contrast(web.get(ink)!, ground) >= 4.5]).toEqual([ink, true]);
+    }
+
+    // Each is painted, and is there in the first frame.
+    const sheet = (file: string) =>
+      read(`../src/app/${file}`).replace(/\/\*[\s\S]*?\*\//g, "");
+    const controls = sheet("controls.module.css");
+    expect(controls).toMatch(
+      /\.press:active:not\([^{}]*\.check:active:not\([^{}]*\{\s*background: var\(--border\);\s*\}/,
+    );
+    expect(controls).toMatch(/\.check:active \{\s*transition-duration: 0s;\s*\}/);
+    expect(sheet("nav.module.css")).toMatch(
+      /\.tabs \.tab:active \{\s*background: var\(--on-navy-press\);\s*\}/,
+    );
+    const pressed = [
+      ...sheet("table.module.css").matchAll(/[^{}]*:active[^{}]*\{([^{}]*)\}/g),
+    ].map((m) => m[1]!.trim().replace(/\s+/g, " "));
+    // A cell, a row of a table, a row stacked as a card.
+    expect(pressed).toEqual(
+      Array(3).fill("background: var(--border); transition-duration: 0s;"),
+    );
+  });
+
+  // The script that chooses how an answer comes in counts the same wait the bars are drawn by.
+  it("lets no bar show for the first 300 ms of a wait, in the styles and in the script", () => {
+    expect(css).toMatch(new RegExp(`--wait: ${WAIT_MS}ms;`));
+    expect(css).toMatch(
+      /\[data-bar\] \{[^}]*animation: appears var\(--bars\) ease-in var\(--wait\) both;/,
+    );
   });
 
   // What removes is in the action's navy, and a refusal's sentence in ink: the problem's

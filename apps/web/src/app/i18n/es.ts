@@ -224,6 +224,7 @@ export const es: Catalog = {
     add: "Agregar turno",
     addShifts: (n) => (n === 1 ? "Agregar 1 turno" : `Agregar ${n} turnos`),
     remove: "Quitar turno",
+    saving: "Guardando…",
     did: {
       moved: (name, day) => `El turno de ${name} se movió al ${day}.`,
       changed: (name, hours) => end(`El turno de ${name} cambió a ${hours}`),

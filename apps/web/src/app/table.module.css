@@ -160,6 +160,22 @@
   margin: calc(-1 * var(--cell-pad)) 0;
 }
 
+/* Rows that stay while others are asked for keep every word as it was: what says so, once the
+   wait is one, is a line under the columns' names. */
+.asks thead th::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--rule);
+  background: var(--action);
+  animation: asks var(--bars) ease-in var(--wait) both;
+}
+@keyframes asks {
+  from {
+    opacity: 0;
+  }
+}
+
 /* A heading over a group of rows, the closing row of totals, and a cell that opens
    something (data-table.tsx). The heading is a row of its own in the canvas's color; the
    totals stand under one stronger line; a cell's button fills the cell, so the whole cell
@@ -196,6 +212,19 @@
 }
 .number .cellOpen {
   justify-content: flex-end;
+}
+/* A placeholder row while the first rows load (data-table.tsx): a row's height, whatever the
+   table's rows are. */
+.place > div {
+  min-height: 0;
+  padding: 0;
+}
+/* A figure on its way, at the edge the figure will stand at. */
+.bar {
+  width: 60%;
+}
+.number .bar {
+  margin-left: auto;
 }
 /* A link in a cell other than the row's name (the job an invoice is for) is a full target
    tall, at every width: the density's 36 in a row, 48 on a stacked row's second line. */
@@ -264,14 +293,26 @@
 }
 /* A row that opens something: the palest tint under the pointer, and a chevron at its end
    that points the way in, clear of the cell's words and of the column's name. Not a table of
-   figures, whose cells each open their own. */
+   figures, whose cells each open their own. It weighs little (`:where`), so what a press, the
+   keyboard's focus and a card say of a row's ground stands over it. */
 .table:not(.lines)
   tbody
-  tr:not([aria-current]):has(> td:first-child :is(.cellOpen, .rowLink)):hover
+  tr:where(:not([aria-current]):has(> td:first-child :is(.cellOpen, .rowLink))):hover
   > td {
   background: var(--brand-navy-tint);
 }
-.table:not(.lines):has(tbody td:first-child :is(.cellOpen, .rowLink))
+/* A press anywhere in it opens what its name opens (data-table.tsx), so the hand is over all
+   of it. Its ground eases as a button's does; the chosen row's is there at once. */
+.table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)) {
+  cursor: pointer;
+}
+.table tbody :is(tr, td) {
+  transition: background-color var(--move) var(--ease);
+}
+.table tbody :is([aria-current], [aria-current] > td) {
+  transition-duration: 0s;
+}
+.table:not(.lines):has(tbody :is(.place, td:first-child :is(.cellOpen, .rowLink)))
   :is(th, td):last-child {
   --to: calc(var(--inside) + var(--chevron) + var(--space-3));
 }
@@ -494,6 +535,23 @@
 .cellOpen:hover {
   color: var(--action);
 }
+/* A press darkens the whole cell that opens something of its own (Edit, a day of the week);
+   and the whole row whose name opens it, unless the press is on another control in it. */
+.table tr > td:has(> .cellOpen:active:not(:disabled)) {
+  background: var(--border);
+  transition-duration: 0s;
+}
+@container (min-width: 700px) {
+  .table:not(.lines)
+    tbody
+    tr:has(> td:first-child :is(.cellOpen, .rowLink)):active:not(
+      :has(> td:not(:first-child) :is(a, button):active)
+    )
+    > td {
+    background: var(--border);
+    transition-duration: 0s;
+  }
+}
 
 /* Inside an editor: sections 32 apart, and the footer where a destructive button stands last
    and alone, one hairline above it. */
@@ -543,6 +601,20 @@
   .table thead {
     position: absolute;
     left: var(--away);
+  }
+  /* The names are not seen: over the first card. */
+  .asks::before {
+    content: "";
+    display: block;
+    height: var(--rule);
+    margin-bottom: calc(-1 * var(--rule));
+    translate: 0 calc(-1 * var(--space-1));
+    background: var(--action);
+    animation: asks var(--bars) ease-in var(--wait) both;
+  }
+  /* A name and a line under it. */
+  .place > div {
+    min-height: calc(var(--text-row-name-line) + var(--text-row-line));
   }
   .table tbody tr {
     position: relative;
@@ -652,6 +724,15 @@
   }
   .table:not(.lines) tbody tr:has(> td:first-child :is(.cellOpen, .rowLink)):hover > td {
     background: none;
+  }
+  /* Pressed, the card answers as one, its name's cell with it. */
+  .table:not(.lines)
+    tbody
+    tr:has(> td:first-child :is(.cellOpen, .rowLink)):active:not(
+      :has(> td:not(:first-child) :is(a, button):active)
+    ) {
+    background: var(--border);
+    transition-duration: 0s;
   }
   .table:not(.lines)
     tbody

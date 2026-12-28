@@ -112,6 +112,9 @@
 .tabs .tab:hover {
   color: var(--on-action);
 }
+.tabs .tab:active {
+  background: var(--on-navy-press);
+}
 .tabs .tabCurrent,
 .tabs .tabCurrent:hover {
   color: var(--on-action);

@@ -302,7 +302,10 @@ export const SCREENS: readonly Entry[] = [
         const remove = panel.getByRole("button", { name: t.schedule.remove });
         if ((await remove.count()) > 0) {
           await remove.click();
-          await page.locator("[data-toast]").waitFor();
+          await page
+            .locator("[data-toast]")
+            .getByRole("button", { name: t.schedule.undo })
+            .waitFor();
           return;
         }
         await panel.getByRole("button", { name: t.close, exact: true }).click();

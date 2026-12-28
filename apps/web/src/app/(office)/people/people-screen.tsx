@@ -36,7 +36,6 @@ import { Email } from "../../email";
 import { DestructiveAction, EditorFooter, EditorSection } from "../../row-editor";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
-import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
 import { SidePanel } from "../../side-panel";
@@ -85,6 +84,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
   const panel = usePanel(PERSON_PANEL);
   const opened = list.data?.find((row) => row.id === panel.values.person);
   const wide = useWide();
+  const failed = blocking([list]) !== undefined;
   const justInvited = list.data?.find((row) => row.id === invited);
   // The form that held the focus is gone: it goes to what was done, and the next step.
   useEffect(() => {
@@ -108,16 +108,14 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         action={{
           label: t.addPerson,
           opens: "invite",
-          held: !list.isSuccess,
+          held: failed,
           // The card for a person just invited holds the main button: the send that fits.
           quiet: justInvited !== undefined && justInvited.invited,
           onOpen: () => asked.show(),
         }}
       />
       <RefreshFailed reads={[list]} />
-      {list.isPending ? (
-        <LoadingRows names two />
-      ) : blocking([list]) !== undefined || list.data === undefined ? (
+      {failed ? (
         <Failure
           error={list.error}
           signInHref={signInHref}
@@ -125,7 +123,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         />
       ) : (
         <>
-          {asked.open && (
+          {asked.open && list.data !== undefined && (
             <SidePanel
               title={t.addPerson}
               opensFrom="invite"
@@ -148,7 +146,8 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
             </div>
           )}
           <PeopleTable
-            rows={list.data}
+            loading={list.isPending}
+            rows={list.data ?? []}
             current={wide ? opened?.id : undefined}
             onOpen={(id) => panel.show({ person: id })}
             empty={t.emptyPeople}
@@ -358,11 +357,13 @@ function InviteForm({
 }
 
 function PeopleTable({
+  loading,
   rows,
   current,
   onOpen,
   empty,
 }: {
+  loading: boolean;
   rows: Rows;
   // The person open beside the list.
   current: string | undefined;
@@ -411,6 +412,7 @@ function PeopleTable({
     <DataTable
       caption={t.people}
       columns={columns}
+      loading={loading}
       rows={rows}
       rowKey={(row) => row.id}
       current={current}
@@ -865,37 +867,39 @@ function Address({ row, kind }: { row: Row; kind: AddressKind }) {
           }}
         />
       </Field>
-      <DestructiveAction
-        key={edits}
-        plain
-        label={kind === "email" ? p.changeEmail : p.changeNumber}
-        effect={
-          value === null
-            ? p.removeEffect(row.name, shown(current))
-            : same
-              ? p.sameEffect(row.name, value)
-              : p.changeEffect(row.name, value)
-        }
-        disabled={setEmail.isPending || setNumber.isPending}
-        // The value's form is checked before the question states what it will do: an
-        // address that is not one is refused at its field, and nothing is asked.
-        guard={() => {
-          if (value === null) {
-            // Nothing typed where there is nothing: there is nothing to ask about.
-            if (same) setNote({ saved: true, text: t.unchanged });
-            return !same;
+      <div className={controls.act}>
+        <DestructiveAction
+          key={edits}
+          plain
+          label={kind === "email" ? p.changeEmail : p.changeNumber}
+          effect={
+            value === null
+              ? p.removeEffect(row.name, shown(current))
+              : same
+                ? p.sameEffect(row.name, value)
+                : p.changeEffect(row.name, value)
           }
-          const ok =
-            kind === "email"
-              ? ((document.getElementById(id) as HTMLInputElement | null)?.validity
-                  .valid ?? true)
-              : looksLikeSignInPhone(value);
-          if (!ok) refuse(kind === "email" ? p.emailInvalid : t.mobileNumberInvalid);
-          return ok;
-        }}
-        onConfirm={save}
-      />
-      <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
+          disabled={setEmail.isPending || setNumber.isPending}
+          // The value's form is checked before the question states what it will do: an
+          // address that is not one is refused at its field, and nothing is asked.
+          guard={() => {
+            if (value === null) {
+              // Nothing typed where there is nothing: there is nothing to ask about.
+              if (same) setNote({ saved: true, text: t.unchanged });
+              return !same;
+            }
+            const ok =
+              kind === "email"
+                ? ((document.getElementById(id) as HTMLInputElement | null)?.validity
+                    .valid ?? true)
+                : looksLikeSignInPhone(value);
+            if (!ok) refuse(kind === "email" ? p.emailInvalid : t.mobileNumberInvalid);
+            return ok;
+          }}
+          onConfirm={save}
+        />
+        <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
+      </div>
     </div>
   );
 }
@@ -919,7 +923,7 @@ function SignOutEverywhere({ row }: { row: Row }) {
     }),
   );
   return (
-    <div className={styles.addressField}>
+    <div className={`${styles.addressField} ${controls.act}`}>
       <DestructiveAction
         plain
         label={p.signOutEverywhere}
@@ -1009,35 +1013,37 @@ function Role({ row }: { row: Row }) {
   return (
     <EditorSection heading={t.role}>
       <p className="body">{t.roles[row.role]}</p>
-      {other === "admin" ? (
-        <div data-role-act>
-          <DestructiveAction
-            plain
-            label={t.personPanel.makeAdmin}
-            effect={t.personPanel.makeAdminEffect(row.name)}
-            disabled={setRoleCall.isPending || row.deactivatedAt !== null}
-            onConfirm={() => setRoleCall.mutate({ userId: row.id, role: "admin" })}
-          />
-          {row.deactivatedAt !== null && (
-            // A disabled button says why.
-            <p className="secondary">{t.personPanel.whileDeactivated}</p>
-          )}
-        </div>
-      ) : own ? (
-        <p className="secondary">{t.personPanel.ownRole}</p>
-      ) : (
-        // It takes the office away: asked first, as making an admin is.
-        <div data-role-act>
-          <DestructiveAction
-            plain
-            label={t.personPanel.makeWorker}
-            effect={t.personPanel.makeWorkerEffect(row.name)}
-            disabled={setRoleCall.isPending}
-            onConfirm={() => setRoleCall.mutate({ userId: row.id, role: "worker" })}
-          />
-        </div>
-      )}
-      <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
+      <div className={controls.act}>
+        {other === "admin" ? (
+          <div data-role-act>
+            <DestructiveAction
+              plain
+              label={t.personPanel.makeAdmin}
+              effect={t.personPanel.makeAdminEffect(row.name)}
+              disabled={setRoleCall.isPending || row.deactivatedAt !== null}
+              onConfirm={() => setRoleCall.mutate({ userId: row.id, role: "admin" })}
+            />
+            {row.deactivatedAt !== null && (
+              // A disabled button says why.
+              <p className="secondary">{t.personPanel.whileDeactivated}</p>
+            )}
+          </div>
+        ) : own ? (
+          <p className="secondary">{t.personPanel.ownRole}</p>
+        ) : (
+          // It takes the office away: asked first, as making an admin is.
+          <div data-role-act>
+            <DestructiveAction
+              plain
+              label={t.personPanel.makeWorker}
+              effect={t.personPanel.makeWorkerEffect(row.name)}
+              disabled={setRoleCall.isPending}
+              onConfirm={() => setRoleCall.mutate({ userId: row.id, role: "worker" })}
+            />
+          </div>
+        )}
+        <Note text={note?.text ?? null} tone={note?.saved ? "saved" : undefined} />
+      </div>
     </EditorSection>
   );
 }
@@ -1105,15 +1111,17 @@ function Location({ row }: { row: Row }) {
           ))}
         </select>
       </Field>
-      <WriteButton
-        type="button"
-        className={controls.secondary}
-        pending={save.isPending}
-        onClick={send}
-      >
-        {t.personPanel.saveLocation}
-      </WriteButton>
-      <Note text={form.stopped ?? note} />
+      <div className={controls.act}>
+        <WriteButton
+          type="button"
+          className={controls.secondary}
+          pending={save.isPending}
+          onClick={send}
+        >
+          {t.personPanel.saveLocation}
+        </WriteButton>
+        <Note text={form.stopped ?? note} />
+      </div>
     </EditorSection>
   );
 }
@@ -1171,15 +1179,17 @@ function Arrival({ row }: { row: Row }) {
           ))}
         </select>
       </Field>
-      <WriteButton
-        type="button"
-        className={controls.secondary}
-        pending={save.isPending}
-        onClick={send}
-      >
-        {t.save}
-      </WriteButton>
-      <Note text={note} />
+      <div className={controls.act}>
+        <WriteButton
+          type="button"
+          className={controls.secondary}
+          pending={save.isPending}
+          onClick={send}
+        >
+          {t.save}
+        </WriteButton>
+        <Note text={note} />
+      </div>
     </EditorSection>
   );
 }

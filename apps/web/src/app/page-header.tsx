@@ -18,7 +18,13 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 import controls from "./controls.module.css";
 
-type Fact = { label: string; value: string; live?: boolean; words?: boolean };
+type Fact = {
+  label: string;
+  value: string;
+  live?: boolean;
+  words?: boolean;
+  awaited?: boolean;
+};
 
 // The strip as it stands, told to the page and not drawn again for it: how tall it is (its
 // words may take a second line), which is where the columns' names stop under it
@@ -83,7 +89,9 @@ export function PageHeader({
   // (Hours' weeks, Schedule's steps), or words behind its figure (Invoices'). Secondary
   // buttons only: red never sits on navy.
   beside?: ReactNode;
-  // `live`: the fact changes under the person's own press (Schedule's week), and is said.
+  // `live`: the fact changes under the person's own press (Schedule's week, Hours' dates),
+  // and is said. `awaited`: what the page holds of it is still on its way, so it is seen at
+  // once and said when that stands, one time.
   // `words`: it is made of words, longer than any figure (the week's two dates).
   fact?: Fact;
   // A screen with more than one (Today's four), in their order from the left.
@@ -93,8 +101,9 @@ export function PageHeader({
   factPending?: boolean | number;
   // The page changed under the person (a wrong address): the focus starts at its title.
   focusTitle?: boolean;
-  // `held`: the screen's first read is on its way. The button's room is kept, unseen and
-  // out of reach, so nothing under it moves when it comes.
+  // It stands from the first frame: pressed before the list is read, its form opens as soon
+  // as it is. `held`: the list could not be read, so there is nothing to add to: the button's
+  // room is kept, unseen and out of reach.
   // `quiet`: the screen shows another main button for now (People's card for a person just
   // invited, whose send it is), so this one steps down to a secondary until that is gone.
   // `opens`: what it opens, where the focus goes back when the address opened the panel
@@ -143,14 +152,20 @@ export function PageHeader({
             {beside !== undefined && <div className={controls.beside}>{beside}</div>}
             {(shown.length > 0 || held > 0) && (
               <div className={controls.facts}>
-                {shown.map((one) => (
+                {shown.map((one, i) => (
                   <p
-                    key={one.label}
+                    key={i}
                     className={controls.fact}
                     aria-live={one.live === true ? "polite" : undefined}
                   >
-                    <span className={controls.factLabel}>{one.label}</span>
                     <span
+                      className={controls.factLabel}
+                      aria-hidden={one.awaited || undefined}
+                    >
+                      {one.label}
+                    </span>
+                    <span
+                      aria-hidden={one.awaited || undefined}
                       className={`${controls.factValue} ${one.words === true ? controls.words : ""}`}
                     >
                       {one.value}

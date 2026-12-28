@@ -18,21 +18,37 @@
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-overlay);
-  /* It rises into its place, so it is seen to arrive. `translate`, not `transform`, which
-     places it; nothing moves under reduced motion (theme.css). */
-  animation: toast-in var(--enter) var(--ease);
+}
+/* It rises into its place, so it is seen to arrive, and leaves where it stands, as a picture
+   of itself (leaving.ts). `translate`, not `transform`, which places it. */
+.toast[data-enter] {
+  animation: rises var(--open) var(--open-ease);
+}
+.toast[data-leaving] {
+  pointer-events: none;
+  animation: fades var(--toast-leave) ease-out both;
+}
+@keyframes rises {
+  from {
+    opacity: var(--from, var(--faint));
+    translate: var(--off, 0 var(--open-from));
+  }
+}
+@keyframes fades {
+  from {
+    opacity: var(--from);
+    translate: var(--off);
+  }
+  to {
+    opacity: 0;
+    translate: var(--off);
+  }
 }
 /* Its buttons keep together, whether beside the words or under them. */
 .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    translate: 0 var(--space-3);
-  }
 }
 /* Inside an open side panel: at the foot's left, beside the panel rather than over its
    buttons, which sit at its foot and on its right. */

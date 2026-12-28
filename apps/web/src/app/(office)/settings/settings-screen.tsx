@@ -288,12 +288,16 @@ function Details({ company }: { company: Company }) {
             {t.settings.timezoneHint}
           </p>
         </Field>
-        {/* The note under the button, as everywhere: it comes without moving what was
-            just pressed. */}
-        <WriteButton type="submit" className={controls.primary} pending={save.isPending}>
-          {t.settings.saveCompany}
-        </WriteButton>
-        <Note text={form.stopped ?? note} />
+        <div className={controls.act}>
+          <WriteButton
+            type="submit"
+            className={controls.primary}
+            pending={save.isPending}
+          >
+            {t.settings.saveCompany}
+          </WriteButton>
+          <Note text={form.stopped ?? note} />
+        </div>
       </form>
     </section>
   );
@@ -331,14 +335,16 @@ function Switch({
         />
       </h3>
       <p className="body">{on ? is.on : is.off}</p>
-      <DestructiveAction
-        plain
-        label={on ? turn.off : turn.on}
-        effect={on ? effect.off : effect.on}
-        disabled={busy}
-        onConfirm={onFlip}
-      />
-      <Note text={note} />
+      <div className={controls.act}>
+        <DestructiveAction
+          plain
+          label={on ? turn.off : turn.on}
+          effect={on ? effect.off : effect.on}
+          disabled={busy}
+          onConfirm={onFlip}
+        />
+        <Note text={note} />
+      </div>
     </div>
   );
 }

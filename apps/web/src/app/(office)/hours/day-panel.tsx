@@ -304,7 +304,18 @@ function Ledger({
   useEffect(() => {
     if (open === null && back !== null) document.getElementById(toggleId(back))?.focus();
   }, [open, back]);
-  if (ledger.isPending) return <LoadingRows rows={3} />;
+  if (ledger.isPending)
+    return (
+      <>
+        <LoadingRows rows={3} />
+        {/* The foot's button stands from the first frame, and waits for the day. */}
+        <PanelFoot onCancel={null}>
+          <button type="button" className={controls.secondary} disabled>
+            {t.addMissingHours}
+          </button>
+        </PanelFoot>
+      </>
+    );
   if (blocking([ledger]) !== undefined || ledger.data === undefined) {
     return (
       <Failure

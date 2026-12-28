@@ -248,6 +248,7 @@ export const en = {
     addShifts: (n: number) => (n === 1 ? "Add 1 shift" : `Add ${n} shifts`),
     remove: "Remove shift",
     // A change shown at once, in the toast that offers Undo, and what became of it.
+    saving: "Saving…",
     did: {
       moved: (name: string, day: string) => `${name}'s shift moved to ${day}.`,
       changed: (name: string, hours: string) => `${name}'s shift changed to ${hours}.`,

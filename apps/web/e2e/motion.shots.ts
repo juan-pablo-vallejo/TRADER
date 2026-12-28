@@ -4,7 +4,8 @@
 // - in Chromium, a film of it, `<movement>-chromium[-reduced].webm`, 60 pictures a second;
 // - `<movement>-<browser>[-reduced].json`, how the watched element stood at every frame that
 //   changed it: its opacity, place, ground, ink and words, in ms from the first press;
-// - a line in times.txt: after each press, key and release, the first frame that changed it
+// - for what is seen leaving, `watch` names its picture, `[data-leaving]`;
+// - a line in times.txt: after each press, key, release and hover, the first frame that changed it
 //   and the last.
 //
 // A frame reads the page as it is about to be drawn, so a change in the first frame says
@@ -67,8 +68,25 @@ const pressed = (path: string, watch: string, ready?: Step): Movement => ({
   },
 });
 
+// The pointer over a thing, a moment, and away from it.
+const hovered = (path: string, watch: string): Movement => ({
+  as: "admin",
+  path,
+  watch,
+  act: async (page) => {
+    await page.locator(watch).first().hover();
+    await page.waitForTimeout(300);
+    await page.mouse.move(0, 0);
+  },
+});
+
 const PANEL = "dialog[open]";
+// The words of a panel, under its head.
+const TEXT = `${PANEL} > div:nth-child(2)`;
+const LEAVING = "[data-leaving]";
 const rowButton = "main table tbody button";
+const secondRow: Step = (page) =>
+  page.locator("main tbody tr[data-row]").nth(1).locator("button").last().click();
 const opened: Step = async (page) => {
   await page.locator(rowButton).first().click();
   await page.locator(PANEL).waitFor();
@@ -84,7 +102,13 @@ const undo = SCREENS.find((s) => s.name === "schedule-toast-undo")!;
 
 const MOVES: Record<string, Movement> = {
   "press-main": pressed("/jobs", button("primary")),
-  "press-second": pressed("/hours", button("secondary")),
+  // Schedule's Next: a plain quiet button, where a filter already chosen does not ease.
+  "press-second": pressed("/schedule", `${button("secondary")}:not([aria-pressed])`),
+  "press-row": pressed("/people", "main tbody tr[data-row] td:nth-child(4)"),
+  "press-tab": pressed("/jobs", 'main nav a[href="/customers"]'),
+  "press-card": pressed("/schedule", "main [data-shift]"),
+  "hover-second": hovered("/schedule", `${button("secondary")}:not([aria-pressed])`),
+  "hover-row": hovered("/people", "main tbody tr[data-row] td:nth-child(4)"),
   "press-remove": pressed("/people", button("destructive", PANEL), opened),
   "press-text": pressed("/jobs", button("textAction", "header details"), (page) =>
     page.locator("header details summary").click(),
@@ -101,6 +125,38 @@ const MOVES: Record<string, Movement> = {
     watch: PANEL,
     ready: opened,
     act: (page) => page.keyboard.press("Escape"),
+  },
+  "record-open": {
+    as: "admin",
+    path: "/people",
+    watch: TEXT,
+    act: (page) => page.locator(rowButton).first().click(),
+  },
+  "record-leave": {
+    as: "admin",
+    path: "/people",
+    watch: LEAVING,
+    ready: opened,
+    act: (page) => page.keyboard.press("Escape"),
+  },
+  "record-change": {
+    as: "admin",
+    path: "/people",
+    watch: TEXT,
+    ready: opened,
+    act: secondRow,
+  },
+  // Under 1,024 px the panel lies over the page, which darkens behind it.
+  shade: {
+    as: "admin",
+    path: "/people",
+    width: 900,
+    watch: `${PANEL}::backdrop`,
+    act: async (page) => {
+      await page.locator(rowButton).first().click();
+      await page.waitForTimeout(400);
+      await page.keyboard.press("Escape");
+    },
   },
   // Closed while it is still coming in.
   "panel-turned": {
@@ -143,6 +199,37 @@ const MOVES: Record<string, Movement> = {
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     },
     after: 9_500,
+  },
+  "undo-leave": {
+    as: "admin",
+    path: undo.path,
+    watch: LEAVING,
+    ready: undo.open,
+    act: (page) => page.evaluate(() => (document.activeElement as HTMLElement).blur()),
+    after: 9_500,
+  },
+  // Its bars, and its rows in their place.
+  bars: {
+    as: "admin",
+    path: "/people",
+    watch: "main [data-bar]",
+    ready: async (page, t) => {
+      await go(page, "/jobs");
+      await slow(page, t);
+    },
+    act: (page) => page.locator('header nav a[href="/people"]').click(),
+    after: 1_500,
+  },
+  rows: {
+    as: "admin",
+    path: "/people",
+    watch: "main tbody tr[data-row]",
+    ready: async (page, t) => {
+      await go(page, "/jobs");
+      await slow(page, t);
+    },
+    act: (page) => page.locator('header nav a[href="/people"]').click(),
+    after: 1_500,
   },
   "hours-week": {
     as: "admin",
@@ -192,6 +279,20 @@ function watching(selector: string): void {
       capture: true,
     });
   const [, css = "", box] = /^(.*?)(::\w+)?$/.exec(selector) ?? [];
+  // The pointer comes over what is watched, and leaves it.
+  for (const [type, kind] of [
+    ["pointerover", "over"],
+    ["pointerout", "away"],
+  ] as const)
+    addEventListener(
+      type,
+      (e) => {
+        const on = e.target instanceof Element ? e.target.closest(css) : null;
+        if (on !== null && !on.contains(e.relatedTarget as Node | null))
+          seen.marks.push({ kind, at: e.timeStamp });
+      },
+      { capture: true },
+    );
   const read = (): string => {
     const el = document.querySelector<HTMLElement>(css);
     if (el === null) return "not there";

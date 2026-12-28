@@ -12,12 +12,13 @@ export function makeQueryClient(): QueryClient {
   // screen within that asks the server nothing. A list is kept for half an hour after its
   // screen is left, so a screen visited before opens on what it last showed, refreshed
   // behind it, and never says "Loading…" again; only a first load has nothing to show,
-  // and draws placeholder rows (loading-rows.tsx).
+  // and draws placeholder rows (data-table.tsx, loading-rows.tsx).
   //
-  // Keeping the old rows on screen while a new range loads is each range list's own
-  // choice (the schedule's week, the hours' dates: `placeholderData: keepPreviousData`),
-  // never a default here: a page about one thing, an invoice or a person's entries, must
-  // not show another one's while its own is on the way.
+  // Keeping the answer before while another is on its way is each range list's own choice
+  // (the schedule's week, the hours' dates: `placeholderData`): its names keep their rows, and
+  // its figures stay only under a filter of the same dates. Never a default here: a page about
+  // one thing, an invoice or a person's entries, must not show another one's while its own is
+  // on the way.
   //
   // A write leaves every list stale: a job's hours, an invoice's figures and the day's
   // bands are read on more screens than the one that wrote. They are marked, not read, so

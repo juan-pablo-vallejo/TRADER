@@ -30,6 +30,7 @@ import controls from "./controls.module.css";
 import { controlAt, isShown, listTop, rowControl, rowIndex, tabFrom } from "./beside";
 import { useStrings } from "./i18n";
 import { askOnLinks, guardLeaving, otherPanel } from "./leave-guard";
+import { comes, goes, placed, swaps } from "./leaving";
 import { inFront, type Panel, PanelContext, useSecondPress } from "./panel-foot";
 import styles from "./side-panel.module.css";
 import { ToneIcon } from "./status-badge";
@@ -117,6 +118,7 @@ export function SidePanel({
   const second = useSecondPress();
   const questionId = useId();
   const head = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   // The foot's two places, for what the panel's forms and acts draw there.
   const [row, setRow] = useState<Element | null>(null);
@@ -144,6 +146,25 @@ export function SidePanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [leaving]);
+  // It comes in as it opens, another record's text as it takes the place of the one before,
+  // and a picture of it leaves once it is off the page (leaving.ts). Nothing waits for them.
+  useLayoutEffect(() => {
+    const [dialog, text] = [ref.current, body.current];
+    if (dialog === null || text === null) return;
+    placed("panel", dialog);
+    return () => goes("panel", { box: dialog, text });
+  }, []);
+  useLayoutEffect(() => {
+    if (beside && ref.current !== null && body.current !== null)
+      comes("panel", { box: ref.current, text: body.current });
+  }, [beside]);
+  const written = useRef(returnTo);
+  useLayoutEffect(() => {
+    if (written.current === returnTo) return;
+    written.current = returnTo;
+    if (ref.current !== null && body.current !== null)
+      swaps({ box: ref.current, text: body.current });
+  }, [returnTo]);
   // Opened, and turned from one kind into the other as the window takes the room or loses
   // it: what is typed, and the focus in it, stay.
   const opened = useRef(false);
@@ -164,6 +185,7 @@ export function SidePanel({
       // Not closed in the cleanup: closing would fire `close` and report a dismissal nobody
       // made when React mounts an effect twice in development. Unmounting removes the dialog.
       dialog.showModal();
+      if (body.current !== null) comes("panel", { box: dialog, text: body.current });
       // The focus goes to what the panel is for: the field a form marks `data-autofocus`,
       // else its first field, else the browser's choice, its Close.
       const field =
@@ -176,13 +198,17 @@ export function SidePanel({
       if (opened.current && active instanceof HTMLElement && dialog.contains(active))
         active.focus();
       else field?.focus();
-      // Opened again on a change that was refused: that is not saved either.
-      if (!opened.current) touched.current = dialog.querySelector(REFUSED) !== null;
     }
     opened.current = true;
     // As it opens, and as the window crosses: what it opens at is fixed then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beside, wide]);
+  // Opened again on a change that was refused: that is not saved either. Read once the foot is
+  // drawn, where the refusal stands.
+  useEffect(() => {
+    if (row !== null && ref.current?.matches(":modal") === true)
+      touched.current ||= ref.current.querySelector(REFUSED) !== null;
+  }, [row]);
   // Another record in its place: nothing of the one before is left, and it starts at its top.
   const held = useRef(returnTo);
   useEffect(() => {
@@ -482,7 +508,9 @@ export function SidePanel({
         </button>
       </div>
       <PanelContext.Provider value={panel}>
-        <div className={styles.body}>{children}</div>
+        <div ref={body} className={styles.body}>
+          {children}
+        </div>
       </PanelContext.Provider>
       <div ref={foot} className={styles.foot}>
         <div ref={setRow} className={styles.slot} />

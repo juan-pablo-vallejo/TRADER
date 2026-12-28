@@ -26,16 +26,85 @@
 .panel::backdrop {
   background: var(--scrim);
 }
-/* The panel comes in from the edge it stands at, and the page dims under it: where it
-   came from is seen. Transform and opacity only; none of it under reduced motion
-   (theme.css), where the panel is simply there. */
-.panel[open] {
+/* Open, its ground, its head's line, its foot's and its full size are there in the first
+   frame, and what is written in it comes in; the shade of a modal one darkens in its place.
+   Another record's text comes in where the one before stood, without travel (leaving.ts). */
+.panel[open],
+.panel[data-leaving] {
   display: flex;
   flex-direction: column;
-  animation: panel-in var(--enter) var(--ease);
 }
-.panel[open]::backdrop {
-  animation: dim-in var(--enter) var(--ease);
+.panel[data-enter="open"] > .head > div,
+.panel[data-enter="open"] > .body,
+.panel[data-enter="open"] > .foot > .slot {
+  animation: written var(--open) var(--open-ease);
+}
+.panel[data-enter="swap"] > .head > div,
+.panel[data-enter="swap"] > .body,
+.panel[data-enter="swap"] > .foot > .slot {
+  animation: rewritten var(--swap) ease-out;
+}
+.panel[data-enter="open"]::backdrop {
+  animation: dim var(--open) var(--open-ease);
+}
+@keyframes written {
+  from {
+    opacity: var(--from, var(--faint));
+    translate: var(--off, var(--open-from));
+  }
+}
+@keyframes rewritten {
+  from {
+    opacity: var(--faint);
+  }
+}
+@keyframes dim {
+  from {
+    opacity: var(--shade, 0);
+  }
+}
+/* The picture of one that has gone: its text leaves first, so the page is never read through
+   words, then the empty ground, and with it the shade, drawn here as the picture's own
+   shadow. */
+.panel[data-leaving] {
+  position: fixed;
+  inset: var(--list-top) 0 0 auto;
+  z-index: var(--z-sticky);
+  height: auto;
+  max-height: none;
+  pointer-events: none;
+  animation: emptied calc(var(--leave) - var(--leave-text)) ease-out var(--leave-text)
+    both;
+}
+.panel[data-leaving="modal"] {
+  z-index: var(--z-menu);
+  box-shadow: 0 0 0 100vmax
+    color-mix(in srgb, var(--scrim) calc(var(--shade) * 100%), transparent);
+}
+.panel[data-leaving] > .head > *,
+.panel[data-leaving] > .body,
+.panel[data-leaving] > .foot > .slot {
+  animation: unwritten var(--leave-text) ease-out both;
+}
+/* Close stood still, whole, as the text came in. */
+.panel[data-leaving] > .head > .close {
+  --from: 1;
+  --off: none;
+}
+@keyframes unwritten {
+  from {
+    opacity: var(--from);
+    translate: var(--off);
+  }
+  to {
+    opacity: 0;
+    translate: var(--off);
+  }
+}
+@keyframes emptied {
+  to {
+    opacity: 0;
+  }
 }
 /* A record's, with the list in use beside it (side-panel.tsx): at the window's right, from
    where the list starts to the window's foot, over the list and under what stays in view
@@ -46,17 +115,6 @@
   z-index: var(--z-sticky);
   height: auto;
   max-height: none;
-}
-@keyframes panel-in {
-  from {
-    opacity: 0;
-    transform: translateX(var(--enter-from));
-  }
-}
-@keyframes dim-in {
-  from {
-    opacity: 0;
-  }
 }
 /* The panel's title and Close stay in view while its body scrolls under them: a long
    panel (a person, a day) never scrolls Close out of reach. */

@@ -7,9 +7,10 @@
 //
 // Ctrl or Cmd+Z runs the action while the toast shows, unless the focus is in a field
 // where those keys undo typing. When the focus has fallen to the page (the shift it was on
-// is gone), it goes to the action; when the toast, or its action, goes while holding the
-// focus, the focus goes to the page's heading, never nowhere. A modal panel makes the page
-// behind it inert and covers it, so while one is open the toast is drawn inside it.
+// is gone), or nobody has moved it since the act (`takes`), it goes to the action; when the
+// toast, or its action, goes while holding the focus, the focus goes to the page's heading,
+// never nowhere. A modal panel makes the page behind it inert and covers it, so while one is
+// open the toast is drawn inside it.
 import {
   useEffect,
   useLayoutEffect,
@@ -21,9 +22,10 @@ import { createPortal } from "react-dom";
 
 import controls from "./controls.module.css";
 import { useStrings } from "./i18n";
+import { comes, goes, placed } from "./leaving";
 import styles from "./toast.module.css";
 
-const TOAST_MS = 7000;
+const TOAST_MS = 8000;
 
 // Where the toast is drawn: the last modal panel opened, or the page.
 function host(): Element {
@@ -78,6 +80,7 @@ export function Toast({
   action,
   onAction,
   busy = false,
+  takes = false,
   stays = false,
   onDone,
 }: {
@@ -85,8 +88,11 @@ export function Toast({
   // The one action, or none: a toast that only says what happened.
   action?: string;
   onAction?: () => void;
-  // The action was pressed and its answer has not come: the toast waits, saying so.
+  // An answer has not come, to the action or to what the toast says: it waits, saying so.
   busy?: boolean;
+  // Nobody has moved the focus since the act it speaks of: the action takes it from wherever
+  // a closing panel left it.
+  takes?: boolean;
   // A refusal: it waits to be closed, by its own Close, rather than going by itself.
   stays?: boolean;
   onDone: () => void;
@@ -98,12 +104,20 @@ export function Toast({
   // moves it before anything waits a frame. A frame late, a slow machine let the closing
   // panel give the focus back first (side-panel.tsx), and Undo never had it.
   const where = useSyncExternalStore<Element | null>(hosts, host, nowhere);
+  const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   // Whether the focus is inside the toast: a node removed from the page fires no blur.
   const focused = useRef(false);
+  // The action, then Close on one that stays. The first is one button through every word it
+  // says, so the focus on it is kept when Undo gives way to a refusal.
+  const buttons = [
+    ...(action === undefined ? [] : [{ name: action, press: onAction, waits: busy }]),
+    ...(stays ? [{ name: t.close, press: onDone, waits: false }] : []),
+  ];
+  const hasButton = buttons.length > 0;
   const act = useRef(onAction);
   const waiting = useRef(busy);
-  useEffect(() => {
+  useLayoutEffect(() => {
     act.current = onAction;
     waiting.current = busy;
   }, [onAction, busy]);
@@ -114,7 +128,8 @@ export function Toast({
     return () => clearTimeout(timer);
   }, [held, busy, stays, onDone]);
 
-  useEffect(() => {
+  // Off with the toast itself, not a moment after it: the keys undo only what is on the page.
+  useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (
         e.key.toLowerCase() !== "z" ||
@@ -131,39 +146,49 @@ export function Toast({
     return () => document.removeEventListener("keydown", keys);
   }, []);
 
-  // Focus that fell to the page goes to the action, so the keyboard reaches it in time:
-  // now, and once more after the frame, since the toast can appear while a panel that is
-  // closing still holds the focus (Remove, in the shift's panel). This frame's check runs
-  // before the panel's own return of the focus, which then leaves it where it is.
+  // Focus that fell to the page goes to the action, so the keyboard reaches it in time: as
+  // the action comes, and once more after the frame, since the toast can appear while a panel
+  // that is closing still holds the focus (Remove, in the shift's panel). This frame's check
+  // runs before the panel's own return of the focus, which then leaves it where it is. From
+  // elsewhere it is taken as the action comes alone, never again from a panel opened later.
+  const took = useRef(false);
   useEffect(() => {
-    if (where === null) return;
+    if (where === null || !hasButton) return;
     const free = () => {
       const active = document.activeElement;
-      if (active === null || active === document.body) button.current?.focus();
+      if ((takes && !took.current) || active === null || active === document.body)
+        button.current?.focus();
     };
     free();
-    const frame = requestAnimationFrame(free);
+    const frame = requestAnimationFrame(() => {
+      free();
+      took.current = true;
+    });
     return () => cancelAnimationFrame(frame);
-  }, [where]);
+  }, [where, hasButton, takes]);
 
-  // The action, then Close on one that stays. The first is one button through every word it
-  // says, so the focus on it is kept when Undo gives way to a refusal.
-  const buttons = [
-    ...(action === undefined ? [] : [{ name: action, press: onAction, waits: busy }]),
-    ...(stays ? [{ name: t.close, press: onDone, waits: false }] : []),
-  ];
   // The last button gone while it held the focus: the heading takes it, until the screen
   // puts it somewhere better (the shift that came back).
-  const hasButton = buttons.length > 0;
   useLayoutEffect(() => {
     if (!hasButton && focused.current) {
       focused.current = false;
       toHeading();
     }
   }, [hasButton]);
+  // It comes in, there and in a panel that opens meanwhile, and leaves a picture that goes by
+  // itself (leaving.ts): with the toast, its action and its keys are gone.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    placed("message", el);
+    comes("message", { box: el, text: el });
+  }, [where]);
   useLayoutEffect(
     () => () => {
       if (focused.current) toHeading();
+      // Drawn anew in each place, so it is the last one drawn that goes.
+      const el = box.current;
+      if (el !== null) goes("message", { box: el, text: el });
     },
     [],
   );
@@ -171,6 +196,7 @@ export function Toast({
   if (where === null) return null;
   return createPortal(
     <div
+      ref={box}
       className={
         where === document.body ? styles.toast : `${styles.toast} ${styles.inPanel}`
       }
@@ -203,7 +229,7 @@ export function Toast({
               }}
             >
               {name}
-              {waits ? "…" : null}
+              {waits && <span className={controls.dots}>…</span>}
             </button>
           ))}
         </span>

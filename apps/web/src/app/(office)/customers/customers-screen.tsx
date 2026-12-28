@@ -22,7 +22,6 @@ import { CUSTOMER_LOOK } from "../../status-look";
 import { JobsTabs } from "../../jobs-tabs";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
-import { LoadingRows } from "../../loading-rows";
 import { useStrings } from "../../i18n";
 import { pick } from "../../record-form";
 import table from "../../table.module.css";
@@ -78,7 +77,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
   const panel = usePanel(CUSTOMER_PANEL);
   const opened = list.data?.find((row) => row.id === panel.values.customer);
   const wide = useWide();
-  const ready = list.isSuccess;
+  const failed = blocking([list]) !== undefined;
   const add = () => {
     setAdded(null);
     asked.show();
@@ -91,15 +90,13 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
         action={{
           label: t.addCustomer,
           opens: "customer",
-          held: !ready,
+          held: failed,
           onOpen: add,
         }}
       />
       <Note text={added} tone="saved" />
       <RefreshFailed reads={[list]} />
-      {list.isPending ? (
-        <LoadingRows names two />
-      ) : blocking([list]) !== undefined || list.data === undefined ? (
+      {failed ? (
         <Failure
           error={list.error}
           signInHref={signInHref}
@@ -124,7 +121,8 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
             </SidePanel>
           )}
           <CustomersTable
-            rows={list.data}
+            loading={list.isPending}
+            rows={list.data ?? []}
             current={wide ? opened?.id : undefined}
             onOpen={(id) => panel.show({ customer: id })}
             // None yet: the way on is the first one.
@@ -257,11 +255,13 @@ function CreateForm({ onDone }: { onDone: (name: string) => void }) {
 }
 
 function CustomersTable({
+  loading,
   rows,
   current,
   onOpen,
   emptyAction,
 }: {
+  loading: boolean;
   rows: Rows;
   // The customer open beside the list.
   current: string | undefined;
@@ -314,6 +314,7 @@ function CustomersTable({
     <DataTable
       caption={t.customers}
       columns={columns}
+      loading={loading}
       rows={rows}
       rowKey={(row) => row.id}
       current={current}

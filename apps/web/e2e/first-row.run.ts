@@ -16,13 +16,13 @@ const ADMIN = "office@demo.invalid";
 const ROUNDS = 3;
 const file = process.env.FIRST_ROW_FILE ?? "";
 
-// A row of the screen's own data, never a placeholder: placeholder rows are divs with no
-// list or table around them (loading-rows.tsx).
+// A row of the screen's own data, never a placeholder: a table of placeholder rows is hidden
+// from a screen reader (data-table.tsx), and other placeholders are divs (loading-rows.tsx).
 const SCREENS: { path: string; row: string }[] = [
   // Today's bands are lists whose items are people, jobs and money.
   { path: "/today", row: "main ul li" },
-  { path: "/schedule", row: "main table tbody tr" },
-  { path: "/invoices", row: "main table tbody tr" },
+  { path: "/schedule", row: "main table:not([aria-hidden]) tbody tr" },
+  { path: "/invoices", row: "main table:not([aria-hidden]) tbody tr" },
 ];
 
 // Carried into every page before its first script: the first time `row` matches.

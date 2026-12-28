@@ -9,6 +9,11 @@
 // (use-url-filters.ts) and the open day panel (day-panel.tsx) live in the address, so a
 // reload or a pasted link shows the same thing.
 //
+// Other dates show with the press, in the band, over the table and in its columns' names, and
+// the figures of the dates before go with it: a figure never stands under dates it is not of.
+// Until its own come the names keep their rows, empty, and nothing in them opens. The same
+// dates with a filter keep their rows until the filtered ones come.
+//
 // The strip reads the same answer as the table, so with Flagged only on it lists only the
 // open sessions whose cell is flagged. A `location` flag reads "No location" or "Off-site"
 // in the day panel, where each entry says whether a stamp was recorded; in the week table a
@@ -104,14 +109,15 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
       { placeholderData: keepPreviousData, enabled: range !== null },
     ),
   );
-  // Other dates, or a filter, keep the figures on screen until their own arrive
-  // (query-client.ts), and what those figures are of is kept with them: the heading, the
-  // columns and the totals change with the rows, never before them.
+  // What the answer on hand is of is kept with it (query-client.ts). Under a filter it is
+  // drawn as it was until the new one comes; for other dates only its names are.
   const asking: Question = { range: shown, flagged, person };
   const [answered, setAnswered] = useState(asking);
   const arrived = read.data !== undefined && !read.isPlaceholderData;
   if (arrived && JSON.stringify(answered) !== JSON.stringify(asking)) setAnswered(asking);
-  const on = read.isPlaceholderData ? answered : asking;
+  const before = read.isPlaceholderData ? answered : asking;
+  const emptied = before.range.from !== shown.from || before.range.to !== shown.to;
+  const on = emptied ? asking : before;
   const failed = range !== null && blocking([read]) !== undefined;
   // Export's panel: its button's, and the command menu's Export hours.
   const asked = useAsked("export");
@@ -222,13 +228,17 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
             </button>
           </div>
         }
-        factPending={range !== null && read.isPending}
         fact={
-          range === null || read.data === undefined
+          range === null || (read.data === undefined && !read.isPending)
             ? undefined
             : {
                 label: said(on.range),
-                value: t.hoursValue(hours(read.data.totals.hundredths)),
+                value:
+                  read.data === undefined || emptied
+                    ? "\u00a0"
+                    : t.hoursValue(hours(read.data.totals.hundredths)),
+                live: true,
+                awaited: read.isPending || emptied,
               }
         }
       />
@@ -328,6 +338,7 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
         <Shown
           read={read}
           on={on}
+          emptied={emptied}
           said={said(on.range)}
           failed={failed}
           onEveryone={() => setFilters({ person: "" })}
@@ -356,14 +367,17 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
 function Shown({
   read,
   on: { range, flagged, person },
+  emptied,
   said,
   failed,
   onEveryone,
   onOpen,
 }: {
   read: UseQueryResult<Hours, unknown>;
-  // What its figures are of, which may be the dates before the ones asked for.
+  // What is drawn: the dates asked for, and the rows on hand.
   on: Question;
+  // The figures on hand are of other dates: only their names are drawn.
+  emptied: boolean;
   said: string;
   // Said under the band (HoursScreen): the table then shows nothing in its place.
   failed: boolean;
@@ -374,8 +388,7 @@ function Shown({
   const { at } = useInstant();
   // Known before the hours are, so the sentence over them is whole from the first draw.
   const zone = useCompanyZone();
-  const answer = read.data;
-  const busy = read.isPlaceholderData;
+  const answer = emptied ? undefined : read.data;
   const inTable = failed ? <></> : undefined;
   const days = daysIn(range);
   // The company's day, by its own zone: a blank day after it is still to come, and a clock
@@ -390,7 +403,7 @@ function Shown({
         ? ""
         : t.hoursValue(hours(d.hundredths));
 
-  const week = answer === undefined ? [] : weekRows(answer, days, flagged);
+  const week = read.data === undefined ? [] : weekRows(read.data, days, flagged);
   const weekColumns: Column<WeekRow>[] = [
     { key: "person", header: t.person, cell: (row) => row.worker.name, total: undefined },
     ...days.map((day, index): Column<WeekRow> => {
@@ -430,7 +443,7 @@ function Shown({
       key: "total",
       header: t.week.total,
       number: true,
-      cell: (row) => t.hoursValue(hours(row.hundredths)),
+      cell: (row) => <span>{t.hoursValue(hours(row.hundredths))}</span>,
       total:
         answer === undefined ? undefined : t.hoursValue(hours(answer.totals.hundredths)),
     },
@@ -462,7 +475,7 @@ function Shown({
   ];
   const sumOf = (answer: Hours, id: string) =>
     answer.workers.find((w) => w.worker.id === id)?.hundredths ?? 0;
-  const named = answer?.people.find((p) => p.id === person);
+  const named = read.data?.people.find((p) => p.id === person);
   const sum =
     answer === undefined || answer.cells.length === 0
       ? null
@@ -480,7 +493,6 @@ function Shown({
 
   return (
     <div
-      className={busy ? styles.stale : undefined}
       onFocus={(e) => {
         focused.current = e.target;
       }}
@@ -523,7 +535,8 @@ function Shown({
           rows={week}
           rowKey={(row) => row.worker.id}
           loading={read.isPending}
-          busy={busy}
+          awaits={emptied ? said : undefined}
+          busy={read.isPlaceholderData && !emptied}
           failed={inTable}
           // A week has a row for every active worker: with no row, there is none.
           empty={flagged ? t.week.emptyFlagged : t.week.noCrew}
@@ -543,8 +556,10 @@ function Shown({
           columns={listColumns}
           rows={answer === undefined ? [] : listRows(answer)}
           rowKey={(c) => `${c.worker.id}-${c.workDate}-${c.job.id}`}
-          loading={read.isPending}
-          busy={busy}
+          // Its rows are days: other dates have none of them.
+          loading={read.isPending || emptied}
+          awaits={emptied ? said : undefined}
+          busy={read.isPlaceholderData && !emptied}
           failed={inTable}
           empty={
             answer !== undefined && answer.cells.length > 0

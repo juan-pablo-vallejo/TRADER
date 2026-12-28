@@ -71,8 +71,9 @@ a.secondary {
 }
 /* Every button answers the pointer: a press darker than at rest and, where a pointer can
    hover, a hover between the two. The quiet ones, whose rest is white or nothing, share one
-   pressed ground. No colour is added, and the words read on every one. A busy write button
-   (aria-disabled) answers neither. */
+   pressed ground, and with them what opens something without being drawn as a button
+   (`.press`: a shift's card, an empty day's plus) and a checkbox's line. No colour is added,
+   and the words read on every one. A busy write button (aria-disabled) answers neither. */
 @media (hover: hover) and (pointer: fine) {
   .secondary:hover:not(:disabled, [aria-disabled="true"]),
   .destructive:hover:not(:disabled, [aria-disabled="true"]) {
@@ -90,8 +91,18 @@ a.secondary {
 }
 .secondary:active:not(:disabled, [aria-disabled="true"]),
 .destructive:active:not(:disabled, [aria-disabled="true"]),
-.textAction:active:not(:disabled, [aria-disabled="true"]) {
+.textAction:active:not(:disabled, [aria-disabled="true"]),
+.press:active:not(:disabled, [aria-disabled="true"]),
+.check:active:not(:has(:disabled)) {
   background: var(--border);
+}
+
+/* What a button that waits adds to its words takes no width: it stands in the button's own
+   room at their right (write-button.tsx). */
+.dots {
+  display: inline-block;
+  width: 0;
+  white-space: nowrap;
 }
 
 /* A text action in navy: the row's Edit toggle, 44 pt in the wide table, 48 pt narrow. */
@@ -181,7 +192,12 @@ a.secondary {
   min-height: var(--target);
   margin: 0 0 var(--space-4);
   color: var(--ink);
+  border-radius: var(--radius-card);
   cursor: pointer;
+  transition: background-color var(--move) var(--ease);
+}
+.check:active {
+  transition-duration: 0s;
 }
 .check input {
   flex: none;
@@ -517,29 +533,51 @@ a.secondary {
 .saved {
   color: var(--done-ink);
 }
+/* A button that saves what is over it, and what came of the press beside it: the words come
+   without moving anything under them. A refusal takes the line under the button, and under a
+   button as wide as the page that line's room is kept. */
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+.act > [role="status"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.act > [role="status"]:has([role="alert"]),
+.act > [role="group"] {
+  flex-basis: 100%;
+}
+.act .note {
+  margin: 0;
+}
+.act .note[role="alert"] {
+  margin-top: var(--space-2);
+}
+@media (width < 768px) {
+  .act > .primary ~ [role="status"] {
+    flex-basis: 100%;
+    min-height: calc(var(--text-small-line) + var(--space-2));
+    padding-top: var(--space-2);
+    box-sizing: border-box;
+  }
+  .act > .primary ~ [role="status"] .note {
+    margin-top: 0;
+  }
+}
 .neutral {
   color: var(--ink-secondary);
 }
 
-/* Placeholder rows for a first load (loading-rows.tsx): the list's shape, lifted off the page
-   as the list is, each a row's height, under the names' line where the list will be a
-   table. */
+/* Placeholder rows for a first load (loading-rows.tsx): the content's shape, lifted off the
+   page as it is, each a row's height. */
 .loadingRows {
   background: var(--surface);
   box-shadow: var(--lift);
   border-radius: var(--radius-card);
   margin-bottom: var(--space-8);
-}
-.loadingNames {
-  display: none;
-  height: var(--names);
-  box-sizing: border-box;
-  border-bottom: var(--hairline) solid var(--border);
-}
-@container (min-width: 700px) {
-  .loadingNames {
-    display: block;
-  }
 }
 .loadingRow {
   display: flex;
@@ -553,17 +591,7 @@ a.secondary {
 .loadingRow:last-child {
   border-bottom: 0;
 }
-@media (width < 1024px) {
-  @container (min-width: 700px) {
-    .loadingTwo .loadingRow {
-      min-height: var(--row-two);
-    }
-  }
-}
 .loadingRow span {
-  height: var(--placeholder-bar);
-  border-radius: var(--radius-small);
-  background: var(--neutral-tint);
   flex: 0 1 32%;
 }
 .loadingRow span:last-child {

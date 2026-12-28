@@ -83,13 +83,28 @@
      turns on is there at once (both below). */
   --move: 90ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* What moves in the office, and nothing else does; none of it under reduced motion (below),
+     and nothing waits for it. What comes over the page (a side panel, a message) has its
+     place, its ground and its size from the first frame: what is written in it comes in over
+     this long, from this near. */
+  --open: 180ms;
+  --open-ease: cubic-bezier(0.16, 0.85, 0.32, 1);
+  --open-from: 8px;
+  /* New text where other text stood (another record, the figures of another week, a row just
+     added), ease-out. New text starts from this opacity, never from nothing. */
+  --swap: 140ms;
+  --faint: 0.4;
+  /* A panel leaves in this long: its text in the first part, then its empty ground with the
+     shade. A message as a whole. */
+  --leave: 120ms;
+  --leave-text: 50ms;
+  --toast-leave: 100ms;
+  /* A wait says nothing for this long, so a quick answer shows no flash; what says it then
+     comes in over this long. */
+  --wait: 300ms;
+  --bars: 200ms;
 
   /* The office's own, with no counterpart on the phone: what lies over the page. */
-  /* What comes over the page (a side panel, a toast) arrives in this long, from this near,
-     so the eye sees where it came from; a row the person just added to a list fades in
-     as long (below); neither moves under reduced motion. */
-  --enter: 200ms;
-  --enter-from: 24px;
   /* A draft invoice's line: the least width at which its four fields share a row, and the
      least each figure is read at. Narrower than a row, the description takes a line of
      its own (invoices.module.css). */
@@ -111,6 +126,7 @@
   --way-row: 28px;
   --on-navy-line: color-mix(in srgb, var(--on-action) 16%, transparent);
   --on-navy-wash: color-mix(in srgb, var(--on-action) 10%, transparent);
+  --on-navy-press: color-mix(in srgb, var(--on-action) 20%, transparent);
   --search-field: 15rem;
   --company-name: 14rem;
   /* The least width of the page's column at which Today's three cards stand side by side
@@ -397,7 +413,7 @@ time {
   font-variant-numeric: tabular-nums;
 }
 
-/* A change of state (a hover, a press let go, a choice left) eases; nothing else moves. */
+/* A change of state (a hover, a press let go, a choice left) eases. */
 a,
 button,
 input,
@@ -419,13 +435,39 @@ summary {
 [open] > summary {
   transition-duration: 0s;
 }
-/* A row the person's own act just added to a list fades in, so the eye finds it
-   (use-fresh-rows.ts). Opacity only: a table row does not take a transform in every
-   engine. */
+/* A row the person's own act just added to a list or changed in it fades in, alone and once,
+   so the eye finds it (use-fresh-rows.ts). Opacity only: a table row does not take a
+   transform in every engine. */
 [data-fresh] {
-  animation: arrive var(--enter) var(--ease) both;
+  animation: arrive var(--swap) ease-out;
 }
 @keyframes arrive {
+  from {
+    opacity: var(--faint);
+  }
+}
+/* What an answer brings into a table, once and all together (use-wait.ts): its rows, or the
+   figures beside names that stayed. */
+[data-came="rows"] > tbody,
+[data-came] > tfoot td:not(:first-child) > *,
+[data-came="cells"] > tbody td:not(:first-child) > * {
+  animation: arrive var(--swap) ease-out;
+}
+/* A row emptied for other figures, as tall as it was (use-wait.ts). */
+tbody tr {
+  height: var(--held, auto);
+}
+/* A placeholder's bar (loading-rows.tsx), or one in a cell whose figure is on its way: unseen
+   for a moment, then slowly in. It does not pulse: nothing here moves but a change of
+   state. */
+[data-bar] {
+  display: block;
+  height: var(--placeholder-bar);
+  border-radius: var(--radius-small);
+  background: var(--neutral-tint);
+  animation: appears var(--bars) ease-in var(--wait) both;
+}
+@keyframes appears {
   from {
     opacity: 0;
   }

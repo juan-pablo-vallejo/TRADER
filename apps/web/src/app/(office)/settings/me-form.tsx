@@ -114,8 +114,7 @@ export function MeForm({ signInHref }: { signInHref: string }) {
             </Field>
           )}
           {me.data.role === "admin" && (
-            <>
-              <Note text={note} />
+            <div className={controls.act}>
               {/* Secondary: Settings' one main button is the company's Save. */}
               <WriteButton
                 type="submit"
@@ -124,7 +123,8 @@ export function MeForm({ signInHref }: { signInHref: string }) {
               >
                 {t.save}
               </WriteButton>
-            </>
+              <Note text={note} />
+            </div>
           )}
         </form>
       )}

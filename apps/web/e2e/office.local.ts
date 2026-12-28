@@ -315,9 +315,21 @@ test("a write button keeps the focus through its write", async ({ page }) => {
   await page.goto("/settings");
   await page.locator("#company-pay").fill(`browser suite ${new Date().toISOString()}`);
   const save = page.getByRole("button", { name: "Save company" });
+  // Nothing grows as it waits, and nothing under it moves as its words come.
+  const under = page.locator("#settings-clock");
+  const boxes = async () => [
+    (await save.boundingBox())?.width,
+    ((await under.boundingBox())?.y ?? 0) - ((await save.boundingBox())?.y ?? 0),
+  ];
+  const before = await boxes();
+  const letGo = await holdReads(page, "company.update");
   await save.focus();
   await page.keyboard.press("Enter");
+  await expect(save).toHaveText("Save company…");
+  expect(await boxes()).toEqual(before);
+  await letGo(0);
   await expect(page.getByText("Saved.").first()).toBeVisible();
+  expect(await boxes()).toEqual(before);
   await expect(save).toBeFocused();
 });
 
@@ -384,6 +396,132 @@ test("a shift's new hours, saved in its panel, are said with Undo and the focus 
   const toast = page.locator("[data-toast]");
   await expect(toast.getByText(/changed to .*4:15\sPM/)).toBeVisible();
   await expect(toast.getByRole("button", { name: "Undo" })).toBeFocused();
+});
+
+test("Schedule says a change only once the server has: until then its card is marked and shut, and Undo comes with the words and takes the focus nobody moved", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const id = await planOne(page, freeDay(13).iso, "08:00", "16:00");
+  const card = page.locator(`[data-shift="${id}"]`);
+  const dialog = page.getByRole("dialog");
+  const toast = page.locator("[data-toast]");
+  const undo = toast.getByRole("button", { name: "Undo" });
+  const letGo = await holdReads(page, "shift.update");
+  const save = async (end: string) => {
+    await dialog.getByLabel("End").fill(end);
+    await dialog.getByRole("button", { name: "Save shift" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  // Drawn at once, with nothing said of it; after a moment, that it is on its way.
+  await card.click();
+  await save("15:00");
+  await expect(card).toContainText(/8:00\sAM–3:00\sPM/);
+  await expect(card).toHaveAttribute("aria-busy", "true");
+  await expect(card).toHaveCSS("border-top-style", "dashed");
+  await expect(toast).toHaveText("Saving…");
+  await expect(undo).toHaveCount(0);
+  // Its answer: the words, the way back and the focus on it.
+  await letGo(0);
+  await expect(toast).toContainText("changed to");
+  await expect(undo).toBeFocused();
+  await expect(card).not.toHaveAttribute("aria-busy");
+  await expect(card).toHaveCSS("border-top-style", "solid");
+  // The panel of a shift opened later keeps its focus: Undo takes it once.
+  await card.click();
+  await expect(dialog).toBeVisible();
+  await expect(undo).not.toBeFocused();
+
+  // Pressed while it waits, the card opens nothing; and the focus somebody put elsewhere
+  // stays there when the words come.
+  await save("14:00");
+  await expect(toast).toHaveText("Saving…");
+  // Said to be disabled, so the press is made all the same.
+  await card.click({ force: true });
+  await expect(page).not.toHaveURL(/shift=/);
+  await expect(dialog).toHaveCount(0);
+  const next = page.getByRole("button", { name: "Next week" });
+  await next.focus();
+  await letGo(1);
+  await expect(undo).toBeVisible();
+  await expect(next).toBeFocused();
+  // The keys undo from there, from the moment it stands.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(undo).toHaveAttribute("aria-busy", "true");
+  await expect(card).toHaveAttribute("aria-busy", "true");
+  await letGo(2);
+  await expect(toast).toHaveText("Undone: the shift is as it was.");
+  await expect(card).toContainText(/8:00\sAM–3:00\sPM/);
+
+  // Held, then refused: put back, said in words, and offered again with what was chosen.
+  await page.unroute("**/api/trpc/**shift.update**");
+  let cut = () => {};
+  const until = new Promise<void>((done) => (cut = done));
+  await page.route("**/api/trpc/**shift.update**", async (route) => {
+    await until;
+    await route.abort();
+  });
+  await card.click();
+  await save("13:00");
+  await expect(toast).toHaveText("Saving…");
+  await expect(card).toContainText(/8:00\sAM–1:00\sPM/);
+  cut();
+  await expect(toast).toContainText("We could not tell whether that went through.");
+  await expect(card).toContainText(/8:00\sAM–3:00\sPM/);
+  await toast.getByRole("button", { name: "Open it again" }).click();
+  await expect(dialog.getByLabel("End")).toHaveValue("13:00");
+});
+
+test("Undo stays eight seconds and longer under the pointer, and once it goes the keys undo nothing", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  const id = await planOne(page, freeDay(14).iso, "08:00", "12:00");
+  const toast = page.locator("[data-toast]");
+  const undo = toast.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("shift.remove")) asked.push(r.url());
+  });
+  // The keys pressed in the moment it goes, with a picture of it still leaving; and when that
+  // was.
+  await page.evaluate(() => {
+    const at = window as unknown as { went: Promise<[number, number]> };
+    at.went = new Promise((done) => {
+      const watch = new MutationObserver(() => {
+        if (document.querySelector("[data-toast]") !== null) return;
+        watch.disconnect();
+        const pictures = document.querySelectorAll("[data-leaving]").length;
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }),
+        );
+        done([performance.now(), pictures]);
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  await page.waitForTimeout(6_000);
+  await toast.hover();
+  await page.waitForTimeout(8_500);
+  await expect(undo).toBeVisible();
+  await page.mouse.move(4, 4);
+  const free = await page.evaluate(() => performance.now());
+  const [went, pictures] = await page.evaluate(
+    () => (window as unknown as { went: Promise<[number, number]> }).went,
+  );
+  expect(went - free).toBeGreaterThan(7_800);
+  expect(went - free).toBeLessThan(10_000);
+  expect(pictures).toBe(1);
+  await expect(page.locator("[data-leaving]")).toHaveCount(0);
+  await expect(page.locator(`[data-shift="${id}"]`)).toBeVisible();
+  expect(asked).toEqual([]);
 });
 
 test("Escape with a time just changed in a shift's panel asks before it drops it", async ({
@@ -1175,6 +1313,251 @@ test("a window that crosses 1,024 px turns the record's panel, and keeps it, its
   await expect.poll(() => place(page)).toBe(start);
 });
 
+// What is seen of a panel or a message that has gone (leaving.ts).
+const picture = (page: Page): Locator => page.locator("[data-leaving]");
+// Waits, from before the act that closes it, for the panel to leave the page: what stood in its
+// place in that same moment, where the focus was two frames later, what a press on that control
+// would then reach, and whether the picture was gone after 200 ms.
+type Left = {
+  inert: boolean;
+  hidden: string | null;
+  named: number;
+  focus: string | undefined;
+  reached: boolean;
+  dialogs: number;
+  after: number;
+};
+async function untilLeft(page: Page): Promise<() => Promise<Left>> {
+  await page.evaluate(() => {
+    const at = window as unknown as { left: Promise<unknown> };
+    at.left = new Promise((done) => {
+      const watch = new MutationObserver(() => {
+        if (document.querySelector("dialog") !== null) return;
+        watch.disconnect();
+        const left = document.querySelector<HTMLElement>("[data-leaving]");
+        const named = left?.querySelectorAll(
+          "[id], [name], [for], [role], [href], [aria-label], [aria-labelledby], [data-close]",
+        ).length;
+        // The panel gives it back in its second frame; the third sees it.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const active = document.activeElement as HTMLElement;
+              const { x, y, width, height } = active.getBoundingClientRect();
+              const under = document.elementFromPoint(x + width / 2, y + height / 2);
+              const seen = {
+                inert: left?.inert,
+                hidden: left?.getAttribute("aria-hidden"),
+                named,
+                focus:
+                  active.closest<HTMLElement>("tr[data-row]")?.dataset.row ??
+                  active.dataset.opens,
+                reached: active.contains(under),
+                dialogs: document.querySelectorAll("dialog").length,
+              };
+              setTimeout(
+                () =>
+                  done({
+                    ...seen,
+                    after: document.querySelectorAll("[data-leaving]").length,
+                  }),
+                200,
+              );
+            }),
+          ),
+        );
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { left: Promise<Left> }).left);
+}
+
+test("a panel that closes is gone at once, by every road, and what is seen leaving is a picture nobody can press or read", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/customers");
+  const panel = page.getByRole("dialog");
+  const opener = page.getByRole("main").locator("[data-open]").first();
+  await expect(opener).toBeVisible();
+  const row = (await opener.getAttribute("data-open")) ?? "";
+  const add = page.getByRole("button", { name: "Add customer" });
+  const picturedAs = (focus: string): Left => ({
+    inert: true,
+    hidden: "true",
+    named: 0,
+    focus,
+    reached: true,
+    dialogs: 0,
+    after: 0,
+  });
+  for (const [road, go] of [
+    ["the X", () => panel.getByRole("button", { name: "Close" }).click()],
+    ["Escape", () => page.keyboard.press("Escape")],
+    ["Back", () => page.evaluate(() => window.history.back())],
+  ] as const) {
+    await opener.click();
+    await expect(panel, road).toBeVisible();
+    const left = await untilLeft(page);
+    await go();
+    expect(await left(), road).toEqual(picturedAs(row));
+  }
+  // A save: the form over the page, with its shade.
+  await add.click();
+  await panel.getByLabel("Name").fill("Gone At Once Customer");
+  const left = await untilLeft(page);
+  await panel.getByRole("button", { name: "Add customer" }).click();
+  expect(await left(), "a save").toEqual(picturedAs("customer"));
+
+  // The row answers in the frame in which its panel leaves.
+  const first = (await opener.getAttribute("data-open")) ?? "";
+  await opener.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("dialog [data-close]")?.click();
+    const watch = new MutationObserver(() => {
+      if (document.querySelector("dialog") !== null) return;
+      watch.disconnect();
+      document.querySelector<HTMLElement>("main [data-open]")?.click();
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  });
+  await expect(page).toHaveURL(new RegExp(`customer=${first}`));
+  await expect(panel).toBeVisible();
+  await expect(picture(page)).toHaveCount(0);
+});
+
+test("a panel closed while it opens, and opened while it leaves, goes on from where its text stands; with motion reduced nothing is left behind", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/customers");
+  await expect(page.getByRole("main").locator("[data-open]").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // How strongly the text stands in every frame, in the panel or in the picture of it.
+  type Frame = { at: number; opacity: number; off: string; left: boolean };
+  const turned = (): Promise<Frame[]> =>
+    page.evaluate(async () => {
+      const seen: { at: number; opacity: number; off: string; left: boolean }[] = [];
+      let on = true;
+      const look = () => {
+        const box = document.querySelector("dialog[open], [data-leaving]");
+        const text = box?.querySelectorAll(":scope > div")[1];
+        if (box != null && text != null) {
+          const { opacity, translate } = getComputedStyle(text);
+          seen.push({
+            // The frame's own time, which is what the movement goes by.
+            at: Number(document.timeline.currentTime),
+            opacity: Number(opacity),
+            off: translate,
+            left: box.matches("[data-leaving]"),
+          });
+        }
+        if (on) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+      const until = async (selector: string) => {
+        while (document.querySelector(selector) === null)
+          await new Promise((next) => requestAnimationFrame(next));
+      };
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+      const press = (at: string) => document.querySelector<HTMLElement>(at)?.click();
+      press("main [data-open]");
+      await until("dialog[open]");
+      await wait(40);
+      press("dialog [data-close]");
+      await until("[data-leaving]");
+      press("main [data-open]");
+      await until("dialog[open]");
+      await wait(400);
+      on = false;
+      press("dialog [data-close]");
+      await wait(300);
+      return seen;
+    });
+  // The most the text can gain in so many ms: what is left to it, along the curve it opens
+  // by (theme.css, --open and --open-ease), which is steepest at its start.
+  const along = (ms: number): number => {
+    const x = Math.min(ms / 180, 1);
+    const at = (s: number, a: number, b: number) =>
+      3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s ** 2 * b + s ** 3;
+    let s = 0;
+    while (s < 1 && at(s, 0.16, 0.32) < x) s += 0.001;
+    return at(s, 0.85, 1);
+  };
+  let handed = false;
+  for (let i = 0; i < 6 && !handed; i++) {
+    const frames = await turned();
+    for (const [n, now] of frames.entries()) {
+      const before = frames[n - 1];
+      // Off the page meanwhile, there was nothing to go on from.
+      if (before === undefined || (before.left && before.opacity === 0)) continue;
+      const most = before.opacity + (1 - before.opacity) * along(now.at - before.at);
+      expect(now.opacity, JSON.stringify(frames)).toBeLessThanOrEqual(most + 0.03);
+      if (before.left && !now.left) handed = true;
+    }
+    expect(frames.at(-1)).toMatchObject({ opacity: 1, off: "none" });
+  }
+  expect(handed, "opened while the picture was still there").toBe(true);
+
+  // Reduced: there, or gone.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await page.evaluate(() => {
+    const at = window as unknown as { moved: number };
+    at.moved = 0;
+    new MutationObserver(() => {
+      at.moved += document.querySelectorAll("[data-leaving], [data-enter]").length;
+    }).observe(document.body, { attributes: true, childList: true, subtree: true });
+  });
+  const panel = page.getByRole("dialog");
+  for (const opens of [
+    page.getByRole("main").locator("[data-open]").first(),
+    page.getByRole("button", { name: "Add customer" }),
+  ]) {
+    await opens.click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => (window as unknown as { moved: number }).moved)).toBe(
+    0,
+  );
+});
+
+test("five records opened 60 ms apart end on the fifth, its text whole and in its place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, ADMIN);
+  await page.goto("/people");
+  const openers = page.getByRole("main").locator("[data-open]");
+  await expect(openers.nth(4)).toBeVisible();
+  const ids = await openers.evaluateAll((all) =>
+    all.slice(0, 5).map((el) => (el as HTMLElement).dataset.open ?? ""),
+  );
+  await page.evaluate(async (ids) => {
+    for (const id of ids) {
+      document.querySelector<HTMLElement>(`main [data-open="${id}"]`)?.click();
+      await new Promise((later) => setTimeout(later, 60));
+    }
+  }, ids);
+  await expect(page).toHaveURL(new RegExp(`person=${ids[4]}`));
+  const panel = page.getByRole("dialog");
+  await expect(panel).toHaveCount(1);
+  await expect(panel).not.toHaveAttribute("data-enter");
+  expect(
+    await bodyOf(panel).evaluate((el) => {
+      const { opacity, translate } = getComputedStyle(el);
+      return [opacity, translate];
+    }),
+  ).toEqual(["1", "none"]);
+  await expect(picture(page)).toHaveCount(0);
+});
+
 test("beside its list, a record with something typed asks before another row, a link or the command menu leaves it", async ({
   page,
 }) => {
@@ -1432,31 +1815,120 @@ test("Schedule keeps its week through a reload", async ({ page }) => {
   await expect(page.getByRole("main").getByRole("table")).toBeVisible();
 });
 
-test("nothing can be added to the week before while the next one loads", async ({
+// Answers of one read, held until they are let go: each by the order it was asked in, and only
+// once it has left the page.
+async function holdReads(page: Page, read: string) {
+  const held: ((() => void) | undefined)[] = [];
+  await page.route(`**/api/trpc/**${read}**`, async (route) => {
+    await new Promise<void>((done) => held.push(done));
+    await route.continue().catch(() => undefined);
+  });
+  return async (nth: number) => {
+    await expect.poll(() => held[nth] !== undefined).toBe(true);
+    held[nth]!();
+    held[nth] = undefined;
+  };
+}
+
+// The bars of a table, frame by frame from now until they stand or it has its figures: how
+// strongly the first was seen, by the time since it was put there; and how the answer came.
+const barsOf = (table: Locator) =>
+  table.evaluate(
+    (el) =>
+      new Promise<{ bars: [number, number][]; came: string | undefined }>((done) => {
+        const bars: [number, number][] = [];
+        let came: string | undefined;
+        const frame = () => {
+          const bar = el.querySelector("[data-bar]");
+          came ??= el.dataset.came;
+          if (bar !== null)
+            bars.push([
+              Number(bar.getAnimations()[0]?.currentTime ?? 0),
+              Number(getComputedStyle(bar).opacity),
+            ]);
+          if ((bars.length > 0 && bar === null) || bars.at(-1)?.[1] === 1)
+            done({ bars, came });
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+
+// Where a table and its names stand: its days' names, its rows' names, the band over it.
+const standing = (table: Locator) =>
+  table.evaluate((el) =>
+    [
+      document.querySelector("main [data-navy]")!,
+      ...el.querySelectorAll("thead th, tbody tr > :first-child"),
+    ].map((one) => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+      const says = one.matches("[data-navy]") ? "the band" : one.textContent;
+      return [says, ...[x, y, width, height].map(Math.round)].join(" ");
+    }),
+  );
+
+test("another week in Schedule: its days with the press, no shift of the week before, and bars after a moment", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
   await page.goto("/schedule");
-  const grid = page.getByRole("main").getByRole("table");
-  await expect(grid).toBeVisible();
-  // The next week's answer is held back, so the week before stays on screen meanwhile.
-  await page.route("**/api/trpc/**shift.week**", async (route) => {
-    await new Promise((done) => setTimeout(done, 4000));
-    await route.continue();
-  });
-  await page.getByRole("button", { name: "Next week" }).click();
+  const main = page.getByRole("main");
+  const grid = main.getByRole("table");
+  await expect(grid.locator("[data-shift]").first()).toBeVisible();
+  const names = await grid.locator("tbody th").allInnerTexts();
+  const range = main.locator("p[aria-live]").first();
+  const thisWeek = await range.textContent();
+  const letGo = await holdReads(page, "shift.week");
+  const next = page.getByRole("button", { name: "Next week" });
+  await next.click();
+  // The dates are the new week's in the band and over its days; the rows keep their names,
+  // and nothing in them is of the week before, opens or adds.
   await expect(grid).toHaveAttribute("aria-busy", "true");
-  await expect(
-    grid.getByRole("button", { name: /^Add a shift for / }).first(),
-  ).toBeDisabled();
+  await expect(range).not.toHaveText(thisWeek ?? "");
+  const asked = await range.textContent();
+  expect(await grid.locator("tbody th").allInnerTexts()).toEqual(names);
+  await expect(grid.getByRole("button")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Add shift", exact: true }),
   ).toBeDisabled();
-  await expect(grid).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
+  await expect(next).toBeFocused();
+  const { bars } = await barsOf(grid);
+  expect(bars.filter(([at, seen]) => at < 300 && seen > 0)).toEqual([]);
+  expect(bars.at(-1)![1]).toBe(1);
+  // Its shifts come: the names over the days and the first row stand where they stood.
+  const before = await standing(grid);
+  await letGo(0);
+  await expect(grid).not.toHaveAttribute("aria-busy", "true");
+  const after = await standing(grid);
+  expect(after.slice(0, 9)).toEqual(before.slice(0, 9));
+  await expect(range).toHaveText(asked ?? "");
+  await expect(
+    grid.getByRole("button", { name: /^Add a shift for / }).first(),
+  ).toBeEnabled();
+
+  // Two presses, and the answers in the wrong order: the last week asked for is drawn.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.goto("/schedule?week=2031-03-03");
+  await expect(grid).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const letGoOf = await holdReads(page, "shift.week");
+  await next.click();
+  await expect(range).toContainText("Mar 10");
+  await next.click();
+  await expect(range).toContainText("Mar 17");
+  await letGoOf(1);
+  await expect(grid).not.toHaveAttribute("aria-busy", "true");
+  await letGoOf(0);
+  await page.waitForTimeout(300);
+  await expect(range).toContainText("Mar 17");
+  await expect(grid.getByRole("columnheader", { name: /^Mon 17/ })).toBeVisible();
+  await expect(
+    grid.getByRole("button", { name: /^Add a shift for .*Mar 17/ }).first(),
+  ).toBeEnabled();
 });
 
-test("Hours: the figures keep their own dates and totals until the dates asked for arrive", async ({
+test("Hours: other dates show at once with no figure under them, and a filter keeps its rows until the filtered ones come", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1466,40 +1938,56 @@ test("Hours: the figures keep their own dates and totals until the dates asked f
   const table = main.getByRole("table");
   await expect(table).toBeVisible();
   const band = main.getByText(/^\w{3}\s\d+,\s\d{4} – \w{3}\s\d+,\s\d{4}$/);
+  const total = band.locator("xpath=following-sibling::*");
   // The dates and the total on the band, and every word of the table.
   const shown = async () => ({
     dates: await band.innerText(),
-    total: await band.locator("..").innerText(),
+    total: (await total.innerText()).trim(),
     table: await table.innerText(),
   });
-  // Each read waits until it is let go, which is not before it has left.
-  const held: (() => void)[] = [];
-  const hold = () =>
-    page.route("**/api/trpc/**labor.hours**", async (route) => {
-      await new Promise<void>((done) => held.push(done));
-      await route.continue();
-    });
-  const release = async () => {
-    await expect.poll(() => held.length).toBe(1);
-    held.pop()!();
-  };
   const thisWeek = await shown();
-  await hold();
+  const names = await table.locator("tbody td:first-child").allInnerTexts();
+  const letGo = await holdReads(page, "labor.hours");
   await page.getByRole("button", { name: "Last week" }).click();
   await expect(table).toHaveAttribute("aria-busy", "true");
-  expect(await shown()).toEqual(thisWeek);
-  await release();
+  // The dates asked for, over the names alone: no figure, no total, nothing to open.
+  const empty = await shown();
+  expect(empty.dates).not.toBe(thisWeek.dates);
+  expect(empty.total).toBe("");
+  expect(await table.locator("tbody td:first-child").allInnerTexts()).toEqual(names);
+  expect(
+    (await table.locator("td:not(:first-child)").allInnerTexts()).join("").trim(),
+  ).toBe("");
+  await expect(table.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Export for payroll" })).toBeEnabled();
+  const { bars } = await barsOf(table);
+  expect(bars.filter(([at, seen]) => at < 300 && seen > 0)).toEqual([]);
+  expect(bars.at(-1)![1]).toBe(1);
+  const before = await standing(table);
+  await letGo(0);
   await expect(table).not.toHaveAttribute("aria-busy", "true");
+  // The band, the columns' names and the first three rows; who else has hours that week is
+  // another list.
+  expect((await standing(table)).slice(0, 13)).toEqual(before.slice(0, 13));
   const lastWeek = await shown();
-  expect(lastWeek.dates).not.toBe(thisWeek.dates);
+  expect(lastWeek.dates).toBe(empty.dates);
   expect(lastWeek.total).not.toBe(thisWeek.total);
-  expect(lastWeek.table).toContain(`${lastWeek.total.split("\n").at(-1)}`);
+  expect(lastWeek.table).toContain(lastWeek.total);
 
-  // A filter changes the figures as dates do: the rows stay everyone's until its own come.
+  // The same dates with a filter: the rows stay everyone's until its own come, every word as
+  // strong as it was, and what says that they wait comes after a moment, beside them.
   await page.getByLabel("Flagged only").check();
   await expect(table).toHaveAttribute("aria-busy", "true");
   expect(await shown()).toEqual(lastWeek);
-  await release();
+  expect(
+    await table.evaluate((el) => {
+      const strengths: string[] = [];
+      for (let on: Element | null = el; on !== null; on = on.parentElement)
+        strengths.push(getComputedStyle(on).opacity);
+      return strengths.filter((one) => one !== "1");
+    }),
+  ).toEqual([]);
+  await letGo(1);
   await expect(table).not.toHaveAttribute("aria-busy", "true");
   await expect(main.getByRole("row").filter({ hasText: "Sam Carter" })).toHaveCount(0);
 
@@ -1510,6 +1998,121 @@ test("Hours: the figures keep their own dates and totals until the dates asked f
   await expect(main.getByRole("alert")).toContainText("Try again");
   await expect(main.getByText(thisWeek.dates).first()).toBeVisible();
   await expect(main.getByText(lastWeek.dates)).toHaveCount(0);
+});
+
+test("a quick answer shows no bar, and answers in the wrong order leave the dates asked for last", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  // Each read is answered from the page before, 100 ms after it is asked.
+  const answers = new Map<string, { status: number; body: string }>();
+  for (const [path, read, press] of [
+    ["/hours", "labor.hours", "Last week"],
+    ["/schedule", "shift.week", "Next week"],
+  ] as const) {
+    await page.route(`**/api/trpc/**${read}**`, async (route) => {
+      const url = route.request().url();
+      const known = answers.get(url);
+      if (known !== undefined) {
+        await new Promise((done) => setTimeout(done, 100));
+        return route.fulfill({ ...known, contentType: "application/json" });
+      }
+      const response = await route.fetch();
+      answers.set(url, { status: response.status(), body: await response.text() });
+      return route.fulfill({ response });
+    });
+    const table = page.getByRole("main").getByRole("table");
+    for (const quick of [false, true]) {
+      await page.goto(path);
+      await expect(table).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const button = page.getByRole("button", { name: press });
+      if (!quick) {
+        await button.click();
+        await expect(table).toHaveAttribute("aria-busy", "true");
+        await expect(table).not.toHaveAttribute("aria-busy", "true");
+        await page.waitForLoadState("networkidle");
+        continue;
+      }
+      const drawn = barsOf(table);
+      await button.click();
+      const { bars, came } = await drawn;
+      expect(bars.length, path).toBeGreaterThan(0);
+      expect(bars.filter(([, seen]) => seen > 0)).toEqual([]);
+      // The figures come in by the fade, beside names that stand.
+      expect(came, path).toBe("cells");
+      await expect(table).not.toHaveAttribute("data-came", /./);
+    }
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  await page.goto("/hours?range=dates&from=2031-03-03&to=2031-03-09");
+  const main = page.getByRole("main");
+  const table = main.getByRole("table");
+  await expect(table).toBeVisible();
+  const letGo = await holdReads(page, "labor.hours");
+  await page.getByRole("button", { name: "Last week" }).click();
+  await expect(table).toHaveAttribute("aria-busy", "true");
+  await page.getByRole("button", { name: "This week" }).click();
+  const range = main.locator("p[aria-live]").first();
+  const asked = await range.locator("span").first().textContent();
+  await letGo(1);
+  await expect(table).not.toHaveAttribute("aria-busy", "true");
+  const words = await table.innerText();
+  await letGo(0);
+  await page.waitForTimeout(300);
+  expect(await range.locator("span").first().textContent()).toBe(asked);
+  expect(await table.innerText()).toBe(words);
+});
+
+test("a first load shows the page's own frame at once, and its rows take the bars' place without moving it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  for (const [path, from, link, read, act] of [
+    ["/jobs", "/settings", 'nav a[href="/jobs"]', "job.list", "Add job"],
+    ["/people", "/settings", 'nav a[href="/people"]', "people.list", "Invite a person"],
+  ] as const) {
+    await page.goto(from);
+    await page.waitForLoadState("networkidle");
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((done) => (answer = done));
+    await page.route(`**/api/trpc/**${read}**`, async (route) => {
+      await answered;
+      await route.continue();
+    });
+    await page.locator(link).first().click();
+    await page.waitForURL((url) => url.pathname === path);
+    const table = page.locator("main table");
+    await expect(table.locator("[data-bar]").first(), path).toBeAttached();
+    // One word for a screen reader; the title, the columns' names and the button for the eye.
+    await expect(page.getByRole("main").getByRole("table")).toHaveCount(0);
+    await expect(page.getByRole("status", { name: "Loading" })).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("button", { name: act, exact: true })).toBeVisible();
+    expect((await table.locator("thead").innerText()).trim(), path).not.toBe("");
+    const { bars } = await barsOf(table);
+    expect(bars.filter(([at, seen]) => at < 300 && seen > 0)).toEqual([]);
+    const heights = () =>
+      table.evaluate((el) => [
+        Math.round(el.getBoundingClientRect().top),
+        Math.round(el.querySelector("thead")!.getBoundingClientRect().height),
+        Math.round(el.querySelector("tbody tr")!.getBoundingClientRect().height),
+      ]);
+    const before = await heights();
+    // Pressed now, the form opens as soon as it can: the press is not lost.
+    await page.getByRole("button", { name: act, exact: true }).click();
+    answer();
+    await expect(table.locator("tbody tr[data-row]").first(), path).toBeVisible();
+    await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+    expect(await heights(), path).toEqual(before);
+    await expect(page.getByRole("dialog"), path).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });
 
 // A read that fails behind rows already on screen: every later read answers 500, the
@@ -3159,11 +3762,8 @@ test("Schedule: a change that is refused or gets no answer opens again with ever
   await openAgain();
   await holds(free);
   await page.unroute(/shift\.update/);
-  // The toast says so before the answer, and it is the Undo's request that is to be lost.
-  const answered = page.waitForResponse(/shift\.update/);
   await save();
   await expect(toast).toContainText(`shift moved to ${nextMonday.weekDay}`);
-  await answered;
 
   // An Undo that gets no answer says the same, and is offered again.
   await page.route(/shift\.update/, (route) => route.abort());
@@ -3259,6 +3859,8 @@ test("a call that never gets an answer is given up: Schedule puts the shift back
   await expect(address).toHaveValue(typed);
 
   asked = page.waitForRequest(/people\.list/);
+  // What was typed is not saved: the browser asks, and is told to leave.
+  page.once("dialog", (question) => void question.accept());
   await page.getByRole("link", { name: "People", exact: true }).click();
   await asked;
   // The tab asks for its list before its screen is there: the screen is waited for too.
@@ -3958,6 +4560,87 @@ test("at phone width: Correct brings its form into view, Settings holds its room
   const nameBox = (await job.locator("td").first().boundingBox())!;
   expect(editBox.height).toBeGreaterThanOrEqual(48);
   expect(editBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+});
+
+test("a press anywhere in a list's row opens what its name opens, and its links, its Edit and a selected number keep their own", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  await newDraft(page);
+  const main = page.getByRole("main");
+  const row = main.locator("tbody tr[data-row]").first();
+  const dialog = page.getByRole("dialog");
+  // The arrow at the row's end: words of nothing, over the last cell.
+  const arrow = async () => {
+    const box = (await row.boundingBox())!;
+    return [box.x + box.width - 28, box.y + box.height / 2] as const;
+  };
+  const list = async (path: string) => {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await expect(row).toBeVisible();
+    await expect(row).toHaveCSS("cursor", "pointer");
+  };
+  const grounds = () =>
+    row
+      .locator("> td")
+      .evaluateAll((cells) => cells.map((c) => getComputedStyle(c).backgroundColor));
+  const pressed = "rgb(217, 220, 227)";
+
+  for (const path of ["/customers", "/people"]) {
+    await list(path);
+    // The whole row answers in the first frame, then opens.
+    await page.mouse.move(...(await arrow()));
+    await page.mouse.down();
+    expect(new Set(await grounds())).toEqual(new Set([pressed]));
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await expect(row).toHaveAttribute("aria-current", "true");
+  }
+  for (const path of ["/jobs", "/invoices"]) {
+    await list(path);
+    const to = await row.locator("td:first-child a").getAttribute("href");
+    await page.mouse.click(...(await arrow()));
+    await expect(page).toHaveURL(new RegExp(`${to}$`));
+  }
+
+  // A job's Edit is its own, on its own ground; an invoice's job goes to the job.
+  await list("/jobs");
+  const edit = row.getByRole("button", { name: /^Edit/ });
+  await edit.hover();
+  await page.mouse.down();
+  expect((await grounds()).filter((ground) => ground === pressed)).toHaveLength(1);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs\?/);
+  await list("/invoices");
+  const job = row.locator('td[data-key="job"] a');
+  const itsJob = await job.getAttribute("href");
+  await job.click();
+  await expect(page).toHaveURL(new RegExp(`${itsJob}$`));
+
+  // A number selected to be copied opens nothing, nor does a press with a key held or with
+  // the middle button.
+  await list("/people");
+  const number = main
+    .locator('tbody td[data-key="phone"] span')
+    .filter({ hasText: /\d/ })
+    .first();
+  const box = (await number.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => String(getSelection()))).toMatch(/\d{3}/);
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  const role = row.locator('td[data-key="role"]');
+  await role.click({ modifiers: ["Control"] });
+  await role.click({ button: "middle" });
+  await page.waitForTimeout(300);
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/people$/);
 });
 
 test("at 1280 every row of the office's lists is one row high, in both languages", async ({

@@ -24,7 +24,6 @@ import { hours, streetOf } from "../../format";
 import { useStrings } from "../../i18n";
 import type { Catalog } from "../../i18n/en";
 import { JobsTabs } from "../../jobs-tabs";
-import { LoadingRows } from "../../loading-rows";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
 import { PanelFoot } from "../../panel-foot";
@@ -151,7 +150,6 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   // What the last added job's lookup found, said under the note.
   const [added, setAdded] = useState<Lookup>(null);
   const failed = blocking([list, customers]);
-  const ready = list.data !== undefined && customers.data !== undefined;
   const add = () => {
     setNote(null);
     setAdded(null);
@@ -200,7 +198,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
         action={{
           label: t.addJob,
           opens: "job",
-          held: !ready,
+          held: failed !== undefined,
           onOpen: add,
         }}
       />
@@ -227,9 +225,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       )}
       <Note text={note} tone="saved" />
       <LookupResult lookup={added} />
-      {list.isPending || customers.isPending ? (
-        <LoadingRows names two />
-      ) : failed !== undefined ? (
+      {failed !== undefined ? (
         <Failure
           error={failed.error}
           signInHref={signInHref}
@@ -238,6 +234,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       ) : (
         <>
           <JobsTable
+            loading={list.isPending || customers.isPending}
             rows={rows}
             every={shown === "all"}
             current={wide ? opened?.id : undefined}
@@ -261,7 +258,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
               )
             }
           />
-          {opened !== undefined && (
+          {opened !== undefined && customers.data !== undefined && (
             <SidePanel
               title={opened.name}
               returnTo={opened.id}
@@ -292,7 +289,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
                 )}
               </div>
               <EditorSection heading={t.details}>
-                <FactsEditor key={opened.id} row={opened} customers={customers.data!} />
+                <FactsEditor key={opened.id} row={opened} customers={customers.data} />
               </EditorSection>
               <StatusEditor key={`${opened.id}-status`} row={opened} />
             </SidePanel>
@@ -304,6 +301,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
 }
 
 function JobsTable({
+  loading,
   rows,
   every,
   current,
@@ -311,6 +309,7 @@ function JobsTable({
   empty,
   emptyAction,
 }: {
+  loading: boolean;
   rows: Rows;
   // Jobs of every status: only then does the status say more than the filter chosen above.
   every: boolean;
@@ -397,6 +396,7 @@ function JobsTable({
       className={styles.jobs}
       caption={t.jobs}
       columns={columns}
+      loading={loading}
       rows={rows}
       rowKey={(row) => row.id}
       current={current}
@@ -816,30 +816,32 @@ function StatusEditor({ row }: { row: Row }) {
           ))}
         </select>
       </Field>
-      {typed.status === "archived" && opened.status !== "archived" ? (
-        // Archiving takes the job off every phone: asked first, as deactivating a
-        // customer is.
-        <DestructiveAction
-          plain
-          label={t.setStatus}
-          effect={t.archiveJobEffect}
-          disabled={setStatusCall.isPending}
-          onConfirm={send}
+      <div className={controls.act}>
+        {typed.status === "archived" && opened.status !== "archived" ? (
+          // Archiving takes the job off every phone: asked first, as deactivating a
+          // customer is.
+          <DestructiveAction
+            plain
+            label={t.setStatus}
+            effect={t.archiveJobEffect}
+            disabled={setStatusCall.isPending}
+            onConfirm={send}
+          />
+        ) : (
+          <WriteButton
+            type="button"
+            className={controls.secondary}
+            pending={setStatusCall.isPending}
+            onClick={send}
+          >
+            {t.setStatus}
+          </WriteButton>
+        )}
+        <Note
+          text={form.stopped ?? statusNote}
+          tone={statusNote === t.archivedNote ? "info" : undefined}
         />
-      ) : (
-        <WriteButton
-          type="button"
-          className={controls.secondary}
-          pending={setStatusCall.isPending}
-          onClick={send}
-        >
-          {t.setStatus}
-        </WriteButton>
-      )}
-      <Note
-        text={form.stopped ?? statusNote}
-        tone={statusNote === t.archivedNote ? "info" : undefined}
-      />
+      </div>
     </EditorSection>
   );
 }
