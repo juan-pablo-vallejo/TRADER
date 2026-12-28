@@ -203,6 +203,74 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 ### Claude's
 
+**The visual plan, in sixteen batches** (interface-change)
+
+- Approved whole by the owner, and built before the first release. Each batch lands on `main`
+  by itself and leaves it fit for a release. Where a line below differs from "The MVP" or
+  from a rule, that sentence changes in the commit that changes the screen. A finished
+  batch's line goes.
+- Stays as it is: the logo, the core colours, both typefaces, both icon sets, every tab, and
+  the rules of scheduling, permissions, the clock, sending, rounding, payroll, invoices and
+  the PDF.
+- Judged, for this plan alone, by three reviewers a batch who did not build it, on the
+  running app: hierarchy, space, type, colour, consistency, rows in view, narrow and
+  enlarged, states and true figures, going back, motion, accessibility, rules and words,
+  craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
+  to the owner.
+
+1. The office's type and press: titles in Bodoni Moda's small-size drawing, labels in
+   sentence case, section headings 20/26, column names 13/18; a press shows in the first
+   frame and goes back in 90 ms.
+2. The office's colours, marks and states: a flag or a badge only where something asks for a
+   look; Verified, Active, Paid and Void plain words with their mark; a clock left open is
+   amber; what removes is navy; a refusal's sentence in ink; the export's count of flagged
+   entries from the server; missing hours say no break is recorded with them.
+3. The office's measures and the page's head: rows of 48 px, gaps of 32, 24 and 16, one
+   height for the navy head, tables from 700 px of their own column. Beside 768 px, the
+   widths 1,024 and 1,200 px and a height of 480.
+4. The office's side panel: one of 512 px for every record and every Add, its buttons in a
+   foot that stays; from 1,024 px the list beside it stays in use; Back closes it first, and
+   typed text is asked about before it is lost.
+5. The office's motion: a record opens in 180 ms over 8 px and leaves in 120; old figures
+   leave with the press, grey bars from 300 ms; Undo stays 8 s and fades; Schedule says
+   "moved" only once the server has answered.
+6. Hours: from 1,200 px a day opens in a column beside the week, and that column lists at
+   rest the days that ask for a look; below 1,200 px in the panel, the week moved over
+   beside it. A day links to its planned shift.
+7. Schedule and Today: the week moves over beside an open shift, which shows its job's
+   address and notes; what asks for attention on one line each, its act at the end, a
+   forgotten clock-out's Correct among them.
+8. Jobs, Customers, People and Settings: Jobs and Customers as two titles, counts beside the
+   filters, a customer's jobs, each fact of a person with its own Change. A job's next step
+   is the first open one after the last reached; invoiced and unpaid, it says what is owed.
+9. Invoices: an invoice laid out as a document, its number in Inter, what is owed and the
+   next act in a rail beside it from 1,200 px and on a card over it below that; the list
+   with what is owed, overdue and paid this month. The PDF is not touched.
+10. The worker's office, and the office on a phone: the work first, rows in one list, the
+    main button in a bar at the foot; a total for each whole week; a worker's number and
+    email as facts, not greyed boxes.
+11. Public pages, sign-in, menus and the pages that say no: the new measures, one way on
+    from each, the homepage's headline 48 px and its four colours together; Privacy and
+    Terms keep every word; the language before signing in, and a message to the office from
+    someone not added; headings in the person's menu and in search.
+12. The phone's foundations: the navy band with its figures and the age of its answer, rows
+    of 64 pt in one card, the open tab's icon filled, the flag, "Sent" as an outline, and
+    "Checking…" until the first check has answered.
+13. The phone's sheets, foot and motion: no handle and no pull-down, a head and a foot that
+    stay, an X, a shade that does not move; typed text asked about. The main button always in
+    view, at the largest text too but for Schedule, Crew and the pages that ask for a
+    permission. In "Clock out?", Keep working comes first.
+14. The worker's phone: today's entries under the job, each with its state, with failure
+    tests; a total for each whole week; tomorrow's job; WhatsApp to the office in a job's
+    sheet; the language before signing in.
+15. The admin's phone: figures in the band and one card of rows on Today, Schedule, Crew and
+    Invoices; a row on Today opens the person. Then one build, after which Apple's review
+    text and Google's video are the owner's to redo.
+16. Everything together: the states no picture shows, every suite, the whole sweep, the
+    recordings, VoiceOver and TalkBack, the walk's words, the Figma file.
+
+- Done when: the last batch is closed with each quality at 9 or more for the whole app.
+
 **Sync on open and on reconnect** (backend-change)
 
 - Built, with its tests; `reconnect` passes on the Android emulator.
@@ -228,8 +296,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 **Polish: what the four batches left** (interface-change)
 
-- The phone's sheets: a handle and a pull-down, the router's form sheet, or as they are
-  (the owner judges them on the walk).
 - The homepage's headline on an Android phone: whether Chrome finds its fitted stand-in is
   seen on a phone.
 - Done when: each line is built, or closed on the owner's word.
@@ -240,12 +306,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   languages: Add shift filled, the worker's Today, People's send, missing hours, and Hours'
   row. Get the app's other store waits for the store links.
 - Done when: each is seen.
-
-**An invoice's next step** (backend-change)
-
-- Built, with its tests, and its flow green on both phones. Left to look at in the office, at
-  390 and 1280 in both languages: a draft, and an invoice sent and owed, paid, and void.
-- Done when: each state is seen.
 
 **Validate the widened address check** (backend-change)
 

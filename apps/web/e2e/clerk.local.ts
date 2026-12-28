@@ -2,16 +2,20 @@
 // machine (clerk.config.ts, run by `scripts/staging.sh local`). What no unit test can see:
 // the form only exists where Clerk is the identity, and its every step is Clerk's answer.
 // Each test is named for what a person sees.
+import { join } from "node:path";
+
 import {
   expect,
   test,
   type BrowserContext,
+  type Locator,
   type Page,
   type Request,
 } from "@playwright/test";
 
 import { LAST_ADDRESS_KEY } from "../src/app/(auth)/sign-in/last-address";
 import { clerk, READDRESS_PHONE, readdressLogin } from "./clerk-fixtures";
+import { noBadge, viewportOf, WIDTHS } from "./reach";
 import { signInByTicket } from "./ticket-session";
 import { mintTicket } from "./tickets";
 
@@ -217,6 +221,33 @@ test.describe("in Spanish on a phone", () => {
   });
 });
 
+// A passkey's own states, which no other run reaches, pictured where LOOK_DIR names a
+// folder, in both languages by the menu's own switch, which keeps what the page says. Never
+// on staging (a ticket handed over), and in Settings the passkeys alone: the page beside
+// them names the number signed in with.
+async function picture(
+  page: Page,
+  name: string,
+  of: Locator = page.locator("body"),
+): Promise<void> {
+  const dir = process.env.LOOK_DIR ?? "";
+  if (dir === "" || (process.env.E2E_ADMIN_TICKET ?? "") !== "") return;
+  const was = page.viewportSize()!;
+  await noBadge(page);
+  for (const [lang, other] of [
+    ["en", "Español"],
+    ["es", "English"],
+  ] as const) {
+    for (const width of WIDTHS) {
+      await page.setViewportSize(viewportOf(width));
+      await of.screenshot({ path: join(dir, `${width}-${lang}-${name}.png`) });
+    }
+    await page.setViewportSize(was);
+    await account(page).click();
+    await page.getByRole("button", { name: other }).click();
+  }
+}
+
 test("an admin is offered a passkey on Today, signs in with it, and removes it", async ({
   page,
   context,
@@ -245,12 +276,16 @@ test("an admin is offered a passkey on Today, signs in with it, and removes it",
   // so Today makes the offer it makes after a code.
   await page.goto("/today");
   const band = page.getByRole("region", { name: "Passkeys" });
+  await expect(band.getByRole("button", { name: "Add a passkey" })).toBeVisible();
+  await picture(page, "passkey-offer");
   await band.getByRole("button", { name: "Add a passkey" }).click();
   await expect(
     band.getByText("Passkey added. Next time, choose Use a passkey."),
   ).toBeVisible();
+  await picture(page, "passkey-added");
   await page.goto("/settings");
   await expect(section.getByRole("listitem")).toHaveCount(1);
+  await picture(page, "passkeys", page.locator('[aria-labelledby="settings-passkeys"]'));
 
   await account(page).click();
   await page.getByRole("button", { name: "Sign out" }).click();

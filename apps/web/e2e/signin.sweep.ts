@@ -10,6 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { collect, type Tree } from "./collect";
+import { noBadge } from "./reach";
 import { CATALOGS, type Lang } from "./screens";
 
 const out = process.env.SWEEP_OUT ?? "";
@@ -45,6 +46,9 @@ const send = async (page: Page, address: string) => {
 // the three with a code: Clerk sends a number only so many in a while, and a cell asks for
 // two.
 type Reach = (page: Page, lang: Lang) => Promise<void>;
+// Clerk's own script, which its page asks for by this address.
+const SCRIPT = "**/npm/@clerk/**";
+const RETURN = "/sign-in/sso-callback";
 const PAGES: Record<string, Reach>[] = [
   {
     "sign-in-not-added": async (page) => {
@@ -75,6 +79,22 @@ const PAGES: Record<string, Reach>[] = [
         .getByRole("status")
         .filter({ hasText: CATALOGS[lang].signInForm.codeResent })
         .waitFor();
+    },
+  },
+  // Where Google comes back to: Clerk's script on its way, which the page gives ten seconds
+  // (sign-in-form.tsx), and refused. The page is not loaded while the script is held.
+  {
+    "sign-in-return": async (page, lang) => {
+      await page.route(SCRIPT, () => undefined);
+      await page.goto(RETURN, { waitUntil: "commit" });
+      await page.getByText(CATALOGS[lang].signInForm.signingIn).waitFor();
+    },
+  },
+  {
+    "sign-in-return-failed": async (page, lang) => {
+      await page.route(SCRIPT, (route) => route.abort());
+      await page.goto(RETURN);
+      await page.getByText(CATALOGS[lang].signInForm.notLoaded).waitFor();
     },
   },
 ];
@@ -160,6 +180,7 @@ test("sign-in's states with Clerk, pictured and read", async ({ browser }, info)
         try {
           await reach(page, lang);
           if (isDone(name)) continue;
+          await noBadge(page);
           await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
           tree = await collect(page, []);
           const { violations } = await new AxeBuilder({ page }).analyze();

@@ -1,24 +1,23 @@
-// Pictures of every catalogue entry (screens.ts) at 390, 768 and 1280 in each language of
-// LOOK_LANGS (default `en es`), one PNG an entry, width and language in LOOK_DIR, and a
-// contact sheet, index.html, grouped by width and language. LOOK_BEFORE names an earlier
-// run's folder: its picture of the same entry sits beside each new one. LOOK_SCREENS
-// narrows the run to some entries.
+// Pictures of every catalogue entry (screens.ts) at each width of LOOK_WIDTHS (default
+// `390 768 1280`) in each language of LOOK_LANGS (default `en es`), one PNG an entry, width
+// and language in LOOK_DIR, and a contact sheet, index.html, grouped by width and language.
+// LOOK_BEFORE names an earlier run's folder: its picture of the same entry sits beside each
+// new one. LOOK_SCREENS narrows the run to some entries.
 //
 // Two homes. Locally (look.local.config.ts) people are signed in through `/dev-signin`,
 // the empty company and the worker among them. On staging (look.config.ts,
 // `scripts/staging.sh look`) the suite's admin is signed in by the single-use ticket the
 // script made (tickets.ts), never printed, and only the admin's and the public entries
-// run. No trace and no video keeps a session.
+// run, less those that send. No trace and no video keeps a session.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { reach, release, signedIn, viewportOf } from "./reach";
+import { reach, release, signedIn, viewportOf, WIDTHS } from "./reach";
 import { SCREENS, type As, type Entry, type Lang } from "./screens";
 import { signInByTicket } from "./ticket-session";
 
-const WIDTHS = [390, 768, 1280];
 const LANGS = (process.env.LOOK_LANGS ?? "en es")
   .split(/\s+/)
   .filter((l): l is Lang => l === "en" || l === "es");
@@ -31,7 +30,7 @@ const names = (process.env.LOOK_SCREENS ?? "").split(/\s+/).filter(Boolean);
 
 const wanted = (e: Entry): boolean => {
   if (names.length > 0 && !names.includes(e.name)) return false;
-  if (staging) return e.as === "admin" || e.as === null;
+  if (staging) return e.sends !== true && (e.as === "admin" || e.as === null);
   return frame ? e.area === "auth" : e.area !== "auth";
 };
 

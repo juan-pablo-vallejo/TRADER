@@ -43,6 +43,8 @@ export type Entry = {
   // entry's, not a fault of the page's.
   status?: number;
   writes?: boolean;
+  // Presses Send: never on staging, which has a mail service.
+  sends?: boolean;
   // Only where the layout has it: the menu button exists below 768 px alone.
   narrowOnly?: boolean;
   open?: (page: Page, t: Catalog) => Promise<void>;
@@ -126,6 +128,20 @@ async function issuedInvoice(page: Page, t: Catalog): Promise<void> {
   await page.getByRole("button", { name: s.issue }).last().click();
   await page.getByRole("button", { name: s.recordPayment }).waitFor();
   issued.set(page, new URL(page.url()).pathname);
+}
+
+// Send invoice's panel, on the issued invoice.
+async function sendPanel(page: Page, t: Catalog): Promise<void> {
+  await issuedInvoice(page, t);
+  await page.getByRole("button", { name: t.invoices.send }).click();
+  await page.getByRole("dialog").waitFor();
+}
+// Sent to an address of nobody's, until the panel says what became of it.
+async function sent(page: Page, t: Catalog, answer: string): Promise<void> {
+  await sendPanel(page, t);
+  await page.locator("#send-to").fill("customer@look.invalid");
+  await page.locator("#send-to").press("Enter");
+  await page.getByRole("dialog").getByText(answer).waitFor();
 }
 
 // The first job's details, saved over what another screen changed since they were opened. A
@@ -380,6 +396,37 @@ export const SCREENS: readonly Entry[] = [
       await issuedInvoice(page, t);
       await page.getByRole("button", { name: t.invoices.recordPayment }).click();
       await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    name: "invoice-send",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    open: sendPanel,
+  },
+  // The server here has no mail service (each config blanks its two keys), so it says so.
+  {
+    name: "invoice-send-failed",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    sends: true,
+    open: (page, t) => sent(page, t, t.invoices.sendFailures.mail_not_configured),
+  },
+  // An answer that never came: refused at the network, so nothing reaches the server.
+  {
+    name: "invoice-send-lost",
+    area: "office",
+    path: "/invoices",
+    as: "admin",
+    writes: true,
+    sends: true,
+    open: async (page, t) => {
+      await page.route("**/api/trpc/**invoice.send**", (route) => route.abort());
+      await sent(page, t, t.invoices.unknownOutcome);
     },
   },
   {

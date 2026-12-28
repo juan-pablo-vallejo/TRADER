@@ -127,13 +127,15 @@ A batch sweeps a few cells, as the `verify` skill's step 4 says.
 - `pnpm e2e:local`: the office in a real browser on the demo data (`apps/web/e2e`,
   `office.local.ts`, and `screens.local.ts`: axe, sideways scroll and a Tab walk over every
   screen and state of `screens.ts`). It rebuilds the database `trader_demo_browser` and
-  starts its own office on port 3000. Playwright's browser comes first, once, from
-  `apps/web`: `pnpm exec playwright install chromium`. Not in CI.
+  starts its own office on port 3000. Playwright's browsers come first, once, from
+  `apps/web`: `pnpm exec playwright install chromium webkit`. Not in CI.
 - `pnpm --filter @trader/web look`: pictures of every screen and state of
   `apps/web/e2e/screens.ts` at 390, 768 and 1280 in both languages, and a contact sheet, in
-  `~/Library/Caches/TRADER/look/`. `LOOK_SCREENS` names some entries, `LOOK_LANGS` the
-  languages, `LOOK_BEFORE` an earlier run to set beside them. It rebuilds
-  `trader_demo_look` and needs port 3000.
+  `~/Library/Caches/TRADER/look/`. `LOOK_SCREENS` names some entries, `LOOK_WIDTHS` and
+  `LOOK_LANGS` the widths and languages, `LOOK_BEFORE` an earlier run to set beside them.
+  It rebuilds `trader_demo_look` and needs port 3000.
+- `pnpm --filter @trader/web motion`: what moves in the office (`motion.shots.ts`), filmed
+  and timed beside those pictures, in Chrome's engine and Safari's; `LOOK_SCREENS` names some.
 - `pnpm format`, `pnpm lint:fix`: rewrite formatting, apply lint fixes.
 - `pnpm db:generate`: a new migration from a schema change.
 - `pnpm demo --reset`: rebuild the demo database. A plain `pnpm demo` refuses one that

@@ -33,6 +33,12 @@ export async function signedIn(
   return page;
 }
 
+// The widths a picture is taken at: LOOK_WIDTHS, or the three every change is looked at.
+export const WIDTHS = (process.env.LOOK_WIDTHS ?? "390 768 1280")
+  .split(/\s+/)
+  .map(Number)
+  .filter((width) => width >= 320);
+
 export const viewportOf = (width: number) => ({
   width,
   height: width < 768 ? 844 : 900,
@@ -82,8 +88,12 @@ export async function reach(page: Page, entry: Entry, lang: Lang): Promise<void>
       .catch(() => undefined);
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  // `next dev`'s own badge is no part of the page. Removed, not hidden by a style tag: a
-  // public page's policy admits no inline style, so the page refuses the tag.
+  await noBadge(page);
+}
+
+// `next dev`'s own badge is no part of the page. Removed, not hidden by a style tag: a
+// public page's policy admits no inline style, so the page refuses the tag.
+export async function noBadge(page: Page): Promise<void> {
   await page.evaluate(() => {
     for (const badge of document.querySelectorAll("nextjs-portal")) badge.remove();
   });

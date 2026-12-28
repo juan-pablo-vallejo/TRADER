@@ -83,6 +83,7 @@ describe("the five documents", () => {
       "LOOK_LANGS",
       "LOOK_PASS",
       "LOOK_SCREENS",
+      "LOOK_WIDTHS",
       "MATRIX_STEPS",
       "PREPARE_DB",
       "SAMPLE_FILE",

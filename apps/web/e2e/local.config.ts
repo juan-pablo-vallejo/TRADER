@@ -47,6 +47,9 @@ export default defineConfig({
       DATABASE_URL: "",
       // The demo's jobs with no location keep none: nothing is asked of Google.
       GOOGLE_MAPS_KEY: "",
+      // No mail service: what a test sends reaches nobody.
+      RESEND_API_KEY: "",
+      MAIL_FROM: "",
       TRADER_DEV_IDENTITY: "enabled",
     },
   },

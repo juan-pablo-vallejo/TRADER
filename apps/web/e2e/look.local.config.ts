@@ -1,6 +1,6 @@
 // The look harness on this machine: `pnpm --filter @trader/web look`, which rebuilds the
-// demo database `trader_demo_look` first. Every catalogue entry (screens.ts) at 390, 768
-// and 1280 in English and Spanish, as pictures and a contact sheet in LOOK_DIR. Two
+// demo database `trader_demo_look` first. Every catalogue entry (screens.ts) at each width
+// and in each language asked for, as pictures and a contact sheet in LOOK_DIR. Two
 // passes, because Next allows one `next dev` a project at a time: the office and the
 // public pages under the development identity, then (LOOK_PASS=frame) sign-in's frame on
 // a server with neither Clerk nor the development identity. It is not a test of anything:
@@ -43,6 +43,9 @@ export default defineConfig({
       DATABASE_URL: "",
       // The demo's jobs with no location keep none: nothing is asked of Google.
       GOOGLE_MAPS_KEY: "",
+      // No mail service: what an entry sends reaches nobody.
+      RESEND_API_KEY: "",
+      MAIL_FROM: "",
       TRADER_DEV_IDENTITY: frame ? "" : "enabled",
       ...(frame ? { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "", CLERK_SECRET_KEY: "" } : {}),
     },

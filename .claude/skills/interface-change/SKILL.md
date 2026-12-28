@@ -40,6 +40,7 @@ Three layouts (`apps/web/src/app`, one route group each):
    changed screen is seen in the session's browser at 390 and 1280 wide, in English and in Spanish,
    after the change. At each width nothing scrolls sideways, focus is visible and in order
    by keyboard, and the console is clean. 768 is looked at once a release, by the review.
+   A movement is filmed and timed, before and after: `pnpm --filter @trader/web motion`.
 7. **Density.** One breakpoint, 768 px (`theme.css`). Below it: 17 px text, and no control
    or row under 48 px tall. From it up: 15 px text, table rows 40 px, controls 36 px, and
    none smaller. A checkbox or a radio is its 24 px box inside a line that is the target.
