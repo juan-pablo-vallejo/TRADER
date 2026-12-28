@@ -5,8 +5,12 @@
 // on a phone, so it reads the pull alone. Pure. Read only: nothing here writes, and the
 // server alone decides what counts.
 import {
+  addDays,
   asksForLook,
+  dayIn,
   EARLY_MINUTES,
+  mondayOf,
+  PULL_WINDOW_DAYS,
   type PullOutput,
   wallClock,
 } from "@trader/api/contract";
@@ -222,6 +226,36 @@ export function hoursByDay(data: PullOutput, now: number): HoursDay[] {
   }
   return [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
 }
+
+type HoursWeek = { from: string; to: string; workedMs: number | null; days: HoursDay[] };
+
+// The same days by calendar week, Monday to Sunday, the newest first. The pull goes back a
+// fixed count of days, which can begin in the middle of a week: the days of that week before
+// it are not known here, so it has no sum, and its span begins where the pull does. A sum
+// adds up the minutes the days show, each rounded down, so a person who adds them finds it.
+export function hoursByWeek(data: PullOutput, now: number): HoursWeek[] {
+  const pulledOn = dayIn(data.serverNow, data.company.timezone);
+  const first = addDays(pulledOn, 1 - PULL_WINDOW_DAYS);
+  const weeks = new Map<string, HoursDay[]>();
+  for (const day of hoursByDay(data, now)) {
+    const monday = mondayOf(day.day);
+    weeks.set(monday, [...(weeks.get(monday) ?? []), day]);
+  }
+  return [...weeks].map(([monday, days]) => {
+    const whole = monday >= first;
+    // A clock left on keeps its day in the pull, however old: the span then begins there.
+    const oldest = days.at(-1)!.day;
+    return {
+      from: whole ? monday : oldest < first ? oldest : first,
+      to: addDays(monday, 6),
+      workedMs: whole ? days.reduce((sum, d) => sum + shownMs(d.workedMs), 0) : null,
+      days,
+    };
+  });
+}
+
+// What a length of time counts as where it is shown: whole minutes (format.ts, duration).
+const shownMs = (ms: number): number => Math.floor(ms / 60_000) * 60_000;
 
 // The scheduled days from today on, today first, each with its shifts in time order.
 export function shiftDays(

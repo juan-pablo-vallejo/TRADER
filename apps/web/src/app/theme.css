@@ -198,6 +198,11 @@
   --phone-store: 216px;
   --totals: 24rem;
   --form-width: 44rem;
+  /* A worker's three pages: their one column, a day's name in it, and a field that stands
+     alone in a card. */
+  --worker-column: 792px;
+  --day-column: 7rem;
+  --field-alone: 20rem;
   /* Stacking, lowest first: a sticky heading, the filters' strip, the header, a menu, the
      toast. A modal dialog is above them all, in the browser's top layer. */
   --z-sticky: 1;

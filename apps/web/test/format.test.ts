@@ -162,6 +162,24 @@ describe("a time of day and a day", () => {
     expect(plain(english.weekColumn("2026-11-16"))).toBe("Mon 16");
   });
 
+  it("writes the days of a week with the month once, and both where they differ", () => {
+    const weeks = [
+      ["2026-12-14", "2026-12-20"],
+      ["2026-11-30", "2026-12-06"],
+      ["2026-12-28", "2027-01-03"],
+    ] as const;
+    expect(weeks.map(([from, to]) => plain(english.daySpan(from, to)))).toEqual([
+      "Dec 14 – 20",
+      "Nov 30 – Dec 6",
+      "Dec 28 – Jan 3",
+    ]);
+    expect(weeks.map(([from, to]) => plain(spanish.daySpan(from, to)))).toEqual([
+      "14–20 dic",
+      "30 nov – 6 dic",
+      "28 dic – 3 ene",
+    ]);
+  });
+
   it("has no space a line can break at, whatever it says, in both languages", () => {
     for (const f of [english, spanish]) {
       for (const said of [
@@ -169,6 +187,8 @@ describe("a time of day and a day", () => {
         f.dayOf(at, "America/New_York"),
         f.weekDay("2026-11-16"),
         f.weekColumn("2026-11-16"),
+        f.daySpan("2026-11-16", "2026-11-22"),
+        f.daySpan("2026-11-30", "2026-12-06"),
         f.stamp(at, "America/New_York"),
         f.clock(at, "America/New_York"),
         f.wall("14:30"),

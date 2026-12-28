@@ -1,22 +1,22 @@
 "use client";
 
 // A worker's Today, read only, from their own pull (`sync.pull`), as their phone shows it:
-// whether they are on the clock, on which job, since when, on a break or not, and the hours
-// worked today on the band; the job of the clock or of today's shift on a card, with its
-// address and the office's notes; and where the clock is, the phone: Get the app is this
-// screen's main button, and the office's WhatsApp a button beside it. Nothing here writes:
-// no clock, no correction. It is read again each minute.
+// on the band whether they are on the clock or on a break, said once and only then, and the
+// hours worked today; then the job of the clock or of today's shift on a card, with since
+// when, the shift's hours, its address and the office's notes; under it the office's
+// WhatsApp, and where the clock is, the phone, with the way to it in the same sentence.
+// Nothing here writes: no clock, no correction. It is read again each minute.
 import { dayIn, whatsAppLink } from "@trader/api/contract";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
+import { AskOffice } from "../../ask-office";
 import { blocking, Failure, RefreshFailed } from "../../failure";
 import { useStrings } from "../../i18n";
 import { LoadingRows } from "../../loading-rows";
 import { PageHeader } from "../../page-header";
 import { PULL_INPUT } from "../../pull-input";
 import { StatusBadge, ToneIcon } from "../../status-badge";
-import { WhatsAppMark } from "../../whatsapp-mark";
 import { useTRPC } from "../../trpc";
 import controls from "../../controls.module.css";
 import { useNow } from "../week/use-now";
@@ -38,6 +38,13 @@ export function WorkerToday({ signInHref }: { signInHref: string }) {
     <>
       <PageHeader
         title={t.nav.today}
+        badge={
+          today?.clock.status === "working" ? (
+            <StatusBadge tone="active" label={t.worker.onTheClock} />
+          ) : today?.clock.status === "paused" ? (
+            <StatusBadge tone="neutral" label={t.worker.onBreak} />
+          ) : undefined
+        }
         factPending={read.isPending}
         fact={
           today === undefined
@@ -45,26 +52,28 @@ export function WorkerToday({ signInHref }: { signInHref: string }) {
             : { label: t.worker.workedToday, value: f.duration(today.workedMs) }
         }
       />
-      {read.isPending ? (
-        <LoadingRows rows={4} />
-      ) : blocking([read]) !== undefined ||
-        read.data === undefined ||
-        today === undefined ? (
-        <Failure
-          error={read.error}
-          signInHref={signInHref}
-          onRetry={() => void read.refetch()}
-        />
-      ) : (
-        <>
-          <RefreshFailed reads={[read]} />
-          <Shown
-            today={today}
-            zone={read.data.company.timezone}
-            officePhone={read.data.company.phone}
+      <div className={styles.column}>
+        {read.isPending ? (
+          <LoadingRows rows={4} />
+        ) : blocking([read]) !== undefined ||
+          read.data === undefined ||
+          today === undefined ? (
+          <Failure
+            error={read.error}
+            signInHref={signInHref}
+            onRetry={() => void read.refetch()}
           />
-        </>
-      )}
+        ) : (
+          <>
+            <RefreshFailed reads={[read]} />
+            <Shown
+              today={today}
+              zone={read.data.company.timezone}
+              officePhone={read.data.company.phone}
+            />
+          </>
+        )}
+      </div>
     </>
   );
 }
@@ -82,27 +91,20 @@ function Shown({
   const s = t.worker;
   const { clock, card, line } = today;
   const jobName = card?.job.name ?? "";
-  const since = clock.status === "off" ? "" : f.clock(clock.since, zone);
   const chat = whatsAppLink(officePhone);
+  // When the clock began, with its day where that was an earlier one, and the shift's hours:
+  // the two lines under the job's name.
+  const began =
+    clock.status === "off"
+      ? null
+      : (clock.status === "paused" ? s.onClockSince : s.since)(
+          f.clock(clock.since, zone),
+          today.earlier ? f.weekDay(dayIn(clock.since, zone)) : null,
+        );
+  const shift = card?.shift ?? null;
+  const planned = shift === null ? null : s.shiftHours(f.span(shift.start, shift.end));
   return (
     <>
-      <div className={styles.status}>
-        {clock.status === "working" ? (
-          <StatusBadge tone="active" label={s.onTheClock} />
-        ) : clock.status === "paused" ? (
-          <StatusBadge tone="neutral" label={s.onBreak} />
-        ) : (
-          <StatusBadge tone="neutral" label={s.offTheClock} />
-        )}
-        <p className="body">
-          {clock.status === "working"
-            ? s.working(jobName, since)
-            : clock.status === "paused"
-              ? s.paused(jobName, since)
-              : s.off}
-        </p>
-      </div>
-
       {today.earlier && clock.status !== "off" && (
         <div className={styles.earlier} role="note">
           <ToneIcon tone="attention" size={16} />
@@ -110,6 +112,20 @@ function Shown({
             {s.earlier(jobName, f.weekDay(dayIn(clock.since, zone)))}
           </p>
         </div>
+      )}
+
+      {clock.status === "off" && (
+        <p className={`body ${styles.state}`}>
+          {s.off}
+          {line !== null &&
+            ` ${
+              line.kind === "later"
+                ? s.nextShift(jobName, f.wall(line.start))
+                : line.kind === "over"
+                  ? s.noMoreShifts
+                  : s.noShift
+            }`}
+        </p>
       )}
 
       {card !== null && (
@@ -120,51 +136,35 @@ function Shown({
           <h2 id="worker-job" className="heading">
             {card.job.name}
           </h2>
-          {card.shift !== null && (
-            <p className={`body-strong ${styles.shift}`}>
-              {s.shiftHours(f.span(card.shift.start, card.shift.end))}
-            </p>
-          )}
+          <p className={styles.when}>
+            {began !== null && <span>{began}</span>}
+            {began !== null && planned !== null && (
+              <span className={styles.dot}> · </span>
+            )}
+            {planned !== null && <span>{planned}</span>}
+          </p>
           <dl className={styles.facts}>
-            <dt className="label">{s.address}</dt>
-            <dd className={card.job.address === null ? "secondary" : "body"}>
-              {card.job.address ?? s.noAddress}
-            </dd>
-            <dt className="label">{s.notes}</dt>
-            <dd className={card.job.notes === null ? "secondary" : "body"}>
-              {card.job.notes ?? s.noNotes}
-            </dd>
+            <div>
+              <dt className="secondary">{s.address}</dt>
+              <dd className="body">{card.job.address ?? s.noAddress}</dd>
+            </div>
+            <div>
+              <dt className="secondary">{s.notes}</dt>
+              <dd className="body">{card.job.notes ?? s.noNotes}</dd>
+            </div>
           </dl>
         </section>
       )}
 
-      {line !== null && (
-        <p className={`body ${styles.line}`}>
-          {line.kind === "later"
-            ? s.nextShift(jobName, f.wall(line.start))
-            : line.kind === "over"
-              ? s.noMoreShifts
-              : s.noShift}
-        </p>
+      {chat !== null && (
+        <div className={styles.message}>
+          <p className="secondary">{s.message}</p>
+          <AskOffice href={chat} label={s.messageOffice} className={controls.secondary} />
+        </div>
       )}
-
-      <p className={`body ${styles.phone}`}>{s.onPhone}</p>
-      <div className={controls.actions}>
-        <Link className={controls.primary} href="/get">
-          {t.getApp}
-        </Link>
-        {chat !== null && (
-          <a
-            className={controls.secondary}
-            href={chat}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={s.messageOffice}
-          >
-            <WhatsAppMark label={s.messageOffice} height={20} />
-          </a>
-        )}
-      </div>
+      <p className={`secondary ${styles.phone}`}>
+        {s.onPhone} <Link href="/get">{t.getApp}</Link>
+      </p>
     </>
   );
 }

@@ -4,8 +4,8 @@
 // is shown and never edited here: hours already recorded are placed on their days by it.
 // A Time clock switch says what changing it will do before it changes it: it reaches
 // every phone at its next sync, and one of them can stop a person clocking in. Me is the
-// person's own name, sign-in addresses and language (me-form.tsx), and, where Clerk signs
-// people in, their passkeys (clerk-passkeys.tsx). Company and Time clock are an admin's
+// person's own name, sign-in addresses and language (me-form.tsx; a worker's, worker-me.tsx),
+// and, where Clerk signs people in, their passkeys (clerk-passkeys.tsx). Company and Time clock are an admin's
 // alone (`company.get`, `company.update`, which writes the keys it is given and no others,
 // so a switch is saved without resending the details); anyone else sees Me. The details
 // stop where another screen changed one of them too (use-record-form.ts); a switch has two
@@ -14,6 +14,7 @@ import { whatsAppLink } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
+import worker from "../week/worker.module.css";
 import { PasskeySection } from "../../clerk-passkeys";
 import controls from "../../controls.module.css";
 import { blocking, Failure, RefreshFailed } from "../../failure";
@@ -33,6 +34,7 @@ import { useUnsaved } from "../../use-unsaved";
 import { useRole } from "../../use-role";
 import { MeForm } from "./me-form";
 import styles from "./settings.module.css";
+import { WorkerMe } from "./worker-me";
 import { WriteButton } from "../../write-button";
 
 export function SettingsScreen({ signInHref }: { signInHref: string }) {
@@ -40,19 +42,32 @@ export function SettingsScreen({ signInHref }: { signInHref: string }) {
   const trpc = useTRPC();
   const me = useQuery(trpc.me.get.queryOptions());
   const clerkOn = useClerkOn();
-  const worker = useRole() === "worker";
+  const passkeys = clerkOn && (
+    <PasskeySection className={`${styles.part} ${controls.card}`} />
+  );
+  // A worker's Settings is Me alone, and is called that (role.ts).
+  if (useRole() === "worker") {
+    return (
+      <>
+        <PageHeader title={t.settings.me} />
+        <div className={worker.column}>
+          <WorkerMe signInHref={signInHref} />
+          {passkeys}
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      {/* A worker's Settings is Me alone, and is called that (role.ts). */}
-      <PageHeader title={worker ? t.settings.me : t.settings.title} />
-      {worker ? null : me.isPending ? (
+      <PageHeader title={t.settings.title} />
+      {me.isPending ? (
         // Who is signed in is not known yet; most who open Settings are admins.
         <CompanyPlaceholder />
       ) : (
         me.data?.role === "admin" && <CompanyParts signInHref={signInHref} />
       )}
       <MeForm signInHref={signInHref} />
-      {clerkOn && <PasskeySection className={`${styles.part} ${controls.card}`} />}
+      {passkeys}
     </>
   );
 }

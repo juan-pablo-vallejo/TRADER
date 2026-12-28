@@ -16,7 +16,8 @@ import {
 } from "@playwright/test";
 
 import { elsewhere } from "./elsewhere";
-import { signedIn } from "./reach";
+import { noBadge, signedIn } from "./reach";
+import { tabWalk } from "./tab-walk";
 
 const ADMIN = "office@demo.invalid";
 const WORKER = "luis.herrera@demo.invalid";
@@ -3984,9 +3985,10 @@ test("a worker's office is their Today, Week and Me, read only, and asks for not
   await expect(menu.getByRole("link")).toHaveText(["Today", "Week", "Me"]);
   // The company's name in the header, from their own pull.
   await expect(page.locator("header")).toContainText("Demo Painting Co.");
-  // Their day, and where the clock is: the phone.
+  // Their day, the state said once, and where the clock is: the phone.
   await expect(page.getByText("Worked today")).toBeVisible();
-  await expect(page.getByText(/clock/i).first()).toBeVisible();
+  await expect(page.getByText(/off the clock/i)).toHaveCount(1);
+  await expect(page.getByText("You clock in and out in the TRADER app")).toBeVisible();
   await expect(page.getByRole("link", { name: "Get the app" })).toHaveAttribute(
     "href",
     "/get",
@@ -4002,11 +4004,20 @@ test("a worker's office is their Today, Week and Me, read only, and asks for not
   await expect(page.getByText("Nothing scheduled. Ask the office.")).toBeVisible();
   await expect(page.getByText("Your hours, the last two weeks")).toBeVisible();
   await expect(page.getByText(/^Phone clock off:/).first()).toBeVisible();
+  // Each week under its dates, with its days in it.
+  const hours = page.getByRole("region", { name: "Your hours, the last two weeks" });
+  await expect(hours.getByRole("heading", { level: 3 }).first()).toHaveText(/\s–\s/);
+  await expect(hours.getByRole("heading", { level: 4 }).first()).toBeVisible();
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 
-  // Me, as it was.
+  // Me: what the office changes, as facts, and the language, which they do.
   await menu.getByRole("link", { name: "Me" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Me" })).toBeVisible();
+  await expect(
+    page.getByText("The office changes your name, number and email."),
+  ).toBeVisible();
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("combobox")).toHaveCount(1);
 
   // An admin's screen, asked for by its address, is not drawn: they land on their Today.
   for (const address of ["/customers", "/schedule", "/invoices"]) {
@@ -4031,6 +4042,117 @@ test("a worker's office is their Today, Week and Me, read only, and asks for not
     "calls an admin's gate would refuse, or writes",
   ).toEqual([]);
   expect(wrong, "nothing went wrong").toEqual([]);
+});
+
+test("a worker's three pages stand in one column, and nothing in them is cut, covered or sideways at any width", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, WORKER);
+  // Their own pull, with the last two entries put on one day and the later one still
+  // running: a clock left on since an earlier day, and a day with two entries.
+  type Pulled = {
+    json: { sessions: Record<string, unknown>[] };
+    meta: { values: Record<string, unknown>; referentialEqualities?: unknown };
+  };
+  await page.route("**/api/trpc/**sync.pull**", async (route) => {
+    const response = await route.fetch();
+    const answers = (await response.json()) as { result: { data: Pulled } }[];
+    for (const { result } of answers) {
+      const { json, meta } = result.data;
+      if (json?.sessions === undefined) continue;
+      const order = json.sessions
+        .map((s, i) => [String(s.startedAt), i] as const)
+        .sort(([a], [b]) => (a < b ? 1 : -1));
+      const [last, before] = [order[0]![1], order[1]![1]];
+      json.sessions[before]!.workDate = json.sessions[last]!.workDate;
+      Object.assign(json.sessions[last]!, { endedAt: null, state: "working" });
+      delete meta.values[`sessions.${last}.endedAt`];
+      // Else its clock-out entry would be given the same nothing for its time.
+      delete meta.referentialEqualities;
+    }
+    await route.fulfill({ response, json: answers });
+  });
+  const faults: unknown[] = [];
+  for (const [lang, left, inAll] of [
+    ["en", "You are still on the clock at", " in all"],
+    ["es", "Sigues trabajando en", " en total"],
+  ] as const) {
+    await inLanguage(page, lang);
+    for (const path of ["/today", "/week", "/settings"]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      if (path !== "/settings") {
+        await page.clock.fastForward("01:00");
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event("visibilitychange"));
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await expect(page.getByRole("main")).toContainText(
+          path === "/today" ? left : inAll,
+        );
+      }
+      for (const width of [1280, 1024, 768, 390, 320]) {
+        await resized(page, width, 844);
+        const seen = await page.getByRole("main").evaluate((main) => {
+          const root = document.documentElement;
+          const found: string[] = [];
+          const by = root.scrollWidth - root.clientWidth;
+          if (by > 0) found.push(`the page runs ${by} px sideways`);
+          // Under the band, everything stands in the one column.
+          const column = main.querySelector("[data-navy]")!.parentElement!
+            .nextElementSibling as HTMLElement;
+          const { left, right } = column.getBoundingClientRect();
+          if (right - left > 792) found.push(`the column is ${right - left} px wide`);
+          // No line of words lies over another, or runs past the column.
+          const lines: [string, DOMRect][] = [];
+          const words = document.createTreeWalker(column, NodeFilter.SHOW_TEXT);
+          while (words.nextNode() !== null) {
+            const text = words.currentNode;
+            if (text.textContent!.trim() === "") continue;
+            if (text.parentElement!.closest(".visually-hidden, select") !== null)
+              continue;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            for (const line of range.getClientRects())
+              if (line.width > 1) lines.push([text.textContent!, line]);
+          }
+          lines.forEach(([said, a], i) => {
+            if (a.left < left - 1 || a.right > right + 1) found.push(`"${said}" is cut`);
+            for (const [other, b] of lines.slice(i + 1)) {
+              const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (across > 1 && down > 4) found.push(`"${said}" lies over "${other}"`);
+            }
+          });
+          // Each mark is as large as it was drawn, whatever its words take.
+          for (const mark of column.querySelectorAll("svg"))
+            if (mark.getBoundingClientRect().width < Number(mark.getAttribute("width")))
+              found.push("a mark is squeezed");
+          // Below 768 px a thing to press is 48 px tall.
+          if (root.clientWidth < 768)
+            for (const target of column.querySelectorAll("a, select"))
+              if (target.getBoundingClientRect().height < 48)
+                found.push(`"${target.textContent}" is under 48 px`);
+          return found;
+        });
+        if (seen.length > 0) faults.push([lang, path, width, seen]);
+        if (width !== 1280 && width !== 390) continue;
+        await noBadge(page);
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        const serious = violations
+          .filter((v) => v.impact === "serious" || v.impact === "critical")
+          .map((v) => v.id);
+        const walked = await tabWalk(page);
+        if (serious.length + walked.length > 0)
+          faults.push([lang, path, width, serious, walked]);
+      }
+      await resized(page, 1280, 900);
+    }
+  }
+  expect(faults).toEqual([]);
 });
 
 test("a screen opened in the browser arrives with its rows, and is the signed-in person's alone", async ({

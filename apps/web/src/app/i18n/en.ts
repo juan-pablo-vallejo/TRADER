@@ -149,12 +149,14 @@ export const en = {
     // Today's band: the hours worked today beside the title.
     workedToday: "Worked today",
     off: "You are off the clock.",
-    working: (job: string, since: string) => `On the clock at ${job} since ${since}.`,
-    paused: (job: string, since: string) =>
-      `On a break at ${job}. On the clock since ${since}.`,
+    // Under the job's name: when the clock began, its day too where that was not today. On a
+    // break it says that it is the clock's beginning, not the break's.
+    since: (time: string, day: string | null) =>
+      day === null ? `Since ${time}` : `Since ${day}, ${time}`,
+    onClockSince: (time: string, day: string | null) =>
+      day === null ? `On the clock since ${time}` : `On the clock since ${day}, ${time}`,
     onTheClock: "On the clock",
     onBreak: "On a break",
-    offTheClock: "Off the clock",
     earlier: (job: string, day: string) =>
       `You are still on the clock at ${job} from ${day}. Clock out on the phone.`,
     shiftHours: (span: string) => `Your shift: ${span}`,
@@ -162,6 +164,7 @@ export const en = {
     noMoreShifts: "You have no more shifts today.",
     nextShift: (job: string, start: string) =>
       `Your next shift is at ${job} at ${start}.`,
+    message: "Message the office",
     messageOffice: "Message the office on WhatsApp",
     address: "Address",
     noAddress: "The office has not added an address.",
@@ -177,6 +180,8 @@ export const en = {
     noHours: "No hours to show.",
     stillOpen: "On the clock",
     dayTotal: (hours: string) => `${hours} in all`,
+    // The two weeks shown began in the middle of this one: it has no total.
+    partOfWeek: "Part of a week",
     // What each flag of an entry says, in words, as the phone says it: one that asks for a
     // look is led by the office's own name for it (reasonTags).
     flags: {
@@ -187,6 +192,11 @@ export const en = {
       clock_skewed: "Phone clock off: this phone's clock looked wrong.",
       unscheduled: "Not on the schedule: the office may check it.",
     },
+    // Me: their own record, which the office changes, by whether it holds an email.
+    howYouSignIn: "How you sign in",
+    codeSentHere: "Your sign-in code is sent here.",
+    officeChanges: "The office changes your name, number and email.",
+    officeChangesNoEmail: "The office changes your name and number.",
   },
   hoursTitle: "Hours",
   people: "People",
@@ -1318,7 +1328,6 @@ export const en = {
     `${h}\u00a0h ${String(m).padStart(2, "0")}\u00a0min`,
 
   // Me
-  managedBySignIn: "The office changes it.",
   adminAddressesCaption: "Ask TRADER support to change it: support@jpteq.app",
   signInNumber: "Sign-in number",
   signInNumberCaption: "Your sign-in code is sent here. The office changes it.",

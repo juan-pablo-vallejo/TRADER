@@ -1,6 +1,7 @@
 // A worker's office, read from their pull as their phone reads it (worker-view.ts): the
 // clock as it stands, the job and shift Today shows, the day's hours with the running clock
-// counted, and Week's shifts from today on and hours by day with their flags. The phone's
+// counted, and Week's shifts from today on, its hours by day with their flags, and by calendar
+// week with a sum only for a week the pull holds whole. The phone's
 // own rules (apps/mobile src/sync today.ts, week.ts, clock.ts) are the model; these hold
 // the office to the same answers with no entries waiting on a phone.
 import { ENTRY_FLAGS, type PullOutput } from "@trader/api/contract";
@@ -11,6 +12,7 @@ import {
   clockOf,
   flagTone,
   hoursByDay,
+  hoursByWeek,
   liveSessions,
   shiftDays,
   todayOf,
@@ -288,6 +290,92 @@ describe("Week", () => {
       [id(1), ["offline", "location", "unscheduled"]],
     ]);
     expect(hoursByDay(pull(), NOON)).toEqual([]);
+  });
+
+  const HOUR = 3_600_000;
+  const worked = (n: number, day: string, over: Partial<Session> = {}) =>
+    session({
+      rootEventId: id(n),
+      workDate: day,
+      startedAt: at(`${day}T14:00:00Z`),
+      endedAt: at(`${day}T16:00:00Z`),
+      state: "ended",
+      workedMs: 2 * HOUR,
+      ...over,
+    });
+  const weeksOf = (serverNow: string, sessions: Session[]) =>
+    hoursByWeek(pull({ serverNow: at(serverNow), sessions }), Date.parse(serverNow)).map(
+      ({ from, to, workedMs, days }) => [from, to, workedMs, days.map((d) => d.day)],
+    );
+
+  // Whichever weekday it is, the pull goes back fourteen days, today among them.
+  it.each([
+    ["Monday", "2026-11-16", "2026-11-03"],
+    ["Tuesday", "2026-11-17", "2026-11-04"],
+    ["Wednesday", "2026-11-18", "2026-11-05"],
+    ["Thursday", "2026-11-19", "2026-11-06"],
+    ["Friday", "2026-11-20", "2026-11-07"],
+    ["Saturday", "2026-11-21", "2026-11-08"],
+  ])("has no sum for the week the pull begins inside, on a %s", (_, today, first) => {
+    const sessions = [worked(1, first), worked(2, "2026-11-11"), worked(3, today)];
+    expect(weeksOf(`${today}T17:00:00Z`, sessions)).toEqual([
+      ["2026-11-16", "2026-11-22", 2 * HOUR, [today]],
+      ["2026-11-09", "2026-11-15", 2 * HOUR, ["2026-11-11"]],
+      [first, "2026-11-08", null, [first]],
+    ]);
+  });
+
+  it("has a sum for both weeks on a Sunday, when the pull begins on a Monday", () => {
+    const sessions = [worked(1, "2026-11-09"), worked(2, "2026-11-22")];
+    expect(weeksOf("2026-11-22T17:00:00Z", sessions)).toEqual([
+      ["2026-11-16", "2026-11-22", 2 * HOUR, ["2026-11-22"]],
+      ["2026-11-09", "2026-11-15", 2 * HOUR, ["2026-11-09"]],
+    ]);
+  });
+
+  it("reads the day the pull was made in the company's zone", () => {
+    // Monday already in London, Sunday evening still in New York.
+    const [week] = weeksOf("2026-11-23T02:00:00Z", [worked(1, "2026-11-09")]);
+    expect(week).toEqual(["2026-11-09", "2026-11-15", 2 * HOUR, ["2026-11-09"]]);
+  });
+
+  it("keeps a week across a month and across a year in one", () => {
+    expect(
+      weeksOf("2026-12-06T17:00:00Z", [worked(1, "2026-11-30"), worked(2, "2026-12-01")]),
+    ).toEqual([["2026-11-30", "2026-12-06", 4 * HOUR, ["2026-12-01", "2026-11-30"]]]);
+    expect(
+      weeksOf("2027-01-03T17:00:00Z", [worked(1, "2026-12-31"), worked(2, "2027-01-01")]),
+    ).toEqual([["2026-12-28", "2027-01-03", 4 * HOUR, ["2027-01-01", "2026-12-31"]]]);
+  });
+
+  it("adds up the minutes the days show, the running clock with them, a voided entry not", () => {
+    // Two entries of 2 h 00 min 40 s are a day of 4 h 01 min.
+    const odd = 2 * HOUR + 40_000;
+    const sessions = [
+      worked(1, "2026-11-16", { workedMs: odd }),
+      worked(2, "2026-11-16", { workedMs: odd }),
+      worked(3, "2026-11-16", { workedMs: HOUR, voided: true }),
+      // On the clock since seven, five hours by noon.
+      session({ rootEventId: id(4) }),
+    ];
+    const [week] = hoursByWeek(pull({ sessions }), NOON);
+    expect(week?.workedMs).toBe(4 * HOUR + 60_000 + 5 * HOUR);
+    expect(week?.days.map((d) => [d.day, d.workedMs, d.sessions.length])).toEqual([
+      ["2026-11-17", 5 * HOUR, 1],
+      ["2026-11-16", 2 * odd, 2],
+    ]);
+  });
+
+  it("begins the span of a clock left on before the pull's days on its own day, with no sum", () => {
+    const left = session({
+      rootEventId: id(1),
+      workDate: "2026-10-28",
+      startedAt: at("2026-10-28T11:00:00Z"),
+    });
+    expect(hoursByWeek(pull({ sessions: [left] }), NOON)).toMatchObject([
+      { from: "2026-10-28", to: "2026-11-01", workedMs: null },
+    ]);
+    expect(hoursByWeek(pull(), NOON)).toEqual([]);
   });
 
   it("says in the quiet tone what was only sent later, and every other flag in attention's", () => {

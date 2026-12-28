@@ -129,6 +129,24 @@ export function formatters(language: Language, t: Catalog) {
       );
     },
 
+    // The days from one to another, the month written once where they share it:
+    // "Dec 14 – 20", "14–20 dic", "Nov 30 – Dec 6". As the phone writes them.
+    daySpan(from: string, to: string): string {
+      const named = (iso: string) => {
+        const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
+        return new Intl.DateTimeFormat(timeLocale, {
+          month: "short",
+          day: "numeric",
+        }).format(new Date(y, m - 1, d));
+      };
+      const date = (iso: string) => String(Number(iso.slice(8)));
+      if (from.slice(0, 7) !== to.slice(0, 7))
+        return whole(`${named(from)} – ${named(to)}`);
+      return whole(
+        language === "es" ? `${date(from)}–${named(to)}` : `${named(from)} – ${date(to)}`,
+      );
+    },
+
     // A work date as a column of a week is headed: "Mon 16". From its parts.
     weekColumn(iso: string): string {
       const [y, m, d] = iso.split("-").map(Number);

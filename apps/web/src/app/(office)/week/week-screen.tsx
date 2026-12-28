@@ -1,8 +1,10 @@
 "use client";
 
 // A worker's Week, read only, from their own pull (`sync.pull`), as their phone's Week reads:
-// their shifts from today on, by day, today first; then their hours by day, newest first,
-// each session with its times, its length and its flags, in words (worker-view.ts). Nothing
+// their shifts from today on, by day, today first, in one card; then their hours by calendar
+// week, newest first, each week a card under its dates and its sum, and each day in it with
+// its hours, its jobs, their times and their flags, in words (worker-view.ts). A day with one
+// entry says its hours once; with more, each has its own and the day their sum. Nothing
 // scheduled says so and who to ask. Nothing here writes.
 import { dayIn } from "@trader/api/contract";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +17,7 @@ import { PULL_INPUT } from "../../pull-input";
 import { ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
 import { useNow } from "./use-now";
-import { flagTone, hoursByDay, shiftDays } from "./worker-view";
+import { flagTone, hoursByWeek, shiftDays } from "./worker-view";
 import styles from "./worker.module.css";
 
 import type { PullOutput } from "@trader/api/contract";
@@ -32,22 +34,24 @@ export function WeekScreen({ signInHref }: { signInHref: string }) {
   return (
     <>
       <PageHeader title={t.worker.weekTitle} />
-      {read.isPending ? (
-        <LoadingRows />
-      ) : blocking([read]) !== undefined ||
-        read.data === undefined ||
-        now === undefined ? (
-        <Failure
-          error={read.error}
-          signInHref={signInHref}
-          onRetry={() => void read.refetch()}
-        />
-      ) : (
-        <>
-          <RefreshFailed reads={[read]} />
-          <Shown data={read.data} now={now} />
-        </>
-      )}
+      <div className={styles.column}>
+        {read.isPending ? (
+          <LoadingRows />
+        ) : blocking([read]) !== undefined ||
+          read.data === undefined ||
+          now === undefined ? (
+          <Failure
+            error={read.error}
+            signInHref={signInHref}
+            onRetry={() => void read.refetch()}
+          />
+        ) : (
+          <>
+            <RefreshFailed reads={[read]} />
+            <Shown data={read.data} now={now} />
+          </>
+        )}
+      </div>
     </>
   );
 }
@@ -58,7 +62,7 @@ function Shown({ data, now }: { data: PullOutput; now: number }) {
   const zone = data.company.timezone;
   const today = dayIn(new Date(now), zone);
   const days = shiftDays(data, today);
-  const hours = hoursByDay(data, now);
+  const weeks = hoursByWeek(data, now);
   const jobName = new Map<string, string>([
     ...data.shifts.map((x) => [x.job.id, x.job.name] as const),
     ...data.jobs.map((j) => [j.id, j.name] as const),
@@ -72,29 +76,34 @@ function Shown({ data, now }: { data: PullOutput; now: number }) {
         {days.length === 0 ? (
           <p className="body">{s.nothingScheduled}</p>
         ) : (
-          days.map(({ day, shifts }) => (
-            <div key={day}>
-              <h3 className={`label ${styles.day}`}>
-                {day === today ? `${s.today} · ` : ""}
-                {f.weekDay(day)}
-              </h3>
-              <ul className={styles.list}>
-                {shifts.map((shift) => (
-                  <li key={shift.id}>
-                    <span className={`${styles.grow} ${styles.stack}`}>
-                      <span className="body-strong">{shift.job.name}</span>
+          <ul className={styles.list}>
+            {days.map(({ day, shifts }) => (
+              <li key={day} className={styles.row}>
+                <h3 className={`body-strong ${styles.day}`}>
+                  {day === today && (
+                    <>
+                      <span>{s.today}</span>
+                      <span className={styles.dot}> · </span>
+                    </>
+                  )}
+                  <span>{f.weekDay(day)}</span>
+                </h3>
+                <ul className={styles.entries}>
+                  {shifts.map((shift) => (
+                    <li key={shift.id}>
+                      <p className="body">{shift.job.name}</p>
+                      <p className={`body ${styles.figures} ${styles.end}`}>
+                        {f.span(shift.start, shift.end)}
+                      </p>
                       {shift.job.address !== null && (
-                        <span className="secondary">{shift.job.address}</span>
+                        <p className={`secondary ${styles.quiet}`}>{shift.job.address}</p>
                       )}
-                    </span>
-                    <span className={`body ${styles.figures}`}>
-                      {f.span(shift.start, shift.end)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -102,51 +111,73 @@ function Shown({ data, now }: { data: PullOutput; now: number }) {
         <h2 id="week-hours" className="heading">
           {s.hours}
         </h2>
-        {hours.length === 0 ? (
-          <p className="body">{s.noHours}</p>
-        ) : (
-          hours.map(({ day, workedMs, sessions }) => (
-            <div key={day}>
-              <h3 className={styles.day}>
-                <span className={`label ${styles.grow}`}>{f.weekDay(day)}</span>
-                <span className={`secondary ${styles.figures}`}>
-                  {s.dayTotal(f.duration(workedMs))}
-                </span>
-              </h3>
-              <ul className={styles.list}>
-                {[...sessions].reverse().map(({ session, flags }) => (
-                  <li key={session.rootEventId}>
-                    <span className={`body ${styles.grow}`}>
-                      {jobName.get(session.jobId) ?? "—"}
-                    </span>
-                    <span className={`secondary ${styles.figures}`}>
-                      {/* Clock-in to clock-out, as a shift's times are written. */}
-                      {session.endedAt === null
-                        ? `${f.clock(session.startedAt, zone)}–${s.stillOpen}`
-                        : f.stretch(session.startedAt, session.endedAt, zone)}
-                    </span>
-                    <span className={`body-strong ${styles.figures}`}>
-                      {f.duration(session.workedMs)}
-                    </span>
-                    {flags.length > 0 && (
-                      <ul className={styles.flags}>
-                        {flags.map((flag) => (
-                          <li
-                            key={flag}
-                            className={`secondary ${styles[flagTone(flag)]}`}
-                          >
-                            <ToneIcon tone={flagTone(flag)} />
-                            {s.flags[flag]}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ul>
+        {weeks.length === 0 && <p className="body">{s.noHours}</p>}
+        {weeks.map((week) => (
+          <div key={week.to} className={styles.week}>
+            <div className={styles.apart}>
+              <h3 className="body-strong">{f.daySpan(week.from, week.to)}</h3>
+              {week.workedMs === null ? (
+                <p className={`secondary ${styles.quiet}`}>{s.partOfWeek}</p>
+              ) : (
+                <p className={`body-strong ${styles.figures}`}>
+                  {f.duration(week.workedMs)}
+                </p>
+              )}
             </div>
-          ))
-        )}
+            <ul className={styles.list}>
+              {week.days.map(({ day, workedMs, sessions }) => {
+                const several = sessions.length > 1;
+                return (
+                  <li key={day} className={styles.row}>
+                    <div className={styles.line}>
+                      <h4 className="body-strong">{f.weekDay(day)}</h4>
+                      <p className={`body-strong ${styles.figures} ${styles.end}`}>
+                        {several
+                          ? s.dayTotal(f.duration(workedMs))
+                          : f.duration(workedMs)}
+                      </p>
+                    </div>
+                    <ul className={styles.entries}>
+                      {[...sessions].reverse().map(({ session, flags }) => (
+                        <li key={session.rootEventId}>
+                          <p className="body">{jobName.get(session.jobId) ?? "—"}</p>
+                          <div className={styles.line}>
+                            <p className={`secondary ${styles.quiet} ${styles.figures}`}>
+                              {/* Clock-in to clock-out, as a shift's times are written. */}
+                              {session.endedAt === null
+                                ? `${f.clock(session.startedAt, zone)}–${s.stillOpen}`
+                                : f.stretch(session.startedAt, session.endedAt, zone)}
+                            </p>
+                            {several && (
+                              <p
+                                className={`secondary ${styles.figures} ${styles.under}`}
+                              >
+                                {f.duration(session.workedMs)}
+                              </p>
+                            )}
+                          </div>
+                          {flags.length > 0 && (
+                            <ul className={styles.flags}>
+                              {flags.map((flag) => (
+                                <li
+                                  key={flag}
+                                  className={`secondary ${styles[flagTone(flag)]}`}
+                                >
+                                  <ToneIcon tone={flagTone(flag)} />
+                                  <span>{s.flags[flag]}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </section>
     </>
   );

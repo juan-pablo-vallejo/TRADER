@@ -133,12 +133,16 @@ export const es: Catalog = {
   worker: {
     workedToday: "Trabajadas hoy",
     off: "No estás trabajando.",
-    working: (job, since) => end(`Trabajando en ${job} desde ${las(since)} ${since}`),
-    paused: (job, since) =>
-      end(`En descanso en ${job}. Trabajando desde ${las(since)} ${since}`),
+    since: (time, day) =>
+      day === null
+        ? `Desde ${las(time)} ${time}`
+        : `Desde el ${day}, a ${las(time)} ${time}`,
+    onClockSince: (time, day) =>
+      day === null
+        ? `Trabajando desde ${las(time)} ${time}`
+        : `Trabajando desde el ${day}, a ${las(time)} ${time}`,
     onTheClock: "Trabajando",
     onBreak: "En descanso",
-    offTheClock: "Sin trabajar",
     earlier: (job, day) =>
       `Sigues trabajando en ${job} desde el ${day}. Marca salida en el teléfono.`,
     shiftHours: (span) => `Tu turno: ${span}`,
@@ -146,6 +150,7 @@ export const es: Catalog = {
     noMoreShifts: "No tienes más turnos hoy.",
     nextShift: (job, start) =>
       end(`Tu próximo turno es en ${job} a ${las(start)} ${start}`),
+    message: "Escribir a la oficina",
     messageOffice: "Escribir a la oficina por WhatsApp",
     address: "Dirección",
     noAddress: "La oficina no ha puesto una dirección.",
@@ -160,6 +165,7 @@ export const es: Catalog = {
     noHours: "No hay horas que mostrar.",
     stillOpen: "Trabajando",
     dayTotal: (hours) => `${hours} en total`,
+    partOfWeek: "Parte de una semana",
     flags: {
       offline: "Sin conexión: se guardó en el teléfono y se envió después.",
       corrected: "Corregido: la oficina corrigió esto.",
@@ -168,6 +174,10 @@ export const es: Catalog = {
       clock_skewed: "Reloj erróneo: el reloj de este teléfono parecía estar mal.",
       unscheduled: "Fuera del horario: la oficina puede revisarlo.",
     },
+    howYouSignIn: "Cómo inicias sesión",
+    codeSentHere: "Tu código para iniciar sesión se envía aquí.",
+    officeChanges: "La oficina cambia tu nombre, tu número y tu correo.",
+    officeChangesNoEmail: "La oficina cambia tu nombre y tu número.",
   },
   hoursTitle: "Horas",
   people: "Personal",
@@ -1192,7 +1202,6 @@ export const es: Catalog = {
   timeCorrected: "Corregido",
   duration: (h, m) => `${h}\u00a0h ${String(m).padStart(2, "0")}\u00a0min`,
 
-  managedBySignIn: "La oficina lo cambia.",
   adminAddressesCaption: "Pide al soporte de TRADER que lo cambie: support@jpteq.app",
   signInNumber: "Número de acceso",
   signInNumberCaption:

@@ -1,21 +1,26 @@
-/* A worker's Today and Week: short lists on the surface, as Today's bands are. */
+/* A worker's Today, Week and Me: one column on the page, short cards in it. */
+.column {
+  max-width: var(--worker-column);
+}
 .part {
   margin: 0 0 var(--space-8);
 }
-.part h2 {
-  margin: 0 0 var(--space-2);
-}
-.status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: 0 0 var(--space-4);
-}
-.status p {
+.part h2,
+.part > p {
   margin: 0;
-  flex: 1 1 var(--line-min);
 }
+.part h2 {
+  margin-bottom: var(--space-2);
+}
+/* What is said quietly beside a name or under it. */
+.quiet {
+  color: var(--ink-secondary);
+}
+.figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Today. A clock on since an earlier day, over everything: its flag on its first line. */
 .earlier {
   display: flex;
   align-items: flex-start;
@@ -29,98 +34,225 @@
 .earlier p {
   margin: 0;
 }
+.earlier svg {
+  flex: none;
+  height: var(--text-line);
+}
+.state {
+  margin: 0 0 var(--space-4);
+}
+section.job {
+  margin-bottom: var(--space-4);
+}
 .job h2 {
   margin: 0 0 var(--space-1);
   overflow-wrap: anywhere;
 }
-.shift {
-  margin: 0 0 var(--space-3);
+/* Since when, and the shift's hours: a line each below 768 px, one line with a dot between
+   them from it. A day of Week that is today is the other way round (below). */
+.when {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--text-row);
+  line-height: var(--text-row-line);
   font-variant-numeric: tabular-nums;
 }
+.dot {
+  white-space: pre;
+}
 .facts {
-  margin: 0;
+  display: grid;
+  gap: var(--space-4) var(--space-6);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) 0 0;
+  border-top: var(--hairline) solid var(--border);
 }
-.facts dt {
-  margin: var(--space-3) 0 0;
+.facts dt,
+.own dt {
+  color: var(--ink-secondary);
 }
-.facts dd {
+.facts dd,
+.own dd {
   margin: 0;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.line {
+/* The office's WhatsApp under its words: across the page below 768 px. */
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0 0 var(--space-4);
 }
-.line a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-}
-/* Where the clock is, over the way to it. */
-.phone {
-  margin: 0 0 var(--space-3);
+.message p {
+  margin: 0;
   color: var(--ink-secondary);
 }
+.phone {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+
+/* Week. A card of rows with a hairline between them, a row a day. */
 .list {
   list-style: none;
-  margin: 0 0 var(--space-3);
+  margin: 0;
   padding: 0;
   background: var(--surface);
   border-radius: var(--radius-card);
   box-shadow: var(--lift);
 }
-.list > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  min-height: var(--row);
-  box-sizing: border-box;
-  padding: var(--space-2) var(--inside);
-}
-.list > li + li {
+.list > * + * {
   border-top: var(--hairline) solid var(--border);
 }
-/* A day's heading over its list: its name, and its total. */
-.day {
+.row {
+  min-height: var(--row);
+  box-sizing: border-box;
+  padding: var(--space-3) var(--inside);
+}
+.row :is(h3, h4, p) {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A name and its figure at the line's two ends: a week over its card, whose inside it
+   keeps, a day, and one entry of several with its own hours. A figure that does not fit
+   beside the name goes under it, whole, at the same end. */
+.apart,
+.line {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin: var(--space-4) 0 var(--space-2);
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
-.grow {
-  flex: 1 1 var(--line-min);
-  overflow-wrap: anywhere;
+.apart {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--inside);
 }
-/* A row's name with its address beneath it. */
-.stack {
-  display: flex;
-  flex-direction: column;
+.apart > * {
+  margin: 0;
 }
-.figures {
-  font-variant-numeric: tabular-nums;
+.line > .end,
+.line > .under {
+  flex: none;
+  margin-left: auto;
 }
-/* A session's flags, a line each: its mark, then its words, in its tone (worker-view.ts,
-   flagTone). */
-.flags {
-  flex-basis: 100%;
+.week + .week {
+  margin-top: var(--space-6);
+}
+.entries {
+  display: grid;
+  gap: var(--space-2) var(--space-3);
   list-style: none;
   margin: 0;
   padding: 0;
+}
+/* An entry's flags, a line each: its mark, then its words, in its tone (worker-view.ts,
+   flagTone). */
+.flags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flags li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.flags svg {
+  flex: none;
+  height: var(--text-small-line);
 }
 .attention {
   color: var(--attention-ink);
 }
 .neutral {
+  color: var(--neutral-ink);
+}
+
+/* Me. The person's record as facts, a row each, and who changes them. */
+.own > div {
+  padding: var(--space-3) var(--inside);
+}
+.part > .office {
+  margin: var(--space-2) 0 var(--space-6);
   color: var(--ink-secondary);
 }
-.flags li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+@media (width < 768px) {
+  .when > span {
+    display: block;
+  }
+  .when > .dot {
+    display: none;
+  }
+  /* The way to the app takes a line of its own, a target's height. */
+  .phone a {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: var(--target);
+    font-size: var(--text);
+  }
 }
-.flags svg {
-  flex: none;
-  margin-top: var(--space-1);
+@media (min-width: 768px) {
+  .part h2 {
+    margin-bottom: var(--space-3);
+  }
+  section.job,
+  .message {
+    margin-bottom: var(--space-6);
+  }
+  .message {
+    align-items: flex-start;
+  }
+  .field {
+    max-width: var(--field-alone);
+  }
+  .facts {
+    grid-template-columns: 1fr 1fr;
+  }
+  /* A row's three columns: the day, what was planned or worked, and the hours at the right.
+     The day's line and an entry's are taken apart into them. */
+  .row {
+    display: grid;
+    grid-template-columns: var(--day-column) minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+  }
+  .row .line {
+    display: contents;
+  }
+  .day > span {
+    display: block;
+  }
+  .day > .dot {
+    display: none;
+  }
+  .row > .line > .end {
+    grid-area: 1 / 3;
+  }
+  .entries {
+    grid-area: 1 / 2 / auto / -1;
+    grid-template-columns: subgrid;
+  }
+  .entries > li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .entries > li > *,
+  .entries .line > * {
+    grid-column: 1;
+  }
+  .entries > li > .end {
+    grid-area: 1 / 2;
+  }
+  .entries .line > .under {
+    grid-column: 2;
+  }
+  .end,
+  .under {
+    text-align: right;
+    white-space: nowrap;
+  }
 }
