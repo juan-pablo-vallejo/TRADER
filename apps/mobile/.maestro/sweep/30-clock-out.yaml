@@ -3,10 +3,6 @@ appId: app.jpteq.trader
 ---
 - runFlow:
     file: close-sheets.yaml
-- scrollUntilVisible:
-    element:
-      id: "clock-out"
-    centerElement: true
 - tapOn:
     id: "clock-out"
 - extendedWaitUntil:

@@ -10,6 +10,13 @@ export const en: Catalog = {
   loading: "Loading…",
   saving: "Saving…",
   retry: "Try again",
+  sheet: {
+    close: "Close",
+    ask: "What you changed here is not saved. Discard it?",
+    keep: "Keep editing",
+    discard: "Discard",
+    kept: "What you chose stays here.",
+  },
   signIn: {
     title: "Team sign-in",
     google: "Continue with Google",
@@ -114,7 +121,6 @@ export const en: Catalog = {
     day: "Day",
     save: "Save the shift",
     remove: "Remove the shift",
-    close: "Close",
     lockedExplain:
       "Someone has clocked in on this shift, so its job, day and start are fixed. It can end early. Recorded hours do not change: they clock out on their own phone.",
     endEarlyAt: "Ends at",
@@ -288,6 +294,7 @@ export const en: Catalog = {
     since: (time) => `Since ${time}`,
     switchJob: "Switch job",
     switchTitle: "Switch to which job?",
+    switchNow: "You switch as soon as you press a job.",
     clockOutTitle: "Clock out?",
     clockOutBody: (hours, job) => `${hours} worked at ${job}.`,
     clockOutBreak: (time, day) =>
@@ -305,7 +312,6 @@ export const en: Catalog = {
       openMaps: "Open in maps",
       notes: "Notes from the office",
       noNotes: "No notes for this job.",
-      close: "Close",
     },
   },
   entry: {
@@ -388,7 +394,6 @@ export const en: Catalog = {
         : `The office's system did not accept ${count} entries. Tap Not accepted to see why.`,
     waitingTitle: "Your entries",
     nothingWaiting: "Nothing is waiting on this phone.",
-    close: "Close",
   },
   update: {
     title: "Update TRADER",
@@ -442,7 +447,7 @@ export const en: Catalog = {
   },
   locationPage: {
     title: "Location at the clock",
-    body: "When you tap to clock in or out, switch jobsite, or start or end a break, TRADER records where the phone is at that moment: one position. Your office sees whether the tap was at the jobsite. It does not see a map, and the app does not follow you between taps. You can refuse: the clock still works, and your entries are marked as having no location.",
+    body: "When you tap to clock in or out, switch jobsite, or start or end a break, TRADER records where the phone is at that moment: one position.\n\nYour office sees whether the tap was at the jobsite. It does not see a map, and the app does not follow you between taps.\n\nYou can refuse: the clock still works, and your entries are marked as having no location.",
     continue: "Continue",
     meHelp:
       "You closed this page, so your entries carry no location. You can open it again.",
@@ -450,7 +455,7 @@ export const en: Catalog = {
   },
   arrival: {
     title: "The clock by notification",
-    body: "TRADER collects location data to offer you clock in and clock out when you arrive at or leave a scheduled jobsite, even when the app is closed or not in use. Your phone does the watching, for the jobsites of your shifts of today and tomorrow. Arriving and leaving are not recorded, and nothing is sent to your office until you tap the notification and confirm with Face ID or your fingerprint. On the next screen choose Always (iPhone) or Allow all the time (Android). Your office turns this on and off for you. You can stop it at any time in the phone's settings.",
+    body: "TRADER collects location data to offer you clock in and clock out when you arrive at or leave a scheduled jobsite, even when the app is closed or not in use.\n\nYour phone does the watching, for the jobsites of your shifts of today and tomorrow. Arriving and leaving are not recorded, and nothing is sent to your office until you tap the notification and confirm with Face ID or your fingerprint.\n\nOn the next screen choose Always (iPhone) or Allow all the time (Android).\n\nYour office turns this on and off for you. You can stop it at any time in the phone's settings.",
     continue: "Continue",
     toSettings: "Continue to settings",
     asks: {
@@ -458,8 +463,9 @@ export const en: Catalog = {
       notifications: "Notifications",
       whileUsing: "Location while you use the app",
       always: "Location always, for your jobsites",
-      next: "Next",
+      allows: "What the phone allows:",
       allowed: "Allowed",
+      notAllowed: "Not allowed",
     },
     me: {
       on: "The clock by notification is on. Your office turns it on and off.",
@@ -522,7 +528,6 @@ export const en: Catalog = {
       noPhone: "No phone number for this person.",
       add: "Add a shift today",
       move: "Move to another job",
-      close: "Close",
     },
     form: {
       who: "Who",

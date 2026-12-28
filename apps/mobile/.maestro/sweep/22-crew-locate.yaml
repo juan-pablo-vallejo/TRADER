@@ -12,10 +12,10 @@ appId: app.jpteq.trader
             notVisible:
               id: "crew-job-sheet"
           file: 21-crew-job.yaml
+# The sheet's last thing, which cannot be scrolled to the middle.
 - scrollUntilVisible:
     element:
       id: "job-set-location"
-    centerElement: true
     timeout: 60000
     speed: 70
 - tapOn:

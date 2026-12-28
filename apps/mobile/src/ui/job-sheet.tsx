@@ -6,7 +6,7 @@ import { Linking, Platform } from "react-native";
 import { useStrings } from "../i18n";
 import { mapsLink } from "../sync/today";
 import { Button, Labelled, text } from "./controls";
-import { Sheet } from "./sheet";
+import { Sheet, SheetPage } from "./sheet";
 import { Text } from "./text";
 
 export type JobFacts = {
@@ -25,14 +25,9 @@ export function JobSheet({
 }) {
   const { t } = useStrings();
   return (
-    <Sheet
-      visible={job !== null}
-      onClose={onClose}
-      title={job?.name ?? ""}
-      testID="job-sheet"
-    >
+    <Sheet visible={job !== null} onClose={onClose}>
       {job !== null && (
-        <>
+        <SheetPage testID="job-sheet" title={job.name} closeID="job-close">
           <Labelled label={t.today.job.address}>
             {job.address === null ? (
               <Text testID="job-no-address" style={text.secondary}>
@@ -65,14 +60,8 @@ export function JobSheet({
               {job.notes ?? t.today.job.noNotes}
             </Text>
           </Labelled>
-        </>
+        </SheetPage>
       )}
-      <Button
-        testID="job-close"
-        kind="secondary"
-        label={t.today.job.close}
-        onPress={onClose}
-      />
     </Sheet>
   );
 }

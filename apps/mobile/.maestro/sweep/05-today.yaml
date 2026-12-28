@@ -1,11 +1,11 @@
 # Today, off the clock, with a shift to start (the flow's fixture gives the worker one
-# around now): the offer answered Not now.
+# around now): the offer answered Not now. At the largest text its answers are at the page's
+# end, which cannot come to the middle of the screen.
 appId: app.jpteq.trader
 ---
 - scrollUntilVisible:
     element:
       id: "biometric-not-now"
-    centerElement: true
 - tapOn:
     id: "biometric-not-now"
 - extendedWaitUntil:

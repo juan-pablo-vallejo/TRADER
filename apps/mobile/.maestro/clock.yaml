@@ -46,6 +46,7 @@ appId: app.jpteq.trader
 - tapOn:
     id: "clock-switch"
 - takeScreenshot: today-switch-sheet
+- waitForAnimationToEnd
 - tapOn:
     id: "switch-row-0"
 - assertVisible:
@@ -81,8 +82,17 @@ appId: app.jpteq.trader
     id: "clock-out-cancel"
 - assertVisible:
     id: "clock-working"
+# Two quick taps on Clock out: the second lands where the sheet's own Clock out comes up, and
+# is not taken. The question still stands, and nothing was recorded.
 - tapOn:
     id: "clock-out"
+    repeat: 2
+    delay: 200
+- waitForAnimationToEnd
+- assertVisible:
+    id: "clock-out-body"
+- assertNotVisible:
+    id: "capture-saved"
 - tapOn:
     id: "clock-out-confirm"
 - assertVisible:

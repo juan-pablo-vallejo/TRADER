@@ -66,11 +66,7 @@ appId: app.jpteq.trader
 # The week's day after today, or the day before on a Sunday: where the shift is moved.
 - evalScript: "${output.today = (new Date().getDay() + 6) % 7}"
 - evalScript: "${output.other = output.today === 6 ? 5 : output.today + 1}"
-# Add: Sam Carter, Harbor View unit 4B, the hours offered.
-- scrollUntilVisible:
-    element:
-      id: "schedule-add"
-    centerElement: true
+# Add, at the page's foot: Sam Carter, Harbor View unit 4B, the hours offered.
 - tapOn:
     id: "schedule-add"
 - assertVisible:
@@ -97,10 +93,6 @@ appId: app.jpteq.trader
       - assertVisible:
           text: "Harbor View unit 4B"
           selected: true
-- scrollUntilVisible:
-    element:
-      id: "form-save"
-    centerElement: true
 - takeScreenshot: schedule-add-${LANG}
 - tapOn:
     id: "form-save"
@@ -150,12 +142,7 @@ appId: app.jpteq.trader
       - assertVisible:
           id: '${"shift-day-" + output.other}'
           selected: true
-- scrollUntilVisible:
-    element:
-      id: "shift-save"
-    # Centred: the sheet ends above the screen's foot, and a button Maestro counts as on
-    # screen at the foot is under the sheet's edge, where a tap does nothing.
-    centerElement: true
+# Save stands at the sheet's foot, wherever the form is scrolled to.
 - tapOn:
     id: "shift-save"
 - extendedWaitUntil:
@@ -193,10 +180,13 @@ appId: app.jpteq.trader
     element: "Marcus Bell, Whitmore exterior repaint, .*"
     centerElement: true
 - tapOn: "Marcus Bell, Whitmore exterior repaint, .*"
+# The form's last thing, over the sheet's foot: past where Maestro first counts it as in
+# view, which is behind the foot.
 - scrollUntilVisible:
     element:
       id: "shift-remove"
-    centerElement: true
+- scroll
+- waitForAnimationToEnd
 - tapOn:
     id: "shift-remove"
 - extendedWaitUntil:
@@ -228,10 +218,6 @@ appId: app.jpteq.trader
 - tapOn:
     id: "shift-week-next"
 - takeScreenshot: schedule-next-week-${LANG}
-- scrollUntilVisible:
-    element:
-      id: "shift-save"
-    centerElement: true
 - tapOn:
     id: "shift-save"
 - extendedWaitUntil:
@@ -272,10 +258,6 @@ appId: app.jpteq.trader
     centerElement: true
 - tapOn:
     id: "shift-week-previous"
-- scrollUntilVisible:
-    element:
-      id: "shift-save"
-    centerElement: true
 - tapOn:
     id: "shift-save"
 - extendedWaitUntil:
@@ -306,10 +288,7 @@ appId: app.jpteq.trader
 - tapOn: "Marcus Bell, ${JOB}.*"
 - assertVisible:
     id: "shift-started"
-- scrollUntilVisible:
-    element:
-      id: "end-early-save"
-    centerElement: true
+- waitForAnimationToEnd
 - takeScreenshot: schedule-end-early-${LANG}
 - tapOn:
     id: "end-early-save"

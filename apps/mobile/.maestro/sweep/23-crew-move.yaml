@@ -2,7 +2,7 @@
 # jobsite chosen, until the shift's end.
 appId: app.jpteq.trader
 ---
-# The locate sheet cancelled, the jobsite's closes with it.
+# The locate sheet closed, the jobsite's closes with it.
 - runFlow:
     file: close-sheets.yaml
 - runFlow:
@@ -11,10 +11,10 @@ appId: app.jpteq.trader
       VIEW: person
 - runFlow:
     file: 16-crew-person.yaml
+# The sheet's last thing, which cannot be scrolled to the middle.
 - scrollUntilVisible:
     element:
       id: "person-move"
-    centerElement: true
     timeout: 60000
     speed: 70
 - tapOn:

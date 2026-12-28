@@ -24,12 +24,7 @@ appId: app.jpteq.trader
       id: "crew-count-expected"
     timeout: 30000
 - takeScreenshot: crew
-# Centred: just scrolled into view, the button can sit under the tab bar, which then takes
-# the tap once the crew list is long enough to scroll.
-- scrollUntilVisible:
-    element:
-      id: "crew-add"
-    centerElement: true
+# It stands at the page's foot, however long the list.
 - tapOn:
     id: "crew-add"
 - assertVisible:
@@ -42,9 +37,6 @@ appId: app.jpteq.trader
     element: "Harbor View unit 4B"
     centerElement: true
 - tapOn: "Harbor View unit 4B"
-- scrollUntilVisible:
-    element:
-      id: "form-save"
 - takeScreenshot: crew-add
 - tapOn:
     id: "form-save"
@@ -63,10 +55,6 @@ appId: app.jpteq.trader
 - assertVisible:
     id: "person-shift-0"
 - takeScreenshot: crew-person
-- scrollUntilVisible:
-    element:
-      id: "person-close"
-    centerElement: true
 - tapOn:
     id: "person-close"
 - scrollUntilVisible:

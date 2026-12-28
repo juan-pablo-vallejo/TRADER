@@ -30,3 +30,26 @@ test("an address longer than the line is cut where the line ends, and is no faul
   assert.deepEqual(faults("Enviar un código a omar.haddad@demo.invalid"), []);
   assert.deepEqual(faults("We emailed it to luis.herrera@demo.invalid."), []);
 });
+
+// Words a page has under what does not move: the phone draws only the part over the foot,
+// and an iPhone's tree still says where the rest would stand.
+test("words that scroll under a foot or a sheet's head are no fault, elsewhere they are", () => {
+  const at = (id, y, text) => ({
+    attributes: { "resource-id": id, bounds: `[16,${y}][386,${y + 24}]`, text },
+    children: [],
+  });
+  const page = (foot) => ({
+    attributes: { "resource-id": "", bounds: "[0,0][402,874]" },
+    children: [
+      at("", 700, "Marcus Bell"),
+      {
+        attributes: { "resource-id": foot, bounds: "[0,690][402,791]" },
+        children: [at("", 704, "Add a shift today")],
+      },
+    ],
+  });
+  const found = (foot) => check(fromMaestro(page(foot), "ios", 1)).map((f) => f.what);
+  assert.deepEqual(found("foot"), []);
+  assert.deepEqual(found("sheet-head"), []);
+  assert.deepEqual(found(""), ['overlapping: "Marcus Bell" and "Add a shift today"']);
+});

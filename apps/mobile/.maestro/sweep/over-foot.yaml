@@ -1,0 +1,28 @@
+# Down the page until ${NAME} starts above what stands still under it: the page's own foot
+# where it has one, else the tab bar ${TAB}. Maestro counts what is behind either as in view,
+# and a tap there presses the foot's button or opens another tab. Not centred: at the middle
+# text size that took a first row up under the band, where the tap finds nothing.
+appId: app.jpteq.trader
+---
+- runFlow:
+    when:
+      visible:
+        id: "foot"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: ${NAME}
+            above:
+              id: "foot"
+          timeout: 60000
+- runFlow:
+    when:
+      notVisible:
+        id: "foot"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: ${NAME}
+            above:
+              id: ${TAB}
+          timeout: 60000

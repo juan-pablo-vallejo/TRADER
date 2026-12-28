@@ -1,110 +1,386 @@
 // A sheet from the bottom of the screen: one question, or one thing's details, over the
-// screen that asked. The system's own modal, so the Android back button and a screen
-// reader's escape close it; a tap on the dimmed screen behind it closes it too. The sheet
-// stands on the keyboard, and the field being typed in is scrolled into view. An Android
-// window drawn edge to edge does not shrink for the keyboard, so it is done here on both;
-// where a window does shrink, there is nothing left to add.
-import { type ComponentRef, type ReactNode, useRef } from "react";
+// screen that asked. The system's own modal, so the Android back button closes it; so do a
+// screen reader's escape and a tap on the dimmed screen behind it (ui/shade.tsx, which stays
+// in place while the sheet slides). The sheet stands on the
+// keyboard. An Android window drawn edge to edge does not shrink for the keyboard, so it is
+// done here on both; where a window does shrink, there is nothing left to add.
+//
+// `Sheet` is the modal, one a screen, whose content changes: two modals trading places do not
+// both show. Its content is a `SheetPage`: a head that stays, with what the sheet is and its X;
+// what scrolls; and a foot that stays, a form's Cancel and act or the buttons it is given. A
+// hairline says where something is left under either. Left with something changed in it, a
+// form asks in its own foot whether to discard it (sheet-rules.ts, wayOut).
 import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Keyboard,
   KeyboardAvoidingView,
-  type LayoutChangeEvent,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { announce } from "../feedback";
+import { useStrings } from "../i18n";
+import { useLayout } from "../layout";
 import { useReduceMotion } from "../motion";
-import { color, scrim, size, space } from "../theme";
-import { text } from "./controls";
+import { settled, wayOut } from "../sheet-rules";
+import { border, color, icon, sheetShare, size, space, type } from "../theme";
+import { Button, text } from "./controls";
+import { Foot, useFootRoom } from "./foot";
+import { Press } from "./press";
+import { useClearField, useEdges, useKeyboardUp } from "./scrolled";
+import { useShade } from "./shade";
 import { Text } from "./text";
+
+type Held = {
+  close: () => void;
+  // How the page in the sheet is left; the sheet's Back and the press behind it ask it.
+  leave: RefObject<(() => void) | null>;
+};
+const HeldContext = createContext<Held>({ close: () => {}, leave: { current: null } });
 
 export function Sheet({
   visible,
   onClose,
-  title,
-  testID,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
-  title: string;
-  testID: string;
+  // A `SheetPage`, or a form that draws one (ui/add-shift.tsx).
   children: ReactNode;
 }) {
-  const insets = useSafeAreaInsets();
   // Under Reduce Motion the sheet holds still: it is there, with nothing sliding in.
   const still = useReduceMotion();
-  // A long sheet has less room over the keyboard, and the field may be past it. The scroll
-  // view's own keyboard insets do not serve here: they scroll inside the sheet and never
-  // lift it, and a short sheet is all under the keyboard.
-  const page = useRef<ComponentRef<typeof ScrollView>>(null);
-  const fieldIntoView = ({ nativeEvent }: LayoutChangeEvent) => {
-    const room = nativeEvent.layout.height;
-    const inner = page.current?.getInnerViewRef();
-    const field = TextInput.State.currentlyFocusedInput();
-    if (inner == null || field == null) return;
-    field.measureLayout(inner, (_x, y, _width, height) => {
-      page.current?.scrollTo({ y: Math.max(0, y + height + space[3] - room) });
-    });
-  };
+  useShade(visible);
+  const leave = useRef<(() => void) | null>(null);
+  // What it last showed goes with it: a screen lets go of its content as it closes the sheet,
+  // which would slide away empty. Opened again it starts anew, also while it still leaves.
+  const shown = useRef<{ opening: number; open: boolean; page: ReactNode }>({
+    opening: 0,
+    open: false,
+    page: null,
+  });
+  if (visible) {
+    if (!shown.current.open) shown.current.opening += 1;
+    shown.current.page = children;
+  }
+  shown.current.open = visible;
+  const out = () => (leave.current ?? onClose)();
   return (
     <Modal
       visible={visible}
       transparent
       animationType={still ? "none" : "slide"}
-      onRequestClose={onClose}
+      onRequestClose={out}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior="padding"
+        // On its way out it takes no press.
+        pointerEvents={visible ? "auto" : "none"}
+      >
         <Pressable
           style={styles.behind}
-          onPress={onClose}
+          onPress={out}
           accessible={false}
           importantForAccessibility="no"
         />
-        <View
-          testID={testID}
-          accessibilityViewIsModal
-          style={[styles.panel, { paddingBottom: Math.max(insets.bottom, space[4]) }]}
+        <HeldContext.Provider
+          key={shown.current.opening}
+          value={{ close: onClose, leave }}
         >
-          <ScrollView
-            ref={page}
-            onLayout={fieldIntoView}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.content}
-          >
-            <Text style={text.heading} accessibilityRole="header">
-              {title}
-            </Text>
-            {children}
-          </ScrollView>
-        </View>
+          {shown.current.page}
+        </HeldContext.Provider>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
+// A button that does what the sheet is for: it takes no press until the sheet, or the
+// question it answers, has stood for half a second (sheet-rules.ts, settled).
+export function SheetAct({ onPress, ...props }: ComponentProps<typeof Button>) {
+  const since = useRef<number | null>(null);
+  useEffect(() => {
+    since.current = Date.now();
+  }, []);
+  return (
+    <Button
+      {...props}
+      onPress={() => {
+        if (settled(since.current, Date.now())) onPress();
+      }}
+    />
+  );
+}
+
+export type SheetForm = {
+  cancel: { testID: string; label: string };
+  act: Pick<ComponentProps<typeof Button>, "testID" | "label" | "disabled" | "onPress">;
+  // What will be saved, where the form has more than one choice and each is made.
+  says?: string | null;
+  // Why it was not saved (ui/notice.tsx), in the place of what will be.
+  problem?: ReactNode;
+  // The save is on its way: the sheet stays until its answer.
+  busy: boolean;
+  // Something in it was changed by hand (sheet-rules.ts, changed): leaving asks first.
+  changed: boolean;
+};
+
+export function SheetPage({
+  testID,
+  title,
+  about,
+  closeID,
+  foot,
+  form,
+  tall = false,
+  children,
+}: {
+  testID: string;
+  title: string;
+  // Under the title: what the sheet is about.
+  about?: string;
+  // The X's id. A question has none: its two answers are the ways out.
+  closeID?: string;
+  // The buttons of a sheet that is no form.
+  foot?: ReactNode;
+  form?: SheetForm;
+  // As tall as a sheet gets from the start, so a list opened in it moves nothing.
+  tall?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useStrings();
+  const { close, leave } = useContext(HeldContext);
+  const { top } = useSafeAreaInsets();
+  const layout = useLayout();
+  const huge = layout.text === "huge";
+  const still = useReduceMotion();
+  const { above, below, handlers, at } = useEdges();
+  const { scroller, clear } = useClearField(at);
+  const room = useFootRoom();
+  const typing = useKeyboardUp();
+
+  const busy = form?.busy === true;
+  const [asked, setAsked] = useState<number | null>(null);
+  const goOut = () => {
+    const now = Date.now();
+    const does = wayOut({ busy, changed: form?.changed === true, asked, now });
+    if (does === "close") close();
+    if (does === "back") setAsked(null);
+    if (does === "ask") {
+      // The question needs the room, and an answer is no typing.
+      Keyboard.dismiss();
+      setAsked(now);
+      announce(t.sheet.ask);
+    }
+  };
+  useEffect(() => {
+    leave.current = goOut;
+    return () => {
+      leave.current = null;
+    };
+  });
+
+  // At the largest text a reason would take the foot for itself: it stands at the end of what
+  // scrolls, over the button all the same, and is scrolled to.
+  const stopped = Boolean(form?.problem);
+  const toEnd = useRef(false);
+  useEffect(() => {
+    toEnd.current = huge && stopped;
+    if (toEnd.current) scroller.current?.scrollToEnd({ animated: !still });
+  }, [huge, stopped, still, scroller]);
+  const over =
+    form === undefined ? null : stopped ? (
+      form.problem
+    ) : form.says ? (
+      <Text testID="sheet-says" style={styles.says}>
+        {form.says}
+      </Text>
+    ) : null;
+
+  // Side by side, or on the smallest phone and at the largest text one over the other.
+  const stacked = huge || layout.width === "compact";
+  const question = (
+    <>
+      <Text testID="sheet-ask" style={[text.body, styles.ask]}>
+        {t.sheet.ask}
+      </Text>
+      <View style={!stacked && styles.row}>
+        <View style={stacked ? styles.above : styles.wide}>
+          <Button
+            testID="sheet-keep"
+            kind="secondary"
+            tall
+            label={t.sheet.keep}
+            onPress={() => setAsked(null)}
+          />
+        </View>
+        <View style={!stacked && styles.wide}>
+          <SheetAct
+            testID="sheet-discard"
+            kind="secondary"
+            tall
+            label={t.sheet.discard}
+            onPress={close}
+          />
+        </View>
+      </View>
+    </>
+  );
+  const stands =
+    form === undefined ? (
+      foot
+    ) : asked !== null ? (
+      question
+    ) : (
+      <>
+        {!huge && over}
+        <View style={styles.row}>
+          {/* At the largest text the two do not fit side by side, and the X is the way out. */}
+          {!huge && (
+            <View style={layout.width !== "compact" && styles.cancel}>
+              <Button
+                {...form.cancel}
+                kind="secondary"
+                tall
+                disabled={busy}
+                onPress={goOut}
+              />
+            </View>
+          )}
+          <View style={styles.wide}>
+            <SheetAct {...form.act} />
+          </View>
+        </View>
+      </>
+    );
+
+  return (
+    <View
+      testID={testID}
+      accessibilityViewIsModal
+      onAccessibilityEscape={goOut}
+      style={[
+        styles.panel,
+        { marginTop: top },
+        !typing && (tall ? styles.whole : styles.most),
+      ]}
+    >
+      {/* `sheet-head`: the sweep knows it stays put while the rest scrolls under it. */}
+      <View testID="sheet-head" style={[styles.head, above && styles.line]}>
+        <View style={[styles.wide, closeID !== undefined && styles.beside]}>
+          <Text style={text.heading} accessibilityRole="header">
+            {title}
+          </Text>
+          {about !== undefined && <Text style={text.secondary}>{about}</Text>}
+        </View>
+        {closeID !== undefined && (
+          <Press
+            testID={closeID}
+            accessibilityRole="button"
+            accessibilityLabel={t.sheet.close}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
+            onPress={goOut}
+            style={styles.close}
+          >
+            <Ionicons
+              name="close"
+              size={icon.control}
+              color={busy ? color.muted : color.action}
+            />
+          </Press>
+        )}
+      </View>
+      <ScrollView
+        ref={scroller}
+        {...handlers}
+        // The keyboard came, or the foot took another line.
+        onLayout={(event) => {
+          handlers.onLayout(event);
+          clear();
+        }}
+        onContentSizeChange={(width, height) => {
+          handlers.onContentSizeChange(width, height);
+          if (toEnd.current) scroller.current?.scrollToEnd({ animated: !still });
+          toEnd.current = false;
+        }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={!stands && { paddingBottom: room }}
+      >
+        <View
+          onFocus={clear}
+          style={[styles.content, form !== undefined && styles.fields]}
+        >
+          {children}
+          {huge && over}
+        </View>
+      </ScrollView>
+      {stands && (
+        <Foot on="sheet" below={below} room={room}>
+          {stands}
+        </Foot>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, justifyContent: "flex-end" },
-  behind: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: scrim,
-  },
+  behind: StyleSheet.absoluteFill,
+  // Over the keyboard it takes what is left under the clock.
   panel: {
-    maxHeight: "85%",
+    flexShrink: 1,
     backgroundColor: color.surface,
-    borderTopLeftRadius: size.radiusPrimary,
-    borderTopRightRadius: size.radiusPrimary,
+    borderTopLeftRadius: size.radiusSheet,
+    borderTopRightRadius: size.radiusSheet,
+  },
+  most: { maxHeight: sheetShare },
+  whole: { height: sheetShare },
+  head: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     paddingTop: space[4],
+    paddingBottom: space[2],
+    paddingHorizontal: space[4],
+    borderBottomWidth: border.hairline,
+    borderBottomColor: color.surface,
+  },
+  line: { borderBottomColor: color.border },
+  wide: { flex: 1, gap: space[1] },
+  // The title's first line stands in the X's middle.
+  beside: { paddingTop: (size.target - type.heading.lineHeight) / 2 },
+  close: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: -space[3],
+    borderRadius: size.radiusCard,
   },
   // Its margins scroll with it: outside them a focus ring (ui/press.tsx) would be cut.
-  content: { gap: space[4], paddingHorizontal: space[4], paddingBottom: space[2] },
+  content: {
+    gap: space[4],
+    paddingTop: space[1],
+    paddingHorizontal: space[4],
+    paddingBottom: space[2],
+  },
+  fields: { gap: space[3] },
+  row: { flexDirection: "row", gap: space[2] },
+  cancel: { minWidth: size.cancel },
+  ask: { paddingBottom: space[1] },
+  above: { paddingBottom: space[2] },
+  says: { ...text.secondary, fontWeight: "600", color: color.ink },
 });

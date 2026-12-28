@@ -1,8 +1,9 @@
 // One invoice, admins only, pushed over the list with the platform's own back. The phone
 // reads it, emails it and records a payment on it; nothing is drafted, issued or voided
-// here, so a draft is read only and says where it is written. The one main button follows
-// the invoice, as the office's does (admin/invoices.ts, nextStep), and Record a payment's
-// method starts at the one the customer last paid with, and says so. Each write is the
+// here, so a draft is read only and says where it is written. What can be done stands at the
+// page's foot, the one main button last: it follows the invoice, as the office's does
+// (admin/invoices.ts, nextStep). Record a payment's method starts at the one the customer
+// last paid with, and says so. Each write is the
 // office's own procedure (`invoice.recordPayment`, `invoice.send`) under an id minted when
 // its sheet opens; how one is kept as it was sent, and is never done twice, is
 // admin/invoices.ts (createWrites). After each try, answered or not, the list, its figures,
@@ -54,6 +55,8 @@ import { useStrings } from "../../../i18n";
 import { createMinter } from "../../../ids";
 import { signInRefused } from "../../../sync/failures";
 import { useSync } from "../../../sync/provider";
+import { useLayout } from "../../../layout";
+import { changed } from "../../../sheet-rules";
 import { border, color, icon, size, space } from "../../../theme";
 import { Choice } from "../../../ui/choice";
 import { Button, Labelled, Page, Part, Screen, text } from "../../../ui/controls";
@@ -63,7 +66,7 @@ import { KeptOffline } from "../../../ui/kept-offline";
 import { Notice } from "../../../ui/notice";
 import { Press } from "../../../ui/press";
 import { Card, Row } from "../../../ui/rows";
-import { Sheet } from "../../../ui/sheet";
+import { Sheet, SheetPage } from "../../../ui/sheet";
 import { Text } from "../../../ui/text";
 import { Toast, type ToastState } from "../../../ui/toast";
 
@@ -88,6 +91,7 @@ type SendProblem = Exclude<SendVerdict, "sent">;
 
 export default function InvoiceScreen() {
   const { t, language } = useStrings();
+  const layout = useLayout();
   const s = t.invoices;
   const { id } = useLocalSearchParams<{ id: string }>();
   const { snapshot, refused, heard } = useSync();
@@ -105,7 +109,12 @@ export default function InvoiceScreen() {
 
   // The open sheet and the act it is on; and how many tries of each kind this screen still
   // waits for: while it waits for one, that kind's sheet sends no other.
-  const [open, setOpen] = useState<null | { kind: "pay" | "email"; act: string }>(null);
+  // `given` is what its form opened with.
+  const [open, setOpen] = useState<
+    | null
+    | { kind: "pay"; act: string; given: Omit<PayForm, "byLast"> }
+    | { kind: "email"; act: string; given: { to: string } }
+  >(null);
   const [waiting, setWaiting] = useState({ pay: 0, email: 0 });
   const busy = open !== null && waiting[open.kind] > 0;
   // An answer can come long after its press, the sheet closed by then or on another act: what
@@ -155,6 +164,9 @@ export default function InvoiceScreen() {
   // A line that asks for a connection, but where the server refuses the sign-in: that is why.
   const signIn = t.today.nothingLoaded.signIn;
   const noAnswer = (words: string) => (refused ? signIn : words);
+  // The same said in a sheet, which keeps what was typed.
+  const stays = (words: string) =>
+    words === signIn ? `${words} ${t.sheet.kept}` : words;
 
   const openPay = (x: Invoice) => {
     const write = payWrites.open(
@@ -174,16 +186,18 @@ export default function InvoiceScreen() {
     setMemo(shown.memo);
     // As it was sent, with no answer to it: said, unless this screen still waits for one.
     setPayProblem(write.form === null || waiting.pay > 0 ? null : "failed");
-    setOpen({ kind: "pay", act: write.id });
+    const { byLast: _why, ...given } = shown;
+    setOpen({ kind: "pay", act: write.id, given });
   };
   const openEmail = (x: Invoice) => {
     const write = emailWrites.open(
       x.id,
       x.sends.map((y) => y.id),
     );
-    setTo(write.form?.to ?? x.customerEmail ?? "");
+    const given = { to: write.form?.to ?? x.customerEmail ?? "" };
+    setTo(given.to);
     setSendProblem(write.form === null || waiting.email > 0 ? null : "failed");
-    setOpen({ kind: "email", act: write.id });
+    setOpen({ kind: "email", act: write.id, given });
   };
 
   const payWords = (p: PayProblem, owedCents: number): string =>
@@ -200,7 +214,7 @@ export default function InvoiceScreen() {
     if (!onSheet(act)) return tell(words, "error");
     setPayProblem(p);
     felt("error");
-    announce(words);
+    announce(stays(words));
   };
   const record = async (x: Invoice, act: string) => {
     const cents = centsOf(paid);
@@ -261,7 +275,7 @@ export default function InvoiceScreen() {
     if (!onSheet(act)) return tell(sendWords(p), "error");
     setSendProblem(p);
     felt("error");
-    announce(sendWords(p));
+    announce(stays(sendWords(p)));
   };
   const email = async (x: Invoice, act: string) => {
     if (!looksLikeEmail(to)) return refuseSend("bad_address", act);
@@ -330,10 +344,79 @@ export default function InvoiceScreen() {
       </Notice>
     );
 
+  // What Record would write, over it, once the amount is one.
+  const paySays = () => {
+    const cents = centsOf(paid);
+    return cents === null || cents === 0
+      ? null
+      : `${cash(cents)} · ${s.methods[method]}\n${dayName(paidOn, language)}`;
+  };
+
+  // The invoice's acts: the next step alone on its line, in red, under the others, the PDF at
+  // their right; on the smallest phone and at the largest text each on a line of its own. At
+  // the largest text they follow the bill on the page, and none is pinned.
+  const pinned = layout.text !== "huge";
+  const beside = pinned && layout.width !== "compact";
+  const acts = (x: Invoice) => {
+    const next = nextStep(x);
+    const pay = canPay(x) && (
+      <Button
+        testID="invoice-pay"
+        kind={next === "record" ? "primary" : "secondary"}
+        label={s.pay}
+        disabled={!canBegin(kept)}
+        onPress={() => openPay(x)}
+      />
+    );
+    const send = canEmail(x) && (
+      <Button
+        testID="invoice-email"
+        kind={next === "send" ? "primary" : "secondary"}
+        label={s.email}
+        disabled={!canBegin(kept)}
+        onPress={() => openEmail(x)}
+      />
+    );
+    const other = next === "record" ? send : next === "send" ? pay : send || pay;
+    const main = next === "record" ? pay : next === "send" ? send : false;
+    if (x.state === "draft") return null;
+    return (
+      <>
+        {/* With no connection, or a sign-in the server refuses, neither can be done: greyed,
+            and said why. */}
+        {kept.failed && (canPay(x) || canEmail(x)) && (
+          <Text
+            testID="invoice-needs-connection"
+            style={[text.secondary, pinned && styles.why]}
+          >
+            {noAnswer(t.kept.needsConnection)}
+          </Text>
+        )}
+        <View style={beside ? styles.acts : styles.stacked}>
+          {other !== false && <View style={beside && styles.fill}>{other}</View>}
+          <View style={beside && (other === false ? styles.fill : styles.pdf)}>
+            <Button
+              testID="invoice-pdf"
+              kind="secondary"
+              label={pdfBusy ? s.pdfOpening : s.pdf}
+              disabled={pdfBusy}
+              onPress={() => void openPdf(x)}
+            />
+          </View>
+        </View>
+        {main}
+      </>
+    );
+  };
+
   return (
     // Under the platform's navy header, which already keeps clear of the clock: the page
     // takes the banded frame, its band only the header's light status bar.
-    <Screen testID="invoice" band={<StatusBar style="light" />}>
+    <Screen
+      testID="invoice"
+      band={<StatusBar style="light" />}
+      foot={pinned && invoice !== null && acts(invoice)}
+    >
       <Stack.Screen options={{ title }} />
       <Page>
         {kept.failed && (
@@ -351,7 +434,7 @@ export default function InvoiceScreen() {
         )}
         {invoice !== null && (
           <>
-            {/* Title, main fact, action, in that order. */}
+            {/* Title, main fact, in that order. */}
             <View style={styles.head}>
               <Text testID="invoice-title" style={text.title} accessibilityRole="header">
                 {title}
@@ -379,40 +462,6 @@ export default function InvoiceScreen() {
                 </Text>
               )}
             </View>
-            {canPay(invoice) && (
-              <Button
-                testID="invoice-pay"
-                kind={nextStep(invoice) === "record" ? "primary" : "secondary"}
-                label={s.pay}
-                disabled={!canBegin(kept)}
-                onPress={() => openPay(invoice)}
-              />
-            )}
-            {canEmail(invoice) && (
-              <Button
-                testID="invoice-email"
-                kind={nextStep(invoice) === "send" ? "primary" : "secondary"}
-                label={s.email}
-                disabled={!canBegin(kept)}
-                onPress={() => openEmail(invoice)}
-              />
-            )}
-            {/* With no connection, or a sign-in the server refuses, neither can be done:
-                greyed, and said why. */}
-            {kept.failed && (canPay(invoice) || canEmail(invoice)) && (
-              <Text testID="invoice-needs-connection" style={text.secondary}>
-                {noAnswer(t.kept.needsConnection)}
-              </Text>
-            )}
-            {invoice.state !== "draft" && (
-              <Button
-                testID="invoice-pdf"
-                kind="secondary"
-                label={pdfBusy ? s.pdfOpening : s.pdf}
-                disabled={pdfBusy}
-                onPress={() => void openPdf(invoice)}
-              />
-            )}
 
             <Card>
               <Row style={styles.lines}>
@@ -478,6 +527,8 @@ export default function InvoiceScreen() {
               </Card>
             </Part>
 
+            {!pinned && <View style={styles.stacked}>{acts(invoice)}</View>}
+
             <Part title={s.payments}>
               <Card>
                 {invoice.payments.length === 0 && (
@@ -540,20 +591,34 @@ export default function InvoiceScreen() {
       <Toast toast={toast} onClose={dismiss} />
 
       {/* One sheet, whose content changes: two modals trading places do not both show. */}
-      <Sheet
-        visible={open !== null && invoice !== null}
-        onClose={close}
-        title={
-          invoice === null || invoice.number === null
-            ? ""
-            : open?.kind === "pay"
-              ? s.payOf(invoice.number)
-              : s.emailOf(invoice.number)
-        }
-        testID={open?.kind === "pay" ? "pay-sheet" : "email-sheet"}
-      >
+      <Sheet visible={open !== null && invoice !== null} onClose={close}>
         {invoice !== null && open?.kind === "pay" && (
-          <>
+          <SheetPage
+            testID="pay-sheet"
+            title={s.payOf(invoice.number ?? 0)}
+            closeID="pay-close"
+            form={{
+              cancel: { testID: "pay-cancel", label: s.cancel },
+              act: {
+                testID: "pay-save",
+                label: busy ? s.recording : s.record,
+                disabled: busy,
+                onPress: () => void record(invoice, open.act),
+              },
+              says: paySays(),
+              problem: said(
+                payProblem !== null &&
+                  payProblem !== "bad_amount" &&
+                  payProblem !== "overpaid"
+                  ? stays(payWords(payProblem, invoice.owedCents))
+                  : null,
+                "pay-problem",
+                payProblem,
+              ),
+              busy,
+              changed: changed(open.given, { paid, paidOn, method, memo }),
+            }}
+          >
             <Text style={text.secondary}>{s.payExplain}</Text>
             <Labelled label={s.amount}>
               <Field
@@ -649,31 +714,32 @@ export default function InvoiceScreen() {
                 style={[text.body, styles.field]}
               />
             </Labelled>
-            {said(
-              payProblem !== null &&
-                payProblem !== "bad_amount" &&
-                payProblem !== "overpaid"
-                ? payWords(payProblem, invoice.owedCents)
-                : null,
-              "pay-problem",
-              payProblem,
-            )}
-            <Button
-              testID="pay-save"
-              label={busy ? s.recording : s.record}
-              disabled={busy}
-              onPress={() => void record(invoice, open.act)}
-            />
-            <Button
-              testID="pay-cancel"
-              kind="secondary"
-              label={s.cancel}
-              onPress={close}
-            />
-          </>
+          </SheetPage>
         )}
         {invoice !== null && open?.kind === "email" && (
-          <>
+          <SheetPage
+            testID="email-sheet"
+            title={s.emailOf(invoice.number ?? 0)}
+            closeID="email-close"
+            form={{
+              cancel: { testID: "email-cancel", label: s.cancel },
+              act: {
+                testID: "email-send",
+                label: busy ? s.sending : s.send,
+                disabled: busy,
+                onPress: () => void email(invoice, open.act),
+              },
+              problem: said(
+                sendProblem === null || sendProblem === "bad_address"
+                  ? null
+                  : stays(sendWords(sendProblem)),
+                "email-problem",
+                sendProblem,
+              ),
+              busy,
+              changed: changed(open.given, { to }),
+            }}
+          >
             <Text style={text.secondary}>{s.emailExplain}</Text>
             <Labelled label={s.sendTo}>
               <Field
@@ -692,24 +758,11 @@ export default function InvoiceScreen() {
                 style={[text.body, styles.field]}
               />
               {said(
-                sendProblem === null ? null : sendWords(sendProblem),
-                "email-problem",
-                sendProblem,
+                sendProblem === "bad_address" ? sendWords(sendProblem) : null,
+                "email-to-problem",
               )}
             </Labelled>
-            <Button
-              testID="email-send"
-              label={busy ? s.sending : s.send}
-              disabled={busy}
-              onPress={() => void email(invoice, open.act)}
-            />
-            <Button
-              testID="email-cancel"
-              kind="secondary"
-              label={s.cancel}
-              onPress={close}
-            />
-          </>
+          </SheetPage>
         )}
       </Sheet>
     </Screen>
@@ -718,6 +771,10 @@ export default function InvoiceScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  acts: { flexDirection: "row", gap: space[2] },
+  stacked: { gap: space[2] },
+  pdf: { width: size.beside },
+  why: { textAlign: "center" },
   head: { gap: space[2] },
   figures: { fontVariant: ["tabular-nums"] },
   lines: { flexDirection: "column", alignItems: "stretch" },

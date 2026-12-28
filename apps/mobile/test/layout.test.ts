@@ -10,7 +10,10 @@ import {
   ageLines,
   bandShut,
   brokenWord,
+  clearOffset,
   narrow,
+  scrollEdges,
+  signSize,
   textClass,
   widthClass,
 } from "../src/layout";
@@ -51,6 +54,40 @@ describe("the layout classes", () => {
     // Android's largest, and iOS's accessibility sizes.
     expect(textClass(2)).toBe("huge");
     expect(textClass(3.1)).toBe("huge");
+  });
+
+  it("says what of a scrolling view is hidden over it and under its foot", () => {
+    const page = { content: 900, view: 500 };
+    expect(scrollEdges({ ...page, offset: 0 })).toEqual({ above: false, below: true });
+    expect(scrollEdges({ ...page, offset: 200 })).toEqual({ above: true, below: true });
+    expect(scrollEdges({ ...page, offset: 400 })).toEqual({ above: true, below: false });
+    // An iPhone pulls a page past both its ends, and a phone rounds to parts of a point.
+    expect(scrollEdges({ ...page, offset: 440 }).below).toBe(false);
+    expect(scrollEdges({ ...page, offset: -40 }).above).toBe(false);
+    expect(scrollEdges({ ...page, offset: 399.6 }).below).toBe(false);
+    // A page that fits, and one not laid out yet.
+    expect(scrollEdges({ offset: 0, content: 300, view: 500 }).below).toBe(false);
+    expect(scrollEdges({ offset: 0, content: 900, view: 0 }).below).toBe(false);
+  });
+
+  it("scrolls the field being typed in clear of what stands over and under it", () => {
+    const view = 200;
+    // Under the foot, or half under it: up until all of it and a little more shows.
+    expect(clearOffset({ y: 400, height: 48 }, { offset: 0, view })).toBe(260);
+    expect(clearOffset({ y: 170, height: 48 }, { offset: 0, view })).toBe(30);
+    // Over the top: down to it, and never past the page's own top.
+    expect(clearOffset({ y: 100, height: 48 }, { offset: 180, view })).toBe(88);
+    expect(clearOffset({ y: 4, height: 48 }, { offset: 60, view })).toBe(0);
+    // Clear already: nothing moves under the finger.
+    expect(clearOffset({ y: 100, height: 48 }, { offset: 0, view })).toBeNull();
+    // Taller than what shows: its top.
+    expect(clearOffset({ y: 400, height: 300 }, { offset: 0, view })).toBe(388);
+  });
+
+  it("draws a page's sign whole, smaller or not at all by the room over its title", () => {
+    expect([signSize(200), signSize(121)]).toEqual([96, 96]);
+    expect([signSize(120), signSize(80)]).toEqual([64, 64]);
+    expect(signSize(79)).toBeNull();
   });
 
   it("finds a word split across two lines", () => {

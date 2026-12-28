@@ -3,10 +3,6 @@
 # sheet says why it waits.
 appId: app.jpteq.trader
 ---
-- scrollUntilVisible:
-    element:
-      id: "clock-in"
-    centerElement: true
 - tapOn:
     id: "clock-in"
 - scrollUntilVisible:

@@ -19,6 +19,7 @@ appId: app.jpteq.trader
     id: "clock-out-body"
 - assertVisible:
     id: "clock-out-whatsapp"
+- waitForAnimationToEnd
 - takeScreenshot: today-earlier-day-clock-out
 - tapOn:
     id: "clock-out-confirm"

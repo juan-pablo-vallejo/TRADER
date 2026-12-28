@@ -29,6 +29,8 @@ appId: app.jpteq.trader
     timeout: 10000
 - tapOn:
     id: "clock-out"
+# The answer takes no press until the sheet has stood for half a second.
+- waitForAnimationToEnd
 - tapOn:
     id: "clock-out-confirm"
 - assertVisible:

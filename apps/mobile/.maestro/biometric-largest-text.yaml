@@ -30,7 +30,6 @@ appId: app.jpteq.trader
 - scrollUntilVisible:
     element:
       id: "biometric-not-now"
-    centerElement: true
 - takeScreenshot: biometric-offer-not-now
 - tapOn:
     id: "biometric-not-now"

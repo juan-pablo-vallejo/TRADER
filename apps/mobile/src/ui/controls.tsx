@@ -22,6 +22,7 @@ export function Button({
   selected,
   mark,
   spoken,
+  tall = false,
 }: {
   label: string;
   testID: string;
@@ -36,6 +37,9 @@ export function Button({
   mark?: ReactNode;
   // What a screen reader says, where the words shown are not the whole of it.
   spoken?: string;
+  // A secondary button as tall as the main one it stands beside or over, and closer about
+  // its words.
+  tall?: boolean;
 }) {
   const primary = kind !== "secondary";
   // A primary button that is one side of a pair says what is chosen: navy, not the red of
@@ -55,6 +59,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         primary ? styles.primary : styles.secondary,
+        tall && styles.tall,
         chosen && styles.chosen,
         pressed &&
           !disabled &&
@@ -155,11 +160,18 @@ export function Screen({
   children,
   testID,
   band,
+  foot,
+  tall,
 }: {
   children: ReactNode;
   testID: string;
   // A navy head (ui/band.tsx) that runs up under the clock, over the page (ui/band-frame.tsx).
   band?: ReactNode;
+  // Under a band: what stands still at the page's foot (ui/foot.tsx), the screen's buttons.
+  // Not on a page with a field: the keyboard would cover it.
+  foot?: ReactNode;
+  // The band takes the height the page's words leave, up to this much (ui/disclosure.tsx).
+  tall?: number;
 }) {
   if (band === undefined) {
     return (
@@ -176,7 +188,7 @@ export function Screen({
     );
   }
   return (
-    <BandFrame testID={testID} band={band}>
+    <BandFrame testID={testID} band={band} foot={foot} tall={tall}>
       {children}
     </BandFrame>
   );
@@ -188,12 +200,16 @@ export function Screen({
 export function Page({
   children,
   ...props
-}: Omit<ComponentProps<typeof ScrollView>, "contentContainerStyle" | "onScroll">) {
-  const { over, onScroll } = useBandFrame();
+}: Omit<
+  ComponentProps<typeof ScrollView>,
+  "contentContainerStyle" | "style" | "onScroll" | "onLayout" | "onContentSizeChange"
+>) {
+  const { over, low, handlers } = useBandFrame();
   return (
     <ScrollView
       {...props}
-      onScroll={onScroll}
+      {...handlers}
+      style={low && styles.low}
       scrollIndicatorInsets={{ top: over }}
       contentContainerStyle={[styles.page, { paddingTop: space[4] + over }]}
     >
@@ -222,6 +238,7 @@ const styles = StyleSheet.create({
     gap: space[4],
   },
   page: { padding: space[4], paddingBottom: space[6], gap: space[4] },
+  low: { flexGrow: 0 },
   button: {
     alignItems: "center",
     justifyContent: "center",
@@ -241,6 +258,7 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     borderColor: color.controlBorder,
   },
+  tall: { flexGrow: 1, minHeight: size.primary, paddingHorizontal: space[3] },
   disabled: { backgroundColor: color.muted },
   // A secondary button that cannot be pressed: a grey hairline in place of the navy edge,
   // and muted words (4.8:1 on white), so it does not read as ready.

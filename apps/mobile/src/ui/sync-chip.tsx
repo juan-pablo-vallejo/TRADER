@@ -20,7 +20,7 @@ import { Button, text } from "./controls";
 import { Notice } from "./notice";
 import { Press } from "./press";
 import { Card, Row } from "./rows";
-import { Sheet } from "./sheet";
+import { Sheet, SheetPage } from "./sheet";
 import { SignInAgain } from "./sign-in-again";
 import { Text } from "./text";
 import { WhatsAppButton } from "./whatsapp-button";
@@ -116,6 +116,33 @@ export function SyncChip({
     return [{ record, note, testID }];
   });
 
+  // Something waits: Send now, the sheet's action. Nothing waits (all sent, or only a refusal
+  // the office answers): the same call, as Check now, a quiet button, so it never offers to
+  // send what is sent or what was refused. The sign-in refused: Sign in again, in their place
+  // (sync/today.ts, sheetButton).
+  const act =
+    button === "sign_in" ? (
+      <SignInAgain testID="sync-sign-in-again" />
+    ) : (
+      <Button
+        testID="sync-now"
+        kind={button === "send" ? "primary" : "secondary"}
+        label={
+          button === "send"
+            ? syncing
+              ? t.sync.working
+              : t.sync.now
+            : syncing
+              ? t.sync.checking
+              : t.sync.check
+        }
+        // Greyed with no connection, never after a dropped response (sync/today.ts,
+        // sendNowHeld).
+        disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
+        onPress={() => void sync()}
+      />
+    );
+
   return (
     <>
       <Press
@@ -149,87 +176,58 @@ export function SyncChip({
           {where.unsent > 0 ? ` · ${String(where.unsent)}` : ""}
         </Text>
       </Press>
-      <Sheet
-        visible={open}
-        onClose={() => setOpen(false)}
-        title={t.sync.waitingTitle}
-        testID="sync-sheet"
-      >
-        {where.held !== null && (
-          <Text testID="sync-held" style={text.body}>
-            {heldWords(where.held, where.unsent, t)}
-          </Text>
-        )}
-        {where.wrongClock && (
-          <Notice flag testID="sync-wrong-clock" accessibilityRole="alert">
-            {t.sync.wrongClock}
-          </Notice>
-        )}
-        {noted.length === 0 ? (
-          <Text testID="sync-nothing" style={text.body}>
-            {where.state === "checking" ? t.sync.nothingWaiting : t.sync.upToDate}
-          </Text>
-        ) : (
-          <Card flat>
-            {noted.map(({ record, note, testID }) => (
-              <Row key={record.id} testID={testID} style={styles.entry}>
-                <Text style={text.bodyStrong}>
-                  {[
-                    ...entryWhen(record, zone, language, t.entry),
-                    names.get(record.payload.jobId) ?? "—",
-                  ].join(" · ")}
-                </Text>
-                {record.standing === "rejected" ? (
-                  <Notice first={t.entry.refused}>
-                    {whyRefused(record, clock, t.entry)}
-                  </Notice>
-                ) : (
-                  <Text style={text.secondary}>{note}</Text>
-                )}
-                {record.standing === "rejected" && officeChat !== null && (
-                  <WhatsAppButton
-                    testID={`${testID}-whatsapp`}
-                    spoken={t.today.whatsAppSpoken}
-                    onPress={() =>
-                      void Linking.openURL(officeChat).catch(() => undefined)
-                    }
-                  />
-                )}
-              </Row>
-            ))}
-          </Card>
-        )}
-        {/* Something waits: Send now, the sheet's action. Nothing waits (all sent, or only
-            a refusal the office answers): the same call, as Check now, a quiet button, so it
-            never offers to send what is sent or what was refused. The sign-in refused: Sign
-            in again, in their place (sync/today.ts, sheetButton). */}
-        {button === "sign_in" ? (
-          <SignInAgain testID="sync-sign-in-again" />
-        ) : (
-          <Button
-            testID="sync-now"
-            kind={button === "send" ? "primary" : "secondary"}
-            label={
-              button === "send"
-                ? syncing
-                  ? t.sync.working
-                  : t.sync.now
-                : syncing
-                  ? t.sync.checking
-                  : t.sync.check
-            }
-            // Greyed with no connection, never after a dropped response (sync/today.ts,
-            // sendNowHeld).
-            disabled={sendNowHeld({ syncing, unsent: where.unsent, online })}
-            onPress={() => void sync()}
-          />
-        )}
-        <Button
-          testID="sync-close"
-          kind="secondary"
-          label={t.sync.close}
-          onPress={() => setOpen(false)}
-        />
+      <Sheet visible={open} onClose={() => setOpen(false)}>
+        <SheetPage
+          testID="sync-sheet"
+          title={t.sync.waitingTitle}
+          closeID="sync-close"
+          foot={act}
+        >
+          {where.held !== null && (
+            <Text testID="sync-held" style={text.body}>
+              {heldWords(where.held, where.unsent, t)}
+            </Text>
+          )}
+          {where.wrongClock && (
+            <Notice flag testID="sync-wrong-clock" accessibilityRole="alert">
+              {t.sync.wrongClock}
+            </Notice>
+          )}
+          {noted.length === 0 ? (
+            <Text testID="sync-nothing" style={text.body}>
+              {where.state === "checking" ? t.sync.nothingWaiting : t.sync.upToDate}
+            </Text>
+          ) : (
+            <Card flat>
+              {noted.map(({ record, note, testID }) => (
+                <Row key={record.id} testID={testID} style={styles.entry}>
+                  <Text style={text.bodyStrong}>
+                    {[
+                      ...entryWhen(record, zone, language, t.entry),
+                      names.get(record.payload.jobId) ?? "—",
+                    ].join(" · ")}
+                  </Text>
+                  {record.standing === "rejected" ? (
+                    <Notice first={t.entry.refused}>
+                      {whyRefused(record, clock, t.entry)}
+                    </Notice>
+                  ) : (
+                    <Text style={text.secondary}>{note}</Text>
+                  )}
+                  {record.standing === "rejected" && officeChat !== null && (
+                    <WhatsAppButton
+                      testID={`${testID}-whatsapp`}
+                      spoken={t.today.whatsAppSpoken}
+                      onPress={() =>
+                        void Linking.openURL(officeChat).catch(() => undefined)
+                      }
+                    />
+                  )}
+                </Row>
+              ))}
+            </Card>
+          )}
+        </SheetPage>
       </Sheet>
     </>
   );

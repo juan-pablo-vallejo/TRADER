@@ -25,6 +25,7 @@ export default function LocationPage() {
     <Disclosure
       testID="location-page"
       title={t.locationPage.title}
+      sign="location"
       body={t.locationPage.body}
       busy={busy}
       action={{
@@ -34,8 +35,7 @@ export default function LocationPage() {
           void askLocation().finally(leave);
         },
       }}
-      other={{ label: t.biometric.notNow, onPress: leave }}
-      refused={null}
+      onNotNow={leave}
     />
   );
 }

@@ -4,11 +4,11 @@
 // `wide` from 420. Text: from the phone's text size, `default`, `large` from 1.3 times, and
 // `huge` from 1.8 times (iOS's accessibility sizes, Android's largest). A screen asks the
 // class, and the shared pieces answer it: at `large` rows wrap and a mark sits above its
-// words; at `huge` everything stacks, the navy band keeps only its title, the foot's buttons
-// scroll with the page, and no line count is capped.
+// words; at `huge` everything stacks, the navy band keeps only its title, a foot keeps at
+// most its one main button and the rest scrolls, and no line count is capped.
 import { useWindowDimensions } from "react-native";
 
-import { size, space } from "./theme";
+import { border, size, space } from "./theme";
 
 export type WidthClass = "compact" | "regular" | "wide";
 export type TextClass = "default" | "large" | "huge";
@@ -50,6 +50,40 @@ export const bandShut = (
   if (at <= 0) return false;
   return shut || at >= Math.max(space[4] + size.row, page.over);
 };
+
+// Whether something of a scrolling view is hidden over its top and under its foot
+// (ui/foot.tsx). A point is no difference: the phones round to parts of one. Before the view
+// has been laid out nothing is said to be hidden.
+export const scrollEdges = (at: {
+  offset: number;
+  content: number;
+  view: number;
+}): { above: boolean; below: boolean } => ({
+  above: at.offset > border.hairline,
+  below: at.view > 0 && at.content - at.view - at.offset > border.hairline,
+});
+
+// How far a view must be scrolled for the field being typed in to stand clear in it, with a
+// little room at both ends; null where it already does. Of a field taller than the view its
+// top is shown.
+export const clearOffset = (
+  field: { y: number; height: number },
+  at: { offset: number; view: number },
+): number | null => {
+  const highest = Math.max(0, field.y - space[3]);
+  const lowest = field.y + field.height + space[3] - at.view;
+  if (at.offset >= lowest && at.offset <= highest) return null;
+  return at.offset > highest ? highest : Math.min(lowest, highest);
+};
+
+// The sign on a page that asks for a permission (ui/band.tsx), by the free height over the
+// title: whole, smaller, or none where it would crowd the words.
+export const signSize = (free: number): number | null =>
+  free > size.sign + space[6]
+    ? size.sign
+    : free >= size.signLow + space[4]
+      ? size.signLow
+      : null;
 
 export function useLayout(): {
   width: WidthClass;

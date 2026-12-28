@@ -45,6 +45,7 @@ import { CYCLE_MS } from "../../sync/clock";
 import { useSync } from "../../sync/provider";
 import { mapsLink } from "../../sync/today";
 import { useLayout } from "../../layout";
+import { changed } from "../../sheet-rules";
 import { color, icon, space } from "../../theme";
 import { AddShiftForm } from "../../ui/add-shift";
 import { AdminBand, AdminHead, Figures } from "../../ui/admin-band";
@@ -52,7 +53,7 @@ import { Choice, Pill, TimeStepper } from "../../ui/choice";
 import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/controls";
 import { Notice } from "../../ui/notice";
 import { Card, Chevron, Row } from "../../ui/rows";
-import { Sheet } from "../../ui/sheet";
+import { Sheet, SheetPage } from "../../ui/sheet";
 import { Toast, type ToastState } from "../../ui/toast";
 import { Text } from "../../ui/text";
 import { WhatsAppButton } from "../../ui/whatsapp-button";
@@ -67,7 +68,8 @@ type Open =
   | { kind: "person"; id: string }
   // `personId` null: opened from the tab itself, and the form asks who.
   | { kind: "add"; personId: string | null }
-  | { kind: "move"; personId: string }
+  // `end`: where the move's end started, which is no choice of the admin's.
+  | { kind: "move"; personId: string; end: string }
   | { kind: "job"; id: string }
   | { kind: "locate"; id: string };
 
@@ -109,9 +111,10 @@ function StatusPill({
 
 export default function CrewTab() {
   const { t, language } = useStrings();
+  const layout = useLayout();
   // From a large text size a status goes under the name it belongs to: beside it, the
   // pill takes the row and the name is pressed to a letter a line (layout.ts).
-  const stacked = useLayout().text !== "default";
+  const stacked = layout.text !== "default";
   // A shift's hours as Today and Week write them, on a line of their own under the job's
   // name: the catalog's one range, which breaks only between its two times.
   const timeRange = (start: string, end: string): string =>
@@ -206,12 +209,13 @@ export default function CrewTab() {
     setOpen({ kind: "add", personId: forPerson });
   };
   const openMove = (person: CrewPerson) => {
+    const until = coveringShift(person, minute)?.end ?? offeredEnd(minute);
     setJobId(null);
-    setEnd(coveringShift(person, minute)?.end ?? offeredEnd(minute));
+    setEnd(until);
     setProblem(null);
     setNote(null);
     held.current = heldWrite(mint(Date.now()));
-    setOpen({ kind: "move", personId: person.person.id });
+    setOpen({ kind: "move", personId: person.person.id, end: until });
   };
 
   // A write's verdict, seen, felt and said; then what it changed is read again (the add
@@ -299,7 +303,9 @@ export default function CrewTab() {
         ? t.crew.form.pickJob
         : p === "noFix"
           ? t.crew.job.noFix
-          : t.crew.refusal[p];
+          : p === "sign_in" && open?.kind === "move"
+            ? `${t.crew.refusal.sign_in} ${t.sheet.kept}`
+            : t.crew.refusal[p];
   // A form's refusal: shown under it, felt and said.
   const refuse = (p: Problem) => {
     setProblem(p);
@@ -370,29 +376,35 @@ export default function CrewTab() {
     </Row>
   );
 
-  // What the one sheet is showing: nothing when its person or jobsite left the answer.
-  const sheets = {
-    person:
-      opened !== null ? { title: opened.person.name, testID: "person-sheet" } : null,
-    add: { title: t.crew.form.addTitle, testID: "add-sheet" },
-    move:
-      opened !== null
-        ? {
-            title: t.crew.form.moveTitle(opened.person.name),
-            testID: "move-sheet",
-          }
-        : null,
-    job:
-      openedJob !== null ? { title: openedJob.job.name, testID: "crew-job-sheet" } : null,
-    locate:
-      openedJob !== null
-        ? { title: t.crew.job.confirmTitle, testID: "locate-sheet" }
-        : null,
-  };
-  const sheet = open === null ? null : sheets[open.kind];
+  // What moving someone would write, over the button that does it, once a job is chosen.
+  const moveSays = (person: CrewPerson) =>
+    jobId === null
+      ? null
+      : `${person.person.name} · ${nameOf(jobId)}\n${timeRange(minute, covering?.end ?? end)}`;
 
   const head = { name: "crew", kept, onRefresh: () => void kept.refresh() };
   const figures = <Figures name="crew" figures={bandCounts(counts, t.crew.status)} />;
+  // The screen's main button, at its foot; at the largest text after the list. With no
+  // connection, or a sign-in the server refuses, nothing can be changed: greyed, and said why.
+  const pinned = layout.text !== "huge";
+  const add = crew !== null && (
+    <>
+      {kept.failed && (
+        <Text
+          testID="crew-needs-connection"
+          style={[text.secondary, pinned && styles.why]}
+        >
+          {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
+        </Text>
+      )}
+      <Button
+        testID="crew-add"
+        label={t.crew.addAny}
+        disabled={kept.failed}
+        onPress={() => openAdd(null)}
+      />
+    </>
+  );
 
   return (
     <Screen
@@ -402,6 +414,7 @@ export default function CrewTab() {
           {figures}
         </AdminBand>
       }
+      foot={pinned && add}
     >
       <Page>
         <AdminHead {...head} timeZone={zone} nothing={t.crew.offline}>
@@ -529,110 +542,91 @@ export default function CrewTab() {
                   </Row>
                 </Card>
               ))}
-
-            {/* The screen's main button. With no connection, or a sign-in the server
-                refuses, nothing can be changed: greyed, and said why. */}
-            <Button
-              testID="crew-add"
-              label={t.crew.addAny}
-              disabled={kept.failed}
-              onPress={() => openAdd(null)}
-            />
-            {kept.failed && (
-              <Text testID="crew-needs-connection" style={text.secondary}>
-                {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
-              </Text>
-            )}
           </>
         )}
+        {!pinned && add}
       </Page>
       <Toast toast={toast} onClose={dismiss} />
 
-      {/* One sheet, whose content changes: two modals trading places do not both show. */}
+      {/* One sheet, whose content changes: two modals trading places do not both show. It has
+          nothing to show, and closes, when its person or jobsite left the answer. */}
       <Sheet
-        visible={sheet !== null}
+        visible={open?.kind === "add" || opened !== null || openedJob !== null}
         onClose={close}
-        title={sheet?.title ?? ""}
-        testID={sheet?.testID ?? "crew-sheet"}
       >
-        {open?.kind === "person" && (
-          <>
-            {opened !== null && open?.kind === "person" && (
-              <>
-                {/* From the large text class the sentence goes under its pill: beside it,
+        {open?.kind === "person" && opened !== null && (
+          <SheetPage
+            testID="person-sheet"
+            title={opened.person.name}
+            closeID="person-close"
+          >
+            {/* From the large text class the sentence goes under its pill: beside it,
                     it is pressed to a syllable a line. */}
-                <View style={stacked ? styles.sheetStatusStacked : styles.sheetStatus}>
-                  <StatusPill
-                    status={crewStatus(opened, minute)}
-                    label={statusLabel(crewStatus(opened, minute))}
-                    testID={`person-status-${crewStatus(opened, minute)}`}
-                  />
-                  {opened.clock.status !== "off" && (
-                    <Text style={[text.secondary, !stacked && styles.fill]}>
-                      {t.crew.person.at(nameOf(opened.clock.jobId))} ·{" "}
-                      {clockSince(opened.clock, zone, language, t)}
-                    </Text>
-                  )}
-                </View>
-                <Text testID="person-hours" style={text.body}>
-                  {t.today.hoursToday(duration(workedNow(opened)))}
+            <View style={stacked ? styles.sheetStatusStacked : styles.sheetStatus}>
+              <StatusPill
+                status={crewStatus(opened, minute)}
+                label={statusLabel(crewStatus(opened, minute))}
+                testID={`person-status-${crewStatus(opened, minute)}`}
+              />
+              {opened.clock.status !== "off" && (
+                <Text style={[text.secondary, !stacked && styles.fill]}>
+                  {t.crew.person.at(nameOf(opened.clock.jobId))} ·{" "}
+                  {clockSince(opened.clock, zone, language, t)}
                 </Text>
-                <Labelled label={t.crew.person.shifts}>
-                  {opened.shifts.length === 0 ? (
-                    <Text testID="person-no-shifts" style={text.secondary}>
-                      {t.crew.person.noShifts}
-                    </Text>
-                  ) : (
-                    opened.shifts.map((s, i) => (
-                      <Text key={s.id} testID={`person-shift-${i}`} style={text.body}>
-                        {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end)}`}
-                      </Text>
-                    ))
-                  )}
-                </Labelled>
-                {whatsAppLink(opened.person.phone) === null ? (
-                  <Text testID="person-no-phone" style={text.secondary}>
-                    {t.crew.person.noPhone}
+              )}
+            </View>
+            <Text testID="person-hours" style={text.body}>
+              {t.today.hoursToday(duration(workedNow(opened)))}
+            </Text>
+            <Labelled label={t.crew.person.shifts}>
+              {opened.shifts.length === 0 ? (
+                <Text testID="person-no-shifts" style={text.secondary}>
+                  {t.crew.person.noShifts}
+                </Text>
+              ) : (
+                opened.shifts.map((s, i) => (
+                  <Text key={s.id} testID={`person-shift-${i}`} style={text.body}>
+                    {`${nameOf(s.jobId)}\n${timeRange(s.start, s.end)}`}
                   </Text>
-                ) : (
-                  <WhatsAppButton
-                    testID="person-whatsapp"
-                    label
-                    spoken={t.crew.person.whatsAppSpoken(opened.person.name)}
-                    onPress={() =>
-                      void Linking.openURL(whatsAppLink(opened.person.phone)!).catch(
-                        () => undefined,
-                      )
-                    }
-                  />
-                )}
-                <Button
-                  testID="person-add"
-                  kind="secondary"
-                  label={t.crew.person.add}
-                  disabled={kept.failed}
-                  onPress={() => openAdd(opened.person.id)}
-                />
-                <Button
-                  testID="person-move"
-                  kind="secondary"
-                  label={t.crew.person.move}
-                  disabled={kept.failed}
-                  onPress={() => openMove(opened)}
-                />
-              </>
+                ))
+              )}
+            </Labelled>
+            {whatsAppLink(opened.person.phone) === null ? (
+              <Text testID="person-no-phone" style={text.secondary}>
+                {t.crew.person.noPhone}
+              </Text>
+            ) : (
+              <WhatsAppButton
+                testID="person-whatsapp"
+                label
+                spoken={t.crew.person.whatsAppSpoken(opened.person.name)}
+                onPress={() =>
+                  void Linking.openURL(whatsAppLink(opened.person.phone)!).catch(
+                    () => undefined,
+                  )
+                }
+              />
             )}
             <Button
-              testID="person-close"
+              testID="person-add"
               kind="secondary"
-              label={t.crew.person.close}
-              onPress={close}
+              label={t.crew.person.add}
+              disabled={kept.failed}
+              onPress={() => openAdd(opened.person.id)}
             />
-          </>
+            <Button
+              testID="person-move"
+              kind="secondary"
+              label={t.crew.person.move}
+              disabled={kept.failed}
+              onPress={() => openMove(opened)}
+            />
+          </SheetPage>
         )}
         {open?.kind === "add" && (
           // Schedule's own form, for today (ui/add-shift.tsx).
           <AddShiftForm
+            title={t.crew.form.addTitle}
             day={today}
             now={{ day: today, minute }}
             person={
@@ -647,151 +641,141 @@ export default function CrewTab() {
             }
             jobs={openJobs}
             onAdded={() => void written(t.crew.form.added, null)}
-            onCancel={close}
           />
         )}
-        {open?.kind === "move" && (
-          <>
-            {open?.kind === "move" && opened !== null && (
-              <>
-                <Text testID="move-from" style={text.body}>
-                  {t.crew.form.moveFrom(wallTime(minute, language))}
+        {open?.kind === "move" && opened !== null && (
+          <SheetPage
+            testID="move-sheet"
+            title={t.crew.form.moveTitle(opened.person.name)}
+            closeID="form-close"
+            form={{
+              cancel: { testID: "form-cancel", label: t.crew.form.cancel },
+              act: {
+                testID: "form-save",
+                label: saving ? t.saving : t.crew.form.moveSave,
+                disabled: saving,
+                onPress: () => void saveMove(),
+              },
+              says: moveSays(opened),
+              problem: said,
+              busy: saving,
+              changed: changed({ jobId: null, end: open.end }, { jobId, end }),
+            }}
+          >
+            <Text testID="move-from" style={text.body}>
+              {t.crew.form.moveFrom(wallTime(minute, language))}
+            </Text>
+            <Labelled label={t.crew.form.job}>{jobChoices}</Labelled>
+            {covering !== null ? (
+              // The new shift takes the end of the one they are on: said, not asked.
+              <Text testID="move-end-kept" style={text.body}>
+                {t.crew.form.moveEndKept(wallTime(covering.end, language))}
+              </Text>
+            ) : (
+              <TimeStepper
+                testID="form-end"
+                label={t.crew.form.end}
+                value={end}
+                language={language}
+                earlier={t.crew.form.earlier(t.crew.form.end)}
+                later={t.crew.form.later(t.crew.form.end)}
+                onChange={(next) => setEnd(next > minute ? next : end)}
+              />
+            )}
+            <Text style={text.secondary}>{t.crew.form.moveTell}</Text>
+          </SheetPage>
+        )}
+        {open?.kind === "job" && openedJob !== null && (
+          <SheetPage
+            testID="crew-job-sheet"
+            title={openedJob.job.name}
+            closeID="crew-job-close"
+          >
+            <Labelled label={t.crew.job.here}>
+              {openedJob.here.length === 0 ? (
+                <Text testID="job-nobody" style={text.secondary}>
+                  {t.crew.job.nobodyHere}
                 </Text>
-                <Labelled label={t.crew.form.job}>{jobChoices}</Labelled>
-                {covering !== null ? (
-                  // The new shift takes the end of the one they are on: said, not asked.
-                  <Text testID="move-end-kept" style={text.body}>
-                    {t.crew.form.moveEndKept(wallTime(covering.end, language))}
+              ) : (
+                <Card flat>
+                  {openedJob.here.map(({ person, status }, i) =>
+                    personRow(person, status, i, "job-here"),
+                  )}
+                </Card>
+              )}
+            </Labelled>
+            {openedJob.scheduled.length > 0 && (
+              <Labelled label={t.crew.job.scheduled}>
+                <Card flat>
+                  {openedJob.scheduled.map(({ person, status }, i) =>
+                    personRow(person, status, i, "job-scheduled"),
+                  )}
+                </Card>
+              </Labelled>
+            )}
+            <Labelled label={t.today.job.address}>
+              {openedJob.job.address === null ? (
+                <Text style={text.secondary}>{t.today.job.noAddress}</Text>
+              ) : (
+                <>
+                  <Text testID="crew-job-address" style={text.body} selectable>
+                    {openedJob.job.address}
                   </Text>
-                ) : (
-                  <TimeStepper
-                    testID="form-end"
-                    label={t.crew.form.end}
-                    value={end}
-                    language={language}
-                    earlier={t.crew.form.earlier(t.crew.form.end)}
-                    later={t.crew.form.later(t.crew.form.end)}
-                    onChange={(next) => setEnd(next > minute ? next : end)}
+                  <Button
+                    testID="crew-job-maps"
+                    kind="secondary"
+                    label={t.today.job.openMaps}
+                    onPress={() =>
+                      void Linking.openURL(
+                        mapsLink(openedJob.job.address!, Platform.OS),
+                      ).catch(() => undefined)
+                    }
                   />
-                )}
-                <Text style={text.secondary}>{t.crew.form.moveTell}</Text>
-                {said}
-                <Button
-                  testID="form-save"
-                  label={saving ? t.saving : t.crew.form.moveSave}
-                  disabled={saving}
-                  onPress={() => void saveMove()}
-                />
-              </>
-            )}
+                </>
+              )}
+            </Labelled>
+            <Text
+              testID={openedJob.job.location === null ? "job-not-located" : "job-located"}
+              style={text.secondary}
+            >
+              {openedJob.job.location === null
+                ? t.crew.job.notLocated
+                : t.crew.job.located}
+            </Text>
             <Button
-              testID="form-cancel"
+              testID="job-set-location"
               kind="secondary"
-              label={t.crew.form.cancel}
-              onPress={close}
+              label={t.crew.job.setLocation}
+              disabled={kept.failed}
+              onPress={() => {
+                setProblem(null);
+                setOpen({ kind: "locate", id: openedJob.job.id });
+              }}
             />
-          </>
+          </SheetPage>
         )}
-        {open?.kind === "job" && (
-          <>
-            {open?.kind === "job" && openedJob !== null && (
-              <>
-                <Labelled label={t.crew.job.here}>
-                  {openedJob.here.length === 0 ? (
-                    <Text testID="job-nobody" style={text.secondary}>
-                      {t.crew.job.nobodyHere}
-                    </Text>
-                  ) : (
-                    <Card flat>
-                      {openedJob.here.map(({ person, status }, i) =>
-                        personRow(person, status, i, "job-here"),
-                      )}
-                    </Card>
-                  )}
-                </Labelled>
-                {openedJob.scheduled.length > 0 && (
-                  <Labelled label={t.crew.job.scheduled}>
-                    <Card flat>
-                      {openedJob.scheduled.map(({ person, status }, i) =>
-                        personRow(person, status, i, "job-scheduled"),
-                      )}
-                    </Card>
-                  </Labelled>
-                )}
-                <Labelled label={t.today.job.address}>
-                  {openedJob.job.address === null ? (
-                    <Text style={text.secondary}>{t.today.job.noAddress}</Text>
-                  ) : (
-                    <>
-                      <Text testID="crew-job-address" style={text.body} selectable>
-                        {openedJob.job.address}
-                      </Text>
-                      <Button
-                        testID="crew-job-maps"
-                        kind="secondary"
-                        label={t.today.job.openMaps}
-                        onPress={() =>
-                          void Linking.openURL(
-                            mapsLink(openedJob.job.address!, Platform.OS),
-                          ).catch(() => undefined)
-                        }
-                      />
-                    </>
-                  )}
-                </Labelled>
-                <Text
-                  testID={
-                    openedJob.job.location === null ? "job-not-located" : "job-located"
-                  }
-                  style={text.secondary}
-                >
-                  {openedJob.job.location === null
-                    ? t.crew.job.notLocated
-                    : t.crew.job.located}
-                </Text>
-                <Button
-                  testID="job-set-location"
-                  kind="secondary"
-                  label={t.crew.job.setLocation}
-                  disabled={kept.failed}
-                  onPress={() => {
-                    setProblem(null);
-                    setOpen({ kind: "locate", id: openedJob.job.id });
-                  }}
-                />
-              </>
-            )}
-            <Button
-              testID="crew-job-close"
-              kind="secondary"
-              label={t.crew.person.close}
-              onPress={close}
-            />
-          </>
-        )}
-        {open?.kind === "locate" && (
-          <>
-            {open?.kind === "locate" && openedJob !== null && (
-              <>
-                <Text testID="locate-body" style={text.body}>
-                  {t.crew.job.confirmBody(openedJob.job.name, SET_RADIUS_M)}
-                </Text>
-                {said}
-                <Button
-                  testID="locate-confirm"
-                  label={saving ? t.crew.job.locating : t.crew.job.confirm}
-                  disabled={saving}
-                  onPress={() => void setLocation(openedJob.job.id)}
-                />
-              </>
-            )}
-            <Button
-              testID="locate-cancel"
-              kind="secondary"
-              label={t.crew.form.cancel}
-              onPress={close}
-            />
-          </>
+        {open?.kind === "locate" && openedJob !== null && (
+          <SheetPage
+            testID="locate-sheet"
+            title={t.crew.job.confirmTitle}
+            closeID="locate-close"
+            form={{
+              cancel: { testID: "locate-cancel", label: t.crew.form.cancel },
+              act: {
+                testID: "locate-confirm",
+                label: saving ? t.crew.job.locating : t.crew.job.confirm,
+                disabled: saving,
+                onPress: () => void setLocation(openedJob.job.id),
+              },
+              problem: said,
+              busy: saving,
+              changed: false,
+            }}
+          >
+            <Text testID="locate-body" style={text.body}>
+              {t.crew.job.confirmBody(openedJob.job.name, SET_RADIUS_M)}
+            </Text>
+          </SheetPage>
         )}
       </Sheet>
     </Screen>
@@ -816,4 +800,5 @@ const styles = StyleSheet.create({
   sheetStatus: { flexDirection: "row", alignItems: "center", gap: space[2] },
   sheetStatusStacked: { alignItems: "flex-start", gap: space[2] },
   choices: { gap: space[2] },
+  why: { textAlign: "center" },
 });

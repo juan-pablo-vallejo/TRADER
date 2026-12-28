@@ -13,10 +13,14 @@ apps/mobile/src/motion.ts                smoke                        all
 apps/mobile/src/ui/text.tsx              smoke                        all
 apps/mobile/src/ui/band.tsx              smoke                        all
 apps/mobile/src/ui/band-frame.tsx        smoke,clock,crew,admin-schedule,admin-invoices all
+apps/mobile/src/ui/foot.tsx              smoke,clock,crew,admin-schedule,admin-invoices,biometric-largest-text all
+apps/mobile/src/ui/scrolled.ts           smoke,clock,admin-invoices,biometric-largest-text all
 apps/mobile/src/ui/controls.tsx          smoke,clock                  all
 apps/mobile/src/ui/press.tsx             smoke,clock                  all
 apps/mobile/src/ui/rows.tsx              smoke,clock,crew,admin-schedule,admin-invoices all
-apps/mobile/src/ui/sheet.tsx             smoke,clock,crew,admin-invoices all
+apps/mobile/src/ui/sheet.tsx             smoke,clock,crew,admin-schedule,admin-invoices all
+apps/mobile/src/ui/shade.tsx             smoke,clock,crew             29-switch-job,30-clock-out
+apps/mobile/src/sheet-rules.ts           clock,crew,admin-schedule,admin-invoices 29-switch-job,30-clock-out
 apps/mobile/src/ui/field.tsx             sign-in-codes,add-email      all
 apps/mobile/src/ui/mark.tsx              smoke                        all
 apps/mobile/src/ui/fallback.tsx          not-found                    all
@@ -69,7 +73,7 @@ apps/mobile/src/location-rules.ts        clock,location-denied,stamps-off 46-loc
 apps/mobile/src/arrival*                 arrival-switch,arrival-offer,clock 43-me-arrival,45-me-arrival-on
 apps/mobile/src/app/arrival-page.tsx     arrival-switch               44-arrival-page,45-me-arrival-on
 apps/mobile/src/app/location-page.tsx    clock,location-denied        46-location-page
-apps/mobile/src/ui/disclosure.tsx        arrival-switch,clock         44-arrival-page,46-location-page
+apps/mobile/src/ui/disclosure.tsx        arrival-switch,clock,biometric,biometric-largest-text 04-key-offer,44-arrival-page,46-location-page
 
 # Week, Me, Crew, and a screen the app does not have.
 apps/mobile/src/app/(tabs)/week.tsx      schedule,schedule-none       10-week

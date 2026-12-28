@@ -69,18 +69,58 @@ export function whole(record, flowNames, steps, files) {
   return { whole: missing.length === 0 && notDone.length === 0, missing, notDone };
 }
 
-// The scroll stops' drags, as [from, to] in percent of the screen's height, at its middle:
-// half the screen a drag (60% in a sheet, from near its foot, as a drag that starts on the
-// dimmed screen behind is a tap that closes it); the second height for a drag that moved
-// nothing; back to the top from two heights for the same.
-export function drag(sheet, again = false) {
-  if (sheet === "none") return again ? [40, 8] : [58, 8];
-  return again ? [75, 25] : [90, 30];
+// The part of an open sheet that scrolls, as [top, foot] in percent of the screen's height,
+// from its tree: between its head and its foot, which stand still (the app's `sheet-head` and
+// `foot`), or to the screen's end where it has none. Null where no sheet is in the tree. A
+// page under the sheet can have a foot too: the sheet's comes after it.
+export function middle(raw) {
+  let screen = 0;
+  let top = null;
+  let foot = null;
+  const walk = (n) => {
+    const id = n.attributes?.["resource-id"] ?? "";
+    const box = /\[-?\d+,(-?\d+)\]\[-?\d+,(-?\d+)\]/.exec(n.attributes?.bounds ?? "");
+    const [from, to] = box ? [Number(box[1]), Number(box[2])] : [0, 0];
+    screen = Math.max(screen, to);
+    if (id === "sheet-head") {
+      top = to;
+      foot = null;
+    }
+    if (id === "foot") foot = from;
+    for (const c of n.children ?? []) walk(c);
+  };
+  walk(raw);
+  if (top === null) return null;
+  const part = (y) => (100 * y) / screen;
+  return [part(top), part(foot ?? screen)];
 }
-export function toTop(sheet) {
-  return sheet === "none"
-    ? [...Array(3).fill([40, 90]), ...Array(3).fill([25, 85])]
-    : Array(10).fill([80, 97]);
+export function middleOf(file) {
+  try {
+    return middle(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return null;
+  }
+}
+
+// The scroll stops' drags, as [from, to] in percent of the screen's height, at its middle:
+// half the screen a drag on a page; the second height for a drag that moved nothing; back to
+// the top from two heights for the same. In a sheet a drag starts in the part that scrolls
+// (`within`, middle's): on its foot it moves nothing, and on the dimmed screen behind it is a
+// tap that closes the sheet. It is as long as that part, so nothing is passed over, and never
+// starts at the screen's edge, which is the phone's own. A page over the tabs has no such
+// part to read, and is dragged from above its foot.
+export function drag(sheet, again = false, within = null) {
+  if (sheet === "none") return again ? [40, 8] : [58, 8];
+  if (within === null) return again ? [52, 8] : [62, 12];
+  const [top, foot] = within;
+  const from = again ? (top + foot) / 2 : Math.min(foot - 3, 90);
+  return [Math.round(from), Math.round(Math.max(5, from - (foot - top)))];
+}
+export function toTop(sheet, within = null) {
+  if (sheet === "none") return [...Array(3).fill([40, 90]), ...Array(3).fill([25, 85])];
+  if (within === null) return Array(10).fill([62, 90]);
+  const [top, foot] = within;
+  return Array(10).fill([Math.round(top + (foot - top) / 4), 90]);
 }
 // One of those drags as a flow's command, for the iPhone's two drivers.
 export const swipe = ([from, to], ms) =>

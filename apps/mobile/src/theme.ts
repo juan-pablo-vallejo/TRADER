@@ -85,8 +85,37 @@ export const size = {
   // D'Sierra's mark above sign-in, on its rounded tile.
   mark: 72,
   radiusMark: 16,
+  // A sheet's two upper corners.
+  radiusSheet: 16,
   // The code field at sign-in, taller than a field for its larger digits.
   codeField: 64,
+  // The navy band of a page that asks for a permission, at its tallest: where the page's
+  // words are long, and where they are few. The sign in its free part, smaller where that is
+  // low.
+  bandTall: 400,
+  bandTallest: 500,
+  sign: 96,
+  signLow: 64,
+  // A short act beside a long one: "PDF", and a form's "Cancel" at least.
+  beside: 112,
+  cancel: 104,
+} as const;
+
+// A sheet's greatest share of the screen, while no keyboard is up; a form with a list in it
+// stands that tall from the start (ui/sheet.tsx).
+export const sheetShare = "88%";
+
+// Times, in milliseconds. `settle`: how long a sheet has stood before its act takes a press.
+// `in` and `out`: how long something fades, coming and going (motion.ts). `toast`: how long a
+// message with Undo stands (ui/toast.tsx).
+export const time = { settle: 500, in: 180, out: 100, toast: 8000 } as const;
+
+// The fade over what stands still at a foot (ui/foot.tsx), from nothing to the ground the
+// foot stands on: a page's, `color.brandNavyTint`, or a sheet's, `color.surface`.
+export const fade = {
+  height: 20,
+  page: "linear-gradient(#F3F2F700, #F3F2F7)",
+  sheet: "linear-gradient(#FFFFFF00, #FFFFFF)",
 } as const;
 
 // An icon: beside a small word, a status word, a line of body text, a row's choice mark, a

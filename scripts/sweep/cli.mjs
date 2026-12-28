@@ -36,7 +36,7 @@ function run(cmd, args, { env, out } = {}) {
   });
 }
 
-export function cliDriver({ platform, device, maestro, sweep, lang, people, env }) {
+export function cliDriver({ platform, device, maestro, lang, people, env }) {
   const adb = `${env.ANDROID_HOME ?? ""}/platform-tools/adb`;
   const gen = mkdtempSync(join(tmpdir(), "trader-sweep-"));
   let n = 0;
@@ -156,6 +156,14 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
       .join("; ");
     spawnSync(adb, ["-s", device, "shell", cmd], { stdio: "ignore" });
   };
+  const drags = (list, ms) => {
+    if (platform === "android") return swipes(list.map((points) => [...points, ms]));
+    n += 1;
+    const file = join(gen, `call-${n}.yaml`);
+    const written = list.map((points) => swipe(points, ms)).join("");
+    writeFileSync(file, `appId: app.jpteq.trader\n---\n${written}`);
+    return flow(file, {});
+  };
   return {
     // Whether a sheet left open is still open at the next run (close-sheets.yaml): the
     // iPhone's driver can put the app in the background between two `maestro test`s, which
@@ -170,17 +178,11 @@ export function cliDriver({ platform, device, maestro, sweep, lang, people, env 
     },
     // The same drags on both; the iPhone's are written with their numbers, since Maestro
     // reads a swipe's points before it fills in a variable.
-    async scroll(sheet, again = false) {
-      const points = drag(sheet, again);
-      if (platform === "android") return swipes([[...points, 800]]);
-      n += 1;
-      const file = join(gen, `call-${n}.yaml`);
-      writeFileSync(file, `appId: app.jpteq.trader\n---\n${swipe(points, 800)}`);
-      return flow(file, {});
+    async scroll(sheet, again, within) {
+      return drags([drag(sheet, again, within)], 800);
     },
-    async top(sheet) {
-      if (platform === "android") swipes(toTop(sheet).map(([a, b]) => [a, b, 300]));
-      else await flow(join(sweep, "scroll-top.yaml"), { SHEET: sheet });
+    async top(sheet, within) {
+      await drags(toTop(sheet, within), 300);
     },
     density() {
       if (platform === "ios") return 1;

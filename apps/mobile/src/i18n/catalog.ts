@@ -8,6 +8,17 @@ export type Catalog = {
   // A write in flight: the act named, never "Loading…".
   saving: string;
   retry: string;
+  // Every sheet from the bottom of the screen (ui/sheet.tsx), and the toast.
+  sheet: {
+    // Its X, as a screen reader says it.
+    close: string;
+    // Leaving a form with something changed in it asks once, and the two answers.
+    ask: string;
+    keep: string;
+    discard: string;
+    // After why a save was not made, where the sign-in ended: the form is as it was left.
+    kept: string;
+  };
   // The sign-in screen (ui/phone-sign-in.tsx, sign-in-steps.ts). The same thing has the
   // same words as the office's form (apps/web/src/app/i18n, signInForm).
   signIn: {
@@ -125,7 +136,6 @@ export type Catalog = {
     day: string;
     save: string;
     remove: string;
-    close: string;
     lockedExplain: string;
     endEarlyAt: string;
     endEarly: string;
@@ -310,6 +320,8 @@ export type Catalog = {
     since: (time: string) => string;
     switchJob: string;
     switchTitle: string;
+    // Under it: there is no second question.
+    switchNow: string;
     // Clock out asks once, in a sheet that names the job, the time worked and a running
     // break: its start, with the day when that is not today.
     clockOutTitle: string;
@@ -335,7 +347,6 @@ export type Catalog = {
       openMaps: string;
       notes: string;
       noNotes: string;
-      close: string;
     };
   };
   entry: {
@@ -402,7 +413,6 @@ export type Catalog = {
     // The sheet the chip opens.
     waitingTitle: string;
     nothingWaiting: string;
-    close: string;
   };
   // The screen over the tabs while the server asks for a newer build (ui/update-required.tsx).
   update: {
@@ -468,7 +478,8 @@ export type Catalog = {
     unsentBody: string;
   };
   // Before the phone first asks for location (app/location-page.tsx): fixed words that only
-  // the owner changes; test/i18n.test.ts exempts them from its word rules.
+  // the owner changes; test/i18n.test.ts exempts them from its word rules. A paragraph ends
+  // at an empty line, here and in `arrival.body`.
   locationPage: {
     title: string;
     body: string;
@@ -487,14 +498,15 @@ export type Catalog = {
     continue: string;
     // Android 11 and later open the system's settings for "Allow all the time".
     toSettings: string;
-    // What the phone will ask for, each with where it stands.
+    // What the phone will ask for; after a refusal, what it allows, each with where it stands.
     asks: {
       heading: string;
       notifications: string;
       whileUsing: string;
       always: string;
-      next: string;
+      allows: string;
       allowed: string;
+      notAllowed: string;
     };
     // Me, in fixed words that only the owner changes: on, turned on by the office and not
     // set up on this phone yet, and off.
@@ -564,7 +576,6 @@ export type Catalog = {
       noPhone: string;
       add: string;
       move: string;
-      close: string;
     };
     form: {
       who: string;

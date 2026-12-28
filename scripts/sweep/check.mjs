@@ -82,11 +82,14 @@ export function fromMaestro(root, platform, density) {
       foreign,
       scrolls: clip !== null,
       parentBox: outer,
-      // The band and the tab bar stay put while the screen scrolls beneath them (the app's
-      // `band` and `tab-` ids), and so does what they hold; so does iOS's status bar, the
-      // strip at the screen's very top ("Carrier", the clock, "Not charging").
+      // The band, a foot, a sheet's head and the tab bar stay put while the screen scrolls
+      // beneath them (the app's `band`, `foot`, `sheet-head` and `tab-` ids), and so does what
+      // they hold; so does iOS's status bar, the strip at the screen's very top ("Carrier",
+      // the clock, "Not charging").
       pinned:
         id === "band" ||
+        id === "foot" ||
+        id === "sheet-head" ||
         id.startsWith("tab-") ||
         (parent >= 0 && nodes[parent].pinned) ||
         (platform === "ios" && box !== null && box[1] <= 4 && box[3] <= 60),

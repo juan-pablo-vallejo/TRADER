@@ -1,6 +1,7 @@
 # The sheet the step before left open (${SHEET}, "none" when none; flows.json's `leaves`),
-# closed by its own close button (${CLOSE}), so each step starts on its screen. Its close
-# button can be below the screen at the largest text. KEPT says whether the sheet is still
+# closed by its X, or a question by the answer that changes nothing (${CLOSE}), so each step
+# starts on its screen. Both stand still in the sheet; the Not now of a page over the tabs is
+# at that page's end at the largest text, and is scrolled to. KEPT says whether the sheet is still
 # there: "yes" where one Maestro session drives the app (maestro mcp) and the CLI on
 # Android; "maybe" for the iPhone on the CLI, whose runs can put the app in the
 # background, which closes a sheet: looked for first, which costs seconds when it is gone.

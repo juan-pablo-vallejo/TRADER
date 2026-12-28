@@ -7,7 +7,8 @@
 // nothing changed is the same shift. Online only: a write that gets no answer says so, and
 // that it may have been made.
 //
-// A refusal is said under the form, felt and spoken; the saved verdict is the screen's.
+// It is a sheet's page (ui/sheet.tsx). A refusal is said over its button, felt and spoken;
+// the saved verdict is the screen's.
 import { mondayOf } from "@trader/api/contract";
 import * as Crypto from "expo-crypto";
 import { useRef, useState } from "react";
@@ -22,8 +23,10 @@ import {
   writeRefusal,
 } from "../admin/schedule";
 import { announce, felt } from "../feedback";
+import { wallTime } from "../format";
 import { useStrings } from "../i18n";
 import { createMinter } from "../ids";
+import { changed } from "../sheet-rules";
 import {
   answered,
   heldWrite,
@@ -37,8 +40,9 @@ import {
 import { useSync } from "../sync/provider";
 import { space } from "../theme";
 import { Choice, TimeStepper } from "./choice";
-import { Button, Labelled, text } from "./controls";
+import { Labelled, text } from "./controls";
 import { Notice } from "./notice";
+import { SheetPage } from "./sheet";
 import { Text } from "./text";
 
 const mint = createMinter((count) => Crypto.getRandomBytes(count));
@@ -54,13 +58,14 @@ export type Added = {
 };
 
 export function AddShiftForm({
+  title,
   day,
   now,
   person,
   jobs,
   onAdded,
-  onCancel,
 }: {
+  title: string;
   day: string;
   // The company's day and minute now: the hours a shift today opens with.
   now: { day: string; minute: string };
@@ -69,7 +74,6 @@ export function AddShiftForm({
   // The jobs a shift may name: open ones, by name.
   jobs: readonly { id: string; name: string }[];
   onAdded: (added: Added) => void;
-  onCancel: () => void;
 }) {
   const { t, language } = useStrings();
   const api = useAdminApi();
@@ -105,8 +109,22 @@ export function AddShiftForm({
   const [touched, setTouched] = useState({ job: false, hours: false });
   const [start, setStart] = useState(first.start);
   const [end, setEnd] = useState(first.end);
+  // What the form holds that nobody chose: as it opened, and as a person's last shift has
+  // filled it since.
+  const [given, setGiven] = useState({
+    personId: person?.id ?? null,
+    jobId: first.jobId,
+    start: first.start,
+    end: first.end,
+  });
   const fill = (id: string) => {
     const next = offered(id);
+    setGiven((was) => ({
+      ...was,
+      jobId: next.jobId,
+      start: next.start,
+      end: next.end,
+    }));
     if (!touched.job) setJobId(next.jobId);
     if (!touched.hours) {
       setStart(next.start);
@@ -136,7 +154,9 @@ export function AddShiftForm({
       ? t.crew.form.pickPerson
       : p === "pickJob"
         ? t.crew.form.pickJob
-        : t.crew.refusal[p];
+        : p === "sign_in"
+          ? `${t.crew.refusal.sign_in} ${t.sheet.kept}`
+          : t.crew.refusal[p];
   const refuse = (p: Problem) => {
     setProblem(p);
     felt("error");
@@ -185,8 +205,36 @@ export function AddShiftForm({
     }
   };
 
+  const job = jobs.find((j) => j.id === jobId);
+  const hours = t.today.shiftHours(wallTime(start, language), wallTime(end, language));
   return (
-    <>
+    <SheetPage
+      testID="add-sheet"
+      title={title}
+      closeID="form-close"
+      tall
+      form={{
+        cancel: { testID: "form-cancel", label: t.crew.form.cancel },
+        act: {
+          testID: "form-save",
+          label: saving ? t.saving : t.crew.form.addSave,
+          disabled: saving,
+          onPress: () => void save(),
+        },
+        says: name === "" || job === undefined ? null : `${name} · ${job.name}\n${hours}`,
+        problem: problem !== null && (
+          <Notice
+            flag={problem === "unknown"}
+            testID="crew-problem"
+            accessibilityRole="alert"
+          >
+            {problemText(problem)}
+          </Notice>
+        ),
+        busy: saving,
+        changed: changed(given, { personId, jobId, start, end }),
+      }}
+    >
       {person === null ? (
         <Labelled label={t.crew.form.who}>
           {people.value === null ? (
@@ -270,28 +318,7 @@ export function AddShiftForm({
           setEnd(next > start ? next : end);
         }}
       />
-      {problem !== null && (
-        <Notice
-          flag={problem === "unknown"}
-          testID="crew-problem"
-          accessibilityRole="alert"
-        >
-          {problemText(problem)}
-        </Notice>
-      )}
-      <Button
-        testID="form-save"
-        label={saving ? t.saving : t.crew.form.addSave}
-        disabled={saving}
-        onPress={() => void save()}
-      />
-      <Button
-        testID="form-cancel"
-        kind="secondary"
-        label={t.crew.form.cancel}
-        onPress={onCancel}
-      />
-    </>
+    </SheetPage>
   );
 }
 

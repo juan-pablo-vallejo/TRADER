@@ -27,6 +27,7 @@ import { startsInFront } from "../launch";
 import { SessionProvider } from "../session";
 import { Screen, text } from "../ui/controls";
 import { Fallback } from "../ui/fallback";
+import { Shade } from "../ui/shade";
 import { Text } from "../ui/text";
 
 // Before anything is drawn, so an error in the first render is reported too. With no DSN
@@ -65,6 +66,7 @@ function RootLayout() {
       <SessionProvider>
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false }} />
+        <Shade />
       </SessionProvider>
     </StringsProvider>
   );

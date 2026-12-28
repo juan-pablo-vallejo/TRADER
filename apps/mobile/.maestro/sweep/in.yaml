@@ -37,7 +37,6 @@ appId: app.jpteq.trader
       - scrollUntilVisible:
           element:
             id: "biometric-not-now"
-          centerElement: true
       - tapOn:
           id: "biometric-not-now"
 - extendedWaitUntil:

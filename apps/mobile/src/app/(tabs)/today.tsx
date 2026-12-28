@@ -10,7 +10,6 @@ import { wallClock, whatsAppLink } from "@trader/api/contract";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, type TextStyle, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useArrival } from "../../arrival";
 import { announce, felt } from "../../feedback";
@@ -43,7 +42,7 @@ import { Button, Labelled, Page, Pair, Screen, Side, text } from "../../ui/contr
 import { JobSheet, type JobFacts } from "../../ui/job-sheet";
 import { Notice } from "../../ui/notice";
 import { Card, Chevron, Row } from "../../ui/rows";
-import { Sheet } from "../../ui/sheet";
+import { Sheet, SheetAct, SheetPage } from "../../ui/sheet";
 import { SignInAgain } from "../../ui/sign-in-again";
 import { SyncChip } from "../../ui/sync-chip";
 import { Press } from "../../ui/press";
@@ -57,11 +56,10 @@ const TIMER_GROWS = 1.25;
 
 export default function Today() {
   const { t, language } = useStrings();
-  // At the largest text the clock leaves the band for the page, and the foot's buttons
-  // scroll with it (layout.ts).
+  // At the largest text the clock leaves the band for the page, and so do the foot's buttons
+  // but the main one (layout.ts).
   const huge = useLayout().text === "huge";
   const { snapshot, records, clock, last, refused, tap, sync } = useSync();
-  const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState<string | null>(null);
   const [asking, setAsking] = useState<"clock-out" | "switch" | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
@@ -375,50 +373,49 @@ export default function Today() {
     </View>
   );
 
-  // The foot of the screen: the one button, and what goes beneath it. Under the page it has
-  // margins of its own; at the largest text it scrolls inside the page's.
-  const low = Math.max(insets.bottom, space[2]);
-  const foot = (
-    <View
-      style={[
-        styles.foot,
-        huge
-          ? { paddingBottom: low }
-          : [styles.pinned, { paddingBottom: space[4] + low }],
-      ]}
-    >
-      {clock.status === "off" && noShift === null && (
-        <Button
-          testID="clock-in"
-          label={target === null ? t.today.clockIn : t.today.clockInAt(nameOf(target))}
-          disabled={target === null}
-          onPress={press(() => {
-            if (target !== null) void capture({ action: "start", jobId: target });
-          })}
-        />
-      )}
+  // The foot of the screen: its one main button, lowest, and over it what else can be done or
+  // why the button cannot. At the largest text the button alone stands at the foot, and the
+  // rest follows the job on the page.
+  const toClockIn = clock.status === "off" && noShift === null;
+  const main = toClockIn ? (
+    <Button
+      testID="clock-in"
+      // At the largest text a job's name would take the foot for itself: it is chosen on the
+      // page, and spoken.
+      label={
+        target === null || huge ? t.today.clockIn : t.today.clockInAt(nameOf(target))
+      }
+      spoken={target === null ? undefined : t.today.clockInAt(nameOf(target))}
+      disabled={target === null}
+      onPress={press(() => {
+        if (target !== null) void capture({ action: "start", jobId: target });
+      })}
+    />
+  ) : clock.status === "off" ? null : (
+    <Button
+      testID="clock-out"
+      label={earlier === null ? t.today.clockOut : t.today.clockOutNow}
+      onPress={press(() => setAsking("clock-out"))}
+    />
+  );
+  const rest = (
+    <>
       {/* Chosen because the phone stands in it: said, with the way to change it. */}
-      {clock.status === "off" &&
-        noShift === null &&
-        target !== null &&
-        offered?.by === "place" && (
-          <Text testID="clock-in-place" style={[text.secondary, styles.why]}>
-            {t.today.atPlace(nameOf(target))}
-          </Text>
-        )}
+      {toClockIn && target !== null && offered?.by === "place" && (
+        <Text testID="clock-in-place" style={[text.secondary, !huge && styles.why]}>
+          {t.today.atPlace(nameOf(target))}
+        </Text>
+      )}
       {/* A disabled button says why: no job is chosen yet. */}
-      {clock.status === "off" &&
-        noShift === null &&
-        target === null &&
-        jobs.length > 0 && (
-          <Text testID="clock-in-why" style={[text.secondary, styles.why]}>
-            {t.today.pickToClockIn}
-          </Text>
-        )}
+      {toClockIn && target === null && jobs.length > 0 && (
+        <Text testID="clock-in-why" style={[text.secondary, !huge && styles.why]}>
+          {t.today.pickToClockIn}
+        </Text>
+      )}
       {noShift !== null && askOffice("whatsapp-office", false)}
-      {/* On the clock or on a break, Clock out keeps its place and its look: the main
-          button, last at the foot. Above it the break's button changes, Start break to End
-          break, beside Switch job while working. */}
+      {/* On the clock or on a break, Clock out keeps its place and its look. Above it the
+          break's button changes, Start break to End break, beside Switch job while
+          working. */}
       {clock.status === "working" && (
         <Pair choice={false}>
           <Side>
@@ -457,14 +454,17 @@ export default function Today() {
           onPress={press(() => void capture({ action: "resume" }))}
         />
       )}
-      {clock.status !== "off" && (
-        <Button
-          testID="clock-out"
-          label={earlier === null ? t.today.clockOut : t.today.clockOutNow}
-          onPress={press(() => setAsking("clock-out"))}
-        />
-      )}
-    </View>
+    </>
+  );
+  // No shift and no way to write to the office: nothing stands there.
+  const none = main === null && officeChat === null;
+  const foot = huge ? (
+    main
+  ) : none ? null : (
+    <>
+      {rest}
+      {main}
+    </>
   );
 
   // An admin's Today is the office's at a glance: what needs attention, never a clock-in.
@@ -481,6 +481,7 @@ export default function Today() {
           <View>{clockPart(true)}</View>
         </Band>
       }
+      foot={foot}
     >
       <Page>
         {refusal !== null && (
@@ -554,6 +555,7 @@ export default function Today() {
           </Card>
         )}
 
+        {huge && clock.status !== "off" && rest}
         {!huge && statusPart}
 
         {noShift !== null && (
@@ -609,69 +611,75 @@ export default function Today() {
             )}
           </Labelled>
         )}
-        {huge && foot}
+        {huge && clock.status === "off" && rest}
       </Page>
-      {!huge && foot}
 
-      {/* Clock out asks once, naming the job, the time worked and a running break. A session
-          from an earlier day has the way to the office here too, after the clock-out as its
-          words put it. */}
+      {/* Clock out asks once, naming the job, the time worked and a running break: its two
+          answers are the ways out, the one that changes nothing first. A session from an
+          earlier day has the way to the office here too. */}
       <Sheet
         visible={asking === "clock-out" && clock.status !== "off"}
         onClose={() => setAsking(null)}
-        title={t.today.clockOutTitle}
-        testID="clock-out-sheet"
       >
-        {words !== null && (
-          <Text testID="clock-out-body" style={text.body}>
-            {words.clockOut}
-          </Text>
-        )}
-        <Button
-          testID="clock-out-confirm"
-          label={t.today.clockOut}
-          onPress={press(() => {
-            setAsking(null);
-            void capture({ action: "end" });
-          })}
-        />
-        {earlier !== null && askOffice("clock-out-whatsapp", true)}
-        <Button
-          testID="clock-out-cancel"
-          kind="secondary"
-          label={t.today.keepWorking}
-          onPress={() => setAsking(null)}
-        />
+        <SheetPage
+          testID="clock-out-sheet"
+          title={t.today.clockOutTitle}
+          foot={
+            <>
+              <Button
+                testID="clock-out-cancel"
+                kind="secondary"
+                tall
+                label={t.today.keepWorking}
+                onPress={() => setAsking(null)}
+              />
+              <SheetAct
+                testID="clock-out-confirm"
+                label={t.today.clockOut}
+                onPress={press(() => {
+                  setAsking(null);
+                  void capture({ action: "end" });
+                })}
+              />
+            </>
+          }
+        >
+          {words !== null && (
+            <Text testID="clock-out-body" style={text.body}>
+              {words.clockOut}
+            </Text>
+          )}
+          {earlier !== null && askOffice("clock-out-whatsapp", true)}
+        </SheetPage>
       </Sheet>
 
       {/* Switch job: the choosing is the question; the tap on a jobsite is the answer. */}
       <Sheet
         visible={asking === "switch" && clock.status === "working"}
         onClose={() => setAsking(null)}
-        title={t.today.switchTitle}
-        testID="switch-sheet"
       >
-        <View style={styles.list}>
-          {switchTo.map((jobId, index) => (
-            <Button
-              key={jobId}
-              testID={`switch-row-${index}`}
-              kind="secondary"
-              label={nameOf(jobId)}
-              onPress={press(() => {
-                setAsking(null);
-                setPicked(null);
-                void capture({ action: "switch", jobId });
-              })}
-            />
-          ))}
-        </View>
-        <Button
-          testID="switch-cancel"
-          kind="secondary"
-          label={t.today.job.close}
-          onPress={() => setAsking(null)}
-        />
+        <SheetPage
+          testID="switch-sheet"
+          title={t.today.switchTitle}
+          about={t.today.switchNow}
+          closeID="switch-close"
+        >
+          <View style={styles.list}>
+            {switchTo.map((jobId, index) => (
+              <SheetAct
+                key={jobId}
+                testID={`switch-row-${index}`}
+                kind="secondary"
+                label={nameOf(jobId)}
+                onPress={press(() => {
+                  setAsking(null);
+                  setPicked(null);
+                  void capture({ action: "switch", jobId });
+                })}
+              />
+            ))}
+          </View>
+        </SheetPage>
       </Sheet>
 
       <JobSheet job={sheetJob} onClose={() => setOpened(null)} />
@@ -711,7 +719,5 @@ const styles = StyleSheet.create({
   onNavySoft: { color: color.onBrandNavySoft },
   list: { gap: space[2] },
   chosen: { backgroundColor: color.actionTint },
-  foot: { gap: space[2] },
-  pinned: { paddingTop: space[4], paddingHorizontal: space[4] },
   why: { textAlign: "center" },
 });

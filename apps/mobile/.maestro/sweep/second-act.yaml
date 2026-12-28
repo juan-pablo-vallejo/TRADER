@@ -1,0 +1,16 @@
+# Today's ${NAME}, which stands over Clock out: at the page's foot, or at the largest text on
+# the page. There it is scrolled down to until it starts above Clock out, and an eighth of the
+# screen more, which brings all of it clear: Maestro counts a button behind the foot as in
+# view, and the tap at its middle would press Clock out. At the foot neither moves it.
+appId: app.jpteq.trader
+---
+- scrollUntilVisible:
+    element:
+      id: ${NAME}
+      above:
+        id: "clock-out"
+    timeout: 60000
+- swipe:
+    start: 50%, 50%
+    end: 50%, 38%
+    duration: 800

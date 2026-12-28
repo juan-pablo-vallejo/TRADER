@@ -1,6 +1,6 @@
 # The code given: Face ID or fingerprint is offered once, where the phone has it, in the
 # cell's language. A development build's stand-in offers it on every simulator and emulator
-# (src/biometrics.ts).
+# (src/biometrics.ts). Its two answers stand at the page's foot, but at the largest text.
 appId: app.jpteq.trader
 ---
 # At the largest text on a small phone the field is below the fold once 03's stops have

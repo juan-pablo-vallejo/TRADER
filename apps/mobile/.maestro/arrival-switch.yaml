@@ -71,13 +71,9 @@ appId: app.jpteq.trader
       - scrollUntilVisible:
           element:
             id: "arrival-page-asks"
-          centerElement: true
       - takeScreenshot: arrival-page
-      # Closed: it does not open by itself again, and Me keeps the way back.
-      - scrollUntilVisible:
-          element:
-            id: "arrival-page-not-now"
-          centerElement: true
+      # Closed: it does not open by itself again, and Me keeps the way back. Its answers stand
+      # at the page's foot.
       - tapOn:
           id: "arrival-page-not-now"
       - extendedWaitUntil:
@@ -97,10 +93,6 @@ appId: app.jpteq.trader
           visible:
             id: "arrival-page"
           timeout: 10000
-      - scrollUntilVisible:
-          element:
-            id: "arrival-page-continue"
-          centerElement: true
       - tapOn:
           id: "arrival-page-continue"
       - runFlow:
@@ -137,17 +129,14 @@ appId: app.jpteq.trader
     when:
       true: ${OFFICE == "refuse"}
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "arrival-page-continue"
-          centerElement: true
       - tapOn:
           id: "arrival-page-continue"
-      # The location was refused: nothing is asked again, and the page says where to allow it.
-      - scrollUntilVisible:
-          element:
+      # The location was refused: nothing is asked again, and the page says so first, then
+      # where to allow it.
+      - extendedWaitUntil:
+          visible:
             id: "arrival-page-settings"
-          centerElement: true
+          timeout: 10000
       - assertVisible:
           id: "arrival-page-refused"
       - takeScreenshot: arrival-page-refused

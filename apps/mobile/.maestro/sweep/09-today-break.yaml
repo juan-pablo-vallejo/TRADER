@@ -3,11 +3,12 @@ appId: app.jpteq.trader
 ---
 - runFlow:
     file: close-sheets.yaml
-# At the largest text the foot's buttons scroll with the page, and the clock is above.
-- scrollUntilVisible:
-    element:
-      id: "clock-pause"
-    centerElement: true
+# At the foot, over Clock out; at the largest text on the page, under the job, and the clock
+# is above.
+- runFlow:
+    file: second-act.yaml
+    env:
+      NAME: "clock-pause"
 - tapOn:
     id: "clock-pause"
 - scrollUntilVisible:

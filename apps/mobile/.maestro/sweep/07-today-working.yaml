@@ -1,11 +1,7 @@
-# On the clock.
+# On the clock. The main button stands at the page's foot at every text size; at the largest
+# the clock is on the page, from its top.
 appId: app.jpteq.trader
 ---
-# At the largest text the foot's buttons scroll with the page, and the clock is above.
-- scrollUntilVisible:
-    element:
-      id: "clock-in"
-    centerElement: true
 - tapOn:
     id: "clock-in"
 - scrollUntilVisible:

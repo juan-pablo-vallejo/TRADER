@@ -10,6 +10,13 @@
 // position, needs both in the same frame while a finger drags, and neither system promises it.
 //
 // At the largest text the band is its title alone, and the page stays below it.
+//
+// What stands still at the foot of the page (ui/foot.tsx) comes after it, over the tabs, so
+// the page ends where the foot begins and nothing of it is ever behind a button.
+//
+// A page that asks for a permission has a tall band, which takes the height its words leave
+// up to a measure, and never shuts; its foot stands at the bottom of the screen, where there
+// are no tabs.
 import { createContext, type ReactNode, useContext, useState } from "react";
 import {
   type NativeScrollEvent,
@@ -21,38 +28,72 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { bandShut, useLayout } from "../layout";
 import { color, size } from "../theme";
+import { Foot, useFootRoom } from "./foot";
+import { type EdgeHandlers, useEdges } from "./scrolled";
 
 type Frame = {
   shut: boolean;
   // How much of the page's view the open band covers.
   over: number;
-  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  // Under a tall band: the page is as high as its words, the band taking the rest.
+  low: boolean;
+  handlers?: EdgeHandlers;
 };
-const FrameContext = createContext<Frame>({ shut: false, over: 0 });
+const FrameContext = createContext<Frame>({ shut: false, over: 0, low: false });
 export const useBandFrame = (): Frame => useContext(FrameContext);
 
 export function BandFrame({
   testID,
   band,
+  foot,
+  tall,
   children,
 }: {
   testID: string;
   band: ReactNode;
+  // What stands still under the page: nothing, where a screen has none just then.
+  foot?: ReactNode;
+  // The tall band's greatest height.
+  tall?: number;
   children: ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
+  const { below, handlers } = useEdges();
+  const room = useFootRoom();
   const huge = useLayout().text === "huge";
   // The open band's height, once it has been laid out.
   const [open, setOpen] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const shut = scrolled && !huge;
   const over = huge ? 0 : Math.max(0, open - top - size.target);
-  const onScroll: Frame["onScroll"] = ({ nativeEvent: at }) => {
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { nativeEvent: at } = event;
     const range = at.contentSize.height - at.layoutMeasurement.height;
     setScrolled((was) => bandShut(at.contentOffset.y, { range, over }, was));
+    handlers.onScroll(event);
   };
+  const stands = foot !== undefined && foot !== null && foot !== false;
+  if (tall !== undefined) {
+    return (
+      <FrameContext.Provider value={{ shut: false, over: 0, low: true, handlers }}>
+        <View testID={testID} style={styles.screen}>
+          <View style={[styles.tall, { maxHeight: tall }]}>{band}</View>
+          {children}
+          {stands && (
+            <View style={styles.bottom}>
+              <Foot below={below} room={room}>
+                {foot}
+              </Foot>
+            </View>
+          )}
+        </View>
+      </FrameContext.Provider>
+    );
+  }
   return (
-    <FrameContext.Provider value={{ shut, over, onScroll }}>
+    <FrameContext.Provider
+      value={{ shut, over, low: false, handlers: { ...handlers, onScroll } }}
+    >
       <View testID={testID} style={styles.screen}>
         {/* Shut, it keeps the open band's place, and a touch below the band reaches the list. */}
         <View
@@ -69,6 +110,7 @@ export function BandFrame({
           edges={["left", "right"]}
         >
           {children}
+          {stands && <Foot below={below}>{foot}</Foot>}
         </SafeAreaView>
       </View>
     </FrameContext.Provider>
@@ -80,4 +122,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.brandNavyTint },
   band: { zIndex: 1 },
   under: { flex: 1 },
+  tall: { flexGrow: 1 },
+  bottom: { marginTop: "auto" },
 });

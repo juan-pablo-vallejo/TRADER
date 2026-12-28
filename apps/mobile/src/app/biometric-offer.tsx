@@ -1,22 +1,20 @@
 // One screen, after a sign-in by code on a phone that can hold a key (biometric-rules.ts,
 // offersBiometric): sign in next time with Face ID or fingerprint, the passcode standing in.
 // Turned on, the key is made for this person and replaces any other's; "Not now" is kept for
-// this person on this phone, and Me turns it on later. Either way, then Today. It opens
-// under the navy head, its title in the display face, as every tab does, and scrolls, so
-// both buttons are reached at the phone's largest text. A failure is felt and said
-// (feedback.ts).
+// this person on this phone, and Me turns it on later. Either way, then Today. It is drawn
+// as the pages that ask for a permission are (ui/disclosure.tsx, AskPage), its words few and
+// its band the taller for it. A failure is felt and said (feedback.ts).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 
 import { DECLINED_BY, KEY_FOR, KEY_MADE_AT, useBiometrics } from "../biometrics";
 import { announce, felt } from "../feedback";
 import { useStrings } from "../i18n";
 import { useSession } from "../session";
 import { deviceStore } from "../store/device";
-import { space } from "../theme";
-import { Band } from "../ui/band";
-import { Button, Page, Screen, text } from "../ui/controls";
+import { size } from "../theme";
+import { text } from "../ui/controls";
+import { AskPage } from "../ui/disclosure";
 import { Notice } from "../ui/notice";
 import { Text } from "../ui/text";
 
@@ -53,34 +51,30 @@ export default function BiometricOffer() {
   };
 
   return (
-    <Screen testID="biometric-offer" band={<Band title={b.offerTitle} />}>
-      <Page>
-        <Text style={text.body}>{b.offerBody(name)}</Text>
-        <View style={styles.actions}>
-          <Button
-            testID="biometric-on"
-            label={busy ? t.loading : b.turnOn(name)}
-            disabled={busy}
-            onPress={() => void turnOn()}
-          />
-          <Button
-            testID="biometric-not-now"
-            kind="secondary"
-            label={b.notNow}
-            disabled={busy}
-            onPress={() => void notNow()}
-          />
-        </View>
-        {failed && (
-          <Notice testID="biometric-failed" accessibilityRole="alert">
-            {b.failed}
-          </Notice>
-        )}
-      </Page>
-    </Screen>
+    <AskPage
+      testID="biometric-offer"
+      title={b.offerTitle}
+      sign={biometrics.name === "faceId" ? "face" : "finger"}
+      tall={size.bandTallest}
+      no={{
+        testID: "biometric-not-now",
+        label: b.notNow,
+        disabled: busy,
+        onPress: () => void notNow(),
+      }}
+      yes={{
+        testID: "biometric-on",
+        label: busy ? t.loading : b.turnOn(name),
+        disabled: busy,
+        onPress: () => void turnOn(),
+      }}
+    >
+      <Text style={text.body}>{b.offerBody(name)}</Text>
+      {failed && (
+        <Notice testID="biometric-failed" accessibilityRole="alert">
+          {b.failed}
+        </Notice>
+      )}
+    </AskPage>
   );
 }
-
-const styles = StyleSheet.create({
-  actions: { gap: space[3] },
-});

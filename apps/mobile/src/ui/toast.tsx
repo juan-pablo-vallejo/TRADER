@@ -1,19 +1,18 @@
 // A toast: one line that says what was just done, under the screen's page, with at most one
-// action (Undo), gone by itself after a few seconds, as the office's is (apps/web's
-// toast.tsx, 7 s). Undo, once pressed, keeps it up and busy until the screen gives the
-// outcome, which it then says in the same place. A refusal stays until closed, and so does
-// every toast while a screen reader is on: nobody loses the action while reaching for it.
-// What it says is announced by the screen that raised it (feedback.ts).
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+// action (Undo), gone by itself after a few seconds (theme.ts, time), as the office's is. It
+// fades in place, and takes no press as it goes. Undo, once pressed, keeps it up and busy
+// until the screen gives the outcome, which it then says in the same place. A refusal stays
+// until closed, and so does every toast while a screen reader is on: nobody loses the action
+// while reaching for it. What it says is announced by the screen that raised it (feedback.ts).
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
 
 import { useStrings } from "../i18n";
 import { useLayout } from "../layout";
-import { border, color, lift, size, space } from "../theme";
+import { useFade } from "../motion";
+import { border, color, lift, size, space, time } from "../theme";
 import { Button, text } from "./controls";
 import { Text } from "./text";
-
-const TOAST_MS = 7000;
 
 export type ToastState = {
   id: number;
@@ -25,7 +24,7 @@ export type ToastState = {
 };
 
 export function Toast({
-  toast,
+  toast: wanted,
   onClose,
 }: {
   toast: ToastState | null;
@@ -45,19 +44,25 @@ export function Toast({
       sub.remove();
     };
   }, []);
-  const id = toast?.id;
-  const held = toast === null || toast.busy === true || toast.stays === true || reader;
+  const id = wanted?.id;
+  const held = wanted === null || wanted.busy === true || wanted.stays === true || reader;
   useEffect(() => {
     if (held) return undefined;
-    const timer = setTimeout(onClose, TOAST_MS);
+    const timer = setTimeout(onClose, time.toast);
     return () => clearTimeout(timer);
   }, [id, held, onClose]);
-  if (toast === null) return null;
+  const { is, opacity } = useFade(wanted !== null);
+  // What it last said goes with it.
+  const last = useRef(wanted);
+  if (wanted !== null) last.current = wanted;
+  const toast = last.current;
+  if (toast === null || is === "closed") return null;
   const closable = toast.stays === true || reader;
   return (
-    <View
+    <Animated.View
       testID="toast"
-      style={[styles.toast, huge && styles.stack]}
+      style={[styles.toast, huge && styles.stack, { opacity }]}
+      pointerEvents={is === "closing" ? "none" : "auto"}
       accessibilityLiveRegion="polite"
     >
       <Text testID="toast-text" style={[text.body, !huge && styles.fill]}>
@@ -76,18 +81,20 @@ export function Toast({
         <Button
           testID="toast-close"
           kind="secondary"
-          label={t.schedule.close}
+          label={t.sheet.close}
           onPress={onClose}
         />
       )}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // Over the fade of the page's foot, which it stands above (ui/foot.tsx).
   toast: {
     ...lift,
+    zIndex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],

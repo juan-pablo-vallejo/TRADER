@@ -10,16 +10,16 @@ appId: app.jpteq.trader
     env:
       ADDRESS: ${LUIS}
       LANDS_ON: today
-- scrollUntilVisible:
-    element:
-      id: "clock-resume"
-    centerElement: true
+- runFlow:
+    file: second-act.yaml
+    env:
+      NAME: "clock-resume"
 - tapOn:
     id: "clock-resume"
-- scrollUntilVisible:
-    element:
-      id: "clock-switch"
-    centerElement: true
+- runFlow:
+    file: second-act.yaml
+    env:
+      NAME: "clock-switch"
 # For a second after a saved tap the clock's buttons do nothing (src/sync/today.ts, tapHeld),
 # and at the largest text its mark can be off the screen: tapped until the sheet shows.
 - retry:

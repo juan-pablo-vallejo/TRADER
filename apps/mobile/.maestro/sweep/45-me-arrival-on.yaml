@@ -2,10 +2,10 @@
 # system's (notifications, then location all the time), then Me with its line reading on.
 appId: app.jpteq.trader
 ---
-# The page's end: its last button on the screen, so the one above it is clear of the foot.
+# At the page's foot; at the largest text its end.
 - scrollUntilVisible:
     element:
-      id: "arrival-page-not-now"
+      id: "arrival-page-continue"
     timeout: 40000
 - tapOn:
     id: "arrival-page-continue"

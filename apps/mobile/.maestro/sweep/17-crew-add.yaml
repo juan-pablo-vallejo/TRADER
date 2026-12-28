@@ -3,13 +3,14 @@ appId: app.jpteq.trader
 ---
 - runFlow:
     file: close-sheets.yaml
-# Not centred: it is the page's last thing, which the page cannot scroll to the middle.
+# At the page's foot; at the largest text the page's last thing, which cannot be scrolled to
+# the middle.
 - scrollUntilVisible:
     element:
       id: "crew-add"
     timeout: 60000
     speed: 70
-# Once more: it can be in the window but under the tab bar.
+# Once more: there it can be in the window but under the tab bar.
 - scroll
 - tapOn:
     id: "crew-add"

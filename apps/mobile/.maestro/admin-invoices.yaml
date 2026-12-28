@@ -4,7 +4,8 @@
 #
 # STEP "pay" (a fresh sign-in): the list with its figures on the band; the
 # invoice opened over it; Record a payment, its amount starting at what is owed (556.40),
-# recorded as 100.00 in cash a day earlier; then Email to customer, To filled with the
+# recorded as 100.00 in cash a day earlier, with a note, typed last and saved with the
+# keyboard up; then Email to customer, To filled with the
 # customer's address. A local server has no mail service, so the send is recorded as failed
 # and its sentence said in the sheet; suite.sh reads both rows after.
 # STEP "sent" (resumed): suite.sh has recorded a send that went, as a mail service would;
@@ -92,9 +93,24 @@ appId: app.jpteq.trader
           centerElement: true
       - tapOn:
           id: "pay-method-cash"
+      # The note is the form's last field: typed in, it stands clear between the sheet's head
+      # and its foot, which stands on the keyboard, and Record takes the first tap. The
+      # picture is what shows the field: one under the keyboard may still count as visible.
       - scrollUntilVisible:
           element:
-            id: "pay-save"
+            id: "pay-note"
+      - scroll
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "pay-note"
+      - inputText: "Check desk"
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: "pay-note"
+          text: "Check desk"
+      - assertVisible:
+          id: "pay-save"
+      - takeScreenshot: invoice-pay-note-${LANG}
       - tapOn:
           id: "pay-save"
       - extendedWaitUntil:
@@ -111,16 +127,9 @@ appId: app.jpteq.trader
             id: "invoice-payment-0"
           centerElement: true
           timeout: 30000
-      # Email to customer: To is the customer's address; the local server has no mail
-      # service, so the sheet says so and the send is on record as failed.
-      - scrollUntilVisible:
-          element:
-            id: "invoice-email"
-          direction: UP
-      - scrollUntilVisible:
-          element:
-            id: "invoice-status"
-          direction: UP
+      # Email to customer, at the page's foot wherever the page is scrolled to: To is the
+      # customer's address; the local server has no mail service, so the sheet says so and the
+      # send is on record as failed.
       - waitForAnimationToEnd
       - tapOn:
           id: "invoice-email"
@@ -131,8 +140,9 @@ appId: app.jpteq.trader
           text: "manager@harborview.invalid"
       # Typed in, To stays in view above the keyboard: the picture is what shows it, as a
       # field under the keyboard may still count as visible on an iPhone. One tap on Cancel
-      # is enough with the keyboard up. What was typed is never sent: the sheet opened again
-      # starts from the customer's address.
+      # is enough with the keyboard up, and asks: Keep editing leaves what was typed, and
+      # Discard closes. It is never sent: the sheet opened again starts from the customer's
+      # address, and with nothing changed Cancel closes it at once.
       - tapOn:
           id: "email-to"
       - inputText: "x"
@@ -145,6 +155,25 @@ appId: app.jpteq.trader
       - takeScreenshot: invoice-email-typing-${LANG}
       - tapOn:
           id: "email-cancel"
+      - assertVisible:
+          id: "sheet-ask"
+      - waitForAnimationToEnd
+      - takeScreenshot: invoice-email-discard-${LANG}
+      - tapOn:
+          id: "sheet-keep"
+      - assertNotVisible:
+          id: "email-to"
+          text: "manager@harborview.invalid"
+      # Two quick taps on the X: the question stands, and nothing was discarded.
+      - tapOn:
+          id: "email-close"
+          repeat: 2
+          delay: 200
+      - assertVisible:
+          id: "sheet-ask"
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "sheet-discard"
       - extendedWaitUntil:
           notVisible:
             id: "email-sheet"
@@ -163,6 +192,10 @@ appId: app.jpteq.trader
       - takeScreenshot: invoice-email-${LANG}
       - tapOn:
           id: "email-cancel"
+      - extendedWaitUntil:
+          notVisible:
+            id: "email-sheet"
+          timeout: 10000
 - runFlow:
     when:
       true: ${STEP == "sent"}

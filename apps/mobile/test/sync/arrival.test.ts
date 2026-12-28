@@ -1450,19 +1450,19 @@ describe("the page before the phone's prompts", () => {
     expect(opensPage({ ...waiting, why: "key" }, false)).toBe(false);
   });
 
-  it("lists only what this phone will ask for, the next one marked, each allowed as it is", () => {
+  it("lists only what this phone will ask for, in order, each allowed as it is", () => {
     const none = { notifications: false, whileUsing: false, always: false };
     expect(pageAsks(none, none)).toEqual([
-      { ask: "notifications", state: "next" },
-      { ask: "whileUsing", state: "later" },
-      { ask: "always", state: "later" },
+      { ask: "notifications", allowed: false },
+      { ask: "whileUsing", allowed: false },
+      { ask: "always", allowed: false },
     ]);
     // Notifications were allowed as the page opened (the reminders ask at the first
     // sign-in): not listed. Location while in use is then allowed on the way.
     const told = { ...none, notifications: true };
     expect(pageAsks(told, { ...told, whileUsing: true })).toEqual([
-      { ask: "whileUsing", state: "allowed" },
-      { ask: "always", state: "next" },
+      { ask: "whileUsing", allowed: true },
+      { ask: "always", allowed: false },
     ]);
     const all = { notifications: true, whileUsing: true, always: true };
     expect(pageAsks(all, all)).toEqual([]);

@@ -3,10 +3,18 @@ appId: app.jpteq.trader
 ---
 - runFlow:
     file: close-sheets.yaml
+# At the page's foot; at the largest text on the page, under the bill: down until it starts
+# above the tab bar, and an eighth of the screen more, which brings all of it clear.
 - scrollUntilVisible:
     element:
       id: "invoice-pay"
-    direction: UP
+      above:
+        id: "tab-invoices"
+    timeout: 60000
+- swipe:
+    start: 50%, 50%
+    end: 50%, 38%
+    duration: 800
 - tapOn:
     id: "invoice-pay"
 - extendedWaitUntil:

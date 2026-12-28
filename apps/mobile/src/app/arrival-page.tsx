@@ -1,13 +1,14 @@
 // Page 2, "The clock by notification": shown once by itself when the office has turned it on
 // for the worker (arrival.tsx), and again from Me's "Set it up", before anything is asked.
-// It lists what this phone will ask for, from what the phone allows as the page opens, and
-// marks the next one. Its button then asks, in order, for what is missing: notifications;
+// It lists what this phone will ask for, from what the phone allows as the page opens. Its
+// button then asks, in order, for what is missing: notifications;
 // location while in use, through page 1 when the phone was never asked; then location all
 // the time ("Always" on an iPhone; on Android 11 and later the system's settings page opens,
 // and the button says so: Expo's Location page, read 2026-12-14, "On Android 11 or higher:
 // this method will open the system settings page"). Precise location is needed too: a
 // geofence cannot work on an approximate one. Stopped anywhere, it stays off and nothing is
-// registered; the page says so and opens the phone's settings, where a refusal is undone.
+// registered; the page says so first, with what the phone allows, and opens the phone's
+// settings, where a refusal is undone; the first button stays while the phone may still ask.
 // On Android's settings page the request's answer may come before the person has chosen:
 // what is allowed is read again when the app comes back to the front, and only then is it
 // settled; an answer that came without the app leaving at all is settled at once
@@ -42,11 +43,25 @@ async function readAllowed(): Promise<Allowed> {
   };
 }
 
+// Whether the phone would still ask for the first thing that is missing.
+async function mayAsk(): Promise<boolean> {
+  const told = await Notifications.getPermissionsAsync();
+  if (!told.granted) return told.canAskAgain;
+  const fore = await Location.getForegroundPermissionsAsync();
+  if (!fore.granted) return fore.canAskAgain;
+  if (fore.ios?.accuracy === "reduced" || fore.android?.accuracy === "coarse") {
+    return false;
+  }
+  const always = await Location.getBackgroundPermissionsAsync();
+  return !always.granted && always.canAskAgain;
+}
+
 export default function ArrivalPage() {
   const { t } = useStrings();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [again, setAgain] = useState(false);
   // Page 1 comes inside this one when the phone was never asked for location.
   const [first, setFirst] = useState(false);
   // What the phone allowed as the page opened, and what it allows now.
@@ -96,7 +111,12 @@ export default function ArrivalPage() {
       done.current = true;
       arrivalChanged();
       leave();
-    } else setRefused(true);
+    } else {
+      setRefused(true);
+      void mayAsk()
+        .catch(() => false)
+        .then(setAgain);
+    }
   };
 
   useEffect(() => {
@@ -158,6 +178,7 @@ export default function ArrivalPage() {
       <Disclosure
         testID="location-page"
         title={t.locationPage.title}
+        sign="location"
         body={t.locationPage.body}
         busy={busy}
         action={{
@@ -171,34 +192,25 @@ export default function ArrivalPage() {
             })();
           },
         }}
-        other={{ label: t.biometric.notNow, onPress: leave }}
-        refused={null}
+        onNotNow={leave}
       />
     );
   }
 
   const asks =
     atOpen === null || allowed === null
-      ? null
-      : {
-          heading: t.arrival.asks.heading,
-          rows: pageAsks(atOpen, allowed).map(({ ask, state }) => ({
-            key: ask,
-            label: t.arrival.asks[ask],
-            state:
-              state === "allowed"
-                ? t.arrival.asks.allowed
-                : state === "next"
-                  ? t.arrival.asks.next
-                  : null,
-            next: state === "next",
-          })),
-        };
+      ? []
+      : pageAsks(atOpen, allowed).map((x) => ({
+          key: x.ask,
+          label: t.arrival.asks[x.ask],
+          allowed: x.allowed,
+        }));
 
   return (
     <Disclosure
       testID="arrival-page"
       title={t.arrival.title}
+      sign="bell"
       body={t.arrival.body}
       asks={asks}
       busy={busy}
@@ -206,12 +218,16 @@ export default function ArrivalPage() {
         label: opensSettings ? t.arrival.toSettings : t.arrival.continue,
         onPress: () => void go(),
       }}
-      other={{ label: t.biometric.notNow, onPress: leave }}
-      refused={refused ? t.arrival.refused : null}
-      settings={{
-        label: t.arrival.openSettings,
-        onPress: () => void Linking.openSettings().catch(() => undefined),
-      }}
+      onNotNow={leave}
+      refused={
+        refused
+          ? {
+              why: t.arrival.refused,
+              onSettings: () => void Linking.openSettings().catch(() => undefined),
+              again,
+            }
+          : null
+      }
     />
   );
 }

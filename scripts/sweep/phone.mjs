@@ -41,7 +41,7 @@ import { setTimeout } from "node:timers";
 
 import { cliDriver } from "./cli.mjs";
 import { mcpDriver } from "./mcp.mjs";
-import { nextFlows, sameShape } from "./record.mjs";
+import { middleOf, nextFlows, sameShape } from "./record.mjs";
 
 const console = new Console(process.stdout, process.stderr);
 const { fetch, AbortSignal } = globalThis;
@@ -319,7 +319,7 @@ if (todo.flows.length === 0) {
   process.exit(0);
 }
 
-const cli = cliDriver({ platform, device, maestro, sweep, lang, people: PEOPLE, env });
+const cli = cliDriver({ platform, device, maestro, lang, people: PEOPLE, env });
 const driver =
   platform === "ios" && env.SWEEP_DRIVER === "mcp"
     ? mcpDriver({ device, lang, people: PEOPLE, env })
@@ -373,9 +373,13 @@ const offer = (who) => (who && phone.answered !== who ? "yes" : "no");
 // Above the default text: dragged toward the foot, a stop kept each time the tree changes,
 // eleven at most, then back to the top if it moved.
 async function stops(base) {
+  // Where a sheet scrolls, from its tree at the top: its head and foot stand still.
+  const within = middleOf(join(cellDir, `${base}.json`));
   // A drag that did not run leaves the screen as it was, which reads as its foot: said.
   const scroll = async (again) => {
-    const r = await timed(`${base}-scroll`, () => driver.scroll(phone.sheet, again));
+    const r = await timed(`${base}-scroll`, () =>
+      driver.scroll(phone.sheet, again, within),
+    );
     if (r?.ok === false) throw new Error(`the drag did not run\n${r.log}`);
   };
   let n = 2;
@@ -396,7 +400,7 @@ async function stops(base) {
       break;
     }
   }
-  if (n > 2) await timed(`${base}-top`, () => driver.top(phone.sheet));
+  if (n > 2) await timed(`${base}-top`, () => driver.top(phone.sheet, within));
   return Math.min(n, 13) - 2;
 }
 

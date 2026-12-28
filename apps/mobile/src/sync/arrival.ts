@@ -911,19 +911,13 @@ export const opensPage = (
 ): boolean => status.shown && status.state === "setUp" && status.why === null && !asked;
 
 // What the page says the phone will ask for: only what was not allowed as the page opened,
-// in the order it is asked; each then reads allowed once it is, and the first that is not
-// is the next.
+// in the order it is asked, each with whether it is allowed since: said after a refusal.
 export const ASKS = ["notifications", "whileUsing", "always"] as const;
 export type Ask = (typeof ASKS)[number];
 export type Allowed = Record<Ask, boolean>;
 export function pageAsks(
   atOpen: Allowed,
   now: Allowed,
-): { ask: Ask; state: "allowed" | "next" | "later" }[] {
-  const asked = ASKS.filter((ask) => !atOpen[ask]);
-  const next = asked.find((ask) => !now[ask]);
-  return asked.map((ask) => ({
-    ask,
-    state: now[ask] ? "allowed" : ask === next ? "next" : "later",
-  }));
+): { ask: Ask; allowed: boolean }[] {
+  return ASKS.filter((ask) => !atOpen[ask]).map((ask) => ({ ask, allowed: now[ask] }));
 }

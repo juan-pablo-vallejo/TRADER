@@ -50,6 +50,7 @@ import { dayName, dayParts, wallTime } from "../../format";
 import { useStrings } from "../../i18n";
 import { createMinter } from "../../ids";
 import { useLayout } from "../../layout";
+import { changed } from "../../sheet-rules";
 import { CYCLE_MS } from "../../sync/clock";
 import { noVerdict, offeredEnd, schedulable } from "../../sync/crew";
 import { useSync } from "../../sync/provider";
@@ -61,7 +62,7 @@ import { Button, Labelled, Page, Screen, text } from "../../ui/controls";
 import { Notice } from "../../ui/notice";
 import { Press } from "../../ui/press";
 import { Card, Chevron, Row } from "../../ui/rows";
-import { Sheet } from "../../ui/sheet";
+import { Sheet, SheetAct, SheetPage } from "../../ui/sheet";
 import { Text } from "../../ui/text";
 import { Toast, type ToastState } from "../../ui/toast";
 import * as Crypto from "expo-crypto";
@@ -72,8 +73,9 @@ type Field = keyof ShiftPlan;
 type Open =
   | null
   | { kind: "add" }
-  // The shift as the sheet was opened on it, and the fields somebody else changed too.
-  | { kind: "shift"; shift: WeekShift; conflicts: Field[] };
+  // The shift as the sheet was opened on it, the fields somebody else changed too, and where
+  // "End early at" started.
+  | { kind: "shift"; shift: WeekShift; conflicts: Field[]; endAt: string };
 type Problem = SeenRefusal | "unknown" | "not_after_start";
 
 export default function Schedule() {
@@ -171,7 +173,11 @@ export default function Schedule() {
     setProblem(null);
   };
   const problemText = (p: Problem) =>
-    p === "not_after_start" ? s.notAfterStart : t.crew.refusal[p];
+    p === "not_after_start"
+      ? s.notAfterStart
+      : p === "sign_in"
+        ? `${t.crew.refusal.sign_in} ${t.sheet.kept}`
+        : t.crew.refusal[p];
   const stop = (why: string) => {
     setProblem(why);
     felt("error");
@@ -242,9 +248,10 @@ export default function Schedule() {
     setEnd(chosen.expectedEnd);
     setUserId(chosen.userId);
     setJobId(chosen.jobId);
-    setEndAt(endEarlyOffered(x, wall));
+    const offered = endEarlyOffered(x, wall);
+    setEndAt(offered);
     setProblem(null);
-    setOpen({ kind: "shift", shift: x, conflicts });
+    setOpen({ kind: "shift", shift: x, conflicts, endAt: offered });
   };
   // Stopped: somebody else changed the shift since the sheet opened, or removed it (nothing
   // is stored). The sheet stays, over what is stored now.
@@ -387,16 +394,37 @@ export default function Schedule() {
         {s.changedTo(stored(open.shift)[field].value)}
       </Notice>
     );
-  const sheetTitle =
-    open?.kind === "add"
-      ? day === today
-        ? t.crew.form.addTitle
-        : s.addOn(dayName(day, language))
-      : opened !== null
-        ? s.shiftOf(opened.worker.name)
-        : "";
+  // What Save would store, over it.
+  const saysOf = (x: WeekShift) => {
+    const who = whom(x).find((p) => p.id === userId)?.name ?? x.worker.name;
+    const at = where(x).find((j) => j.id === jobId)?.name ?? x.job.name;
+    return `${who} · ${at}\n${dayName(workDate, language)} · ${hours(form)}`;
+  };
   const head = { name: "schedule", kept, onRefresh: () => void kept.refresh() };
   const chosenDay = `${day === today ? `${s.today} · ` : ""}${dayName(day, language)}`;
+  // The screen's main button, at its foot; at the largest text after the day's shifts. With no
+  // connection, or a sign-in the server refuses, nothing can be changed: greyed, and said why.
+  const add = (
+    <>
+      {kept.failed && (
+        <Text
+          testID="schedule-needs-connection"
+          style={[text.secondary, !huge && styles.why]}
+        >
+          {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
+        </Text>
+      )}
+      <Button
+        testID="schedule-add"
+        label={s.add}
+        disabled={kept.failed}
+        onPress={() => {
+          setProblem(null);
+          setOpen({ kind: "add" });
+        }}
+      />
+    </>
+  );
 
   return (
     <Screen
@@ -406,6 +434,7 @@ export default function Schedule() {
           <AdminFact testID="schedule-day">{chosenDay}</AdminFact>
         </AdminBand>
       }
+      foot={!huge && add}
     >
       <Page>
         <AdminHead {...head} timeZone={zone} nothing={s.offline} />
@@ -543,34 +572,15 @@ export default function Schedule() {
             })}
           </Card>
         )}
-        {/* With no connection, or a sign-in the server refuses, nothing can be changed:
-            greyed, and said why. */}
-        <Button
-          testID="schedule-add"
-          label={s.add}
-          disabled={kept.failed}
-          onPress={() => {
-            setProblem(null);
-            setOpen({ kind: "add" });
-          }}
-        />
-        {kept.failed && (
-          <Text testID="schedule-needs-connection" style={text.secondary}>
-            {refused ? t.today.nothingLoaded.signIn : t.kept.needsConnection}
-          </Text>
-        )}
+        {huge && add}
       </Page>
       <Toast toast={toast} onClose={dismiss} />
 
       {/* One sheet, whose content changes: two modals trading places do not both show. */}
-      <Sheet
-        visible={open?.kind === "add" || opened !== null}
-        onClose={close}
-        title={sheetTitle}
-        testID={open?.kind === "add" ? "add-sheet" : "shift-sheet"}
-      >
+      <Sheet visible={open?.kind === "add" || opened !== null} onClose={close}>
         {open?.kind === "add" && (
           <AddShiftForm
+            title={day === today ? t.crew.form.addTitle : s.addOn(dayName(day, language))}
             day={day}
             now={wall}
             person={null}
@@ -594,160 +604,165 @@ export default function Schedule() {
                 "success",
               );
             }}
-            onCancel={close}
           />
         )}
-        {opened !== null && (
-          <>
-            {opened.locked ? (
-              <>
-                <View style={styles.group}>
-                  <Text testID="shift-job" style={text.bodyStrong}>
-                    {opened.job.name}
-                  </Text>
-                  <Text style={[text.body, styles.figures]}>
-                    {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
-                  </Text>
-                  {/* A pill its own width, under the words it belongs to. */}
-                  <View style={styles.line}>
-                    <Pill
-                      testID="shift-started"
-                      ink={color.activeInk}
-                      tint={color.activeTint}
-                      name="time"
-                      label={s.started}
-                    />
-                  </View>
-                  <Text style={text.secondary}>{s.lockedExplain}</Text>
-                </View>
-                <TimeStepper
-                  testID="end-early-at"
-                  label={s.endEarlyAt}
-                  value={endAt}
-                  language={language}
-                  earlier={t.crew.form.earlier(s.endEarlyAt)}
-                  later={t.crew.form.later(s.endEarlyAt)}
-                  onChange={setEndAt}
+        {opened !== null && opened.locked && (
+          <SheetPage
+            testID="shift-sheet"
+            title={s.shiftOf(opened.worker.name)}
+            closeID="shift-close"
+            form={{
+              cancel: { testID: "shift-cancel", label: t.sheet.close },
+              act: {
+                testID: "end-early-save",
+                label: saving ? t.saving : s.endEarly,
+                disabled: held,
+                onPress: () => void endEarly(opened),
+              },
+              problem: said,
+              busy: saving,
+              changed:
+                open?.kind === "shift" && changed({ endAt: open.endAt }, { endAt }),
+            }}
+          >
+            <View style={styles.group}>
+              <Text testID="shift-job" style={text.bodyStrong}>
+                {opened.job.name}
+              </Text>
+              <Text style={[text.body, styles.figures]}>
+                {`${dayName(opened.workDate, language)} · ${hours(opened)}`}
+              </Text>
+              {/* A pill its own width, under the words it belongs to. */}
+              <View style={styles.line}>
+                <Pill
+                  testID="shift-started"
+                  ink={color.activeInk}
+                  tint={color.activeTint}
+                  name="time"
+                  label={s.started}
                 />
-                {said}
-                <Button
-                  testID="end-early-save"
-                  label={saving ? t.saving : s.endEarly}
-                  disabled={held}
-                  onPress={() => void endEarly(opened)}
-                />
-                <Button
-                  testID="shift-close"
-                  kind="secondary"
-                  label={s.close}
-                  onPress={close}
-                />
-              </>
-            ) : (
-              <>
-                <Labelled label={t.crew.form.who}>
-                  {theirs("userId")}
-                  <View accessibilityRole="radiogroup" style={styles.group}>
-                    {whom(opened).map((p, i) => (
-                      <Choice
-                        key={p.id}
-                        testID={`shift-person-${i}`}
-                        label={p.name}
-                        chosen={userId === p.id}
-                        onPress={() => setUserId(p.id)}
-                      />
-                    ))}
-                  </View>
-                </Labelled>
-                <Labelled label={t.crew.form.job}>
-                  {theirs("jobId")}
-                  <View accessibilityRole="radiogroup" style={styles.group}>
-                    {where(opened).map((j, i) => (
-                      <Choice
-                        key={j.id}
-                        testID={`shift-job-${i}`}
-                        label={j.name}
-                        chosen={jobId === j.id}
-                        onPress={() => setJobId(j.id)}
-                      />
-                    ))}
-                  </View>
-                </Labelled>
-                <Labelled label={s.day}>
-                  {theirs("workDate")}
-                  {/* Another week: the day chosen goes with it, so one is always chosen. */}
-                  <WeekSteps
-                    testID="shift-week"
-                    days={weekDays(mondayOf(workDate))}
-                    onStep={(by) => {
-                      const next = addDays(workDate, by);
-                      setWorkDate(next);
-                      announce(`${s.day}: ${dayName(next, language)}`);
-                    }}
+              </View>
+              <Text style={text.secondary}>{s.lockedExplain}</Text>
+            </View>
+            <TimeStepper
+              testID="end-early-at"
+              label={s.endEarlyAt}
+              value={endAt}
+              language={language}
+              earlier={t.crew.form.earlier(s.endEarlyAt)}
+              later={t.crew.form.later(s.endEarlyAt)}
+              onChange={setEndAt}
+            />
+          </SheetPage>
+        )}
+        {opened !== null && !opened.locked && (
+          <SheetPage
+            testID="shift-sheet"
+            title={s.shiftOf(opened.worker.name)}
+            closeID="shift-close"
+            tall
+            form={{
+              cancel: { testID: "shift-cancel", label: t.crew.form.cancel },
+              act: {
+                testID: "shift-save",
+                label: saving ? t.saving : s.save,
+                disabled: held,
+                onPress: () => void saveEdit(opened),
+              },
+              says: saysOf(opened),
+              problem: said,
+              busy: saving,
+              changed: changed(planOf(opened), form),
+            }}
+          >
+            <Labelled label={t.crew.form.who}>
+              {theirs("userId")}
+              <View accessibilityRole="radiogroup" style={styles.group}>
+                {whom(opened).map((p, i) => (
+                  <Choice
+                    key={p.id}
+                    testID={`shift-person-${i}`}
+                    label={p.name}
+                    chosen={userId === p.id}
+                    onPress={() => setUserId(p.id)}
                   />
-                  <View accessibilityRole="radiogroup" style={styles.group}>
-                    {weekDays(mondayOf(workDate)).map((d, i) => (
-                      <Choice
-                        key={d}
-                        testID={`shift-day-${i}`}
-                        label={dayName(d, language)}
-                        chosen={workDate === d}
-                        onPress={() => setWorkDate(d)}
-                      />
-                    ))}
-                  </View>
-                </Labelled>
-                <View style={styles.group}>
-                  <TimeStepper
-                    testID="shift-start"
-                    label={t.crew.form.start}
-                    value={start}
-                    language={language}
-                    earlier={t.crew.form.earlier(t.crew.form.start)}
-                    later={t.crew.form.later(t.crew.form.start)}
-                    onChange={(next) => {
-                      setStart(next);
-                      if (end <= next) setEnd(offeredEnd(next));
-                    }}
+                ))}
+              </View>
+            </Labelled>
+            <Labelled label={t.crew.form.job}>
+              {theirs("jobId")}
+              <View accessibilityRole="radiogroup" style={styles.group}>
+                {where(opened).map((j, i) => (
+                  <Choice
+                    key={j.id}
+                    testID={`shift-job-${i}`}
+                    label={j.name}
+                    chosen={jobId === j.id}
+                    onPress={() => setJobId(j.id)}
                   />
-                  {theirs("expectedStart")}
-                </View>
-                <View style={styles.group}>
-                  <TimeStepper
-                    testID="shift-end"
-                    label={t.crew.form.end}
-                    value={end}
-                    language={language}
-                    earlier={t.crew.form.earlier(t.crew.form.end)}
-                    later={t.crew.form.later(t.crew.form.end)}
-                    onChange={(next) => setEnd(steppedEnd(start, end, next))}
+                ))}
+              </View>
+            </Labelled>
+            <Labelled label={s.day}>
+              {theirs("workDate")}
+              {/* Another week: the day chosen goes with it, so one is always chosen. */}
+              <WeekSteps
+                testID="shift-week"
+                days={weekDays(mondayOf(workDate))}
+                onStep={(by) => {
+                  const next = addDays(workDate, by);
+                  setWorkDate(next);
+                  announce(`${s.day}: ${dayName(next, language)}`);
+                }}
+              />
+              <View accessibilityRole="radiogroup" style={styles.group}>
+                {weekDays(mondayOf(workDate)).map((d, i) => (
+                  <Choice
+                    key={d}
+                    testID={`shift-day-${i}`}
+                    label={dayName(d, language)}
+                    chosen={workDate === d}
+                    onPress={() => setWorkDate(d)}
                   />
-                  {theirs("expectedEnd")}
-                </View>
-                {said}
-                <Button
-                  testID="shift-save"
-                  label={saving ? t.saving : s.save}
-                  disabled={held}
-                  onPress={() => void saveEdit(opened)}
-                />
-                <Button
-                  testID="shift-remove"
-                  kind="secondary"
-                  label={s.remove}
-                  disabled={held}
-                  onPress={() => void remove(opened)}
-                />
-                <Button
-                  // The sheet's one way out, started or not: the sweep closes it by this id.
-                  testID="shift-close"
-                  kind="secondary"
-                  label={t.crew.form.cancel}
-                  onPress={close}
-                />
-              </>
-            )}
-          </>
+                ))}
+              </View>
+            </Labelled>
+            <View style={styles.group}>
+              <TimeStepper
+                testID="shift-start"
+                label={t.crew.form.start}
+                value={start}
+                language={language}
+                earlier={t.crew.form.earlier(t.crew.form.start)}
+                later={t.crew.form.later(t.crew.form.start)}
+                onChange={(next) => {
+                  setStart(next);
+                  if (end <= next) setEnd(offeredEnd(next));
+                }}
+              />
+              {theirs("expectedStart")}
+            </View>
+            <View style={styles.group}>
+              <TimeStepper
+                testID="shift-end"
+                label={t.crew.form.end}
+                value={end}
+                language={language}
+                earlier={t.crew.form.earlier(t.crew.form.end)}
+                later={t.crew.form.later(t.crew.form.end)}
+                onChange={(next) => setEnd(steppedEnd(start, end, next))}
+              />
+              {theirs("expectedEnd")}
+            </View>
+            {/* Never beside Save: the last of what scrolls. */}
+            <SheetAct
+              testID="shift-remove"
+              kind="secondary"
+              label={s.remove}
+              disabled={held}
+              onPress={() => void remove(opened)}
+            />
+          </SheetPage>
         )}
       </Sheet>
     </Screen>
@@ -834,6 +849,7 @@ const styles = StyleSheet.create({
     columnGap: space[3],
   },
   words: { alignItems: "baseline" },
+  why: { textAlign: "center" },
   oneUnderTheOther: { flexDirection: "column", alignItems: "flex-start" },
   figures: { fontVariant: ["tabular-nums"] },
   group: { gap: space[2] },

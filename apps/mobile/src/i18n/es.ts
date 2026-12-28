@@ -15,6 +15,13 @@ export const es: Catalog = {
   loading: "Cargando…",
   saving: "Guardando…",
   retry: "Intentar de nuevo",
+  sheet: {
+    close: "Cerrar",
+    ask: "Lo que cambiaste aquí no está guardado. ¿Descartarlo?",
+    keep: "Seguir editando",
+    discard: "Descartar",
+    kept: "Lo que elegiste se queda aquí.",
+  },
   signIn: {
     title: "Acceso del equipo",
     google: "Continuar con Google",
@@ -126,7 +133,6 @@ export const es: Catalog = {
     day: "Día",
     save: "Guardar el turno",
     remove: "Quitar el turno",
-    close: "Cerrar",
     lockedExplain:
       "Alguien marcó entrada en este turno, así que su obra, su día y su inicio quedan fijos. Puede terminar antes. Las horas registradas no cambian: marca salida en su propio teléfono.",
     endEarlyAt: "Termina a las",
@@ -308,6 +314,7 @@ export const es: Catalog = {
     since: (time) => `Desde ${las(time)} ${time}`,
     switchJob: "Cambiar de obra",
     switchTitle: "¿A qué obra cambias?",
+    switchNow: "Cambias en cuanto tocas una obra.",
     clockOutTitle: "¿Marcar salida?",
     clockOutBody: (hours, job) => `${hours} trabajadas en ${job}.`,
     clockOutBreak: (time, day) =>
@@ -325,7 +332,6 @@ export const es: Catalog = {
       openMaps: "Abrir en mapas",
       notes: "Notas de la oficina",
       noNotes: "No hay notas para esta obra.",
-      close: "Cerrar",
     },
   },
   entry: {
@@ -411,7 +417,6 @@ export const es: Catalog = {
         : `El sistema de la oficina no aceptó ${count} registros. Toca No aceptado para ver por qué.`,
     waitingTitle: "Tus registros",
     nothingWaiting: "No hay nada pendiente en este teléfono.",
-    close: "Cerrar",
   },
   update: {
     title: "Actualiza TRADER",
@@ -467,7 +472,7 @@ export const es: Catalog = {
   },
   locationPage: {
     title: "La ubicación al marcar",
-    body: "Cuando tocas para marcar entrada o salida, cambiar de obra, o empezar o terminar un descanso, TRADER anota dónde está el teléfono en ese momento: una sola posición. Tu oficina ve si el toque fue en la obra. No ve un mapa, y la aplicación no te sigue entre un toque y otro. Puedes negarte: el reloj sigue funcionando, y tus registros quedan señalados como sin ubicación.",
+    body: "Cuando tocas para marcar entrada o salida, cambiar de obra, o empezar o terminar un descanso, TRADER anota dónde está el teléfono en ese momento: una sola posición.\n\nTu oficina ve si el toque fue en la obra. No ve un mapa, y la aplicación no te sigue entre un toque y otro.\n\nPuedes negarte: el reloj sigue funcionando, y tus registros quedan señalados como sin ubicación.",
     continue: "Continuar",
     meHelp:
       "Cerraste esta página, así que tus registros no llevan ubicación. Puedes abrirla de nuevo.",
@@ -475,7 +480,7 @@ export const es: Catalog = {
   },
   arrival: {
     title: "El reloj por notificación",
-    body: "TRADER recopila datos de ubicación para ofrecerte marcar entrada y salida cuando llegas a una obra programada o te vas de ella, incluso con la aplicación cerrada o sin usar. Tu teléfono es el que vigila, para las obras de tus turnos de hoy y de mañana. Llegar e irte no se registran, y nada se envía a tu oficina hasta que tocas la notificación y confirmas con Face ID o tu huella. En la siguiente pantalla elige Siempre (iPhone) o Permitir todo el tiempo (Android). Tu oficina lo activa y lo desactiva para ti. Puedes detenerlo cuando quieras en los ajustes del teléfono.",
+    body: "TRADER recopila datos de ubicación para ofrecerte marcar entrada y salida cuando llegas a una obra programada o te vas de ella, incluso con la aplicación cerrada o sin usar.\n\nTu teléfono es el que vigila, para las obras de tus turnos de hoy y de mañana. Llegar e irte no se registran, y nada se envía a tu oficina hasta que tocas la notificación y confirmas con Face ID o tu huella.\n\nEn la siguiente pantalla elige Siempre (iPhone) o Permitir todo el tiempo (Android).\n\nTu oficina lo activa y lo desactiva para ti. Puedes detenerlo cuando quieras en los ajustes del teléfono.",
     continue: "Continuar",
     toSettings: "Continuar a los ajustes",
     asks: {
@@ -483,8 +488,9 @@ export const es: Catalog = {
       notifications: "Notificaciones",
       whileUsing: "Ubicación mientras usas la aplicación",
       always: "Ubicación siempre, para tus obras",
-      next: "Sigue",
+      allows: "Lo que permite el teléfono:",
       allowed: "Permitido",
+      notAllowed: "No permitido",
     },
     me: {
       on: "El reloj por notificación está activado. Tu oficina lo activa y lo desactiva.",
@@ -548,7 +554,6 @@ export const es: Catalog = {
       noPhone: "No hay teléfono de esta persona.",
       add: "Agregar un turno hoy",
       move: "Mover a otra obra",
-      close: "Cerrar",
     },
     form: {
       who: "Quién",

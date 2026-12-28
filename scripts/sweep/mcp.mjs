@@ -225,11 +225,12 @@ export function mcpDriver({ device, lang, people, env }) {
       writeFileSync(`${at}.json`, JSON.stringify(adapt(JSON.parse(r.text))));
     },
     // The command line's drags (cli.mjs), inline.
-    async scroll(sheet, again = false) {
-      return inline(`appId: app.jpteq.trader\n---\n${swipe(drag(sheet, again), 800)}`);
+    async scroll(sheet, again, within) {
+      const points = drag(sheet, again, within);
+      return inline(`appId: app.jpteq.trader\n---\n${swipe(points, 800)}`);
     },
-    async top(sheet) {
-      const swipes = toTop(sheet).map((points) => swipe(points, 300));
+    async top(sheet, within) {
+      const swipes = toTop(sheet, within).map((points) => swipe(points, 300));
       await inline(`appId: app.jpteq.trader\n---\n${swipes.join("")}`);
     },
     density: () => 1,

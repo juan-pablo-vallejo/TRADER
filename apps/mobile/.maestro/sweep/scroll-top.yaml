@@ -1,6 +1,7 @@
-# Back to the top of what was scrolled, so the next step starts where it expects: the sheet
-# from near its foot, else the page from below the band, which does not scroll, from two
-# heights (scripts/sweep/record.mjs says why, of both).
+# Back to the top of what was scrolled, so the next step starts where it expects: a page over
+# the tabs from above its foot, which does not scroll, else a tab's page from below the band,
+# which does not either, from two heights (scripts/sweep/record.mjs says why, of both). A
+# sheet is scrolled back by the sweep itself, from where its own head and foot stand.
 appId: app.jpteq.trader
 ---
 - runFlow:
@@ -11,8 +12,8 @@ appId: app.jpteq.trader
           times: 10
           commands:
             - swipe:
-                start: 50%, 80%
-                end: 50%, 97%
+                start: 50%, 62%
+                end: 50%, 90%
                 duration: 300
 - runFlow:
     when:
