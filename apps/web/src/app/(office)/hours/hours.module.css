@@ -108,9 +108,13 @@
   text-wrap: pretty;
 }
 
-/* Sessions still open: one line over the table, in attention's tone, for their time is in no
-   figure until somebody writes when it ended. */
+/* Sessions still open: over the table, in attention's tone, for their time is in no figure
+   until somebody writes when it ended. A name opens that person's day, so it is underlined as
+   what goes somewhere is; each has a line of its own, beside the heading or, narrow, under it
+   in the small size of the words around it. Its target reaches over those lines, and never
+   over another name's. */
 .strip {
+  --over: calc((var(--target) - var(--text-line)) / 2);
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
@@ -130,21 +134,20 @@
 .strip :is(h2, ul, p) {
   margin: 0;
 }
-.strip :is(h2, ul, li) {
-  display: inline;
-}
 .strip ul {
   padding: 0;
   list-style: none;
 }
-.strip li::before {
-  content: " ";
+.strip li + li {
+  margin-top: calc(2 * var(--over));
 }
-/* A name opens that person's day, so it is underlined as what goes somewhere is, and wraps
-   as the words around it do. Its target reaches over and under its line. */
+.strip ul:has(> li + li) + p {
+  margin-top: var(--over);
+}
 .strip li button {
-  padding: calc((var(--target) - var(--text-line)) / 2) 0;
-  margin: 0 var(--space-1);
+  display: block;
+  padding: var(--over) 0;
+  margin: calc(-1 * var(--over)) 0;
   border: 0;
   background: none;
   color: inherit;
@@ -154,8 +157,16 @@
   text-underline-offset: var(--underline-offset);
   cursor: pointer;
 }
-/* Narrow, each name has a line of its own, in the small size of the words around it. Its
-   target reaches over those, and never over another name's. */
+@media (min-width: 768px) {
+  .strip > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+  .strip p {
+    grid-column: 1 / -1;
+  }
+}
 @media (width < 768px) {
   .strip {
     --over: calc((var(--target) - var(--text-small-line)) / 2);
@@ -166,21 +177,10 @@
     height: var(--text-small-line);
   }
   .strip h2 {
-    display: block;
     font-size: inherit;
     line-height: inherit;
   }
-  .strip li {
-    display: block;
-  }
-  .strip li::before {
-    content: none;
-  }
-  .strip li button {
-    padding: var(--over) 0;
-    margin: calc(-1 * var(--over)) 0;
-  }
-  .strip li + li {
+  .strip ul:has(> li + li) + p {
     margin-top: calc(2 * var(--over));
   }
 }
@@ -265,4 +265,12 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-3);
+}
+
+/* In the list of other dates a day is one of a person's, whose line over them is the strong
+   one. */
+@container (min-width: 700px) {
+  .listed {
+    font-weight: 400;
+  }
 }

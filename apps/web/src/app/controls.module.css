@@ -1,5 +1,5 @@
 /* The office's UI components: buttons, the form field, the card, the empty state
-   and the attention banner, the page header and the result note. */
+   and what did not load, the page header and the result note. */
 /* A link that stands alone on its line: the density's height, as a button has. */
 .linkTarget {
   display: inline-flex;
@@ -168,6 +168,13 @@ textarea.input {
   background: var(--surface) var(--select-mark) no-repeat right var(--space-3) center /
     var(--select-mark-width) auto;
 }
+/* Nothing chosen yet: what the box asks for, quieter than an answer. */
+.select:required:invalid {
+  color: var(--ink-secondary);
+}
+.select option {
+  color: var(--ink);
+}
 .input:read-only {
   color: var(--ink-secondary);
   background: var(--canvas);
@@ -241,26 +248,50 @@ textarea.input {
   gap: var(--space-3);
   align-items: flex-start;
 }
-
-/* Attention banner: attention tint, what happened and what to do, until resolved. */
-.banner {
-  background: var(--problem-tint);
-  color: var(--problem-ink);
-  border-radius: var(--radius-card);
-  padding: var(--space-3) var(--space-4);
-  margin-bottom: var(--space-4);
-}
-.banner p {
+.empty > p {
   margin: 0;
 }
-/* Its first line leads with the problem's mark, as a badge does: an icon and a word. */
-.bannerHead {
+
+/* What did not load, and the way on (failure.tsx): words in ink, and their mark alone in the
+   problem's color. On the page it has a card of its own; in a panel, and where a list's rows
+   would be (table.module.css, `.none`), it stands on theirs. */
+.failed {
+  padding: var(--inside);
+  margin-bottom: var(--space-4);
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--lift);
+}
+dialog .failed {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.failed p {
+  margin: 0;
+}
+.failed p:has(> svg) {
   display: flex;
-  align-items: center;
   gap: var(--space-2);
 }
-.banner button {
+.failed svg {
+  flex: none;
+  height: var(--text-line);
+  color: var(--problem-ink);
+}
+.failed p + p {
+  margin-top: var(--space-1);
+  color: var(--ink-secondary);
+}
+.failed button {
   margin-top: var(--space-3);
+}
+/* Asked for again, its words keep their room, so the button stays where it was pressed. */
+.failed[aria-busy="true"] p {
+  color: var(--ink-secondary);
+}
+.failed[aria-busy="true"] p + p {
+  visibility: hidden;
 }
 
 /* Controls side by side, wrapping; 12 between them. */
@@ -330,6 +361,11 @@ textarea.input {
     flex: none;
     margin-left: auto;
   }
+  /* Amounts at a name's size, so that three share a line (Invoices). */
+  .facts.smallFacts {
+    --text-fact: var(--text-name);
+    --text-fact-line: var(--text-name-line);
+  }
 }
 /* Steps through weeks (Hours) take the line under the title there, and the screen's figure
    stands beside the title, its name before it, in room kept for it before it comes; under
@@ -346,15 +382,13 @@ textarea.input {
     flex-basis: 100%;
   }
   .beside:has(> [role="group"]) + .facts {
-    flex: none;
+    flex: 1 1 calc(var(--total-column) + 2 * var(--target));
+    justify-content: flex-end;
   }
   .beside:has(> [role="group"]) + .facts > .fact {
     flex-direction: row;
     align-items: baseline;
     gap: var(--space-2);
-  }
-  .beside:has(> [role="group"]) + .facts .factValue {
-    min-width: calc(var(--total-column) + var(--space-8));
   }
 }
 /* On the navy the focus ring is white: a navy ring would not be seen. */
@@ -392,13 +426,28 @@ textarea.input {
 .titles > a:active {
   background: var(--on-navy-press);
 }
-/* The title and the record's status after it, on one line while they fit. */
+/* The title and the record's status after it, on one line while they fit. In a narrow window
+   the status follows the title's last word, wherever that stands. */
 .titleRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   min-width: 0;
+}
+@media (width < 768px) {
+  .titleRow:has(> h1 + *) {
+    display: block;
+  }
+  .titleRow:has(> h1 + *) > * {
+    display: inline;
+    margin-right: var(--space-3);
+  }
+  .titleRow > h1 + * {
+    display: inline-flex;
+    margin-right: 0;
+    vertical-align: var(--space-1);
+  }
 }
 .titled {
   min-width: 0;
@@ -414,15 +463,36 @@ textarea.input {
 }
 /* The way back: a chevron and the list's name. */
 .backLink {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--target);
+  padding-inline: var(--space-3);
+  margin-inline: calc(-1 * var(--space-3));
   font-size: var(--text-small);
   line-height: var(--text-small-line);
 }
+/* Its ring keeps inside the target, clear of the title's letters under it. */
+.band .backLink:focus-visible {
+  outline-offset: calc(-1 * var(--space-1) - var(--rule));
+}
 .band .backLink:not(:hover) {
   text-decoration: none;
+}
+/* The way back is a target whose foot reaches into the title's line, over it, so the title
+   stands close under it at every width. */
+.way {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+@media (width < 768px) {
+  .band:has(> .way) {
+    gap: 0;
+    padding-top: 0;
+  }
+  .band .backLink:focus-visible {
+    outline-offset: calc(-1 * var(--space-2));
+  }
 }
 @media (min-width: 768px) {
   .pageHeader {
@@ -450,19 +520,22 @@ textarea.input {
   .facts {
     flex: none;
   }
+  .facts.narrowFacts {
+    display: none;
+  }
   /* Words beside the title take another line before the title does. */
   .beside {
     flex: 0 999 auto;
   }
-  /* The way back is a target of the density's height whose words stand clear of the header;
-     its foot reaches into the title's line, so the row keeps its height and the title stands
-     close under it. */
+  /* The way back's words stand clear of the header. */
   .band:has(> .way) {
     min-height: calc(var(--title-row) + var(--way-row));
     padding-top: var(--space-2);
   }
-  .way {
-    margin-bottom: calc(-1 * var(--space-3));
+  /* Its figures stand in the middle of the band, not of the title's line. */
+  .band > .way ~ .line > .facts {
+    position: relative;
+    top: calc(var(--way-row) / -2);
   }
   /* Steps beside a title (Schedule's) keep a filter's sides, so title, steps and the week's
      two dates share the line. */
@@ -487,16 +560,15 @@ textarea.input {
   overflow-wrap: break-word;
   text-wrap: balance;
 }
-/* Focused by the page, not by a person (page-header.tsx, focusTitle): no ring is drawn. */
-.bandTitle:focus {
+/* Focused by the page, not by a person (page-header.tsx, focusTitle): no ring is drawn. The
+   link beside it to the other list keeps its own (jobs-titles.tsx). */
+h1.bandTitle:focus {
   outline: none;
 }
 /* A record known by its number (page-header.tsx, `record`), on the same line. */
-@media (min-width: 768px) {
-  .recordTitle {
-    font-family: inherit;
-    font-size: var(--text-title);
-  }
+.recordTitle {
+  font-family: inherit;
+  font-size: var(--text-title);
 }
 /* Right under the title row, on the page: the sentence, which scrolls away with the page. */
 .lead {

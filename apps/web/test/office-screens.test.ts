@@ -256,6 +256,57 @@ describe("a draft invoice", () => {
   });
 });
 
+describe("an invoice's bar on a phone", () => {
+  // What stands between each FootBar's tags, in the file's order.
+  const bars = (file: string) =>
+    [...read(file).matchAll(/<FootBar( [^>]*)?>([\s\S]*?)<\/FootBar>/g)].map(
+      ([, props, held]) => ({ props: props?.trim() ?? "", held: held! }),
+    );
+
+  it("holds Send and Record, each written once, the next step's before the other", () => {
+    const file = "(office)/invoices/[invoiceId]/issued.tsx";
+    expect(bars(file).map((bar) => bar.props)).toEqual([
+      'first={steps.next === "send"}',
+      'first={steps.next === "record"}',
+    ]);
+    for (const [words, look] of [
+      ["{s.send}", 'look("send")'],
+      ["{s.recordPayment}", 'look("record")'],
+    ] as const) {
+      expect(read(file).split(words), words).toHaveLength(2);
+      expect(
+        bars(file).filter((bar) => bar.held.includes(words) && bar.held.includes(look)),
+        words,
+      ).toHaveLength(1);
+    }
+  });
+
+  it("holds a draft's total, its two buttons and all that is said of them", () => {
+    const [bar, ...more] = bars("(office)/invoices/[invoiceId]/draft-editor.tsx");
+    expect(more).toEqual([]);
+    for (const held of [
+      "{total}",
+      "{s.save}",
+      "s.issue",
+      "{s.notSaved}",
+      "{s.noLinesToIssue}",
+      "<Note ",
+      "{s.loadSaved}",
+    ])
+      expect(bar!.held, held).toContain(held);
+  });
+});
+
+describe("the invoices' list in a narrow row", () => {
+  it("says what the amount is, and leaves the customer and the job words", () => {
+    const list = read("(office)/invoices/invoices-screen.tsx");
+    for (const words of ["i.customer.name", "i.job.name"])
+      expect(list, words).toContain(`narrow: { at: "line", cell: (i) => ${words} }`);
+    expect(list).toContain('{i.state === "draft" ? s.comesTo : s.owing}');
+    expect([en.invoices.owing, es.invoices.owing]).toEqual(["owed", "saldo"]);
+  });
+});
+
 describe("Hours' dates", () => {
   it("keep what was typed before the page took over, as sign-in's field does", () => {
     const screen = read("(office)/hours/hours-screen.tsx");

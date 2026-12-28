@@ -5,7 +5,7 @@
 // no price is ever suggested. A day billed already says where, and can still be copied; a day
 // somebody is still on the clock for says so.
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import controls from "../../../controls.module.css";
 import { Failure } from "../../../failure";
@@ -31,6 +31,8 @@ export function JobHours({
   lines,
   signInHref,
   deleting,
+  all,
+  onAll,
   onAdd,
 }: {
   invoiceId: string;
@@ -39,12 +41,14 @@ export function JobHours({
   signInHref: string;
   // Whether the draft's deletion is sent: nothing more of it is read then.
   deleting: boolean;
+  // Whether every day is shown: the page's own state, for the list has two places in it.
+  all: boolean;
+  onAll: () => void;
   onAdd: (line: Partial<DraftLine>) => void;
 }) {
   const { t, f } = useStrings();
   const s = t.invoices;
   const trpc = useTRPC();
-  const [all, setAll] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const offers = useQuery(
     trpc.invoice.suggest.queryOptions({ invoiceId }, { enabled: !deleting }),
@@ -57,7 +61,7 @@ export function JobHours({
     const first = daysShown(labor, true).find(
       (l) => l.hundredths > 0 && !shown.includes(l),
     );
-    setAll(true);
+    onAll();
     requestAnimationFrame(() =>
       (first === undefined
         ? heading.current
@@ -66,7 +70,7 @@ export function JobHours({
     );
   };
   return (
-    <section aria-label={s.draw}>
+    <section aria-label={s.draw} className={styles.jobHours}>
       <h2 ref={heading} tabIndex={-1} className="heading">
         {s.draw}
       </h2>

@@ -79,6 +79,8 @@
 @media (width < 768px) {
   .lacks {
     padding-top: var(--space-4);
+    font-size: var(--text-small);
+    line-height: var(--text-small-line);
   }
   /* One column, its Save the end of it. */
   .foot {

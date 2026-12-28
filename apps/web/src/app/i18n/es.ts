@@ -202,6 +202,8 @@ export const es: Catalog = {
     copyLastWeek: "Copiar la semana pasada",
     noShifts: "No hay turnos esta semana.",
     shifts: (n) => (n === 1 ? "1 turno" : `${n} turnos`),
+    inWeek: (n) => (n === 1 ? "1 turno esta semana" : `${n} turnos esta semana`),
+    noShiftThisDay: "Sin turno este día",
     people: (n) => (n === 1 ? "1 persona" : `${n} personas`),
     locked: "Empezado",
     lockedExplain:
@@ -430,6 +432,7 @@ export const es: Catalog = {
     customer: "Cliente",
     total: "Total",
     comesTo: "total",
+    owing: "saldo",
     states: { draft: "Borrador", issued: "Emitida", void: "Anulada" },
     status: {
       draft: "Borrador",

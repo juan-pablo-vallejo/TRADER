@@ -13,7 +13,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
 import { Email } from "../../email";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { Field } from "../../field";
 import { hours, shownPhone, streetOf } from "../../format";
 import { useStored } from "../../fact";
@@ -88,7 +88,10 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
   const panel = usePanel(CUSTOMER_PANEL);
   const opened = list.data?.find((row) => row.id === panel.values.customer);
   const wide = useWide();
-  const failed = blocking([list]) !== undefined;
+  const failed = useBlocking([list]);
+  const unread = failed && (
+    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
+  );
   const add = () => {
     setAdded(null);
     asked.show();
@@ -100,21 +103,17 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
         action={{
           label: t.addCustomer,
           opens: "customer",
-          held: failed,
+          held: failed !== undefined,
           onOpen: add,
         }}
       />
       <Note text={added} tone="saved" />
       <RefreshFailed reads={[list]} />
-      {failed ? (
-        <Failure
-          error={list.error}
-          signInHref={signInHref}
-          onRetry={() => void list.refetch()}
-        />
+      {failed?.refused === true ? (
+        unread
       ) : (
         <>
-          {asked.open && (
+          {asked.open && failed === undefined && (
             <SidePanel
               title={t.addCustomer}
               sub={t.addCustomerPrinted}
@@ -132,6 +131,7 @@ export function CustomersScreen({ signInHref }: { signInHref: string }) {
           )}
           <CustomersTable
             loading={list.isPending}
+            failed={unread}
             rows={list.data ?? []}
             current={wide ? opened?.id : undefined}
             onOpen={(id) => panel.show({ customer: id })}
@@ -280,6 +280,7 @@ function JobsCount({ n }: { n: number }) {
 
 function CustomersTable({
   loading,
+  failed,
   rows,
   current,
   onOpen,
@@ -287,6 +288,8 @@ function CustomersTable({
   emptyAction,
 }: {
   loading: boolean;
+  // What says that they could not be read.
+  failed: React.ReactNode;
   rows: Rows;
   // The customer open beside the list.
   current: string | undefined;
@@ -317,14 +320,22 @@ function CustomersTable({
       header: t.phone,
       empty: (row) => row.phone === null,
       // Written as People writes a number, "(401) 555-0120", whatever way it was typed.
-      cell: (row) => <span className={table.whole}>{shownPhone(row.phone ?? "")}</span>,
+      cell: (row) => (
+        <span className={`${table.whole} ${styles.reach}`}>
+          {shownPhone(row.phone ?? "")}
+        </span>
+      ),
     },
     {
       key: "email",
       header: t.email,
       under: { column: "phone", named: t.both.phoneEmail },
       empty: (row) => row.email === null,
-      cell: (row) => <Email address={row.email ?? ""} />,
+      cell: (row) => (
+        <span className={styles.reach}>
+          <Email address={row.email ?? ""} />
+        </span>
+      ),
     },
     {
       key: "jobs",
@@ -364,6 +375,7 @@ function CustomersTable({
       caption={t.customers}
       columns={columns}
       loading={loading}
+      failed={failed}
       rows={rows}
       rowKey={(row) => row.id}
       current={current}

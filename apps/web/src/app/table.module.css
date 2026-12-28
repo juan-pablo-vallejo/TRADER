@@ -39,14 +39,54 @@
   --to: var(--inside);
 }
 /* Between rows only: the last one ends the table, in its two lower corners. */
-.table > :last-child > tr:last-child > * {
+.table > :is(tbody, tfoot):last-child > tr:last-child > * {
   border-bottom: 0;
 }
-.table > :last-child > tr:last-child > :first-child {
+.table > :is(tbody, tfoot):last-child > tr:last-child > :first-child {
   border-bottom-left-radius: var(--radius-card);
 }
-.table > :last-child > tr:last-child > :last-child {
+.table > :is(tbody, tfoot):last-child > tr:last-child > :last-child {
   border-bottom-right-radius: var(--radius-card);
+}
+/* With no rows, or none that could be read, one card holds the names and what says so, in the
+   room of three rows where it offers a way on (data-table.tsx). */
+.none {
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--lift);
+}
+.none > .table {
+  box-shadow: none;
+}
+.none > :last-child {
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  min-height: var(--row-two);
+  padding: var(--space-3) var(--inside);
+}
+.none > :last-child:has(button, a) {
+  min-height: calc(3 * var(--row));
+}
+.none [role="alert"] {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+/* A part of a page that has none of it yet: a quiet sentence, on a card as its rows are where
+   those stand as a table. */
+.noPart {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+@container (min-width: 700px) {
+  .noPart {
+    padding: var(--inside);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--lift);
+  }
 }
 /* A column's name is set as a field's label is, under the size of what it names, and stays
    on one line: the cells under it wrap instead. */
@@ -132,6 +172,13 @@
 .table td.number,
 .whole {
   white-space: nowrap;
+}
+/* A link that ends a row (a job's people: their week) ends at the card's inside, as the
+   figures do. */
+@container (min-width: 700px) {
+  .table td.last:last-child {
+    text-align: right;
+  }
 }
 /* So is an email of a usual length in a column of its own: its places to break at are not
    there (email.tsx). */
@@ -382,6 +429,14 @@
 }
 .table :is(tbody, tfoot) tr:last-child > td[data-covered]::before {
   bottom: 0;
+  border-bottom: 0;
+}
+/* The ring round a row that has the focus goes on too, and is not cut by the hairline. */
+.table
+  tbody
+  tr:has(> td:first-child :is(.cellOpen, .rowLink):focus-visible)
+  > td[data-covered]::before {
+  bottom: var(--rule);
   border-bottom: 0;
 }
 /* The line over the totals goes on too: it is the cell's own edge, outside its box. */
@@ -674,8 +729,8 @@
     display: inline;
   }
   /* A figure on a line is named, "Total $500.00", but where it is drawn with words of its own
-     ("2 jobs"). */
-  .table tr td.number:not(.right):not(:has(.forNarrow))::before {
+     ("2 jobs"). A week's days have rules of their own (below). */
+  .table:not(.lines) tr td.number:not(.right):not(:has(.forNarrow))::before {
     content: attr(data-label) " ";
   }
 
@@ -693,6 +748,7 @@
   }
   .table tr.group {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
     gap: 0 var(--space-4);
   }
@@ -809,6 +865,15 @@
   }
   .table:not(.lines) tbody tr:has(> .beside:not([data-empty])) > td:first-child {
     grid-column: 1;
+  }
+  .table tbody :is(td.last, td.action) {
+    font-size: var(--text-row-name);
+    line-height: var(--text-row-name-line);
+  }
+  /* A status of more than one word takes a second line in its badge before it meets what
+     stands at the row's end. */
+  .table:not(.lines) tbody td.beside * {
+    white-space: normal;
   }
   .table:not(.lines) tbody td.last {
     order: 4;
@@ -950,6 +1015,18 @@
       var(--text-row-name-line) + 2 *
         (var(--text-label-line) + var(--text-badge-line) + var(--text-row-line))
     );
+  }
+}
+/* No room for a name, its status and an amount on one line: the status goes under the name. */
+@container not (min-width: 336px) {
+  .table:not(.lines)
+    tbody
+    tr:has(> .right.number:not([data-empty])):has(> .beside:not([data-empty]))
+    > :is(td:first-child, td.beside) {
+    grid-column: 1 / 3;
+  }
+  .table:not(.lines) tbody tr:has(> .beside) > td.right.number {
+    order: 0;
   }
 }
 /* Room for seven targets side by side: a week's days share one row, and their names, once,

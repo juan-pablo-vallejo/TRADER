@@ -20,7 +20,7 @@ import { uuidv7 } from "../../uuidv7";
 import controls from "../../controls.module.css";
 import { jobOption } from "../../format";
 import { DataTable, type Column } from "../../data-table";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { Field } from "../../field";
 import { Note } from "../../note";
 import { PageHeader } from "../../page-header";
@@ -83,9 +83,10 @@ function NewDraft({
   };
   return (
     <form id={formId} onSubmit={submit} aria-label={s.newDraft}>
-      <Field id="invoice-job" label={s.job} hint={s.explain}>
+      <Field id="invoice-job" label={s.job}>
         <select
           id="invoice-job"
+          aria-describedby="invoice-job-explain"
           className={controls.select}
           required
           value={jobId}
@@ -99,6 +100,9 @@ function NewDraft({
           ))}
         </select>
       </Field>
+      <p id="invoice-job-explain" className={`secondary ${controls.caption}`}>
+        {s.explain}
+      </p>
       <PanelFoot note={<Note text={note} />}>
         <WriteButton
           type="submit"
@@ -155,7 +159,10 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
   const preset: Preset = (PRESETS as readonly string[]).includes(filters.show)
     ? (filters.show as Preset)
     : "all";
-  const failed = blocking([list, jobs]);
+  const failed = useBlocking([list, jobs]);
+  const unread = failed && (
+    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
+  );
   const items = list.data?.items ?? [];
   const add = () => asked.show();
   // An invoice's page leads back to the list as it stands, and the focus to its row.
@@ -180,13 +187,27 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
             items[0]?.currency ??
             "USD",
         );
+  // After the status in the table; in a narrow row at the end of the due day's line.
+  const unsent = (i: Row) =>
+    notSent(i) && <StatusBadge {...INVOICE_LOOK.not_sent} label={s.notSent} />;
+  const badge = (i: Row) => (
+    <StatusBadge {...INVOICE_LOOK[i.status]} label={s.status[i.status]} />
+  );
   const columns: Column<Row>[] = [
     {
       key: "number",
       header: s.number,
       cell: (i) => (
         <Link className={`${table.rowLink} ${table.whole}`} href={`/invoices/${i.id}`}>
-          {i.number === null ? s.states.draft : s.invoiceNo(i.number)}
+          {i.number !== null ? (
+            s.invoiceNo(i.number)
+          ) : (
+            // Known by its status alone, so a narrow row's name is its badge.
+            <>
+              <span className={table.forWide}>{s.states.draft}</span>
+              <span className={table.forNarrow}>{badge(i)}</span>
+            </>
+          )}
         </Link>
       ),
     },
@@ -196,18 +217,22 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       cell: (i) => (
         <Link href={`/customers?customer=${i.customer.id}`}>{i.customer.name}</Link>
       ),
+      // A narrow row has room for one press, which opens the invoice: there the customer and
+      // the job are words.
+      narrow: { at: "line", cell: (i) => i.customer.name },
     },
     {
       key: "job",
       header: s.job,
       under: { column: "customer", named: t.both.customerJob },
       cell: (i) => <Link href={`/jobs/${i.job.id}`}>{i.job.name}</Link>,
+      narrow: { at: "line", cell: (i) => i.job.name },
     },
     {
       key: "issued",
       header: s.issuedOn,
       wideOnly: true,
-      // As a number: stacked on a phone, a day is then read with its column's name.
+      narrow: { at: "none" },
       number: true,
       empty: (i) => i.issuedAt === null,
       cell: (i) => (i.issuedAt === null ? "" : f.dayOf(i.issuedAt, zone)),
@@ -223,6 +248,15 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       number: true,
       empty: (i) => i.dueOn === null,
       cell: (i) => (i.dueOn === null ? "" : f.day(i.dueOn)),
+      narrow: {
+        cell: (i) =>
+          i.dueOn !== null && (
+            <span className={styles.dueLine}>
+              <span>{s.dueOn(f.day(i.dueOn))}</span>
+              {unsent(i)}
+            </span>
+          ),
+      },
     },
     {
       key: "balance",
@@ -241,16 +275,31 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
             {f.money(i.owedCents, i.currency)}
           </span>
         ),
+      // At a narrow row's end, with what it is under it; and nothing where nothing is owed.
+      empty: (i) => i.state !== "draft" && i.owedCents === 0,
+      narrow: {
+        at: "right",
+        cell: (i) => (
+          <span className={i.state === "draft" ? styles.comesTo : undefined}>
+            {f.money(i.state === "draft" ? i.totalCents : i.owedCents, i.currency)}
+            <span className={`secondary ${styles.what}`}>
+              {i.state === "draft" ? s.comesTo : s.owing}
+            </span>
+          </span>
+        ),
+      },
     },
     {
       key: "status",
       header: s.statusHeader,
       cell: (i) => (
         <span className={styles.marks}>
-          <StatusBadge {...INVOICE_LOOK[i.status]} label={s.status[i.status]} />
-          {notSent(i) && <StatusBadge {...INVOICE_LOOK.not_sent} label={s.notSent} />}
+          {badge(i)}
+          {unsent(i)}
         </span>
       ),
+      empty: (i) => i.state === "draft",
+      narrow: { at: "beside", cell: badge },
     },
   ];
   return (
@@ -258,6 +307,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
       <PageHeader
         title={s.title}
         factPending={totals.isPending ? 3 : false}
+        factsSmall
         facts={
           totalled === undefined
             ? undefined
@@ -306,12 +356,8 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
           <NewDraft jobs={jobs.data} onStarted={(id) => asked.goOn(`/invoices/${id}`)} />
         </SidePanel>
       )}
-      {failed !== undefined ? (
-        <Failure
-          error={failed.error}
-          signInHref={signInHref}
-          onRetry={() => void failed.refetch()}
-        />
+      {failed?.refused === true ? (
+        unread
       ) : (
         <>
           {list.data?.truncated === true && (
@@ -322,6 +368,7 @@ export function InvoicesScreen({ signInHref }: { signInHref: string }) {
             className={styles.list}
             columns={columns}
             loading={list.isPending || jobs.isPending}
+            failed={unread}
             rows={items.filter((row) => shows(preset, row))}
             rowKey={(i) => i.id}
             empty={items.length === 0 ? s.none : s.noneHere}

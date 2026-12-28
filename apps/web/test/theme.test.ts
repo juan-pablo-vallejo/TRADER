@@ -117,8 +117,9 @@ describe("the theme", () => {
     }
   });
 
-  // A finished state and a line of flags have no tint: their ink stands on the row, at rest
-  // and under the pointer, and a finished one on the navy of its record's page in white.
+  // A finished state's mark and a line of flags have no tint: their ink stands on the row, at
+  // rest and under the pointer. A finished state's word takes the second ink, and on the navy
+  // of its record's page both are white.
   it("keeps a tone's ink at 4.5:1 or better where it stands with no tint", () => {
     for (const ink of ["neutral", "active", "done", "attention", "problem"]) {
       for (const ground of ["surface", "brandNavyTint"]) {
@@ -130,8 +131,13 @@ describe("the theme", () => {
       }
     }
     const badge = read("../src/app/badge.module.css");
-    expect(badge).toMatch(/\.plain \{\s*padding: 0;\s*background: none;\s*\}/);
-    expect(badge).toMatch(/\[data-navy\] \.plain \{\s*color: var\(--on-action\);\s*\}/);
+    expect(badge).toMatch(
+      /\.plain \{\s*padding: 0;\s*background: none;\s*color: var\(--ink-secondary\);/,
+    );
+    expect(badge).toMatch(/\.plain\.done > svg \{\s*color: var\(--done-ink\);\s*\}/);
+    expect(badge).toMatch(
+      /\[data-navy\] \.plain,\s*\[data-navy\] \.plain > svg \{\s*color: var\(--on-action\);\s*\}/,
+    );
     expect(read("../src/app/page-header.tsx")).toContain(
       "className={controls.band} data-navy",
     );
@@ -281,8 +287,8 @@ describe("the theme", () => {
       // A refused day of a new shift, a checkbox drawn as a field.
       ["(office)/schedule/schedule.module.css", '.chip:has([aria-invalid="true"])'],
       ["badge.module.css", ".problem"],
-      ["controls.module.css", ".banner"],
       ["controls.module.css", ".error svg"],
+      ["controls.module.css", ".failed svg"],
       [
         "controls.module.css",
         '.input[aria-invalid="true"], .select[aria-invalid="true"]',

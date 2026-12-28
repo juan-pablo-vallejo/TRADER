@@ -59,7 +59,7 @@ export function Fact({
       ) : (
         <>
           <div className={styles.said}>
-            <p className="label">{label}</p>
+            <p className="secondary">{label}</p>
             <div className={styles.value}>{value}</div>
             {hint !== undefined && <p className="secondary">{hint}</p>}
           </div>

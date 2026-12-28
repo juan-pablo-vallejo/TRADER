@@ -31,13 +31,13 @@
     background: var(--surface);
     box-shadow: var(--lift);
   }
-  /* What the day is for is as tall as a page's main button, and the way to Schedule stands in
-     the middle of the room beside it, or of the line under it. */
+  /* What the day is for is as tall as a page's main button, and the way to Schedule stands
+     beside it, or in the middle of the line under it. */
   button.missing {
     min-height: var(--primary-size);
     border-radius: var(--radius-primary);
   }
-  a.schedule {
+  .schedule {
     margin-inline: auto;
   }
 }

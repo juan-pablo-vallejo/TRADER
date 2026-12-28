@@ -11,7 +11,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { focusFirstRefused } from "../../field";
 import { hours, streetOf } from "../../format";
 import { useStrings } from "../../i18n";
@@ -82,7 +82,10 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
   const [note, setNote] = useState<string | null>(null);
   // What the last added job's lookup found, said under the note.
   const [added, setAdded] = useState<Lookup>(null);
-  const failed = blocking([list, customers]);
+  const failed = useBlocking([list, customers]);
+  const unread = failed && (
+    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
+  );
   const add = () => {
     setNote(null);
     setAdded(null);
@@ -159,16 +162,13 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
       )}
       <Note text={note} tone="saved" />
       <LookupResult lookup={added} />
-      {failed !== undefined ? (
-        <Failure
-          error={failed.error}
-          signInHref={signInHref}
-          onRetry={() => void failed.refetch()}
-        />
+      {failed?.refused === true ? (
+        unread
       ) : (
         <>
           <JobsTable
             loading={list.isPending || customers.isPending}
+            failed={unread}
             rows={rows}
             shown={shown}
             current={wide ? opened?.id : undefined}
@@ -226,6 +226,7 @@ export function JobsScreen({ signInHref }: { signInHref: string }) {
 
 function JobsTable({
   loading,
+  failed,
   rows,
   shown,
   current,
@@ -234,6 +235,8 @@ function JobsTable({
   emptyAction,
 }: {
   loading: boolean;
+  // What says that they could not be read.
+  failed: React.ReactNode;
   rows: Row[];
   // The filter chosen above: a job's status is said where it says more than that.
   shown: Preset;
@@ -333,6 +336,7 @@ function JobsTable({
       caption={t.jobs}
       columns={columns}
       loading={loading}
+      failed={failed}
       rows={rows}
       rowKey={(row) => row.id}
       current={current}

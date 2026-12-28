@@ -18,8 +18,10 @@
 .locationGrid > div {
   margin-bottom: 0;
 }
-/* A job's status stands over its form, clear of its first field. */
+/* A job's status stands over its form, clear of its first field, and begins where the body
+   does: a fact's own room above it reaches over that. */
 .status {
+  margin-top: calc(-1 * var(--space-2));
   margin-bottom: var(--space-4);
 }
 /* "Radius (m)" on one line: its column is never narrower than its label. */

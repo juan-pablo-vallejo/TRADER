@@ -5,6 +5,14 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0 var(--space-4);
 }
+/* On a phone what explains the form is as quiet as the line in the band it goes on from. */
+@media (width < 768px) {
+  .how {
+    color: var(--ink-secondary);
+    font-size: var(--text-small);
+    line-height: var(--text-small-line);
+  }
+}
 @media (min-width: 768px) {
   .inviteGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -19,12 +27,16 @@
   color: var(--ink);
 }
 
-/* In a person's panel: where their work is, two links on a line with a full target each. */
+/* In a person's panel: where their work is, two links on a line with a full target each. The
+   words begin where the body does, and the targets reach over them. */
 .links {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-6);
   margin: 0 0 var(--space-4);
+}
+.links:first-child {
+  margin-top: calc((var(--text-line) - var(--target)) / 2);
 }
 .links a {
   display: inline-flex;
@@ -77,6 +89,9 @@
 .invitation :is(h3, p) {
   margin: 0;
 }
+.invitation :is(p, .sent) {
+  color: var(--ink-secondary);
+}
 .invitation h3 + p {
   margin-top: var(--space-1);
 }
@@ -114,14 +129,13 @@
   }
   .group .facts {
     margin-top: var(--space-3);
-    padding: 0 var(--inside);
     background: var(--surface);
     border-radius: var(--radius-card);
     box-shadow: var(--lift);
   }
   .group .facts > * {
     margin: 0;
-    padding-block: var(--space-3);
+    padding: var(--space-3) var(--inside);
   }
   .group .facts > :last-child {
     border-bottom: 0;
@@ -129,6 +143,12 @@
   .invitation .message,
   .off {
     background: var(--surface);
+  }
+  .taken {
+    display: block;
+  }
+  .taken > button {
+    margin: 0 0 0 calc(-1 * var(--space-2));
   }
   .last {
     display: flex;

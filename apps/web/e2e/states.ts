@@ -304,8 +304,8 @@ const copyPressed = async (page: Page, t: Catalog, answer: string) => {
 const copyUndone = async (page: Page, t: Catalog) => {
   await page.getByRole("button", { name: t.schedule.nextWeek }).click();
   await copyPanel(page, t);
-  // Its last act, under what the copy would hold; the foot's buttons are not its.
-  await panel(page).locator('button[class*="controls_destructive__"]').last().click();
+  const undo = new RegExp(t.schedule.undoCopy(2).replace("2", String.raw`\d+`));
+  await panel(page).getByRole("button", { name: undo }).last().click();
   await foot(page).getByRole("group").waitFor();
 };
 
@@ -528,7 +528,7 @@ const SCHEDULE: Entry[] = [
     open: async (page, t) => {
       await removed(page, t);
       await shiftPanel(page, SHIFT.rosa);
-      await panel(page).locator("[data-toast]").hover();
+      await page.locator("[data-toast]").hover();
     },
   }),
   // Done, and nothing to undo: it only says so.
@@ -841,8 +841,8 @@ const lost = async (page: Page, t: Catalog) => {
 };
 // The one payment of an invoice partly paid, and its Reverse.
 const reversal = async (page: Page, t: Catalog) => {
-  const payments = main(page).getByRole("region", { name: t.invoices.payments });
-  await payments.getByRole("button").first().click();
+  const payments = main(page).locator('li[data-step="paid"]');
+  await payments.getByRole("button", { name: t.invoices.reverse }).click();
   await payments.getByRole("group").waitFor();
   return payments;
 };
@@ -921,6 +921,8 @@ const INVOICES: Entry[] = [
     open: async (page, t) => {
       const s = t.invoices;
       await page.getByRole("button", { name: s.addLine }).click();
+      // The line just added takes the focus a frame later; text typed before that lands in it.
+      await main(page).locator("input:focus").waitFor();
       await main(page).getByLabel(s.price).first().fill("forty");
       await page.locator("#invoice-tax").fill("ten percent");
       await page.getByRole("button", { name: s.save, exact: true }).click();
@@ -975,7 +977,9 @@ const INVOICES: Entry[] = [
       const payments = await reversal(page, t);
       await payments.getByRole("group").getByRole("button").first().click();
       await payments.getByText(t.invoices.notReversed.already_reversed).waitFor();
-      await payments.getByRole("button", { disabled: false }).waitFor();
+      await payments
+        .getByRole("button", { name: t.invoices.reverse, disabled: false })
+        .waitFor();
     },
   }),
   invoice("invoice-void-asked", INVOICE.sent, {

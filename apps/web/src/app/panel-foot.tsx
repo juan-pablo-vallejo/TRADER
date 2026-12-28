@@ -44,8 +44,9 @@ export function PanelFoot({
   onCancel,
   note,
   end,
+  start,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   // Why the main button waits, on the line over it.
   over?: ReactNode;
   // What Cancel does: closes the panel, unless it closes one form in it. Null for a button
@@ -53,6 +54,8 @@ export function PanelFoot({
   onCancel?: (() => void) | null;
   note?: ReactNode;
   end?: ReactNode;
+  // An act that is words alone, in the main button's place.
+  start?: ReactNode;
 }) {
   const { t } = useStrings();
   const panel = useContext(PanelContext);
@@ -60,11 +63,12 @@ export function PanelFoot({
   return createPortal(
     <div className={styles.row}>
       {over !== undefined && <div className={styles.over}>{over}</div>}
+      {start !== undefined && <div className={styles.words}>{start}</div>}
       {children}
       {onCancel !== null && (
         <button
           type="button"
-          className={controls.textAction}
+          className={`${controls.textAction} ${styles.cancel}`}
           onClick={() => panel.leave(onCancel ?? panel.close)}
         >
           {t.cancel}

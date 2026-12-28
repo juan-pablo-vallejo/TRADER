@@ -57,6 +57,10 @@
     line-height: var(--text-small-line);
     white-space: normal;
   }
+  /* With a year in them they are smaller, or they would lie over the arrows. */
+  .steps > .dated {
+    font-size: var(--text-small);
+  }
   .year {
     display: none;
   }

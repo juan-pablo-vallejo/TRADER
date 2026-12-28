@@ -1,5 +1,6 @@
-// The office's table, as one piece: columns, rows, a caption, and what stands in its place
-// when it is empty and when it failed. While its first rows load, its columns' names and its
+// The office's table, as one piece: columns, rows, a caption, and what stands where the rows
+// would be when it has none and when they could not be read, under the same names in the same
+// card. While its first rows load, its columns' names and its
 // closing row are there, with placeholder rows between them; while other figures are asked
 // for of the same rows, those keep their names and stand empty (use-wait.ts). Rows may be
 // grouped under a heading, a closing row may hold totals, and a cell may open something. Still
@@ -165,6 +166,7 @@ export function DataTable<Row>({
   failed,
   empty,
   emptyAction,
+  part = false,
   groupOf,
   totalLabel,
   lines = false,
@@ -185,11 +187,14 @@ export function DataTable<Row>({
   // The figures asked for, when none drawn are theirs yet (another week's dates): every cell
   // but a row's name stands empty, and so do the totals.
   awaits?: string;
-  // What to draw when the read failed (failure.tsx's banner).
+  // What says that the read failed (failure.tsx), when it did.
   failed?: ReactNode;
   // The sentence for no rows, and the way on from there.
   empty: string;
   emptyAction?: ReactNode;
+  // One part of a page, under a heading of its own (a job's invoices): with no rows it is that
+  // sentence alone, with no names over it.
+  part?: boolean;
   // Rows that share a group's key stand under its heading, in the order the rows came.
   // `total`: the group's own figure, which the heading's row holds under that column.
   groupOf?: (row: Row) => Group;
@@ -206,21 +211,20 @@ export function DataTable<Row>({
 }) {
   const { t } = useStrings();
   const list = useRef<HTMLTableElement>(null);
-  // With no name to keep, other figures are awaited as the first are.
-  const first = loading || (awaits !== undefined && rows.length === 0);
-  const emptied = awaits !== undefined && !first;
   const unread = failed !== undefined;
-  // The empty state is a drawn list with no rows: the first row added to it is new.
+  // With no name to keep, other figures are awaited as the first are.
+  const first = !unread && (loading || (awaits !== undefined && rows.length === 0));
+  const emptied = !unread && !first && awaits !== undefined;
+  const none = unread || (!first && rows.length === 0);
+  // A list with no rows is a drawn one: the first row added to it is new.
   useFreshRows(list, unread || first || emptied || busy ? null : rows.map(rowKey));
   useHeldRows(list, emptied);
-  useWait(list, unread ? null : first ? "rows" : emptied ? "cells" : null, awaits);
+  useWait(list, first ? "rows" : emptied ? "cells" : null, awaits);
   useCovered(list, current !== undefined || chosen !== undefined);
-  if (unread) return <>{failed}</>;
-  if (!first && rows.length === 0)
-    return <EmptyState text={empty} action={emptyAction} />;
+  if (none && part && !unread) return <p className={`body ${table.noPart}`}>{empty}</p>;
 
   const groups: (Group & { rows: Row[] })[] = [];
-  for (const row of first ? [] : rows) {
+  for (const row of first || none ? [] : rows) {
     const group = groupOf?.(row);
     const last = groups.at(-1);
     if (last !== undefined && last.key === (group?.key ?? "")) last.rows.push(row);
@@ -234,8 +238,9 @@ export function DataTable<Row>({
     columns.findIndex((c) => c.key === total.column);
   // Known by its name before any figure is.
   const hasTotals =
-    columns.some((c) => c.total !== undefined) ||
-    ((first || emptied) && totalLabel !== undefined);
+    !none &&
+    (columns.some((c) => c.total !== undefined) ||
+      ((first || emptied) && totalLabel !== undefined));
   const twoFacts = columns.some((c) => c.under !== undefined);
   // The column whose fact stands under this one's.
   const secondOf = (key: string) => columns.find((c) => c.under?.column === key);
@@ -256,8 +261,9 @@ export function DataTable<Row>({
         .join(" ")
         .trim()}
       aria-busy={busy || emptied || undefined}
-      // Names over no rows are nothing to read yet: one word says so (below).
-      aria-hidden={first || undefined}
+      // Names over no rows are nothing to read: one word says so, or what stands under them
+      // (below).
+      aria-hidden={first || none || undefined}
       role="table"
       data-keys
       // A table of figures has no act of a whole row: each cell opens its own.
@@ -451,6 +457,13 @@ export function DataTable<Row>({
       )}
     </table>
   );
+  if (none)
+    return (
+      <div className={table.none}>
+        {drawn}
+        <div>{unread ? failed : <EmptyState text={empty} action={emptyAction} />}</div>
+      </div>
+    );
   const held = lines ? <Box label={caption}>{drawn}</Box> : drawn;
   return (
     <>

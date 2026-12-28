@@ -228,6 +228,9 @@ export const en = {
     noShifts: "No shifts this week.",
     // How many a day holds, in the strip of days.
     shifts: (n: number) => (n === 1 ? "1 shift" : `${n} shifts`),
+    // How many the week holds, and over who has none on the chosen day: on a phone.
+    inWeek: (n: number) => (n === 1 ? "1 shift this week" : `${n} shifts this week`),
+    noShiftThisDay: "No shift this day",
     people: (n: number) => (n === 1 ? "1 person" : `${n} people`),
     locked: "Started",
     lockedExplain:
@@ -482,6 +485,8 @@ export const en = {
     total: "Total",
     // Before or under a draft's amount in the list: what it would come to, and not owed.
     comesTo: "total",
+    // Under an invoice's amount in a narrow row of the list.
+    owing: "owed",
     states: { draft: "Draft", issued: "Issued", void: "Void" },
     // An invoice's status, as contract/invoice-status.ts names it.
     status: {

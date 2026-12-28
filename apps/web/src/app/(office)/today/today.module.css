@@ -79,6 +79,101 @@
 .none {
   color: var(--ink-secondary);
 }
+@container (max-width: 699px) {
+  .parts {
+    gap: var(--space-6);
+  }
+  .count {
+    font-size: var(--text-small);
+  }
+  /* Whom or what it is about first, then the badge with the sentence after it or under it, then
+     the act on a line of its own. */
+  .needs > li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+  .what {
+    display: contents;
+  }
+  .what > p:first-child {
+    flex: 0 0 100%;
+    order: -1;
+    min-width: 0;
+    margin-bottom: var(--space-1);
+  }
+  .what > p:first-child > a {
+    padding-block: var(--space-3);
+  }
+  .needs > li::after {
+    content: "";
+    flex: 0 0 100%;
+  }
+  .needs > li > :last-child {
+    order: 1;
+  }
+  .needs > li > a:not(.word) {
+    margin-top: var(--space-2);
+  }
+  .needs > li > .word {
+    padding: 0;
+    color: var(--action);
+    font-weight: 600;
+    border: 0;
+  }
+  .needs > li > .word:not(:active) {
+    background: none;
+  }
+  /* Who is where is one card, each group's name a line of it. */
+  table.who {
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--lift);
+  }
+  table.who > tbody + tbody {
+    border-top: var(--hairline) solid var(--border);
+  }
+  .who > tbody > tr:has(> th[scope="rowgroup"]) {
+    padding: var(--space-3) var(--inside);
+    border-bottom: var(--hairline) solid var(--border);
+  }
+  .who tbody tr > th[scope="rowgroup"] {
+    color: var(--ink-secondary);
+  }
+  .who tbody tr > td:first-child {
+    font-weight: 600;
+  }
+  /* The job is a target from over its line to under it, with no room of its own. */
+  .who tbody tr > td:not(:first-child, :last-child) > a {
+    display: inline;
+    padding-block: calc(var(--space-4) + var(--space-1)) var(--space-3);
+  }
+  .who tbody tr > td:last-child {
+    grid-row: 1 / span 2;
+    align-self: center;
+    color: var(--ink);
+  }
+  /* A break is said over the time it stopped. A long time takes a second line, and leaves the
+     name and the job room for theirs. */
+  .time {
+    flex-direction: column;
+    align-items: flex-end;
+    max-width: calc(100cqi - 2 * var(--inside) - var(--customer-min));
+  }
+  .figure {
+    white-space: nowrap;
+  }
+  .on {
+    margin-top: calc(-1 * var(--space-1));
+  }
+}
+/* The narrowest phone has the time in the job's size: a day and its time are one piece. */
+@container (min-width: 336px) and (max-width: 699px) {
+  .who tbody tr > td:last-child {
+    font-size: var(--text);
+    line-height: var(--text-line);
+  }
+}
 @container (min-width: 700px) {
   .needs > li {
     grid-template-columns: var(--first-column) minmax(0, 1fr) max-content;

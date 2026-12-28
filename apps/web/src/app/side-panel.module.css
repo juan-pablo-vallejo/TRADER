@@ -207,7 +207,8 @@
   padding: var(--inside);
   overflow-wrap: break-word;
 }
-.body > :first-child {
+.body > :first-child,
+.body > form:first-child > :first-child {
   margin-top: 0;
 }
 /* The open form's buttons under a hairline, in view however long the form is. A question in
@@ -246,6 +247,10 @@
 }
 .row > button {
   width: auto;
+}
+/* An act that is words alone begins at the body's edge, not a word's padding in from it. */
+.row > .words {
+  margin-left: calc(-1 * var(--space-2));
 }
 /* What the last press came to stands at the row's right; a refusal, and why the main button
    waits, take the line over it. The region is there before its words. */
@@ -306,7 +311,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: 0;
-    padding: 0 var(--gutter) var(--space-4);
+    padding: 0 var(--gutter) var(--space-3);
     color: var(--on-action);
     background: var(--brand-navy);
     border-bottom: 0;
@@ -330,8 +335,10 @@
     width: auto;
     max-width: 100%;
     min-width: var(--target);
-    margin: 0 0 0 calc(-1 * var(--space-2));
-    padding: 0 var(--space-2);
+    /* Its foot reaches into the title's line, over it, as a page's way back does. */
+    position: relative;
+    margin: 0 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
+    padding: 0 var(--space-3);
     font: inherit;
     font-size: var(--text-small);
     line-height: var(--text-small-line);
@@ -352,16 +359,29 @@
     outline-color: var(--on-action);
     outline-offset: calc(-1 * var(--rule));
   }
-  /* The panel's own controls stand at the title's right, under the way back. */
+  .head > .close:focus-visible {
+    outline-offset: calc(-1 * var(--space-2));
+  }
+  /* The panel's own controls stand at the title's right, under the way back; its line goes
+     under both. */
   .head:has(> .tools) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    align-items: center;
     column-gap: var(--space-3);
   }
   .head:has(> .tools) > .close {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+  .head:has(> .tools) > div:not(.tools) {
+    display: contents;
+  }
+  .head > .tools {
+    grid-area: 2 / 2;
+  }
+  .head:has(> .tools) p {
+    grid-column: 1 / -1;
   }
   .head > .tools {
     gap: var(--space-2);
@@ -385,6 +405,10 @@
   }
   .row > button:first-of-type {
     flex: 1 1 auto;
+  }
+  /* With Cancel alone beside it both keep to one row: its words take a second line first. */
+  .row > button:first-of-type:has(+ .cancel) {
+    flex-basis: min-content;
   }
   /* A link among them is one of two ways to do the same (WhatsApp, or an email): each takes
      half the row, and a button before them a row of its own. */

@@ -24,6 +24,7 @@ import { SidePanel } from "../../../side-panel";
 import { useTRPC } from "../../../trpc";
 import { useCompanyZone } from "../../../use-company-zone";
 import type { useAsked } from "../../../use-url-filters";
+import { useNarrow } from "../../../use-wide";
 import { uuidv7 } from "../../../uuidv7";
 import { WriteButton } from "../../../write-button";
 import {
@@ -206,6 +207,8 @@ export function PaymentForm({
       },
     }),
   );
+  // The way back over the title has the number there.
+  const narrow = useNarrow();
   // What is sent is read from the same words, so the button never names another amount.
   const typed = cents(paid);
   return (
@@ -214,7 +217,7 @@ export function PaymentForm({
       sub={
         <Parts
           of={[
-            s.invoiceNo(invoice.number ?? 0),
+            narrow ? null : s.invoiceNo(invoice.number ?? 0),
             invoice.customer.name,
             s.stillOwed(f.money(invoice.owedCents, invoice.currency)),
           ]}
@@ -416,13 +419,14 @@ export function SendForm({
       },
     }),
   );
+  const narrow = useNarrow();
   return (
     <SidePanel
       title={s.send}
       sub={
         <Parts
           of={[
-            s.invoiceNo(invoice.number ?? 0),
+            narrow ? null : s.invoiceNo(invoice.number ?? 0),
             invoice.customer.name,
             invoice.dueOn === null
               ? f.money(invoice.owedCents, invoice.currency)
@@ -463,7 +467,7 @@ export function SendForm({
         </Field>
         <h3 className="body-strong">{s.sendHeading}</h3>
         {invoice.sends.length === 0 ? (
-          <p className="secondary">{s.noSends}</p>
+          <p className={`secondary ${controls.caption}`}>{s.noSends}</p>
         ) : (
           <Sends invoice={invoice} />
         )}

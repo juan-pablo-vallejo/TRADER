@@ -9,6 +9,7 @@
 .nothing,
 .comesTo {
   color: var(--ink-secondary);
+  font-weight: 400;
 }
 @media (width < 1024px) {
   @container (min-width: 700px) {
@@ -18,16 +19,24 @@
     }
   }
 }
-/* A card's lines, the same on every one: the customer, the job, its two days, then what is
-   owed with the status. A draft's amount has its own word, and not the column's. */
+/* A narrow row: whose it is and what for in the page's ink, the day it is due quiet under
+   them with Not sent at that line's end, and at the row's end the amount over what it is. A
+   draft's amount stays grey. */
 @container (max-width: 699px) {
-  .list td[data-key="customer"],
-  .list td[data-key="job"] {
-    flex: 0 0 100%;
+  .list td:is([data-key="customer"], [data-key="job"]) {
+    color: var(--ink);
   }
-  .list td[data-key="balance"]:has(.comesTo)::before {
-    content: none;
-  }
+}
+.dueLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.what {
+  display: block;
+  color: var(--ink-secondary);
+  font-weight: 400;
 }
 
 /* Marks side by side, wrapping where there is no room: a status and its Not sent. */

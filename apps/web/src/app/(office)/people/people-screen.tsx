@@ -9,7 +9,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import controls from "../../controls.module.css";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { looksLikeSignInPhone, signInPhone } from "../../format";
 import { Field, focusFirstRefused } from "../../field";
 import { Note } from "../../note";
@@ -49,7 +49,10 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
   const panel = usePanel(PERSON_PANEL);
   const opened = list.data?.find((row) => row.id === panel.values.person);
   const wide = useWide();
-  const failed = blocking([list]) !== undefined;
+  const failed = useBlocking([list]);
+  const unread = failed && (
+    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
+  );
   return (
     <>
       <PageHeader
@@ -68,17 +71,13 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
         action={{
           label: t.addPerson,
           opens: "invite",
-          held: failed,
+          held: failed !== undefined,
           onOpen: () => asked.show(),
         }}
       />
       <RefreshFailed reads={[list]} />
-      {failed ? (
-        <Failure
-          error={list.error}
-          signInHref={signInHref}
-          onRetry={() => void list.refetch()}
-        />
+      {failed?.refused === true ? (
+        unread
       ) : (
         <>
           {asked.open && list.data !== undefined && (
@@ -99,6 +98,7 @@ export function PeopleScreen({ signInHref }: { signInHref: string }) {
           )}
           <PeopleTable
             loading={list.isPending}
+            failed={unread}
             rows={list.data ?? []}
             current={wide ? opened?.id : undefined}
             onOpen={(id) => panel.show({ person: id })}
@@ -225,7 +225,7 @@ function InviteForm({
   };
   return (
     <form id={formId} aria-label={t.addPerson} ref={formRef} noValidate onSubmit={submit}>
-      <p className="body">{t.inviteCodeHint}</p>
+      <p className={`body ${styles.how}`}>{t.inviteCodeHint}</p>
       <div className={styles.inviteGrid}>
         <Field
           id="invite-phone"
@@ -306,12 +306,15 @@ function InviteForm({
 
 function PeopleTable({
   loading,
+  failed,
   rows,
   current,
   onOpen,
   empty,
 }: {
   loading: boolean;
+  // What says that they could not be read.
+  failed: React.ReactNode;
   rows: Rows;
   // The person open beside the list.
   current: string | undefined;
@@ -379,6 +382,7 @@ function PeopleTable({
       caption={t.people}
       columns={columns}
       loading={loading}
+      failed={failed}
       rows={rows}
       rowKey={(row) => row.id}
       current={current}

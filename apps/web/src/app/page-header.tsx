@@ -82,6 +82,8 @@ export function PageHeader({
   facts,
   factPending,
   factOnTitle,
+  factsNarrow,
+  factsSmall,
   focusTitle,
   action,
   actions,
@@ -116,6 +118,12 @@ export function PageHeader({
   factPending?: boolean | number;
   // Its one figure is short, and so is the title: they share a line in a narrow window too.
   factOnTitle?: boolean;
+  // The figures stand on the band in a narrow window alone: from 768 px up the page has them
+  // beside what they are of (an invoice's).
+  factsNarrow?: boolean;
+  // They are amounts and days, long ones: a step smaller in a narrow window, where three
+  // then share a line.
+  factsSmall?: boolean;
   // The page changed under the person (a wrong address): the focus starts at its title.
   focusTitle?: boolean;
   // It stands from the first frame: pressed before the list is read, its form opens as soon
@@ -172,7 +180,7 @@ export function PageHeader({
             {beside !== undefined && <div className={controls.beside}>{beside}</div>}
             {(shown.length > 0 || held > 0) && (
               <div
-                className={`${controls.facts} ${factOnTitle === true ? controls.onTitle : ""}`}
+                className={`${controls.facts} ${factOnTitle === true ? controls.onTitle : ""} ${factsNarrow === true ? controls.narrowFacts : ""} ${factsSmall === true ? controls.smallFacts : ""}`}
               >
                 {shown.map((one, i) => (
                   <p

@@ -1,6 +1,7 @@
 /* One invoice: the page as the customer reads it, and where it stands. From 1,200 px the
    second is a column beside the first; under that it is a card over it, and its steps stand
-   side by side from 768 px. The markup is one, in one order, at every width. */
+   side by side from 768 px. Under 768 px what can be done next is in the bar at the window's
+   foot (foot-bar.tsx), and the page is its parts, the lines first (page-parts.tsx). */
 /* At no weight, so a note's and a question's own room stand over it. */
 :where(.invoice) :is(p, h3, ul, ol) {
   margin: 0;
@@ -125,7 +126,7 @@
 .payments .ink {
   color: var(--ink);
 }
-.steps h3 ~ button {
+.steps [data-foot-home] button {
   margin-top: var(--space-3);
 }
 /* Each send on a line of its own. */
@@ -239,6 +240,12 @@
   --to: 0px;
 }
 @container (max-width: 699px) {
+  .page .sold > tbody {
+    overflow: visible;
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
   .page .sold tbody tr {
     padding: var(--space-3) 0;
     margin: 0;
@@ -248,6 +255,10 @@
     border-radius: 0;
     box-shadow: none;
   }
+}
+/* The lines' own name and how many they are: only where they begin the page. */
+.linesName {
+  display: none;
 }
 /* What they come to, under the column of the amounts. */
 .totals {
@@ -306,7 +317,8 @@
 .draftActs > [role="group"] {
   flex: 0 0 100%;
 }
-.draft > :is(p, [role="status"]) {
+.unsaved,
+.noLines {
   color: var(--ink-secondary);
 }
 .strong {
@@ -422,10 +434,10 @@
 .more {
   margin-top: var(--space-6);
 }
-.more h2 {
+.jobHours > h2 {
   margin: 0 0 var(--space-1);
 }
-.more h2:focus {
+.jobHours > h2:focus {
   outline: none;
 }
 .quiet,
@@ -493,7 +505,7 @@
 }
 .payFields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 var(--space-4);
 }
 .money {
@@ -501,10 +513,229 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (min-width: 768px) {
-  .payFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (width < 768px) {
+  /* The page is its parts, each a card on the page's ground: the lines first, whose it is
+     last. */
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding: 0;
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
   }
+  .line,
+  .soldCard,
+  .sums,
+  .whoseCard {
+    padding: var(--inside);
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--lift);
+  }
+  .whoseCard {
+    order: 1;
+  }
+  .whoseCard > .whose {
+    margin-bottom: 0;
+  }
+  /* The band has the page's title. */
+  .titled > :global(.title) {
+    display: none;
+  }
+  .linesName {
+    display: block;
+    margin: 0 0 var(--space-2);
+  }
+  .linesName > span {
+    margin-left: var(--space-1);
+    color: var(--ink-secondary);
+  }
+  .table {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .line {
+    border-bottom: 0;
+  }
+  .add {
+    margin-bottom: calc(-1 * var(--space-2));
+  }
+  .totals {
+    max-width: none;
+    margin: 0;
+  }
+  .totals > .grand {
+    margin: 0;
+    padding: var(--space-1) 0;
+    border-top: 0;
+    font-size: var(--text);
+    line-height: var(--text-line);
+  }
+  .totals + div {
+    margin: var(--space-3) 0 0;
+  }
+  /* The lines sold and what they come to are one card. */
+  .page .sold tbody tr:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .soldCard > .totals {
+    padding-top: var(--space-2);
+    border-top: var(--hairline) solid var(--border);
+  }
+  /* What is owed and its day are on the band. */
+  .card > .owed {
+    display: none;
+  }
+  .steps > li:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  /* The draft's card is the bar: what is said of the draft with the total at its right, a
+     refusal under them, then the two buttons. */
+  .draft {
+    display: block;
+    margin: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .draft > h2 {
+    display: none;
+  }
+  .owed.total {
+    order: -1;
+    flex: 1 0 auto;
+  }
+  .total > p {
+    justify-content: space-between;
+    margin: 0;
+  }
+  /* A refusal is close under it: the bar keeps under a third of the narrowest window. */
+  .owed.total:has(~ [role="status"] [role="alert"]) {
+    margin-bottom: calc(-1 * var(--space-1));
+  }
+  .total .figure {
+    font-size: var(--text-row-name);
+    line-height: var(--text-row-name-line);
+  }
+  .total ~ [role="status"] {
+    order: -2;
+    flex: 999 1 calc(2.5 * var(--target));
+  }
+  .total ~ [role="status"] > p {
+    margin: 0;
+  }
+  /* Nothing said: the line is there to say it, and takes no room. */
+  .total ~ [role="status"]:not(:has(p)) {
+    position: absolute;
+  }
+  /* A refusal has a line of its own, and stands for what else is said of the draft. */
+  .total ~ [role="status"]:has([role="alert"]) {
+    order: 0;
+    flex-basis: 100%;
+  }
+  .total ~ :is(.unsaved, .noLines):has(~ [role="status"] [role="alert"]) {
+    display: none;
+  }
+  .total ~ .draftActs {
+    order: 1;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .total ~ .draftActs button {
+    flex: 1 1 auto;
+    width: auto;
+    min-height: var(--primary-size);
+    border-radius: var(--radius-primary);
+  }
+  /* While Issue asks, Save has nothing to save; while the stored draft waits to be loaded,
+     Issue cannot be pressed: the bar keeps to two buttons. */
+  .total ~ .draftActs > [role="group"] ~ button,
+  .total ~ .draftActs:has(~ .stale) > button:disabled {
+    display: none;
+  }
+  .total ~ .stale {
+    order: 2;
+  }
+  .stale > button {
+    width: 100%;
+  }
+  .line :is(.quantity, .price) > p {
+    margin-top: var(--space-1);
+  }
+  /* A line sold: what it is, and its three figures side by side under it, each under its own
+     name, the amounts at the right over what they come to. */
+  .sheet.page .sold tbody tr[data-row] {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-1) var(--space-4);
+  }
+  .page .sold td:is([data-key="quantity"], [data-key="price"], [data-key="amount"]) {
+    grid-column: auto;
+    color: var(--ink);
+  }
+  .page .sold td[data-key="amount"] {
+    text-align: right;
+  }
+  .page .sold td[data-key="amount"] > * {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .page .sold td:not(:first-child)::before {
+    display: block;
+    color: var(--ink-secondary);
+    white-space: normal;
+  }
+  /* Its end, or why it has none, clear of the PDF over it where the two do not share a
+     line. */
+  .acts {
+    row-gap: var(--space-2);
+  }
+  .why {
+    flex-basis: 100%;
+  }
+  /* A day's hours under its name, the button beside the two; where they are billed, under
+     them. */
+  .days li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 var(--space-3);
+  }
+  .days li > div {
+    display: contents;
+  }
+  .days li > div > p {
+    grid-area: 1 / 1;
+  }
+  .days li > span {
+    grid-area: 2 / 1;
+    color: var(--ink-secondary);
+    font-size: var(--text-small);
+    line-height: var(--text-small-line);
+  }
+  .days li > div > div {
+    grid-area: 3 / 1;
+  }
+  .days li > button {
+    grid-area: 1 / 2 / span 3;
+  }
+  /* The amount and its day on one line where the day is whole beside it; what is longer has a
+     line to itself. */
+  .payFields {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(calc(3 * var(--target)), calc(50% - var(--space-2))), 1fr)
+    );
+  }
+  .payFields > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 768px) {
   .sheet {
     padding: var(--space-8) var(--page-inside);
   }
@@ -665,16 +896,16 @@
   .draft {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .draft > * {
+  .draft > [data-foot-home] > * > * {
     grid-column: 1;
   }
-  .draft > .draftActs {
+  .draft [data-foot-home] .draftActs {
     grid-column: 2;
     grid-row: 1 / span 5;
     align-self: center;
     margin: 0;
   }
-  .draft:has(> .draftActs > [role="group"]) > * {
+  .draft > [data-foot-home] > :has(> .draftActs > [role="group"]) > * {
     grid-column: 1 / -1;
     grid-row: auto;
   }

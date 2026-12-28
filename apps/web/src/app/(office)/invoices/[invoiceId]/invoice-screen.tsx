@@ -27,7 +27,7 @@ export function InvoiceScreen({
   invoiceId: string;
   signInHref: string;
 }) {
-  const { t } = useStrings();
+  const { t, f } = useStrings();
   const s = t.invoices;
   const [said, setSaid] = useState<string | null>(null);
   // Once an act changes the page into another view (issued, voided), the control that did
@@ -69,6 +69,23 @@ export function InvoiceScreen({
     );
   }
   const invoice = read.data;
+  // In a narrow window what is owed and its day are on the band, in view as the page opens;
+  // from 768 px up they begin the card of its steps (issued.tsx).
+  const facts =
+    invoice.state !== "issued"
+      ? undefined
+      : [
+          { label: s.owed, value: f.money(invoice.owedCents, invoice.currency) },
+          ...(invoice.dueOn === null
+            ? []
+            : [
+                {
+                  label: invoice.status === "overdue" ? s.status.overdue : s.due,
+                  value: f.day(invoice.dueOn),
+                  words: true,
+                },
+              ]),
+        ];
   return (
     <Said.Provider value={setSaid}>
       <title>{`${
@@ -92,6 +109,9 @@ export function InvoiceScreen({
             ]}
           />
         }
+        facts={facts}
+        factsNarrow
+        factsSmall
       />
       <RefreshFailed reads={[read]} />
       <div ref={saidAt} tabIndex={-1} className={styles.said}>

@@ -1121,8 +1121,13 @@ function AccessFoot({
       </div>
     );
   return (
-    <PanelFoot onCancel={null} note={told} end={active ? access.button : undefined}>
-      {active ? out : access.button}
+    <PanelFoot
+      onCancel={null}
+      note={told}
+      start={active && signsOut ? out : undefined}
+      end={active ? access.button : undefined}
+    >
+      {!active && access.button}
     </PanelFoot>
   );
 }

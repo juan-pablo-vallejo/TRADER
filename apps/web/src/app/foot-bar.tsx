@@ -11,6 +11,10 @@
 // button (a total, a note, a refusal, a question with its own buttons) takes a line over or
 // under them, in the order written (foot-bar.module.css). A form's button in it names its
 // form (`form`): the bar is not inside it.
+//
+// Two parts of one page may each have a button for it (an invoice's steps): both are carried
+// to the one bar and stand in it as if written together, the one that is `first` before the
+// other, for the eye and for the keyboard.
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import styles from "./foot-bar.module.css";
@@ -21,7 +25,13 @@ const PLACE_ID = "office-foot";
 // Where the bar stands, once, at the end of the office's main part ((office)/layout.tsx).
 export const FootPlace = () => <div id={PLACE_ID} className={styles.place} data-foot />;
 
-export function FootBar({ children }: { children: ReactNode }) {
+export function FootBar({
+  first = false,
+  children,
+}: {
+  first?: boolean;
+  children: ReactNode;
+}) {
   const home = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -35,7 +45,8 @@ export function FootBar({ children }: { children: ReactNode }) {
     const carry = (to: HTMLElement) => {
       if (bar.parentElement === to) return;
       const active = document.activeElement;
-      to.append(bar);
+      if (first) to.prepend(bar);
+      else to.append(bar);
       if (active instanceof HTMLElement && bar.contains(active))
         active.focus({ preventScroll: true });
     };
@@ -53,14 +64,15 @@ export function FootBar({ children }: { children: ReactNode }) {
     return () => {
       lift();
       sized.disconnect();
-      root.style.removeProperty("--bar-now");
       // Back in its own place, for React to take off the page.
       carry(own);
+      if (place.childElementCount === 0) root.style.removeProperty("--bar-now");
+      else measure();
     };
-  }, []);
+  }, [first]);
   return (
     <div ref={home} className={styles.home} data-foot-home>
-      <div ref={held} className={styles.held}>
+      <div ref={held} className={`${styles.held} ${first ? styles.first : ""}`.trim()}>
         {children}
       </div>
     </div>

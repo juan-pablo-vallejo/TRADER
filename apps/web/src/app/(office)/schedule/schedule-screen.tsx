@@ -22,11 +22,18 @@
 import { addDays, mondayOf } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import controls from "../../controls.module.css";
 import { useCovered } from "../../data-table";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { FootBar } from "../../foot-bar";
 import { PageHeader } from "../../page-header";
 import { useStrings } from "../../i18n";
@@ -39,7 +46,7 @@ import { useDaysInPlace } from "../../use-days-in-place";
 import { useFreshRows } from "../../use-fresh-rows";
 import { useHeldRows, useWait, WAIT_MS } from "../../use-wait";
 import { useAsked, usePanel, useUrlFilters } from "../../use-url-filters";
-import { useWide } from "../../use-wide";
+import { useNarrow, useWide } from "../../use-wide";
 import { WeekSteps } from "../week-steps";
 import { CopyWeek } from "./copy-dialog";
 import styles from "./schedule.module.css";
@@ -48,6 +55,7 @@ import {
   byJobsite,
   dayText,
   hoursOf,
+  inDay,
   nowIn,
   peopleOn,
   refusalText,
@@ -85,7 +93,8 @@ type Editing = { shift: WeekShift; again?: Again };
 const NAMED = 2;
 
 // A name with the flag of a job that has no location, which the clock cannot find: the flag
-// stays with the name's last word, and is said.
+// stays with the name's last word, and is said. On a phone, which has no line over the week
+// that names such jobs, the words stand there instead (Nowhere).
 function Flagged({ name, flag }: { name: string; flag: boolean }) {
   const { t } = useStrings();
   if (!flag) return name;
@@ -100,6 +109,15 @@ function Flagged({ name, flag }: { name: string; flag: boolean }) {
         </span>
       </span>
     </>
+  );
+}
+
+function Nowhere() {
+  const { t } = useStrings();
+  return (
+    <span className={styles.nowhereWord}>
+      <StatusBadge tone="attention" label={t.noLocation} />
+    </span>
   );
 }
 
@@ -149,6 +167,7 @@ function ShiftCard({
         {`, ${view === "employee" ? shift.worker.name : shift.job.name}, ${f.weekDay(shift.workDate)}`}
       </span>
       {shift.locked && <StatusBadge tone="active" label={s.locked} />}
+      {view === "employee" && !shift.job.located && <Nowhere />}
       {/* By person, the row's head says it. With no tint, whose room a card of the narrowest
           week does not have. */}
       {view === "jobsite" && !shift.worker.active && (
@@ -169,6 +188,15 @@ const Plus = () => (
 
 // How many placeholder rows stand for a first load.
 const PLACES = 6;
+
+// Whether the page is still as the server drew it, for a window of a width it did not know.
+const never = () => () => undefined;
+const useServed = () =>
+  useSyncExternalStore(
+    never,
+    () => false,
+    () => true,
+  );
 
 function Grid({
   days: week,
@@ -204,6 +232,24 @@ function Grid({
 }) {
   const { t, f } = useStrings();
   const s = t.schedule;
+  // A phone reads the chosen day in two cards: who has a shift, then who has none. Its rows
+  // stand in that order for the keyboard too; as the server drew them, by the styles alone.
+  const narrow = useNarrow();
+  const served = useServed();
+  const { on, off } =
+    awaits === undefined ? inDay(rows ?? [], selected) : { on: rows ?? [], off: [] };
+  const idle = off.length > 0 && (narrow || served) && (
+    <tr
+      key="idle"
+      role="row"
+      className={styles.idle}
+      data-starts={on.length === 0 ? "" : undefined}
+    >
+      <td role="cell" colSpan={1 + week.length} className="secondary">
+        {s.noShiftThisDay}
+      </td>
+    </tr>
+  );
   // A shift the person just added, or brought back by Undo, fades in; another week's shifts
   // come in all together (use-wait.ts).
   const grid = useRef<HTMLTableElement>(null);
@@ -233,21 +279,24 @@ function Grid({
     <table
       ref={grid}
       className={styles.grid}
+      // Written out, as a list's are: a phone's rows are drawn as no table's.
+      role="table"
       data-keys
       data-unsettled={settled ? undefined : ""}
       aria-busy={(!first && awaits !== undefined) || undefined}
       // Names over no rows are nothing to read yet: one word says so (ScheduleScreen).
       aria-hidden={first || undefined}
     >
-      <thead>
-        <tr>
-          <th scope="col" className="label">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader" className="label">
             {view === "employee" ? s.person : s.jobsite}
           </th>
           {days.map((day) => (
             <th
               key={day}
               scope="col"
+              role="columnheader"
               className="label"
               {...dayCell(day)}
               // A grid's column is "Mon 16": the range above says the month.
@@ -259,10 +308,14 @@ function Grid({
           ))}
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {first &&
           Array.from({ length: PLACES }, (_, i) => (
-            <tr key={i}>
+            <tr
+              key={i}
+              data-starts={i === 0 ? "" : undefined}
+              data-ends={i === PLACES - 1 ? "" : undefined}
+            >
               <th scope="row">{bar}</th>
               {days.map((day) => (
                 <td key={day} {...dayCell(day)}>
@@ -271,10 +324,23 @@ function Grid({
               ))}
             </tr>
           ))}
-        {rows?.map((row) => (
-          <tr key={row.id} data-row={row.id}>
-            <th scope="row" className="body-strong">
-              <Flagged name={row.name} flag={row.located === false} />
+        {!narrow && idle}
+        {(narrow ? [...on, ...off] : (rows ?? [])).flatMap((row) => [
+          narrow && row === off[0] && idle,
+          <tr
+            key={row.id}
+            role="row"
+            data-row={row.id}
+            // Where its card begins and ends on a phone, and whether it is the second one.
+            data-starts={row === on[0] || row === off[0] ? "" : undefined}
+            data-ends={row === on.at(-1) || row === off.at(-1) ? "" : undefined}
+            data-off={off.includes(row) ? "" : undefined}
+          >
+            <th scope="row" role="rowheader" className="body-strong">
+              <span>
+                <Flagged name={row.name} flag={row.located === false} />
+              </span>
+              {row.located === false && <Nowhere />}
               {/* No add on a deactivated person's or an admin's row: the badge says why. */}
               {view === "employee" && row.active === false && (
                 <span className={styles.off}>
@@ -290,12 +356,12 @@ function Grid({
               const shifts = row.days.get(day) ?? [];
               if (awaits !== undefined)
                 return (
-                  <td key={day} {...dayCell(day)}>
+                  <td key={day} role="cell" {...dayCell(day)}>
                     {bar}
                   </td>
                 );
               return (
-                <td key={day} {...dayCell(day)}>
+                <td key={day} role="cell" {...dayCell(day)}>
                   <div className={styles.cell}>
                     {shifts.length > 0 && (
                       <div className={styles.cards}>
@@ -330,8 +396,8 @@ function Grid({
                 </td>
               );
             })}
-          </tr>
-        ))}
+          </tr>,
+        ])}
       </tbody>
     </table>
   );
@@ -589,10 +655,11 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
 
   // Another week's shifts are on their way: nothing opens or adds, from the header either.
   const stale = week.isPlaceholderData;
-  const first = listed.isPending || jobs.isPending || week.isPending;
   // A refresh that fails keeps the rows (and an open drawer) under one line; only a read
   // with nothing to show, or a refused session, replaces the screen.
-  const failed = blocking([listed, jobs, week]);
+  const failed = useBlocking([listed, jobs, week]);
+  const first =
+    failed === undefined && (listed.isPending || jobs.isPending || week.isPending);
   const unread =
     !first &&
     (failed !== undefined ||
@@ -673,11 +740,90 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   const started = drawn?.shifts.find(
     (shift) => shift.id === editing?.shift.id && shift.locked,
   );
+  // How many shifts a day holds, and the week; not known while they are on their way.
+  const known = drawn !== undefined && !stale;
+  const onDay = (day: string) =>
+    known ? rows.reduce((n, row) => n + (row.days.get(day)?.length ?? 0), 0) : null;
+  const inWeek = known ? days.reduce((n, day) => n + (onDay(day) ?? 0), 0) : null;
   // One red button in view: a shift's Save, beside its week, has it.
   const wide = useWide();
   const saves =
     wide && editing !== undefined && !editing.shift.locked && started === undefined;
 
+  const copy = (
+    <button
+      key="copy"
+      type="button"
+      className={`${controls.secondary} ${styles.copy}`}
+      data-opens="copy"
+      disabled={stale}
+      onClick={() => copying.show()}
+    >
+      {s.copyLastWeek}
+    </button>
+  );
+  const choices = (
+    <Fragment key="choices">
+      {/* The pressed pair every filter group is (controls.module.css, .presets). */}
+      <div
+        className={`${controls.presets} ${styles.view}`}
+        role="group"
+        aria-label={s.view}
+      >
+        {(["employee", "jobsite"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className={controls.secondary}
+            data-word={v === "employee" ? s.byPerson : s.byJobsite}
+            aria-pressed={view === v}
+            onClick={() => setFilters({ view: v })}
+          >
+            {v === "employee" ? s.byPerson : s.byJobsite}
+          </button>
+        ))}
+      </div>
+      <select
+        id="schedule-only"
+        className={`${controls.select} ${styles.only}`}
+        aria-label={s.showPerson}
+        value={person}
+        onChange={(e) => setFilters({ who: e.target.value })}
+      >
+        <option value="">{s.everyone}</option>
+        {everyone.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.name}
+          </option>
+        ))}
+      </select>
+      {/* The week's jobs that the clock cannot find. Its room is kept in a week that has
+          none, and while one is on its way: nothing in the strip or under it moves. */}
+      <p className={styles.nowhere}>
+        {nowhere.length > 0 && (
+          <>
+            <ToneIcon tone="attention" size={16} />
+            <span>
+              {t.noLocation}:{" "}
+              {nowhere.slice(0, NAMED).map((job, i) => (
+                <Fragment key={job.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/jobs/${job.id}`}>{job.name}</Link>
+                </Fragment>
+              ))}
+              {nowhere.length > NAMED && (
+                <>
+                  {" · "}
+                  <Link href="/jobs">{t.todayScreen.more(nowhere.length - NAMED)}</Link>
+                </>
+              )}
+            </span>
+          </>
+        )}
+      </p>
+    </Fragment>
+  );
+  const narrow = useNarrow();
   const header = (
     <PageHeader
       title={s.title}
@@ -702,74 +848,12 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
           aria-hidden={unread || undefined}
           inert={unread}
         >
-          {/* The pressed pair every filter group is (controls.module.css, .presets). */}
-          <div
-            className={`${controls.presets} ${styles.view}`}
-            role="group"
-            aria-label={s.view}
-          >
-            {(["employee", "jobsite"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className={controls.secondary}
-                data-word={v === "employee" ? s.byPerson : s.byJobsite}
-                aria-pressed={view === v}
-                onClick={() => setFilters({ view: v })}
-              >
-                {v === "employee" ? s.byPerson : s.byJobsite}
-              </button>
-            ))}
-          </div>
-          <select
-            id="schedule-only"
-            className={`${controls.select} ${styles.only}`}
-            aria-label={s.showPerson}
-            value={person}
-            onChange={(e) => setFilters({ who: e.target.value })}
-          >
-            <option value="">{s.everyone}</option>
-            {everyone.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-          {/* The week's jobs that the clock cannot find. Its room is kept in a week that has
-              none, and while one is on its way: nothing in the strip or under it moves. */}
-          <p className={styles.nowhere}>
-            {nowhere.length > 0 && (
-              <>
-                <ToneIcon tone="attention" size={16} />
-                <span>
-                  {t.noLocation}:{" "}
-                  {nowhere.slice(0, NAMED).map((job, i) => (
-                    <Fragment key={job.id}>
-                      {i > 0 && ", "}
-                      <Link href={`/jobs/${job.id}`}>{job.name}</Link>
-                    </Fragment>
-                  ))}
-                  {nowhere.length > NAMED && (
-                    <>
-                      {" · "}
-                      <Link href="/jobs">
-                        {t.todayScreen.more(nowhere.length - NAMED)}
-                      </Link>
-                    </>
-                  )}
-                </span>
-              </>
-            )}
+          {/* A phone has the week in a line, and Copy last week at its end, over the choices.
+              While the count is on its way it keeps its room, unseen. */}
+          <p className={`${styles.inWeek} ${inWeek === null ? controls.held : ""}`}>
+            {s.inWeek(inWeek ?? named.length)}
           </p>
-          <button
-            type="button"
-            className={`${controls.secondary} ${styles.copy}`}
-            data-opens="copy"
-            disabled={stale}
-            onClick={() => copying.show()}
-          >
-            {s.copyLastWeek}
-          </button>
+          {narrow ? [copy, choices] : [choices, copy]}
           <FootBar>
             <button
               type="button"
@@ -788,11 +872,6 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
   );
   // Today's column, by the company's clock.
   const todayDay = nowIn(week.data?.timezone ?? zone, new Date(instant.at)).day;
-  // How many shifts a day holds; not known while they are on their way.
-  const onDay = (day: string) =>
-    drawn === undefined || stale
-      ? null
-      : rows.reduce((n, row) => n + (row.days.get(day)?.length ?? 0), 0);
   const chosenDay = onDay(selected);
   // Where a column shows one day at a time: the week's days, each with how many shifts it
   // holds, and over the rows the one chosen. It needs the address alone, so it is drawn while
@@ -807,7 +886,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
             <button
               key={day}
               type="button"
-              className={`${styles.dayTab} ${controls.pressed}`}
+              className={`${styles.dayTab} ${controls.press} ${controls.pressed}`}
               aria-pressed={day === selected}
               onClick={() => setFilters({ day })}
             >
@@ -840,7 +919,7 @@ export function ScheduleScreen({ signInHref }: { signInHref: string }) {
         <Failure
           error={failed?.error}
           signInHref={signInHref}
-          onRetry={() => void failed?.refetch()}
+          onRetry={() => failed?.again()}
         />
       </>
     );

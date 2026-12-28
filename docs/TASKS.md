@@ -223,26 +223,6 @@ here until the Markdown commit that finishes its batch, after it is seen working
   craft. The lowest score counts, and each is 9 or more; after three rounds under 9 it comes
   to the owner.
 
-10. The worker's office, and the office on a phone: the work first, rows in one list, the
-    main button in a bar at the foot; a total for each whole week; a worker's number and
-    email as facts, not greyed boxes.
-11. Public pages, sign-in, menus and the pages that say no: the new measures, one way on
-    from each, the homepage's headline 48 px and its four colours together; Privacy and
-    Terms keep every word; the language before signing in, and a message to the office from
-    someone not added; headings in the person's menu and in search.
-12. The phone's foundations: the navy band with its figures and the age of its answer, rows
-    of 64 pt in one card, the open tab's icon filled, the flag, "Sent" as an outline, and
-    "Checking…" until the first check has answered.
-13. The phone's sheets, foot and motion: no handle and no pull-down, a head and a foot that
-    stay, an X, a shade that does not move; typed text asked about. The main button always in
-    view, at the largest text too but for Schedule, Crew and the pages that ask for a
-    permission. In "Clock out?", Keep working comes first.
-14. The worker's phone: today's entries under the job, each with its state, with failure
-    tests; a total for each whole week; tomorrow's job; WhatsApp to the office in a job's
-    sheet; the language before signing in.
-15. The admin's phone: figures in the band and one card of rows on Today, Schedule, Crew and
-    Invoices; a row on Today opens the person. Then one build, after which Apple's review
-    text and Google's video are the owner's to redo.
 16. Everything together: the states no picture shows, every suite, the whole sweep, the
     recordings, VoiceOver and TalkBack, the walk's words, the Figma file.
 

@@ -2617,6 +2617,347 @@ test("Schedule: at 768 and 390 the week is seven days in one row, each with how 
   }
 });
 
+test("Schedule's band on a phone keeps one height while its week comes and with every week, at 360 and 390 px in both languages", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const band = page.locator("main [data-navy]");
+  const steps = band.getByRole("group");
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [360, 390]) {
+      await resized(page, width, 844);
+      const seen: [string, number][] = [];
+      const look = async (what: string) =>
+        seen.push([what, (await band.boundingBox())!.height]);
+      for (const query of [
+        "",
+        "?week=2025-12-29",
+        "?week=2026-09-28",
+        "?week=2020-01-06",
+      ]) {
+        await page.goto(`/schedule${query}`, { waitUntil: "commit" });
+        await expect(steps).toBeVisible();
+        await look(`${query}, first`);
+        await page.waitForLoadState("networkidle");
+        await look(query);
+        // The dates lie over neither arrow.
+        const dates = (await steps.locator("p > span").boundingBox())!;
+        const [before, after] = [
+          (await steps.getByRole("button").nth(0).boundingBox())!,
+          (await steps.getByRole("button").nth(1).boundingBox())!,
+        ];
+        expect(dates.x, query).toBeGreaterThanOrEqual(before.x + before.width);
+        expect(dates.x + dates.width, query).toBeLessThanOrEqual(after.x);
+        // This week is pressed on its own week alone.
+        await expect(steps.locator('[aria-pressed="true"]')).toHaveCount(
+          query === "" ? 1 : 0,
+        );
+      }
+      const letGo = await holdReads(page, "shift.week");
+      // The week before is read ahead; the next one is waited for.
+      await steps.getByRole("button").nth(1).click();
+      await expect(page.locator("main table")).toHaveAttribute("aria-busy", "true");
+      await look("a week on, awaited");
+      const under = page.getByRole("main").getByRole("heading", { level: 2 });
+      const stood = (await under.boundingBox())!.y;
+      await letGo(0);
+      await expect(page.locator("main table")).not.toHaveAttribute("aria-busy", "true");
+      await look("a week on");
+      expect((await under.boundingBox())!.y, "what stands under the strip").toBe(stood);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      const tall = seen[0]![1];
+      expect([lang, width, seen]).toEqual([
+        lang,
+        width,
+        seen.map(([what]) => [what, tall]),
+      ]);
+    }
+  }
+  await inLanguage(page, "en");
+});
+
+// A phone's day, as it is seen: its rows from the top, who has a shift and who has none.
+const phoneDay = (page: Page) =>
+  page
+    .getByRole("main")
+    .locator("table")
+    .evaluate((table) => {
+      const top = (el: Element) => el.getBoundingClientRect().top;
+      const rows = [...table.querySelectorAll("tbody tr")]
+        .filter((tr) => tr.checkVisibility())
+        .sort((a, b) => top(a) - top(b));
+      const written = [...table.querySelectorAll("tbody tr")];
+      return {
+        rows: rows.map((tr) =>
+          tr.hasAttribute("data-row")
+            ? [...tr.querySelectorAll("[data-shift]")].filter((c) => c.checkVisibility())
+                .length
+            : tr.textContent,
+        ),
+        // Read and reached in the order they are seen.
+        asWritten: rows.every((tr, i) => tr === written[i]),
+      };
+    });
+
+test("Schedule on a phone: each day of the strip says what stands under it, who has a shift comes before who has none, and Undo brings a removed one back into both", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const cards = main.locator("[data-shift]").filter({ visible: true });
+  for (const [lang, width, rowsOf, none, day] of [
+    ["en", 390, [7], "No shift this day", "Day"],
+    ["es", 390, [7], "Sin turno este día", "Día"],
+    ["en", 320, [4, 3], "No shift this day", "Day"],
+    ["es", 320, [4, 3], "Sin turno este día", "Día"],
+  ] as const) {
+    await inLanguage(page, lang);
+    await resized(page, width, 844);
+    const tabs = main.getByRole("group", { name: day, exact: true }).getByRole("button");
+    for (const view of ["", "?view=jobsite"]) {
+      const at = `${lang} at ${width} ${view}`;
+      await page.goto(`/schedule${view}`);
+      await page.waitForLoadState("networkidle");
+      const boxes = await tabs.evaluateAll((all) =>
+        all.map((b) => {
+          const { x, y, width, height } = b.getBoundingClientRect();
+          return { x, y: Math.round(y), width, height };
+        }),
+      );
+      const rows = [...new Set(boxes.map((b) => b.y))];
+      expect(
+        rows.map((y) => boxes.filter((b) => b.y === y).length),
+        at,
+      ).toEqual(rowsOf);
+      for (const [i, box] of boxes.entries()) {
+        expect(Math.min(box.width, box.height), at).toBeGreaterThanOrEqual(47.9);
+        const next = boxes[i + 1];
+        if (next?.y === box.y)
+          expect(next.x, at).toBeGreaterThanOrEqual(box.x + box.width);
+      }
+      let all = 0;
+      for (const tab of await tabs.all()) {
+        await tab.click();
+        await expect(tab).toHaveAttribute("aria-pressed", "true");
+        const n = await cards.count();
+        all += n;
+        await expect(tab).toHaveAccessibleName(new RegExp(`, ${n} (shift|turno)s?$`));
+        await expect(main.getByRole("heading", { level: 2 })).toHaveText(
+          new RegExp(` ${n} (shift|turno)s?$`),
+        );
+        const { rows, asWritten } = await phoneDay(page);
+        // Still a table to a screen reader: the names' column and the day's.
+        const table = main.getByRole("table");
+        const people = rows.filter((row) => row !== none).length;
+        await expect(table.getByRole("columnheader")).toHaveCount(2);
+        await expect(table.getByRole("row")).toHaveCount(1 + rows.length);
+        await expect(table.getByRole("rowheader")).toHaveCount(people);
+        await expect(table.getByRole("cell")).toHaveCount(rows.length);
+        expect(asWritten, at).toBe(true);
+        const line = rows.indexOf(none);
+        const [on, off] =
+          line === -1 ? [rows, []] : [rows.slice(0, line), rows.slice(line + 1)];
+        expect(
+          on.every((held) => Number(held) > 0),
+          at,
+        ).toBe(true);
+        expect(
+          off.every((held) => held === 0),
+          at,
+        ).toBe(true);
+      }
+      await expect(
+        main.getByText(
+          lang === "en"
+            ? `${all} shift${all === 1 ? "" : "s"} this week`
+            : `${all} turno${all === 1 ? "" : "s"} esta semana`,
+          { exact: true },
+        ),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+        at,
+      ).toBe(0);
+    }
+  }
+  await inLanguage(page, "en");
+  await resized(page, 390, 844);
+
+  // Three shifts in the first view, clear of the bar at its foot.
+  await page.goto("/schedule");
+  await page.waitForLoadState("networkidle");
+  const tabs = main.getByRole("group", { name: "Day", exact: true }).getByRole("button");
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    if ((await cards.count()) >= 3) break;
+  }
+  const foot = (await page.locator(FOOT).boundingBox())!;
+  const third = (await cards.nth(2).boundingBox())!;
+  expect(third.y + third.height).toBeLessThanOrEqual(foot.y);
+
+  // A day answers a press before it is let go.
+  const other = main.locator('[aria-pressed="false"]').last();
+  const still = await other.evaluate((b) => getComputedStyle(b).backgroundColor);
+  await other.hover();
+  await page.mouse.down();
+  await expect(other).not.toHaveCSS("background-color", still);
+  await page.mouse.up();
+
+  // A shift taken away leaves the strip, the week's count and its person's place; Undo brings
+  // it back into all three.
+  await planOne(page, freeDay(22).iso, "08:00", "12:00");
+  const count = main.getByText(/^\d+ shifts? this week$/);
+  const monday = tabs.first();
+  await expect(count).toHaveText("1 shift this week");
+  await expect(monday).toHaveAccessibleName(/, 1 shift$/);
+  expect((await phoneDay(page)).rows.slice(0, 2)).toEqual([1, "No shift this day"]);
+  await cards.first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove shift" }).click();
+  await expect(count).toHaveText("0 shifts this week");
+  await expect(monday).toHaveAccessibleName(/, 0 shifts$/);
+  expect((await phoneDay(page)).rows[0]).toBe("No shift this day");
+  await page.locator("[data-toast]").getByRole("button", { name: "Undo" }).click();
+  await expect(count).toHaveText("1 shift this week");
+  await expect(monday).toHaveAccessibleName(/, 1 shift$/);
+  expect((await phoneDay(page)).rows.slice(0, 2)).toEqual([1, "No shift this day"]);
+});
+
+test("Schedule on a phone: every shift and every plus is a target of its own, the last of them stands clear of Add shift, and nothing is pinned in a low window", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  await onPhones(browser, baseURL!, async (page, engine) => {
+    const main = page.getByRole("main");
+    const bar = page.locator(FOOT);
+    for (const width of [390, 320]) {
+      const at = `${engine} at ${width}`;
+      await resized(page, width, 844);
+      await page.goto("/schedule");
+      await page.waitForLoadState("networkidle");
+      const stops = main.locator("tbody button").filter({ visible: true });
+      const boxes = await stops.evaluateAll((all) =>
+        all.map((b) => {
+          const { left, right, top, bottom } = b.getBoundingClientRect();
+          return { left, right, top, bottom };
+        }),
+      );
+      expect(boxes.length, at).toBeGreaterThan(0);
+      for (const [i, box] of boxes.entries()) {
+        expect(box.right - box.left, at).toBeGreaterThanOrEqual(47.9);
+        expect(box.bottom - box.top, at).toBeGreaterThanOrEqual(47.9);
+        for (const other of boxes.slice(i + 1))
+          expect(
+            box.right <= other.left ||
+              other.right <= box.left ||
+              box.bottom <= other.top + 0.1 ||
+              other.bottom <= box.top + 0.1,
+            at,
+          ).toBe(true);
+      }
+      await page.keyboard.press("Shift");
+      await stops.last().focus();
+      const [last, foot] = [
+        (await stops.last().boundingBox())!,
+        (await bar.boundingBox())!,
+      ];
+      expect(last.y + last.height, at).toBeLessThanOrEqual(foot.y);
+      expect(await uncovered(stops.last()), at).toBe(true);
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      expect(await uncovered(bar.getByRole("button")), at).toBe(true);
+
+      await resized(page, width, 400);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      expect((await bar.boundingBox())!.y, at).toBeGreaterThan(400);
+    }
+  });
+});
+
+test("Schedule keeps the focus, the day and what is typed in Add shift as the window goes over 768 px and back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const week = freeDay(23);
+  // The second person by name alone has a shift: their row changes place with the width.
+  const id = await planOne(page, week.iso, "08:00", "12:00", 2);
+  const main = page.getByRole("main");
+  const widths = [800, 390, 1280, 390];
+  for (const stop of [
+    page.locator(`[data-shift="${id}"]`),
+    main.getByRole("button", { name: "Copy last week" }),
+    main.getByRole("button", { name: "By job" }),
+  ]) {
+    await stop.focus();
+    for (const width of widths) {
+      await resized(page, width, 844);
+      await expect(stop, `at ${width}`).toBeFocused();
+    }
+  }
+  const { asWritten } = await phoneDay(page);
+  expect(asWritten).toBe(true);
+
+  await page.getByRole("button", { name: "Add shift", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByLabel("Person").selectOption({ label: "Ana Ruiz" });
+  await panel.getByRole("checkbox").nth(2).check();
+  await panel.getByLabel("End").fill("16:45");
+  for (const width of widths) {
+    await resized(page, width, 844);
+    await expect(panel.getByLabel("End")).toBeFocused();
+    await expect(panel.getByLabel("End")).toHaveValue("16:45");
+    await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(1);
+    await expect(panel.getByRole("button", { name: "Add 1 shift" })).toHaveCount(1);
+  }
+  await closeAndDiscard(panel);
+
+  // A shift's Remove, once at every width: the form's last line on a phone.
+  await page.locator(`[data-shift="${id}"]`).click();
+  const remove = panel.getByRole("button", { name: "Remove shift" });
+  for (const width of widths) {
+    await resized(page, width, 844);
+    await expect(remove).toHaveCount(1);
+    await expect(footOf(panel).getByRole("button", { name: "Remove shift" })).toHaveCount(
+      width < 768 ? 0 : 1,
+    );
+  }
+});
+
+test("a week still on its way reads: axe finds nothing in it, at a desk in English and on a phone in Spanish", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, ADMIN);
+  for (const [lang, width, next] of [
+    ["en", 1280, "Next week"],
+    ["es", 390, "Semana siguiente"],
+  ] as const) {
+    await inLanguage(page, lang);
+    await resized(page, width, 900);
+    await page.goto("/schedule");
+    await page.waitForLoadState("networkidle");
+    await holdReads(page, "shift.week");
+    await page.getByRole("button", { name: next }).click();
+    await expect(page.locator("main table")).toHaveAttribute("aria-busy", "true");
+    // Its bars stand.
+    await page.waitForTimeout(700);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+  await inLanguage(page, "en");
+});
+
 // Answers of one read, held until they are let go: each by the order it was asked in, and only
 // once it has left the page.
 async function holdReads(page: Page, read: string) {
@@ -2662,11 +3003,14 @@ const standing = (table: Locator) =>
     [
       document.querySelector("main [data-navy]")!,
       ...el.querySelectorAll("thead th, tbody tr > :first-child"),
-    ].map((one) => {
-      const { x, y, width, height } = one.getBoundingClientRect();
-      const says = one.matches("[data-navy]") ? "the band" : one.textContent;
-      return [says, ...[x, y, width, height].map(Math.round)].join(" ");
-    }),
+    ]
+      // What only a phone shows stands nowhere here.
+      .filter((one) => one.checkVisibility())
+      .map((one) => {
+        const { x, y, width, height } = one.getBoundingClientRect();
+        const says = one.matches("[data-navy]") ? "the band" : one.textContent;
+        return [says, ...[x, y, width, height].map(Math.round)].join(" ");
+      }),
   );
 
 test("another week in Schedule: its days with the press, no shift of the week before, and bars after a moment", async ({
@@ -3011,6 +3355,85 @@ test("a first load shows the page's own frame at once, and its rows take the bar
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
+});
+
+// A list whose first read does not come, and one with nothing in it, are the page as it always
+// is, its card under its columns' names: in the card, what is the matter and the one way on.
+test("a list that does not load or has nothing in it keeps its card and its columns' names: Try again keeps its place and the focus until the rows are back, and Hours with nothing flagged offers all of it", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await signIn(page, ADMIN);
+  const main = page.getByRole("main");
+  const failed = main.getByRole("alert");
+  const again = main.getByRole("button", { name: "Try again" });
+  const names = main.locator("thead [role=columnheader]");
+  const lists = [
+    ["Jobs", "job.list"],
+    ["Invoices", "invoice.list"],
+    ["People", "people.list"],
+    ["Hours", "labor.hours"],
+  ] as const;
+  for (const [width, pages] of [
+    [1280, lists],
+    [390, lists.slice(2)],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [name, read] of pages) {
+      // Asked for by the browser, not with the page: from another page of the office.
+      await page.goto("/settings");
+      await page.waitForLoadState("networkidle");
+      let cut = true;
+      let answer: (() => void) | undefined;
+      await page.route(`**/api/trpc/**${read}**`, async (route) => {
+        if (cut) return route.abort();
+        await new Promise<void>((done) => (answer = done));
+        await route.continue().catch(() => undefined);
+      });
+      if (width < 768) await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("link", { name, exact: true }).click();
+      await expect(failed, `${name}, ${width}`).toContainText("This page did not load.");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+      expect((await names.allInnerTexts()).join("").trim(), name).not.toBe("");
+      // The names and what is the matter are in one card.
+      const card = (await failed.evaluate((el) => {
+        const table = el.closest("main")!.querySelector("table")!.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return { left: box.left - table.left, right: table.right - box.right };
+      }))!;
+      expect(card.left, name).toBeGreaterThan(0);
+      expect(card.right, name).toBeGreaterThan(0);
+      const stood = await again.boundingBox();
+
+      cut = false;
+      await again.focus();
+      await page.keyboard.press("Enter");
+      await expect(failed).toContainText("Loading");
+      await expect(again).toHaveAttribute("aria-busy", "true");
+      await expect(again).toBeFocused();
+      expect(await again.boundingBox(), `${name}: the button stays`).toEqual(stood);
+      await expect.poll(() => answer !== undefined).toBe(true);
+      answer!();
+      await expect(failed).toHaveCount(0);
+      if (name !== "Invoices") {
+        await expect(main.locator("tbody tr[data-row]").first(), name).toBeVisible();
+      }
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  }
+
+  // Nothing in it: the same card, and for Hours' flagged days the way back to all of them. A
+  // week long before anybody's hours has none.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const [from, to] = [lastMonday() - 70, lastMonday() - 64].map((n) => companyDay(n).iso);
+  await page.goto(`/hours?range=dates&from=${from}&to=${to}&flagged=1`);
+  await page.waitForLoadState("networkidle");
+  await expect(main.getByText("Nothing is flagged on these days.").first()).toBeVisible();
+  expect((await names.allInnerTexts()).join("").trim()).not.toBe("");
+  await main.getByRole("button", { name: "Show all" }).click();
+  await expect(page.getByLabel("Flagged only")).not.toBeChecked();
+  await expect(main.locator("tbody tr").first()).toContainText("0.00");
 });
 
 // A read that fails behind rows already on screen: every later read answers 500, the
@@ -3963,6 +4386,86 @@ test("Today's Correct opens the week, the day and one empty clock out; neither a
   expect(wrong, "nothing went wrong").toEqual([]);
 });
 
+// Today on a phone: each matter is named, then marked and said, then has its act on a line of
+// its own; the way to each job is a target; and nothing stands at the window's foot.
+async function todayOnAPhone(page: Page): Promise<void> {
+  const main = page.getByRole("main");
+  for (const lang of ["en", "es"] as const) {
+    await inLanguage(page, lang);
+    for (const width of [390, 320]) {
+      const at = `${lang} at ${width}`;
+      await resized(page, width, 844);
+      await page.goto("/today");
+      await expect(main.getByRole("table")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      const matters = await main.locator("li:has(> div)").evaluateAll((rows) =>
+        rows.map((li) => {
+          const box = (el: Element) => el.getBoundingClientRect();
+          const [badge, , act] = [...li.children];
+          const [name, said] = [...li.querySelectorAll("p")];
+          return {
+            named: box(name!).bottom <= box(badge!).top,
+            said: box(said!).bottom > box(badge!).top,
+            alone: box(act!).top >= Math.max(box(badge!).bottom, box(said!).bottom),
+            // A person with no number has words in its place.
+            tall: act!.matches("a") ? Math.round(box(act!).height) : 48,
+            in: box(act!).right <= box(li).right,
+          };
+        }),
+      );
+      expect(matters.length, at).toBeGreaterThan(0);
+      expect(matters, at).toEqual(
+        matters.map(() => ({
+          named: true,
+          said: true,
+          alone: true,
+          tall: 48,
+          in: true,
+        })),
+      );
+      // The time at the row's end leaves the name and the job room to be read.
+      const rooms = await main
+        .locator("tr[data-row]")
+        .evaluateAll((rows) =>
+          rows.map(
+            (tr) =>
+              tr.lastElementChild!.getBoundingClientRect().left -
+              tr.firstElementChild!.getBoundingClientRect().left,
+          ),
+        );
+      expect(Math.min(...rooms), at).toBeGreaterThanOrEqual(112);
+      // The job under each name is pressed from over its line to under it, and by nothing else.
+      const jobs = main.locator("tr[data-row] a");
+      for (const job of await jobs.all()) {
+        const missed = await job.evaluate((a) => {
+          // In the window's middle: the development server has a mark of its own at the foot.
+          a.scrollIntoView({ block: "center" });
+          const lines = [...a.getClientRects()];
+          const { left, top } = lines[0]!;
+          const { bottom, left: under } = lines.at(-1)!;
+          if (bottom - top < 47.9) return [a.textContent, bottom - top];
+          return [
+            [left + 4, top + 1],
+            [under + 4, bottom - 1],
+          ].flatMap(([x, y]) => {
+            const met = document.elementFromPoint(x!, y!);
+            return met === a ? [] : [a.textContent, y, met?.outerHTML.slice(0, 200)];
+          });
+        });
+        expect(missed, at).toEqual([]);
+      }
+      expect(await main.locator("[data-foot] button").count(), at).toBe(0);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+        at,
+      ).toBe(0);
+    }
+  }
+}
+
 test("Today: a clock left open on an earlier day is in the figure and in the list with its day, every act says whom or what it is for, and Owed opens the unpaid invoices", async ({
   page,
 }) => {
@@ -3971,7 +4474,8 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
   await signIn(page, ADMIN);
   const main = page.getByRole("main");
   const panel = page.getByRole("dialog");
-  // Sam clocked in on last week's Sunday and never out.
+  // Sam clocked in at noon on last week's Sunday and never out; an earlier test may have given
+  // that morning an entry of its own.
   const sunday = companyDay(lastMonday() + 6);
   await page.goto("/hours?range=last");
   const row = main.getByRole("row").filter({ hasText: "Sam Carter" });
@@ -3988,7 +4492,7 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
   await row.locator(`td[data-key="${sunday.iso}"]`).getByRole("button").click();
   await panel.getByRole("button", { name: "Add missing hours" }).click();
   await panel.locator("#missing-job").selectOption({ label: "Harbor View unit 4B" });
-  await panel.locator("#missing-start").fill(`${sunday.iso}T08:00`);
+  await panel.locator("#missing-start").fill(`${sunday.iso}T12:00`);
   await panel.locator("#missing-end").fill("");
   await panel.getByRole("button", { name: "Add hours" }).click();
   await expect(panel.getByText("Still on the clock", { exact: true })).toBeVisible();
@@ -4006,6 +4510,7 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
       const { violations } = await new AxeBuilder({ page }).analyze();
       for (const v of violations)
         found.push(`${lang} at ${width}: ${v.id} ${v.nodes[0]?.target}`);
+      if (width === 390) found.push(...(await outOfOrder(main)));
       // One place for the act, in every row.
       const ends = await main
         .getByRole("region", {
@@ -4025,6 +4530,7 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
     }
   }
   expect(found).toEqual([]);
+  await todayOnAPhone(page);
 
   await inLanguage(page, "en");
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -4035,7 +4541,7 @@ test("Today: a clock left open on an earlier day is in the figure and in the lis
   });
   await expect(
     onTheClock.locator("tr[data-row]").filter({ hasText: "Sam Carter" }),
-  ).toContainText(/Harbor View unit 4B.*since\s.+\s\d+,\s8:00\sAM/);
+  ).toContainText(/Harbor View unit 4B.*since\s.+\s\d+,\s12:00\sPM/);
   const running = await onTheClock.locator("tr[data-row]").count();
   await expect(
     main.locator("[data-navy] p", { hasText: /^On the clock now/ }),
@@ -4684,10 +5190,8 @@ test("a day of Hours on a phone is the whole window: its way back names the date
       const box = async (one: Locator) => (await one.boundingBox())!;
       const head = headOf(panel);
       const title = await box(head.locator("h2"));
-      const [before, after] = [
-        head.locator("button").nth(0),
-        head.locator("button").nth(1),
-      ];
+      const arrows = head.locator("button:not([data-close])");
+      const [before, after] = [arrows.nth(0), arrows.nth(1)];
       for (const arrow of [before, after]) {
         const its = await box(arrow);
         expect([at, its.width, its.height]).toEqual([at, 48, 48]);
@@ -5252,7 +5756,7 @@ test("a customer's jobs are in their panel, each with its state, and the list's 
   // The count, spoken with whose it is: the panel at its jobs, the focus there; the archived
   // one is not counted, stands last and says what it is.
   const count = main.getByRole("link", { name: "1 job of Jobs Fixture" });
-  await expect(count).toHaveText("1");
+  await expect(count).toHaveText("1", { useInnerText: true });
   await count.click();
   await expect(page).toHaveURL(new RegExp(`customer=${customerId}&at=jobs`));
   await expect(jobs.getByRole("heading", { name: "Jobs" })).toBeFocused();
@@ -6125,6 +6629,7 @@ test("a worker's three pages stand in one column, and nothing in them is cut, co
       if (json?.sessions === undefined) continue;
       const order = json.sessions
         .map((s, i) => [String(s.startedAt), i] as const)
+        .filter(([, i]) => json.sessions[i]!.voided !== true)
         .sort(([a], [b]) => (a < b ? 1 : -1));
       const [last, before] = [order[0]![1], order[1]![1]];
       json.sessions[before]!.workDate = json.sessions[last]!.workDate;
@@ -7320,14 +7825,15 @@ test("over a long list the header, the filters and the columns' names stay, one 
       }
     }
   }
-  // Schedule's days stand under its two buttons, and Hours' under its row of controls.
+  // Schedule's days stand under its row of controls, which in Spanish has a line more: the
+  // jobs with no location. Hours' stand under its row.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/schedule");
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => window.scrollTo(0, 400));
   const week = await stand();
-  expect([week.header, week.strip, week.through]).toEqual([[0, 57], [57, 117], []]);
-  expect(week.names[0]).toMatch(/^117 to /);
+  expect([week.header, week.strip?.[0], week.through]).toEqual([[0, 57], 57, []]);
+  expect(week.names[0]).toMatch(new RegExp(`^${week.strip![1]} to `));
   await page.goto("/hours?range=last");
   await page.waitForLoadState("networkidle");
   await forty(page);
@@ -7760,11 +8266,13 @@ test("on a phone a list's rows are one card: nothing to press is under 48 px or 
   });
 });
 
-test("on a phone three jobs and six people are in view, a fact a line, and a list's filters stand on one line or half on each", async ({
+test("on a phone three jobs, four invoices and six people are in view, a fact a line, and a list's filters stand on one line or half on each", async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, ADMIN);
+  const issued = new URL(await issuedInvoice(page)).pathname;
   const main = page.getByRole("main");
   const whole = async () => {
     const foot = (await page.locator(FOOT).boundingBox())!.y;
@@ -7824,6 +8332,75 @@ test("on a phone three jobs and six people are in view, a fact a line, and a lis
       `${lang}: the last line`,
     ).toBeLessThanOrEqual(1);
 
+    // Each row as tall as an issued one, the tallest there is: what is owed over its word at
+    // the right, whose it is and what for, then the day it is due with Not sent on its line.
+    await page.goto("/invoices?show=outstanding");
+    await page.waitForLoadState("networkidle");
+    await forty(page);
+    expect(await whole(), `${lang}: invoices in view`).toBeGreaterThanOrEqual(4);
+    const invoice = main
+      .locator("tr", { has: page.locator(`a[href="${issued}"]`) })
+      .first();
+    const shown = async (key: string) =>
+      (await invoice.locator(`td[data-key="${key}"]`).innerText()).replace(/\s+/g, " ");
+    expect(await shown("balance")).toBe(lang === "en" ? "$500.00 owed" : "$500.00 saldo");
+    expect(await shown("due")).toMatch(
+      lang === "en" ? /^Due \w+ \d+, \d+ Not sent$/ : /^Vence el .+ Sin enviar$/,
+    );
+    await expect(invoice.locator('td[data-key="issued"]')).toBeHidden();
+    await expect(invoice.locator("a").filter({ visible: true })).toHaveCount(1);
+    const [name, state, due, unsent] = await Promise.all(
+      [
+        invoice.locator("td:first-child a"),
+        invoice
+          .locator('td[data-key="status"]')
+          .getByText(lang === "en" ? "Issued" : "Emitida")
+          .last(),
+        invoice
+          .locator('td[data-key="due"]')
+          .getByText(lang === "en" ? /^Due / : /^Vence /)
+          .last(),
+        invoice
+          .locator('td[data-key="due"]')
+          .getByText(lang === "en" ? "Not sent" : "Sin enviar")
+          .last(),
+      ].map(middle),
+    );
+    expect(
+      Math.abs(name! - state!),
+      `${lang}: the status beside the number`,
+    ).toBeLessThan(3);
+    expect(
+      Math.abs(due! - unsent!),
+      `${lang}: Not sent on the due day's line`,
+    ).toBeLessThan(3);
+    // What is owed begins on the number's line, and neither covers the status, also where the
+    // status goes under the number.
+    for (const width of [390, 320]) {
+      await resized(page, width, 844);
+      const [number, status, amount] = await invoice.evaluate((row) =>
+        ["number", "status", "balance"].map((key) => {
+          const cell = row.querySelector(`td[data-key="${key}"]`)!;
+          const words = document.createRange();
+          words.selectNodeContents(cell);
+          const { left, top } = cell.getBoundingClientRect();
+          const drawn = [...words.getClientRects()].filter((box) => box.width > 0);
+          return {
+            left,
+            top,
+            right: Math.max(...drawn.map((box) => box.right)),
+            bottom: Math.max(...drawn.map((box) => box.bottom)),
+          };
+        }),
+      );
+      const at = `${lang} at ${width}`;
+      expect(amount!.top, `${at}: what is owed`).toBe(number!.top);
+      expect(
+        status!.right <= amount!.left || (status!.top >= number!.bottom && width === 320),
+        `${at}: the status clear of both`,
+      ).toBe(true);
+    }
+
     // Invoices has five, which at 320 px take three lines.
     for (const [path, width] of [
       ["/jobs", 390],
@@ -7855,6 +8432,7 @@ test("on a phone three jobs and six people are in view, a fact a line, and a lis
     }
   }
   await inLanguage(page, "en");
+  await voidInvoice(page, issued);
 });
 
 // The controls of a page or a panel, each under or beside the one before it: read and reached
@@ -7875,7 +8453,7 @@ const outOfOrder = (within: Locator) =>
     });
   });
 
-test("on a phone the lists, a job's page, Settings and their panels are read and reached as they are seen, run nowhere sideways, and axe finds nothing in them", async ({
+test("on a phone the lists, a job's and an invoice's page, Settings and their panels are read and reached as they are seen, run nowhere sideways, and axe finds nothing in them", async ({
   page,
 }) => {
   test.setTimeout(900_000);
@@ -7896,6 +8474,11 @@ test("on a phone the lists, a job's page, Settings and their panels are read and
       .locator("[data-open]")
       .getAttribute("data-open"))!;
   const [luis, sam] = [await idOf("Luis Herrera"), await idOf("Sam Carter")];
+  const issued = new URL(await issuedInvoice(page)).pathname;
+  const draft = new URL(await newDraft(page, "Whitmore exterior repaint")).pathname;
+  await addLine(page, "Trim");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
   const faults: unknown[] = [];
   for (const lang of ["en", "es"] as const) {
     await inLanguage(page, lang);
@@ -7912,6 +8495,12 @@ test("on a phone the lists, a job's page, Settings and their panels are read and
       "/people?do=invite",
       `/people?person=${luis}`,
       `/people?person=${sam}`,
+      "/invoices",
+      "/invoices?do=invoice",
+      draft,
+      issued,
+      `${issued}?do=pay`,
+      `${issued}?do=send`,
     ]) {
       await resized(page, 390, 844);
       await page.goto(path);
@@ -7919,7 +8508,11 @@ test("on a phone the lists, a job's page, Settings and their panels are read and
       const at = opens ? page.getByRole("dialog") : main;
       await expect(at).toBeVisible();
       await page.waitForLoadState("networkidle");
-      const order = await outOfOrder(at);
+      // A draft line's Remove is of the whole line: it stands by the description and is
+      // reached after the line's last field.
+      const order = (await outOfOrder(at)).filter(
+        (said) => !/^(Remove line|Quitar la línea) \d+ comes after/.test(said),
+      );
       const { violations } = await new AxeBuilder({ page }).analyze();
       await resized(page, 320, 844);
       const by = await at.evaluate(
@@ -7939,6 +8532,9 @@ test("on a phone the lists, a job's page, Settings and their panels are read and
   }
   expect(faults).toEqual([]);
   await inLanguage(page, "en");
+  await page.goto(draft);
+  await deleteDraft(page);
+  await voidInvoice(page, issued);
 });
 
 test("a list on a phone is still a table to a screen reader: its rows, its columns' names, a name for each row and a cell for each fact", async ({
@@ -8748,12 +9344,16 @@ test("a draft is whole in each of its states, from 1,280 to 320 px, with one red
   const save = main.getByRole("button", { name: "Save draft" });
   const found: string[] = [];
   const look = async (state: string, red: string[]) => {
-    expect(
-      await main
-        .locator('button[class*="primary"]:not(:disabled)')
-        .evaluateAll((all) => all.map((b) => b.textContent)),
-      state,
-    ).toEqual(red);
+    // A button on its way says so, and has its own words again a moment after the answer.
+    await expect
+      .poll(
+        () =>
+          main
+            .locator('button[class*="primary"]:not(:disabled)')
+            .evaluateAll((all) => all.map((b) => b.textContent)),
+        { message: state },
+      )
+      .toEqual(red);
     for (const width of [1280, 1199, 768, 390, 320]) {
       await resized(page, width, 900);
       const at = `${state} at ${width}`;
@@ -8765,7 +9365,10 @@ test("a draft is whole in each of its states, from 1,280 to 320 px, with one red
         return {
           over: document.documentElement.scrollWidth - innerWidth,
           beside: card.left >= paper.right && more.left >= paper.right,
-          stacked: card.bottom < paper.top && paper.bottom + 16 <= more.top,
+          // Under 768 px the card is the bar, and nothing of it stands over the page.
+          stacked:
+            (innerWidth < 768 ? card.height === 0 : card.bottom < paper.top) &&
+            paper.bottom + 16 <= more.top,
         };
       });
       if (seen.over > 0) found.push(`${at}: ${seen.over} px sideways`);
@@ -8793,6 +9396,7 @@ test("a draft is whole in each of its states, from 1,280 to 320 px, with one red
   await save.click();
   await expect(main.getByText("Draft saved.")).toBeVisible();
   await expect(main.getByText("Not saved yet.")).toHaveCount(0);
+  await expect(issue).toBeEnabled();
   await look("saved", ["Issue invoice"]);
   await main
     .getByRole("button", { name: /^Copy hours/ })
@@ -8810,6 +9414,111 @@ test("a draft is whole in each of its states, from 1,280 to 320 px, with one red
   await look("asked whether to delete", ["Issue invoice"]);
   await page.keyboard.press("Escape");
   expect(found).toEqual([]);
+  await deleteDraft(page);
+});
+
+test("on a phone a draft's total, what is said of it and its two buttons are the bar, under 245 px with a refusal at 320 px in Spanish, and Issue asks in it", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const draft = new URL(await newDraft(page, "Whitmore exterior repaint")).pathname;
+  const main = page.getByRole("main");
+  const foot = page.locator(FOOT);
+  const tall = async () => (await foot.boundingBox())!.height;
+  const drawn = foot.getByRole("button").filter({ visible: true });
+  await expect(drawn).toHaveText(["Issue invoice", "Save draft"]);
+  await expect(
+    foot.getByText("This draft cannot be issued until it has a line."),
+  ).toBeVisible();
+  await addLine(page, "Walls, two coats");
+  // The work first: the line, then the tax, and under them the day it is due, by the keyboard
+  // as by the eye.
+  const tops = () =>
+    page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          'main form input[id$="-d"], #invoice-tax, #invoice-due',
+        ),
+      ]
+        .map(
+          (e) => [e.id.replace(/^line-.*-/, ""), e.getBoundingClientRect().top] as const,
+        )
+        .map(([id, top], i, all) => [id, i === 0 || top > all[i - 1]![1]]),
+    );
+  expect(await tops()).toEqual([
+    ["d", true],
+    ["invoice-tax", true],
+    ["invoice-due", true],
+  ]);
+  await expect(foot.getByText("Not saved yet.")).toBeVisible();
+  await expect(foot.getByText("$500.00", { exact: true })).toBeVisible();
+  const last = main.getByRole("button", { name: "Delete draft" });
+  await last.scrollIntoViewIfNeeded();
+  expect(await uncovered(last)).toBe(true);
+
+  // Said in the bar, and the page under it stays where it is.
+  await page.evaluate(() => scrollTo(0, 300));
+  const scroll = await page.evaluate(() => scrollY);
+  await drawn.last().click();
+  await expect(foot.getByText("Draft saved.")).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(scroll);
+  expect(await uncovered(foot.getByText("Draft saved."))).toBe(true);
+  expect(await tall()).toBeLessThan(125);
+
+  // The question takes the buttons' place; no other button stands with its two.
+  await drawn.first().click();
+  await expect(drawn).toHaveText(["Issue invoice", "Cancel"]);
+  await expect(drawn.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(drawn).toHaveText(["Issue invoice", "Save draft"]);
+  await expect(drawn.first()).toBeFocused();
+
+  // One and the same at every width: the focus stays on it as the window changes.
+  for (const width of [1280, 768, 390]) {
+    await resized(page, width, 844);
+    await expect(main.getByRole("button", { name: "Issue invoice" })).toHaveCount(1);
+    await expect(main.getByRole("button", { name: "Issue invoice" })).toBeFocused();
+    await expect(foot.getByRole("button")).toHaveCount(width < 768 ? 2 : 0);
+  }
+
+  await inLanguage(page, "es");
+  await resized(page, 320, 844);
+  await page.goto(draft);
+  await page.waitForLoadState("networkidle");
+  const s = {
+    noSeries:
+      "Esta empresa todavía no tiene una serie de números de factura. Se crea cuando se da de alta la empresa.",
+    lost: "No pudimos saber si eso se hizo. La factura se volvió a leer: revísala; intentarlo de nuevo es seguro.",
+  };
+  await page.route("**/api/trpc/**invoice.issue**", (route) =>
+    route.fulfill({
+      json: [
+        { result: { data: { json: { result: "rejected", code: "no_number_series" } } } },
+      ],
+    }),
+  );
+  await foot.getByRole("button", { name: "Emitir factura" }).click();
+  await foot.getByRole("button", { name: "Emitir factura" }).click();
+  await expect(foot.getByRole("alert")).toHaveText(s.noSeries);
+  expect(await uncovered(foot.getByRole("alert"))).toBe(true);
+  expect(await tall(), "refused to issue").toBeLessThan(245);
+  await page.route("**/api/trpc/**invoice.update**", (route) => route.abort());
+  await page.locator("#invoice-due").fill("2099-01-31");
+  await foot.getByRole("button", { name: "Guardar borrador" }).click();
+  await expect(foot.getByRole("alert")).toHaveText(s.lost);
+  expect(await tall(), "a save with no answer").toBeLessThan(245);
+  expect(
+    await foot.evaluate((el) => [
+      el.scrollWidth - el.clientWidth,
+      Math.round(el.getBoundingClientRect().bottom),
+    ]),
+  ).toEqual([0, 844]);
+  await page.unrouteAll({ behavior: "wait" });
+  await inLanguage(page, "en");
+  page.once("dialog", (leave) => void leave.accept());
+  await page.goto(draft);
   await deleteDraft(page);
 });
 
@@ -9656,11 +10365,13 @@ test("an issued invoice says where it stands in each of its states, with one red
     went,
     ['"status":"issued"', '"status":"overdue"'],
   ]);
-  await expect(main.getByText("Overdue")).toBeVisible();
+  await expect(main.getByText("Overdue").filter({ visible: true })).toHaveCount(1);
   await pay("200.00");
   await look("partly paid", sent, enviada, record, [went]);
   await expect(main.getByText("Paid: $200.00")).toBeVisible();
-  await expect(main.getByText("$300.00", { exact: true })).toBeVisible();
+  await expect(
+    main.getByText("$300.00", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
   await pay("300.00");
   await look(
     "paid",
@@ -9698,6 +10409,128 @@ test("an issued invoice says where it stands in each of its states, with one red
   await expect(main.getByText("Owed", { exact: true })).toHaveCount(0);
   await expect(main.getByRole("button")).toHaveText(["Download PDF"]);
   expect(found).toEqual([]);
+});
+
+test("on a phone sending and recording share the bar, the invoice's next step first and red, what is owed and when is on the band, and each act is one and the same at every width", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ADMIN);
+  const invoice = new URL(await issuedInvoice(page)).pathname;
+  const main = page.getByRole("main");
+  const acts = page.locator(FOOT).getByRole("button");
+  const steps = page.getByRole("list").filter({ has: page.locator("li[data-step]") });
+  const send = main.getByRole("button", { name: "Send invoice" });
+  const record = main.getByRole("button", { name: "Record a payment" });
+  // Which of the bar's buttons is red, their lines, and whether each is whole and pressed.
+  const bar = () =>
+    acts.evaluateAll((all) =>
+      all.map((b) => {
+        const box = b.getBoundingClientRect();
+        const over = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return [
+          b.textContent,
+          getComputedStyle(b).color === "rgb(255, 255, 255)" ? "red" : "outlined",
+          box.height,
+          b.contains(over),
+        ];
+      }),
+    );
+  const lines = async () =>
+    new Set(
+      await acts.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top)),
+    ).size;
+  await page.goto(invoice);
+  await page.waitForLoadState("networkidle");
+  const toSend = [
+    ["Send invoice", "red", 56, true],
+    ["Record a payment", "outlined", 56, true],
+  ];
+  expect(await bar()).toEqual(toSend);
+  expect(await lines()).toBe(1);
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  expect(await bar()).toEqual(toSend);
+  expect(await uncovered(main.getByText("Total", { exact: true }))).toBe(true);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(
+    main.getByText("Owed", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(main.getByText("$500.00", { exact: true }).first()).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(steps.getByRole("button")).toHaveCount(0);
+
+  // The panel is the whole window, leads back to the invoice, and gives the focus back.
+  await record.click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("button", { name: /Invoice \d+$/ })).toBeVisible();
+  const [amount, day] = [
+    (await panel.getByLabel("Amount", { exact: true }).boundingBox())!,
+    (await panel.getByLabel("Paid on").boundingBox())!,
+  ];
+  expect(amount.y).toBe(day.y);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(record).toBeFocused();
+
+  // From 768 px up each stands in its own step, once, and keeps the focus on the way.
+  for (const width of [1280, 768, 390]) {
+    await resized(page, width, 844);
+    await expect(record).toBeFocused();
+    await expect(record).toHaveCount(1);
+    await expect(steps.getByRole("button")).toHaveText(
+      width < 768 ? [] : ["Send invoice", "Record a payment"],
+    );
+    await expect(acts).toHaveCount(width < 768 ? 2 : 0);
+  }
+
+  // Sent, the payment is what comes next: first, and red. This server has no mail service, so
+  // the answer to the send it refused is read as one that went.
+  await send.click();
+  await page.getByLabel("Send to").fill("customer@demo.invalid");
+  await page.getByLabel("Send to").press("Enter");
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await closeAndDiscard(panel);
+  await expect(acts).toHaveText(["Send invoice", "Record a payment"]);
+  await page.goto("/invoices");
+  await page.route("**/api/trpc/**invoice.read**", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      '"outcome":"failed"',
+      '"outcome":"sent"',
+    );
+    await route.fulfill({ response, body });
+  });
+  await main.locator(`a[href="${invoice}"]`).first().click();
+  await expect(acts).toHaveText(["Record a payment", "Send invoice"]);
+  expect((await bar()).map(([, look]) => look)).toEqual(["red", "outlined"]);
+  await record.focus();
+  await page.keyboard.press("Tab");
+  await expect(send).toBeFocused();
+  await page.unrouteAll({ behavior: "wait" });
+
+  // The longest words, on the narrowest window: one under the other, whole.
+  await inLanguage(page, "es");
+  await resized(page, 320, 844);
+  await page.goto(invoice);
+  await page.waitForLoadState("networkidle");
+  expect((await bar()).map(([words, look]) => [words, look])).toEqual([
+    ["Enviar factura", "red"],
+    ["Anotar un pago", "outlined"],
+  ]);
+  expect((await page.locator(FOOT).boundingBox())!.height).toBeLessThanOrEqual(146);
+  await inLanguage(page, "en");
+
+  // Void, there is nothing to do: no bar, and nothing owed.
+  await voidInvoice(page, invoice);
+  await expect(acts).toHaveCount(0);
+  await expect(page.locator(FOOT)).toBeHidden();
+  await expect(main.getByText("Owed", { exact: true })).toHaveCount(0);
 });
 
 test("an issued invoice is read by the keyboard as it stands, leads back to its row in the list, and an address with none says so", async ({
@@ -10464,7 +11297,7 @@ test("Schedule: under the job a shift is on stand its address and its notes, lin
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page, ADMIN);
-  const id = await planOne(page, freeDay(17).iso, "08:00", "12:00");
+  const id = await planOne(page, freeDay(24).iso, "08:00", "12:00");
   const panel = page.getByRole("dialog");
   const job = panel.getByLabel("Job", { exact: true });
   await page.locator(`[data-shift="${id}"]`).click();
@@ -10567,6 +11400,18 @@ test("axe finds nothing on Schedule: its week both ways, a shift, a started one,
         const { violations } = await new AxeBuilder({ page }).analyze();
         for (const v of violations)
           found.push(`${lang} ${what} at ${width}: ${v.id} ${v.nodes[0]?.target}`);
+        if (width !== 390) return;
+        // On a phone it is reached in the order it is seen, and runs nowhere sideways at 320.
+        const at = (await panel.count()) > 0 ? panel : page.getByRole("main");
+        for (const wrong of await outOfOrder(at)) found.push(`${lang} ${what}: ${wrong}`);
+        await resized(page, 320, 900);
+        const by = await at.evaluate(
+          (el) =>
+            Math.max(el.scrollWidth, document.documentElement.scrollWidth) -
+            document.documentElement.clientWidth,
+        );
+        if (by > 0) found.push(`${lang} ${what} at 320: ${by} px sideways`);
+        await resized(page, 390, 900);
       };
       for (const view of ["", "?view=jobsite"]) {
         await page.goto(`/schedule${view}`);

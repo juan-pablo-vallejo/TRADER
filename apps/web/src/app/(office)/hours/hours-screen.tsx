@@ -39,11 +39,18 @@ import {
 } from "@tanstack/react-query";
 import { dayIn } from "@trader/api/contract";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 
 import controls from "../../controls.module.css";
 import { DataTable, type Column } from "../../data-table";
-import { blocking, Failure, RefreshFailed } from "../../failure";
+import { Failure, RefreshFailed, useBlocking } from "../../failure";
 import { Field } from "../../field";
 import { FootBar } from "../../foot-bar";
 import { hours, zoneName } from "../../format";
@@ -143,7 +150,11 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
   const held = read.isPlaceholderData ? answered : asking;
   const emptied = held.range.from !== shown.from || held.range.to !== shown.to;
   const on = emptied ? asking : held;
-  const failed = range !== null && blocking([read]) !== undefined;
+  const blocked = useBlocking([read]);
+  const failed = range === null ? undefined : blocked;
+  const unread = failed && (
+    <Failure error={failed.error} signInHref={signInHref} onRetry={failed.again} />
+  );
   // Export's panel: its button's, and the command menu's Export hours.
   const asked = useAsked("export");
   const exporting = asked.open;
@@ -341,14 +352,6 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           </>
         }
       />
-      {/* A load that failed is said where the hours would be. */}
-      {failed && (
-        <Failure
-          error={read.error}
-          signInHref={signInHref}
-          onRetry={() => void read.refetch()}
-        />
-      )}
       {/* One place more than there are lines: it is on the page before its words are, as a
           screen reader needs it to be (note.tsx). */}
       {[...drawn, null].map((line, place) => (
@@ -363,22 +366,24 @@ export function HoursScreen({ signInHref }: { signInHref: string }) {
           onClose={asked.close}
         />
       )}
-      {range !== null && (
+      {failed?.refused === true && unread}
+      {range !== null && failed?.refused !== true && (
         <Shown
           read={read}
           on={on}
           emptied={emptied}
           said={said(on.range)}
-          failed={failed}
+          failed={unread}
           opened={panel}
           onEveryone={() => setFilters({ person: "" })}
+          onAll={() => setFilters({ flagged: "" })}
           onOpen={openFrom(null)}
           onOpenRunning={openFrom("running")}
         />
       )}
-      {range !== null && (
+      {range !== null && failed === undefined && (
         <DayPane
-          answer={emptied || failed ? undefined : read.data}
+          answer={emptied ? undefined : read.data}
           range={on.range}
           covered={panel !== null}
           onOpen={openFrom("list")}
@@ -416,6 +421,7 @@ function Shown({
   failed,
   opened,
   onEveryone,
+  onAll,
   onOpen,
   onOpenRunning,
 }: {
@@ -425,11 +431,13 @@ function Shown({
   // The figures on hand are of other dates: only their names are drawn.
   emptied: boolean;
   said: string;
-  // Said under the band (HoursScreen): the table then shows nothing in its place.
-  failed: boolean;
+  // What says that they could not be read.
+  failed: ReactNode;
   // The day whose panel is open.
   opened: { workerId: string; day: string } | null;
   onEveryone: () => void;
+  // From the flagged days alone to every day.
+  onAll: () => void;
   onOpen: (workerId: string, day: string) => void;
   onOpenRunning: (workerId: string, day: string) => void;
 }) {
@@ -438,7 +446,6 @@ function Shown({
   // Known before the hours are, so the sentence under them is whole from the first draw.
   const zone = useCompanyZone();
   const answer = emptied ? undefined : read.data;
-  const inTable = failed ? <></> : undefined;
   const days = daysIn(range);
   const box = useRef<HTMLDivElement>(null);
   const chosen = opened === null ? undefined : dayKey(opened.workerId, opened.day);
@@ -494,7 +501,11 @@ function Shown({
   ];
 
   const listColumns: Column<Cell>[] = [
-    { key: "date", header: t.date, cell: (c) => f.weekDay(c.workDate) },
+    {
+      key: "date",
+      header: t.date,
+      cell: (c) => <span className={styles.listed}>{f.weekDay(c.workDate)}</span>,
+    },
     {
       key: "job",
       header: t.job,
@@ -523,6 +534,11 @@ function Shown({
   const rowOf = (c: Cell) => `${c.worker.id}-${c.workDate}-${c.job.id}`;
   const current = listed.find((c) => dayKey(c.worker.id, c.workDate) === chosen);
   const rows = isWeek(range) ? week.length : listed.length;
+  const all = (
+    <button type="button" className={controls.secondary} onClick={onAll}>
+      {t.showAll}
+    </button>
+  );
   const sumOf = (answer: Hours, id: string) =>
     answer.workers.find((w) => w.worker.id === id)?.hundredths ?? 0;
   const named = read.data?.people.find((p) => p.id === person);
@@ -571,11 +587,13 @@ function Shown({
           loading={read.isPending}
           awaits={emptied ? said : undefined}
           busy={read.isPlaceholderData && !emptied}
-          failed={inTable}
+          failed={failed}
           // A week has a row for every active worker: with no row, there is none.
           empty={flagged ? t.week.emptyFlagged : t.week.noCrew}
           emptyAction={
-            flagged ? undefined : (
+            flagged ? (
+              all
+            ) : (
               <Link className={controls.secondary} href="/people">
                 {t.todayScreen.addPeople}
               </Link>
@@ -597,7 +615,7 @@ function Shown({
           loading={read.isPending || emptied}
           awaits={emptied ? said : undefined}
           busy={read.isPlaceholderData && !emptied}
-          failed={inTable}
+          failed={failed}
           empty={
             answer !== undefined && answer.cells.length > 0
               ? t.noHoursYet
@@ -605,6 +623,7 @@ function Shown({
                 ? t.week.emptyFlagged
                 : t.emptyReconciliation
           }
+          emptyAction={flagged ? all : undefined}
           groupOf={(c) => ({
             key: c.worker.id,
             heading: c.worker.name,
@@ -617,7 +636,7 @@ function Shown({
         />
       )}
       {/* What the figures are and what a mark asks, under them. */}
-      {!failed && (answer === undefined || rows > 0) && (
+      {failed === undefined && (answer === undefined || rows > 0) && (
         <p className={`secondary ${styles.under}`}>
           {[
             // The zone as a person says it, its id beside it (format.ts, zoneName).
@@ -796,7 +815,7 @@ function ExportDialog({
           <Holds of={file.openSessions}>{t.week.exportOpen(file.openSessions)}</Holds>
         </ul>
       )}
-      <p className="secondary">{t.week.exportHolds}</p>
+      <p className={`secondary ${controls.neutral}`}>{t.week.exportHolds}</p>
       {/* A file of its header alone is nothing to download: said, with no button for it. */}
       {file !== null && file.csv.trim().split("\n").length <= 1 ? (
         <p className="body">{t.week.exportNothing}</p>

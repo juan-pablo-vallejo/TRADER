@@ -3,9 +3,10 @@
 // A draft: the page as the customer will read it, with fields in it: the day it is due, its
 // lines (description, quantity, unit and the price the admin types) and the tax. Beside it,
 // what it comes to with Issue and Save, and the job's hours by day (job-hours.tsx). Enter in a
-// field saves and never issues; issuing asks first and says what it does. The amounts on
-// screen are worked out as the server works them out (api invoices/lines.ts) and stored by the
-// server alone.
+// field saves and never issues; issuing asks first and says what it does. In a narrow window
+// that total, what is said of the draft and the two buttons are the bar at its foot
+// (foot-bar.tsx). The amounts on screen are worked out as the server works them out (api
+// invoices/lines.ts) and stored by the server alone.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,6 +15,7 @@ import { useContext, useId, useRef, useState } from "react";
 import controls from "../../../controls.module.css";
 import { codeOf } from "../../../failure";
 import { Field, focusFirstRefused } from "../../../field";
+import { FootBar } from "../../../foot-bar";
 import { cents } from "../../../format";
 import { useStrings } from "../../../i18n";
 import { Note } from "../../../note";
@@ -22,6 +24,7 @@ import { ToneIcon } from "../../../status-badge";
 import { useTRPC } from "../../../trpc";
 import { useFreshRows } from "../../../use-fresh-rows";
 import { useUnsaved } from "../../../use-unsaved";
+import { useNarrow } from "../../../use-wide";
 import { uuidv7 } from "../../../uuidv7";
 import { WriteButton } from "../../../write-button";
 import {
@@ -35,7 +38,7 @@ import {
 } from "../invoices-view";
 import styles from "./invoice.module.css";
 import { JobHours } from "./job-hours";
-import { PageHead, Totals } from "./page-parts";
+import { PageHead, PageParts, Totals } from "./page-parts";
 import type { Invoice } from "./panels";
 import { Said } from "./said";
 
@@ -117,6 +120,9 @@ export function DraftEditor({
   const [tone, setTone] = useState<"saved" | "error">("error");
   // Why it was not deleted, said by the button that asked.
   const [removeNote, setRemoveNote] = useState<string | null>(null);
+  // Whether every day of the job's hours is shown.
+  const [allDays, setAllDays] = useState(false);
+  const narrow = useNarrow();
   // Who it is from and who it is to, as they are now: they are kept with the invoice, and
   // printed, as they stand when it is issued.
   const company = useQuery(trpc.company.get.queryOptions()).data;
@@ -358,68 +364,104 @@ export function DraftEditor({
     company?.email === null,
   ] as const;
 
+  // Each has two places. In a narrow window the job's hours stand under the lines made from
+  // them, and the day it is due under the tax.
+  const jobHours = (
+    <JobHours
+      invoiceId={invoice.id}
+      lines={lines}
+      signInHref={signInHref}
+      deleting={deleting}
+      all={allDays}
+      onAll={() => setAllDays(true)}
+      onAdd={add}
+    />
+  );
+  const due = (
+    <Field
+      id="invoice-due"
+      label={s.due}
+      hint={dueOn === "" ? s.page.dueEmpty : undefined}
+    >
+      <input
+        id="invoice-due"
+        className={controls.input}
+        type="date"
+        value={dueOn}
+        onChange={(e) => {
+          setDueOn(e.target.value);
+          setDirty(true);
+          setNote(null);
+        }}
+      />
+    </Field>
+  );
   return (
     <>
       <section className={styles.draft} aria-labelledby="invoice-stands">
         <h2 id="invoice-stands" className="visually-hidden">
           {s.statusHeader}
         </h2>
-        <div className={styles.owed}>
-          <p>
-            <span className="body">{s.total}</span>
-            <span className={styles.figure}>{total}</span>
-          </p>
-        </div>
-        <div className={`${controls.actions} ${styles.draftActs}`}>
-          {main === "issue" ? (
-            <DestructiveAction
-              main
-              label={s.issue}
-              effect={s.issueEffect(money(invoice.totalCents))}
-              disabled={busy}
-              onConfirm={() =>
-                issue.mutate({
-                  invoiceId: invoice.id,
-                  totalCents: invoice.totalCents,
-                  seen: known,
-                })
-              }
-            />
-          ) : (
-            <button type="button" className={controls.primary} disabled>
-              {s.issue}
-            </button>
-          )}
-          <WriteButton
-            type="submit"
-            form={formId}
-            className={main === "save" ? controls.primary : controls.secondary}
-            pending={busy}
-          >
-            {s.save}
-          </WriteButton>
-        </div>
-        {/* While what is on screen is not what is stored. The region is on the page before
-            its words, so they are announced when they come. */}
-        <div className="secondary" role="status">
-          {dirty && (
+        <FootBar>
+          <div className={`${styles.owed} ${styles.total}`}>
             <p>
-              <span className={styles.strong}>{s.notSaved}</span> {s.unsaved}
+              <span className="body">{s.total}</span>
+              <span className={styles.figure}>{total}</span>
             </p>
-          )}
-        </div>
-        {!dirty && main === "save" && <p className="secondary">{s.noLinesToIssue}</p>}
-        <Note text={note ?? (stale ? s.changedNotSaved : null)} tone={tone} />
-        {stale && (
-          <div>
-            <DestructiveAction
-              label={s.loadSaved}
-              effect={s.loadSavedEffect}
-              disabled={busy}
-              onConfirm={loadStored}
-            />
           </div>
-        )}
+          <div className={`${controls.actions} ${styles.draftActs}`}>
+            {main === "issue" ? (
+              <DestructiveAction
+                main
+                label={s.issue}
+                effect={s.issueEffect(money(invoice.totalCents))}
+                disabled={busy}
+                onConfirm={() =>
+                  issue.mutate({
+                    invoiceId: invoice.id,
+                    totalCents: invoice.totalCents,
+                    seen: known,
+                  })
+                }
+              />
+            ) : (
+              <button type="button" className={controls.primary} disabled>
+                {s.issue}
+              </button>
+            )}
+            <WriteButton
+              type="submit"
+              form={formId}
+              className={main === "save" ? controls.primary : controls.secondary}
+              pending={busy}
+            >
+              {s.save}
+            </WriteButton>
+          </div>
+          {/* While what is on screen is not what is stored. The region is on the page before
+            its words, so they are announced when they come. */}
+          <div className={`secondary ${styles.unsaved}`} role="status">
+            {dirty && (
+              <p>
+                <span className={styles.strong}>{s.notSaved}</span> {s.unsaved}
+              </p>
+            )}
+          </div>
+          {!dirty && main === "save" && (
+            <p className={`secondary ${styles.noLines}`}>{s.noLinesToIssue}</p>
+          )}
+          <Note text={note ?? (stale ? s.changedNotSaved : null)} tone={tone} />
+          {stale && (
+            <div className={styles.stale}>
+              <DestructiveAction
+                label={s.loadSaved}
+                effect={s.loadSavedEffect}
+                disabled={busy}
+                onConfirm={loadStored}
+              />
+            </div>
+          )}
+        </FootBar>
       </section>
 
       <form
@@ -432,218 +474,211 @@ export function DraftEditor({
           submit(e.currentTarget);
         }}
       >
-        <PageHead
-          title={s.page.draft}
-          under={s.page.noNumber}
-          from={{
-            name: company?.name,
-            address: company?.address,
-            reach: [company?.phone, company?.email],
-          }}
-          lacks={
-            without.includes(true) && (
-              <p className={`secondary ${styles.lacks}`}>
-                <ToneIcon tone="attention" />
-                <span>
-                  {t.settings.missing(...without)}{" "}
-                  <Link href="/settings">{s.page.addThem}</Link>
-                </span>
-              </p>
-            )
+        <PageParts
+          count={lines.length}
+          head={
+            <PageHead
+              title={s.page.draft}
+              under={s.page.noNumber}
+              from={{
+                name: company?.name,
+                address: company?.address,
+                reach: [company?.phone, company?.email],
+              }}
+              lacks={
+                without.includes(true) && (
+                  <p className={`secondary ${styles.lacks}`}>
+                    <ToneIcon tone="attention" />
+                    <span>
+                      {t.settings.missing(...without)}{" "}
+                      <Link href="/settings">{s.page.addThem}</Link>
+                    </span>
+                  </p>
+                )
+              }
+              billTo={{
+                name: invoice.customer.name,
+                address: customers?.find((c) => c.id === invoice.customer.id)?.address,
+              }}
+              job={invoice.job.name}
+              due={narrow ? null : due}
+            />
           }
-          billTo={{
-            name: invoice.customer.name,
-            address: customers?.find((c) => c.id === invoice.customer.id)?.address,
-          }}
-          job={invoice.job.name}
-          due={
-            <Field
-              id="invoice-due"
-              label={s.due}
-              hint={dueOn === "" ? s.page.dueEmpty : undefined}
-            >
-              <input
-                id="invoice-due"
-                className={controls.input}
-                type="date"
-                value={dueOn}
-                onChange={(e) => {
-                  setDueOn(e.target.value);
-                  setDirty(true);
-                  setNote(null);
-                }}
-              />
-            </Field>
-          }
-        />
-        <section ref={lineList} aria-label={s.lines}>
-          {lines.length === 0 ? (
-            <p className="body">{s.noLines}</p>
-          ) : (
-            <div className={styles.table}>
-              {/* The columns' names are the fields' labels, which a screen reader hears at
+          lines={
+            <section ref={lineList} aria-label={s.lines}>
+              {lines.length === 0 ? (
+                <p className="body">{s.noLines}</p>
+              ) : (
+                <div className={styles.table}>
+                  {/* The columns' names are the fields' labels, which a screen reader hears at
                   each field. */}
-              <div className={`label ${styles.names}`} aria-hidden="true">
-                <span>{s.description}</span>
-                <span>{s.quantity}</span>
-                <span>{s.unit}</span>
-                <span>{s.price}</span>
-                <span>{s.amount}</span>
-              </div>
-              {lines.map((line, i) => {
-                const p = parsed(line);
-                const n = i + 1;
-                const id = `line-${line.id}`;
-                return (
-                  <div
-                    key={line.id}
-                    data-row={line.id}
-                    className={styles.line}
-                    role="group"
-                    aria-label={s.lineOf(n, line.description)}
-                  >
-                    <Field
-                      id={`${id}-d`}
-                      className={styles.what}
-                      label={s.description}
-                      error={reasonOf(line.id, "d")}
-                    >
-                      <input
-                        id={`${id}-d`}
-                        className={controls.input}
-                        maxLength={500}
-                        value={line.description}
-                        onChange={(e) => edit(line.id, { description: e.target.value })}
-                      />
-                    </Field>
-                    <Field
-                      id={`${id}-q`}
-                      className={styles.quantity}
-                      label={s.quantity}
-                      error={reasonOf(line.id, "q")}
-                    >
-                      <input
-                        id={`${id}-q`}
-                        className={`${controls.input} ${styles.money}`}
-                        inputMode="decimal"
-                        value={line.quantity}
-                        onChange={(e) => edit(line.id, { quantity: e.target.value })}
-                      />
-                    </Field>
-                    <Field id={`${id}-u`} className={styles.unit} label={s.unit}>
-                      <input
-                        id={`${id}-u`}
-                        className={controls.input}
-                        maxLength={32}
-                        value={line.unit}
-                        onChange={(e) => edit(line.id, { unit: e.target.value })}
-                      />
-                    </Field>
-                    <Field
-                      id={`${id}-p`}
-                      className={styles.price}
-                      label={s.price}
-                      error={reasonOf(line.id, "p")}
-                    >
-                      <input
-                        id={`${id}-p`}
-                        className={`${controls.input} ${styles.money}`}
-                        inputMode="decimal"
-                        value={line.price}
-                        onChange={(e) => edit(line.id, { price: e.target.value })}
-                      />
-                    </Field>
-                    <p className={styles.amount}>
-                      <span className="body">{s.amount}</span>{" "}
-                      <span className="body-strong">
-                        {p === null ? "—" : money(amountOf(p.quantity, p.unitPriceCents))}
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      className={`${controls.quiet} ${styles.drop}`}
-                      onClick={() => removeLine(line.id)}
-                    >
-                      <svg
-                        width={12}
-                        height={12}
-                        viewBox="0 0 12 12"
-                        aria-hidden="true"
-                        focusable="false"
-                      >
-                        <path
-                          d="m1.5 1.5 9 9m0-9-9 9"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={1.5}
-                        />
-                      </svg>
-                      <span className="visually-hidden">{s.removeLine(n)}</span>
-                    </button>
+                  <div className={`label ${styles.names}`} aria-hidden="true">
+                    <span>{s.description}</span>
+                    <span>{s.quantity}</span>
+                    <span>{s.unit}</span>
+                    <span>{s.price}</span>
+                    <span>{s.amount}</span>
                   </div>
-                );
-              })}
-            </div>
-          )}
-          <button
-            id={ADD_LINE_ID}
-            type="button"
-            className={`${controls.textAction} ${styles.add}`}
-            onClick={() => add({})}
-          >
-            <svg
-              width={12}
-              height={12}
-              viewBox="0 0 12 12"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path
-                d="M6 1v10M1 6h10"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-              />
-            </svg>
-            {s.addLine}
-          </button>
-        </section>
-        <Totals
-          typed
-          subtotal={money(subtotal)}
-          tax={
-            <Field
-              id="invoice-tax"
-              className={styles.tax}
-              label={s.tax}
-              error={taxRefused ? s.badTax : null}
-            >
-              <input
-                id="invoice-tax"
-                className={`${controls.input} ${styles.money}`}
-                inputMode="decimal"
-                value={tax}
-                onChange={(e) => {
-                  setTax(e.target.value);
-                  setDirty(true);
-                  setNote(null);
-                  setTaxRefused(false);
-                }}
-              />
-            </Field>
+                  {lines.map((line, i) => {
+                    const p = parsed(line);
+                    const n = i + 1;
+                    const id = `line-${line.id}`;
+                    return (
+                      <div
+                        key={line.id}
+                        data-row={line.id}
+                        className={styles.line}
+                        role="group"
+                        aria-label={s.lineOf(n, line.description)}
+                      >
+                        <Field
+                          id={`${id}-d`}
+                          className={styles.what}
+                          label={s.description}
+                          error={reasonOf(line.id, "d")}
+                        >
+                          <input
+                            id={`${id}-d`}
+                            className={controls.input}
+                            maxLength={500}
+                            value={line.description}
+                            onChange={(e) =>
+                              edit(line.id, { description: e.target.value })
+                            }
+                          />
+                        </Field>
+                        <Field
+                          id={`${id}-q`}
+                          className={styles.quantity}
+                          label={s.quantity}
+                          error={reasonOf(line.id, "q")}
+                        >
+                          <input
+                            id={`${id}-q`}
+                            className={`${controls.input} ${styles.money}`}
+                            inputMode="decimal"
+                            value={line.quantity}
+                            onChange={(e) => edit(line.id, { quantity: e.target.value })}
+                          />
+                        </Field>
+                        <Field id={`${id}-u`} className={styles.unit} label={s.unit}>
+                          <input
+                            id={`${id}-u`}
+                            className={controls.input}
+                            maxLength={32}
+                            value={line.unit}
+                            onChange={(e) => edit(line.id, { unit: e.target.value })}
+                          />
+                        </Field>
+                        <Field
+                          id={`${id}-p`}
+                          className={styles.price}
+                          label={s.price}
+                          error={reasonOf(line.id, "p")}
+                        >
+                          <input
+                            id={`${id}-p`}
+                            className={`${controls.input} ${styles.money}`}
+                            inputMode="decimal"
+                            value={line.price}
+                            onChange={(e) => edit(line.id, { price: e.target.value })}
+                          />
+                        </Field>
+                        <p className={styles.amount}>
+                          <span className="body">{s.amount}</span>{" "}
+                          <span className="body-strong">
+                            {p === null
+                              ? "—"
+                              : money(amountOf(p.quantity, p.unitPriceCents))}
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          className={`${controls.quiet} ${styles.drop}`}
+                          onClick={() => removeLine(line.id)}
+                        >
+                          <svg
+                            width={12}
+                            height={12}
+                            viewBox="0 0 12 12"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path
+                              d="m1.5 1.5 9 9m0-9-9 9"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={1.5}
+                            />
+                          </svg>
+                          <span className="visually-hidden">{s.removeLine(n)}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <button
+                id={ADD_LINE_ID}
+                type="button"
+                className={`${controls.textAction} ${styles.add}`}
+                onClick={() => add({})}
+              >
+                <svg
+                  width={12}
+                  height={12}
+                  viewBox="0 0 12 12"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path
+                    d="M6 1v10M1 6h10"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.5}
+                  />
+                </svg>
+                {s.addLine}
+              </button>
+            </section>
           }
-          total={total}
+          hours={narrow ? jobHours : undefined}
+          sums={
+            <div className={styles.sums}>
+              <Totals
+                typed
+                subtotal={money(subtotal)}
+                tax={
+                  <Field
+                    id="invoice-tax"
+                    className={styles.tax}
+                    label={s.tax}
+                    error={taxRefused ? s.badTax : null}
+                  >
+                    <input
+                      id="invoice-tax"
+                      className={`${controls.input} ${styles.money}`}
+                      inputMode="decimal"
+                      value={tax}
+                      onChange={(e) => {
+                        setTax(e.target.value);
+                        setDirty(true);
+                        setNote(null);
+                        setTaxRefused(false);
+                      }}
+                    />
+                  </Field>
+                }
+                total={total}
+              />
+              {narrow && due}
+            </div>
+          }
         />
       </form>
 
       <div id="invoice-hours" className={styles.more}>
-        <JobHours
-          invoiceId={invoice.id}
-          lines={lines}
-          signInHref={signInHref}
-          deleting={deleting}
-          onAdd={add}
-        />
+        {!narrow && jobHours}
         <div className={styles.end}>
           <DestructiveAction
             quiet

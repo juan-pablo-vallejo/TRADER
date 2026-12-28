@@ -36,14 +36,38 @@
   background: var(--problem-tint);
   color: var(--problem-ink);
 }
-/* A finished state: its icon and its word stand on the ground they are on, and on the navy
-   band of a record's page they are white, as its title is. */
+/* A finished state: a word like those around it on the ground they are on, its mark alone in
+   the tone's ink; what a line of facts lacks (a job's location) keeps the tone in its words
+   too, as large as the facts beside it. On the navy band of a record's page all are white, as its title is. */
 .plain {
   padding: 0;
   background: none;
+  color: var(--ink-secondary);
+  font-weight: 400;
+  min-height: 0;
+  align-items: baseline;
 }
-[data-navy] .plain {
+.plain > svg {
+  align-self: center;
+}
+.plain.done > svg {
+  color: var(--done-ink);
+}
+.plain.attention {
+  color: var(--attention-ink);
+  font-size: inherit;
+  line-height: inherit;
+}
+[data-navy] .plain,
+[data-navy] .plain > svg {
   color: var(--on-action);
+}
+/* But in a line of words there it is one of them (a person's, on a phone). */
+[data-navy] p .plain,
+[data-navy] p .plain > svg {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 /* Flags in one line of words, in quiet grey: those that ask for a look in attention's ink,
    after its mark. It wraps as a sentence does, from the left and clear of the mark, on its
@@ -53,16 +77,23 @@
   align-items: flex-start;
   gap: var(--space-1);
   color: var(--ink-secondary);
-  font-size: var(--text-badge);
-  line-height: var(--text-badge-line);
+  font-size: var(--text-small);
+  line-height: var(--text-small-line);
   text-align: left;
 }
 .words > svg {
   flex: none;
-  height: var(--text-badge-line);
+  height: 1lh;
   color: var(--attention-ink);
 }
 .asking {
   color: var(--attention-ink);
+}
+/* In a cell of a table, where they are looked for down a column, as a badge says it. */
+td .words {
+  font-size: var(--text-badge);
+  line-height: var(--text-badge-line);
+}
+td .asking {
   font-weight: 600;
 }

@@ -55,7 +55,10 @@ export function WeekSteps({
         </button>
       )}
       {/* On the page before its words change, and said when they do. */}
-      <p className={`name ${styles.dates}`} aria-live="polite">
+      <p
+        className={`name ${styles.dates} ${range !== null && !short ? styles.dated : ""}`}
+        aria-live="polite"
+      >
         {range !== null && (
           <span>
             {short ? bare : said}

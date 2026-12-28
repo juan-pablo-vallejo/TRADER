@@ -26,6 +26,7 @@ import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { StatusBadge, ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useNarrow } from "../../use-wide";
 import { Drawer } from "./drawer";
 import styles from "./schedule.module.css";
 import {
@@ -560,6 +561,18 @@ function EditForm({ shift, again, week, people, jobs, onClose, onChange }: Edite
     if (Object.keys(to).length === 0) return onClose(t.unchanged);
     onChange({ kind: "update", shift, to });
   };
+  // One press, no question: the toast's Undo is the way back (optimistic.ts). Every other
+  // removal in the office still asks first. On a phone it is the form's last line.
+  const narrow = useNarrow();
+  const remove = (
+    <button
+      type="button"
+      className={controls.quiet}
+      onClick={() => onChange({ kind: "remove", shift })}
+    >
+      {s.remove}
+    </button>
+  );
   return (
     <>
       <form ref={form} id={formId} onSubmit={submit} className={styles.form}>
@@ -678,20 +691,11 @@ function EditForm({ shift, again, week, people, jobs, onClose, onChange }: Edite
         </div>
         <Overlaps overlaps={overlaps} />
       </form>
+      {narrow && <div className={styles.last}>{remove}</div>}
       <PanelFoot
         over={overlaps.length > 0 ? <CannotSave /> : undefined}
         note={<Note text={note} />}
-        end={
-          // One press, no question: the toast's Undo is the way back (optimistic.ts).
-          // Every other removal in the office still asks first.
-          <button
-            type="button"
-            className={controls.quiet}
-            onClick={() => onChange({ kind: "remove", shift })}
-          >
-            {s.remove}
-          </button>
-        }
+        end={narrow ? undefined : remove}
       >
         <button
           type="submit"

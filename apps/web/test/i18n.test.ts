@@ -70,6 +70,8 @@ describe("the office's catalogs", () => {
       expect(counted(catalog.schedule.people, 1)).not.toBe(
         counted(catalog.schedule.people, 2),
       );
+      expect(catalog.schedule.inWeek(1)).toContain(catalog.schedule.shifts(1));
+      expect(catalog.schedule.inWeek(20)).toContain(catalog.schedule.shifts(20));
       expect(catalog.schedule.added(1)).toContain("1");
       expect(catalog.schedule.added(3)).toContain("3");
       expect(catalog.week.exportOpen(1)).toContain("1");

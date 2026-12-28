@@ -346,6 +346,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
               rows={page.people}
               rowKey={(p) => p.person.id}
               empty={s.noPeople}
+              part
             />
           </section>
 
@@ -367,6 +368,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
               rows={page.invoices}
               rowKey={(i) => i.id}
               empty={s.noInvoices}
+              part
             />
           </section>
         </div>
@@ -378,7 +380,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
             </h2>
             <button
               type="button"
-              className={controls.textAction}
+              className={`${controls.textAction} ${styles.edit}`}
               aria-label={t.jobForm.edit(job.name)}
               data-opens="edit"
               onClick={() => panel.show({ do: "edit" })}
@@ -388,11 +390,11 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
           </div>
           <dl className={styles.details}>
             <div>
-              <dt className="label">{t.address}</dt>
+              <dt className="secondary">{t.address}</dt>
               <dd>{job.address ?? s.none}</dd>
             </div>
             <div>
-              <dt className="label">{s.location}</dt>
+              <dt className="secondary">{s.location}</dt>
               <dd>
                 {job.location !== null ? (
                   <>
@@ -430,7 +432,7 @@ export function JobScreen({ jobId, signInHref }: { jobId: string; signInHref: st
               </dd>
             </div>
             <div>
-              <dt className="label">{t.jobForm.notes}</dt>
+              <dt className="secondary">{t.jobForm.notes}</dt>
               <dd className={styles.notes}>{job.notes ?? s.none}</dd>
             </div>
           </dl>

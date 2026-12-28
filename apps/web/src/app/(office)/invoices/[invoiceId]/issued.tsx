@@ -3,12 +3,14 @@
 // An invoice that has its number: where it stands, a card of its steps with the act of each
 // beside it, and the page as the customer was sent it. It shows no field: what is left to do
 // with it is to send it, to record what was paid and to void it. One act at the most is the
-// main button, the invoice's next step (contract/invoice-status.ts, mainAction).
+// main button, the invoice's next step (contract/invoice-status.ts, mainAction). In a narrow
+// window sending and recording share the bar at its foot, the main one first (foot-bar.tsx).
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useContext, useState } from "react";
 
 import controls from "../../../controls.module.css";
 import { DataTable } from "../../../data-table";
+import { FootBar } from "../../../foot-bar";
 import { useStrings } from "../../../i18n";
 import { Note } from "../../../note";
 import { DestructiveAction } from "../../../row-editor";
@@ -27,7 +29,7 @@ import {
   taken,
 } from "../invoices-view";
 import styles from "./invoice.module.css";
-import { PageHead, Totals } from "./page-parts";
+import { PageHead, PageParts, Totals } from "./page-parts";
 import {
   type Invoice,
   PaymentForm,
@@ -382,18 +384,20 @@ export function Issued({ invoice }: { invoice: Invoice }) {
               {/* Busy from an act that went until the invoice is read again: what is
                   on screen is as it was before. */}
               {issued && (
-                <WriteButton
-                  type="button"
-                  className={look("send")}
-                  data-opens="send"
-                  pending={going !== null || behind(send.write, mailed)}
-                  onClick={() => {
-                    send.begin(mailed);
-                    sending.show();
-                  }}
-                >
-                  {s.send}
-                </WriteButton>
+                <FootBar first={steps.next === "send"}>
+                  <WriteButton
+                    type="button"
+                    className={look("send")}
+                    data-opens="send"
+                    pending={going !== null || behind(send.write, mailed)}
+                    onClick={() => {
+                      send.begin(mailed);
+                      sending.show();
+                    }}
+                  >
+                    {s.send}
+                  </WriteButton>
+                </FootBar>
               )}
               <Note text={sendTold?.text ?? null} tone={sendTold?.tone} />
             </Step>
@@ -420,18 +424,20 @@ export function Issued({ invoice }: { invoice: Invoice }) {
                 )}
                 <Payments invoice={invoice} onSaid={pay.say} />
                 {issued && invoice.owedCents > 0 && (
-                  <WriteButton
-                    type="button"
-                    className={look("record")}
-                    data-opens="pay"
-                    pending={behind(pay.write, paid)}
-                    onClick={() => {
-                      pay.begin(paid);
-                      paying.show();
-                    }}
-                  >
-                    {s.recordPayment}
-                  </WriteButton>
+                  <FootBar first={steps.next === "record"}>
+                    <WriteButton
+                      type="button"
+                      className={look("record")}
+                      data-opens="pay"
+                      pending={behind(pay.write, paid)}
+                      onClick={() => {
+                        pay.begin(paid);
+                        paying.show();
+                      }}
+                    >
+                      {s.recordPayment}
+                    </WriteButton>
+                  </FootBar>
                 )}
                 <Note text={payTold?.text ?? null} tone={payTold?.tone} />
               </Step>
@@ -493,63 +499,80 @@ export function Issued({ invoice }: { invoice: Invoice }) {
         className={`${styles.sheet} ${styles.page}`}
         aria-label={s.invoiceNo(invoice.number ?? 0)}
       >
-        <PageHead
-          title={s.invoiceNo(invoice.number ?? 0)}
-          under={
-            invoice.issuedAt === null
-              ? ""
-              : s.page.issued(f.dayOf(invoice.issuedAt, zone))
+        <PageParts
+          count={invoice.lines.length}
+          head={
+            <PageHead
+              title={s.invoiceNo(invoice.number ?? 0)}
+              under={
+                invoice.issuedAt === null
+                  ? ""
+                  : s.page.issued(f.dayOf(invoice.issuedAt, zone))
+              }
+              from={{
+                name: printed?.companyName,
+                address: printed?.companyAddress,
+                reach: [printed?.companyPhone, printed?.companyEmail],
+              }}
+              billTo={{
+                name: printed?.customerName ?? invoice.customer.name,
+                address: printed?.customerAddress,
+              }}
+              job={printed?.jobName ?? invoice.job.name}
+              due={
+                <div className={styles.fact}>
+                  <p className="secondary">{s.due}</p>
+                  <p className="body">
+                    {invoice.dueOn === null ? "" : f.day(invoice.dueOn)}
+                  </p>
+                </div>
+              }
+            />
           }
-          from={{
-            name: printed?.companyName,
-            address: printed?.companyAddress,
-            reach: [printed?.companyPhone, printed?.companyEmail],
-          }}
-          billTo={{
-            name: printed?.customerName ?? invoice.customer.name,
-            address: printed?.customerAddress,
-          }}
-          job={printed?.jobName ?? invoice.job.name}
-          due={
-            <div className={styles.fact}>
-              <p className="secondary">{s.due}</p>
-              <p className="body">{invoice.dueOn === null ? "" : f.day(invoice.dueOn)}</p>
+          lines={
+            <div className={styles.soldCard}>
+              <DataTable
+                caption={s.lines}
+                className={styles.sold}
+                rows={invoice.lines}
+                rowKey={(l) => l.id}
+                empty={s.lines}
+                columns={[
+                  {
+                    key: "description",
+                    header: s.description,
+                    cell: (l) => l.description,
+                  },
+                  {
+                    key: "quantity",
+                    header: s.quantity,
+                    number: true,
+                    cell: (l) =>
+                      `${l.quantity.replace(/\.?0+$/, "")}${l.unit === null ? "" : ` ${l.unit}`}`,
+                  },
+                  {
+                    key: "price",
+                    header: s.price,
+                    number: true,
+                    cell: (l) => money(l.unitPriceCents),
+                  },
+                  {
+                    key: "amount",
+                    header: s.amount,
+                    number: true,
+                    cell: (l) => (
+                      <span className="body-strong">{money(l.amountCents)}</span>
+                    ),
+                  },
+                ]}
+              />
+              <Totals
+                subtotal={money(invoice.subtotalCents)}
+                tax={money(invoice.taxCents)}
+                total={money(invoice.totalCents)}
+              />
             </div>
           }
-        />
-        <DataTable
-          caption={s.lines}
-          className={styles.sold}
-          rows={invoice.lines}
-          rowKey={(l) => l.id}
-          empty={s.lines}
-          columns={[
-            { key: "description", header: s.description, cell: (l) => l.description },
-            {
-              key: "quantity",
-              header: s.quantity,
-              number: true,
-              cell: (l) =>
-                `${l.quantity.replace(/\.?0+$/, "")}${l.unit === null ? "" : ` ${l.unit}`}`,
-            },
-            {
-              key: "price",
-              header: s.price,
-              number: true,
-              cell: (l) => money(l.unitPriceCents),
-            },
-            {
-              key: "amount",
-              header: s.amount,
-              number: true,
-              cell: (l) => <span className="body-strong">{money(l.amountCents)}</span>,
-            },
-          ]}
-        />
-        <Totals
-          subtotal={money(invoice.subtotalCents)}
-          tax={money(invoice.taxCents)}
-          total={money(invoice.totalCents)}
         />
       </section>
     </>

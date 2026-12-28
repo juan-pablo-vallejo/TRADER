@@ -1,7 +1,10 @@
 // What a screen shows when its query fails. UNAUTHORIZED is nobody's screen: the office is
 // leaving it for the signed-out page (session-gate.tsx), and nothing is drawn meanwhile.
-// FORBIDDEN is a state, said with the way to the person's own screen; anything else is the
-// attention banner.
+// FORBIDDEN is a state, said with the way to the person's own screen; anything else is said
+// as what it is, a page that did not load and changed nothing, with Try again. A list says it
+// where its rows would be (data-table.tsx), every other screen on a card.
+import { useLayoutEffect, useRef, useState } from "react";
+
 import { ToneIcon } from "./status-badge";
 import controls from "./controls.module.css";
 import { EmptyState } from "./empty-state";
@@ -9,12 +12,16 @@ import { codeOf } from "./error-code";
 import { useStrings } from "./i18n";
 import { WORKER_HOME } from "./role";
 import says from "./says-no.module.css";
+import { toHeading } from "./toast";
 import { useCompanyZone } from "./use-company-zone";
+import { WriteButton } from "./write-button";
 
 export { codeOf, EmptyState };
 
 // `onRetry` refetches the query that failed: a failed read changed nothing, so the screen says
 // so and offers the one useful step. `title`: what did not load, where it is not the page.
+// `error`: null while it is asked for again (useBlocking): the button keeps its place, and the
+// focus, and takes no second press.
 export function Failure({
   title,
   error,
@@ -31,6 +38,19 @@ export function Failure({
   said?: string;
 }) {
   const { t } = useStrings();
+  // Once the read has answered this goes, and its button with it: what had the focus there
+  // leaves it to the page's heading. A panel sees to its own.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const at = box.current;
+    return () => {
+      if (at === null || at.closest("dialog") !== null) return;
+      if (!at.contains(document.activeElement)) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) toHeading();
+      });
+    };
+  }, []);
   const code = codeOf(error);
   if (code === "UNAUTHORIZED") return null;
   // What it is, and where the person's own screen is: a worker's office opens on their
@@ -47,17 +67,32 @@ export function Failure({
       </>
     );
   }
+  const again = error === null;
   return (
-    <div className={controls.banner} role="alert">
-      <p className={`body-strong ${controls.bannerHead}`}>
-        <ToneIcon tone="problem" size={16} />
-        {said ?? title ?? t.loadFailed}
-      </p>
+    <div
+      ref={box}
+      className={controls.failed}
+      role="alert"
+      aria-busy={again || undefined}
+    >
+      {again ? (
+        <p className="body">{t.loading}</p>
+      ) : (
+        <p className="body-strong">
+          <ToneIcon tone="problem" size={16} />
+          {said ?? title ?? t.loadFailed}
+        </p>
+      )}
       {said === undefined && <p className="secondary">{t.loadFailedHelp}</p>}
       {onRetry !== undefined && (
-        <button type="button" className={controls.secondary} onClick={onRetry}>
+        <WriteButton
+          type="button"
+          className={controls.secondary}
+          pending={again}
+          onClick={onRetry}
+        >
           {t.tryAgain}
-        </button>
+        </WriteButton>
       )}
     </div>
   );
@@ -66,20 +101,44 @@ export function Failure({
 // A read as the screens hold it (TanStack Query's result): a refresh that fails keeps the
 // rows the read last had.
 type Read = {
+  isPending: boolean;
   isError: boolean;
   data: unknown;
   error: unknown;
+  errorUpdateCount: number;
   dataUpdatedAt: number;
   refetch: () => unknown;
 };
-export const refused = (read: Read) =>
+const refused = (read: Read) =>
   ["UNAUTHORIZED", "FORBIDDEN"].includes(codeOf(read.error) ?? "");
+const again = (reads: Read[]) =>
+  reads.filter((read) => read.isError).forEach((read) => void read.refetch());
 
 // The read that leaves the screen nothing to show: one that failed before it ever had
 // rows, or one the server refused (a session gone is not a stale list). The whole-screen
 // Failure is for this one alone.
 export function blocking<R extends Read>(reads: R[]): R | undefined {
   return reads.find((read) => read.isError && (read.data === undefined || refused(read)));
+}
+
+// The same for a list, which keeps its card and its names round what says so. A read that is
+// asked for again after it failed here is still the one that failed, until it answers.
+// `refused`: it is no list of theirs, and nothing of one is drawn.
+export function useBlocking(
+  reads: Read[],
+): { error: unknown; refused: boolean; again: () => void } | undefined {
+  const [was, setWas] = useState(false);
+  const failed = blocking(reads);
+  const asked = was && reads.some((read) => read.isPending && read.errorUpdateCount > 0);
+  const now = failed !== undefined || asked;
+  if (now !== was) setWas(now);
+  return now
+    ? {
+        error: failed?.error ?? null,
+        refused: failed !== undefined && refused(failed),
+        again: () => again(reads),
+      }
+    : undefined;
 }
 
 // A refresh that failed while the screen still holds rows: the rows stay, under one line
@@ -101,9 +160,7 @@ export function RefreshFailed({ reads }: { reads: Read[] }) {
           <button
             type="button"
             className={controls.textAction}
-            onClick={() =>
-              reads.filter((read) => read.isError).forEach((read) => void read.refetch())
-            }
+            onClick={() => again(reads)}
           >
             {t.tryAgain}
           </button>

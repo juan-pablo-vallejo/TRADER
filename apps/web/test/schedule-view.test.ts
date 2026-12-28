@@ -14,6 +14,7 @@ import {
   correctHref,
   daysText,
   dayText,
+  inDay,
   issueText,
   nowIn,
   offeredShift,
@@ -152,6 +153,20 @@ describe("the week's rows", () => {
       shift(6, ana, kitchen, MON, "12:00", "15:00"),
     ]);
     expect(peopleOn(twice[0]!, MON)).toBe(1);
+  });
+
+  it("of one day: who has a shift, then who has none, each still by name", () => {
+    const eve = { id: id(3), name: "Eve", active: true, role: "worker" as const };
+    const rows = byEmployee(
+      [shift(7, tom, porch, MON, "07:00", "15:30")],
+      [ana, eve, tom],
+    );
+    const names = (day: string) => {
+      const { on, off } = inDay(rows, day);
+      return [on.map((r) => r.name), off.map((r) => r.name)];
+    };
+    expect(names(MON)).toEqual([["Tom"], ["Ana", "Eve"]]);
+    expect(names("2026-11-10")).toEqual([[], ["Ana", "Eve", "Tom"]]);
   });
 });
 

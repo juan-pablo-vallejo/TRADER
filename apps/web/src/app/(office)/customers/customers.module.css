@@ -5,6 +5,12 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0 var(--space-4);
 }
+/* In a narrow row a number and an email, which it is looked up for, stand out of its lines. */
+@container (max-width: 699px) {
+  .reach {
+    color: var(--ink);
+  }
+}
 .notes {
   min-height: calc(2 * var(--target));
   resize: vertical;

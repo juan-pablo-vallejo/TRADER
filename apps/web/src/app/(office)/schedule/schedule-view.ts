@@ -244,6 +244,13 @@ export function unlocatedIn(
   );
 }
 
+// The rows as a phone reads one day: those with a shift on it, then the others, each in the
+// order they came in.
+export function inDay(rows: readonly Row[], day: string): { on: Row[]; off: Row[] } {
+  const has = (row: Row) => (row.days.get(day)?.length ?? 0) > 0;
+  return { on: rows.filter(has), off: rows.filter((row) => !has(row)) };
+}
+
 // How many different people a jobsite has on a day.
 export const peopleOn = (row: Row, day: string) =>
   new Set((row.days.get(day) ?? []).map((shift) => shift.worker.id)).size;

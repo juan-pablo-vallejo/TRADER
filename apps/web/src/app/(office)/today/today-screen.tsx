@@ -262,7 +262,7 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
                     </div>
                     {row.kind === "open" ? (
                       <Link
-                        className={controls.secondary}
+                        className={`${controls.secondary} ${styles.word}`}
                         href={correctHref(row)}
                         aria-label={s.correctOf(row.person.name)}
                       >
@@ -297,7 +297,7 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
                     <p className="secondary">{s.onSchedule}</p>
                   </div>
                   <Link
-                    className={controls.secondary}
+                    className={`${controls.secondary} ${styles.word}`}
                     href={`/jobs?status=all&job=${place.id}`}
                     aria-label={s.setLocationOf(place.name)}
                   >
@@ -338,6 +338,7 @@ function Shown({ today, minute }: { today: Today; minute: string }) {
                   key: "time",
                   header: s.time,
                   hiddenHeader: true,
+                  narrow: { at: "right" },
                   cell: (line) => (
                     <span className={styles.time}>
                       {line.paused === true && (

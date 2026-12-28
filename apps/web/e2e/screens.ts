@@ -146,8 +146,8 @@ async function busyDay(page: Page): Promise<void> {
   }
 }
 
-// The demo holds no invoice, so the first entry that needs one makes it: a draft for the
-// first job, with one line unless it is to have none, saved. Later entries on the same page
+// The demo holds no invoice, so the first entry that needs one makes it: a draft for a job
+// with hours on many days, with one line unless it is to have none, saved. Later entries on the same page
 // reopen it, each kind its own.
 type Kind = "draft" | "empty" | "issued" | "paid" | "void";
 const made = new WeakMap<Page, Map<Kind, string>>();
@@ -162,7 +162,9 @@ async function invoiceOf(kind: Kind, page: Page, t: Catalog): Promise<void> {
   }
   const s = t.invoices;
   await go(page, "/invoices?do=invoice");
-  await panel(page).locator("select").selectOption({ index: 1 });
+  await panel(page)
+    .locator("select")
+    .selectOption({ label: "Whitmore exterior repaint" });
   await panel(page).locator('button[type="submit"]').click();
   await page.waitForURL((url) => /^\/invoices\/[0-9a-f-]{36}$/.test(url.pathname));
   await page.getByRole("button", { name: s.addLine }).waitFor();
@@ -184,7 +186,7 @@ async function invoiceOf(kind: Kind, page: Page, t: Catalog): Promise<void> {
   if (kind === "paid") {
     await page.getByRole("button", { name: s.recordPayment }).click();
     await page.getByRole("dialog").locator('button[type="submit"]').click();
-    await main(page).getByText(s.recorded).waitFor();
+    await main(page).getByText(s.recorded, { exact: true }).waitFor();
   }
   if (kind === "void") {
     await page.getByRole("button", { name: s.voidIt }).click();

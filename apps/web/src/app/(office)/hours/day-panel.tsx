@@ -393,9 +393,9 @@ function Visit({
   return (
     <div className={styles.session}>
       <div className={styles.job}>
-        <h3 className="name">{s.job.name}</h3>
+        <h3 className="heading">{s.job.name}</h3>
         {hundredths !== null && (
-          <span className="name">{t.hoursValue(figure(hundredths))}</span>
+          <span className="heading">{t.hoursValue(figure(hundredths))}</span>
         )}
       </div>
       <div className={styles.facts}>
@@ -492,12 +492,15 @@ function Ledger({
   }, [ready, running]);
   if (ready && running !== undefined && stopping !== running) setStopping(running);
   const schedule = (
-    <Link
-      className={`${controls.linkTarget} ${styles.schedule}`}
-      href={dayInSchedule(asked.workerId, asked.from, today)}
-    >
-      {t.todayScreen.seeSchedule}
-    </Link>
+    // In a box of its own: a foot's link by itself is one of two ways to do the same.
+    <span className={styles.schedule}>
+      <Link
+        className={controls.linkTarget}
+        href={dayInSchedule(asked.workerId, asked.from, today)}
+      >
+        {t.todayScreen.seeSchedule}
+      </Link>
+    </span>
   );
   if (ledger.isPending)
     return (

@@ -5,7 +5,7 @@
 // All are created or none: the confirmation names the preview by its fingerprint, and the
 // server writes nothing unless that is still the plan (api shifts/copy.ts). The copy's id is
 // minted once and kept, so a confirmation sent again creates nothing twice. The copies that
-// have shifts in this week are undone from its foot, each whole or, once someone has clocked
+// have shifts in this week are undone from its foot, or on a phone under the plan, each whole or, once someone has clocked
 // in on one of its shifts, not at all.
 import { addDays } from "@trader/api/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,6 +21,7 @@ import { DestructiveAction } from "../../row-editor";
 import { useStrings } from "../../i18n";
 import { ToneIcon } from "../../status-badge";
 import { useTRPC } from "../../trpc";
+import { useNarrow } from "../../use-wide";
 import { Drawer } from "./drawer";
 import styles from "./schedule.module.css";
 import {
@@ -125,7 +126,21 @@ export function CopyWeek({
   const creates =
     !asked.isPending && !unread && preview !== undefined && preview.create.length > 0;
   const said = <Note text={note} tone={note === s.copyStale ? "info" : undefined} />;
-  const hasFoot = creates || undoable.length > 0;
+  const narrow = useNarrow();
+  const undoes = undoable.map((copy) => (
+    <DestructiveAction
+      key={copy.copyId}
+      label={s.undoCopy(copy.count)}
+      effect={s.undoEffect(copy.count)}
+      disabled={undo.isPending}
+      quiet
+      onConfirm={() => {
+        setNote(null);
+        undo.mutate({ copyId: copy.copyId });
+      }}
+    />
+  ));
+  const hasFoot = creates || (!narrow && undoable.length > 0);
   return (
     <Drawer
       title={s.copyTitle}
@@ -180,23 +195,12 @@ export function CopyWeek({
             {s.undoLocked(copy.count)}
           </p>
         ))}
+      {narrow && undoable.length > 0 && <div className={styles.last}>{undoes}</div>}
       {hasFoot ? (
         <PanelFoot
           onCancel={creates ? undefined : null}
           note={said}
-          end={undoable.map((copy) => (
-            <DestructiveAction
-              key={copy.copyId}
-              label={s.undoCopy(copy.count)}
-              effect={s.undoEffect(copy.count)}
-              disabled={undo.isPending}
-              quiet
-              onConfirm={() => {
-                setNote(null);
-                undo.mutate({ copyId: copy.copyId });
-              }}
-            />
-          ))}
+          end={narrow ? undefined : undoes}
         >
           {creates && (
             <WriteButton
