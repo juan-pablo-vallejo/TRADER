@@ -1,7 +1,8 @@
 {
   "env": {
     "BASH_DEFAULT_TIMEOUT_MS": "600000",
-    "BASH_MAX_TIMEOUT_MS": "3600000"
+    "BASH_MAX_TIMEOUT_MS": "3600000",
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
   },
   "permissions": {
     "deny": [
@@ -93,6 +94,10 @@
       "Bash(gh secret list*)",
       "Bash(gh variable list*)",
       "Bash(gh variable get *)"
+    ],
+    "ask": [
+      "CronCreate",
+      "Workflow"
     ]
   },
   "hooks": {
@@ -156,5 +161,10 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "figma@claude-plugins-official": false,
+    "vercel@claude-plugins-official": false,
+    "rust-analyzer-lsp@claude-plugins-official": false
   }
 }

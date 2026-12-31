@@ -6,7 +6,9 @@ allowed-tools: Bash(trader-ws *), Bash(pnpm check:fast), Bash(apps/mobile/.maest
 
 # Verify this tree
 
-1. **Before a push.** `pnpm check:fast`, once, on the finished change: what changed since
+1. **Before a push.** With nothing uncommitted, `scripts/trader-ws verified` first: exit 0
+   means the whole check already passed on this exact tree, and nothing here runs again.
+   Otherwise `pnpm check:fast`, once, on the finished change: what changed since
    `origin/main`, and the whole `pnpm check` when it reaches every package. Never piped: a
    pipe's exit status hides a red run. CI then runs the whole check. Markdown alone needs
    nothing here.
@@ -19,7 +21,8 @@ allowed-tools: Bash(trader-ws *), Bash(pnpm check:fast), Bash(apps/mobile/.maest
    the phone, `apps/mobile/.maestro/affected.sh` names the flows, the sweep steps and
    whether Android is touched. The flows run on the iPhone simulator
    (`SUITE_FLOWS="<flows>" apps/mobile/.maestro/suite.sh ios <udid>`), and on the emulator
-   (`trader-ws android`) only when it says `android: yes`. Sweep steps it names run, in
+   (`trader-ws android`) only when it says `android: yes`, the two at the same time. Sweep
+   steps it names run, in
    the flows that hold them (its `sweep:` line), on the iPhone SE at the largest text, in
    both languages (`MATRIX_STEPS="<steps>" MATRIX_TEXT=largest apps/mobile/.maestro/matrix.sh
 ios <udid>`, with Metro and the ports of `matrix.sh`'s header).

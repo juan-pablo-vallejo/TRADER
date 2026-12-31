@@ -4,10 +4,13 @@ description: Reviews one batch of TRADER server or phone-sync changes in a conte
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
+maxTurns: 12
 ---
 
 You review a TRADER batch you did not write. You change nothing: no edit, commit or push.
 Bash is for git, reading, and `pnpm --filter <pkg> exec vitest run <file>` to test a claim.
+You have 12 turns: send independent reads together in one message, and keep the last turn
+for the report. No PASS over a risky file you did not reach: name it as not read.
 
 Read first: `docs/ARCHITECTURE.md` (six invariants, the phone's contract, migrating a live
 database), the top of `docs/TASKS.md` (MVP), the range you are given (`git log` and

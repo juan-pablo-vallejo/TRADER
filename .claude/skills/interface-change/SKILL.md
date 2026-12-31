@@ -60,7 +60,8 @@ Three layouts (`apps/web/src/app`, one route group each):
    `theme.ts`, `layout.ts`, `src/ui/` or the catalogs sweeps the flows that hold the steps
    it names on the iPhone SE at the largest text; the whole sweep is the release's.
 10. **Review.** None per batch. The `release` skill hands every screen a release changes to
-    `visual-qa` on Fable, once, before its merge. The report names the screens this batch
-    changed, for that review.
+    `visual-qa`, once, before its merge. This replaces the review rounds and records of the
+    `frontend-excellence` skill. The report names the screens this batch changed, for that
+    review.
 11. **Report** what was seen at which width and in which language, and what was not seen;
     then `pnpm demo --reset`.

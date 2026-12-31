@@ -8,7 +8,7 @@ disagrees with them, the code is wrong: fix it, or stop and ask.
 
 ## The loop
 
-1. Take what the owner asked for, or the top open item of `docs/TASKS.md`.
+1. Take what the owner asked for; the next open item of `docs/TASKS.md` waits for his word.
 2. Build it, with the tests that defend it. Run targeted tests while working.
 3. Commit once per finished feature or fix: code, tests, needed documentation and the
    item's removal from `docs/TASKS.md` together. No checkpoint, progress or
@@ -20,6 +20,13 @@ disagrees with them, the code is wrong: fix it, or stop and ask.
    reproduced as a failing local test.
 
 Done means `check` green on `main`, deployed to staging where it deploys, seen working.
+
+- Opus 5.6 at high effort plans, builds and reviews. Subagents go one level deep.
+- A major plan, its acceptance criteria written in it, gets one approval and runs to them.
+- When they pass, stop: no scoring, further review, search for work or unasked improvement.
+- A failed criterion gets one corrective pass and one retest, then goes to the owner.
+- What is green on the same tree is not run again. CI and the pre-push hook always run.
+- A review cut off at its turn limit is resumed once. Still partial, nothing needing it is pushed.
 
 ## Stop and ask the owner only for
 
@@ -80,7 +87,7 @@ through them, and change development and staging with them when the task calls f
 
 ## Working without waiting
 
-- Independent reads, searches and workstation runs start together, in one message.
+- Independent reads, searches, checks and workstation runs start together, in one message.
 - A sweep, a suite or a CI watch runs in the background while the next step is prepared.
 - A search across many files goes to an Explore agent.
 - Files go through Read, Grep and Edit: an inline `python3`, `cat >` or `sed -i` waits on a prompt.

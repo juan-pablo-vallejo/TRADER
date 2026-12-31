@@ -225,15 +225,10 @@ here until the Markdown commit that finishes its batch, after it is seen working
 
 **The visual plan: what is left** (interface-change)
 
-- All sixteen batches are built, reviewed and mended. What the second look found was mended
-  last, proved by tests and pictures, and has not been scored since.
-- Do: the owner's own look at the office, the iPhone and Android, mended in one pass. One more
-  scoring, by readers who did not build it, of what stood under 9 at the second look: on the
-  office space, type, colour, consistency, narrow and enlarged, states and true figures,
-  going back, motion, accessibility, rules and words, craft; on the phones consistency,
-  narrow and enlarged, states and true figures, going back, motion, accessibility, craft.
-  Then one build, after which Apple's review text and Google's video are the owner's to redo.
-- Done when: each is at 9 or more, or the owner takes it as it stands.
+- All sixteen batches are built, reviewed and mended.
+- Do: the owner's own look at the office, the iPhone and Android, mended in one pass. Then
+  one build, after which Apple's review text and Google's video are the owner's to redo.
+- Done when: he has looked, what he named is mended, and that build is made.
 
 **Sync on open and on reconnect** (backend-change)
 
